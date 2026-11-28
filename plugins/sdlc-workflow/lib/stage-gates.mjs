@@ -4,11 +4,12 @@
 // stage cannot write by its word: the commit that the checkout is on, the results of the slice
 // checks that wf saw, and the entries of the decision store.
 import { spawnSync } from 'node:child_process';
-import { decisionsOf, liveDecisions } from './decisions.mjs';
+import { decisionsOf, liveDecisions, settledByStanding } from './decisions.mjs';
 import { INDEX_NAME, frontmatterOfDoc } from './records.mjs';
 import { isProse, sliceCheckState } from './slice-checks.mjs';
 import { stageFileOf } from './stage-done.mjs';
 import { coveredAt } from './suite-runs.mjs';
+import { acKey, probeGaps, recordTerminal, verifyResultProblems } from './verify-gate.mjs';
 
 const git = (root, args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', windowsHide: true });
 const list = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
@@ -18,7 +19,11 @@ const list = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
  *
  * - A `pass` holds only for the code that the checkout is on: `verified-head` names a commit, and
  *   no code changed after it. Each slice check of the plan is met on that code.
- * - An accept of failing items names who accepted, and the decision store holds that accept.
+ * - A pass agrees with its own acceptance counts (lib/verify-gate.mjs verifyResultProblems).
+ * - Each runtime-evidence deferral of the slice carries a probe receipt (probeGaps), as in a
+ *   driven verify.
+ * - An accept of failing items names who accepted, and the decision store holds that accept
+ *   for each item (acceptHeld).
  *
  * @returns {{ blocking: string[], fix: string }}
  */
@@ -48,18 +53,34 @@ export function verifyGate(dir, slice, { checkout, planBody = '' }) {
     for (const c of st.unmet) blocking.push(`the check "${c.name}" is not met`);
     if (st.blocking.length || st.unmet.length) fixes.push('Run each slice check that is named through wf (step check --run "<command>", or talk job and step check --job <id>). When a check still fails, the result is not pass: write partial or fail, or record the accept.');
   }
+  // A pass that its own counts contradict (also checked when the record is written).
+  const contradictions = verifyResultProblems(verify);
+  if (contradictions.length) {
+    blocking.push(...contradictions);
+    fixes.push('Write the result that the evidence supports: record set 06-verify-<slice> result=partial (or fail).');
+  }
+  // Every runtime-evidence deferral of the slice carries the receipt of its capability probe, in a
+  // hand-run verify as in a driven one.
+  const t = recordTerminal(verify, index, slice);
+  const gaps = probeGaps({ deferrals: t.deferrals.filter((d) => d.own) }, []);
+  if (gaps.length) {
+    blocking.push(...gaps.map((g) => `the deferral runtime-evidence-deferrals[${g.at}] (${g.reason ?? g.ac}) has no probe receipt`));
+    const g = gaps[0];
+    const probe = g.clearingProbe ? `its clearing-probe \`${g.clearingProbe}\`, or the capability probe of the wall,` : 'the capability probe of the wall (verify/_deferrals.md, "Attempt before declare")';
+    fixes.push(`Run ${probe} now, and write the command and the last line of its output into the entry: record set index 'runtime-evidence-deferrals[${g.at}].probe=<command> -> <output tail>'. A wall that the code owns is no deferral: set its wall-ownership to code-owned and fix it.`);
+  }
   const by = String(verify['accepted-by'] ?? '').trim();
-  const items = list(verify['accepted-items']);
+  const items = list(verify['accepted-items']).map(String);
   if (by || items.length) {
-    const live = liveDecisions(decisionsOf(dir));
-    const forSlice = (e) => !e.scope?.slice || e.scope.slice === slice;
-    let held = false;
-    if (by === 'delegate') held = live.some((e) => String(e.key ?? '').startsWith(`verify-accept:${slice}:`));
-    else if (by === 'person') held = live.some((e) => e.by === 'person' && e.kind !== 'steer' && e.kind !== 'note' && forSlice(e));
-    else if (/^D-\d+$/.test(by)) held = live.some((e) => e.id === by);
+    const held = acceptHeld(liveDecisions(decisionsOf(dir)), slice, by, items);
     if (!by) blocking.push('the record lists accepted items and does not say who accepted them');
-    else if (!held) blocking.push(`the record says that ${by === 'person' ? 'the person' : by === 'delegate' ? 'a delegate' : by} accepted failing items, and the decision store holds no such accept for ${slice}`);
-    if (!by || !held) fixes.push('An accept of the person is an answer that the session recorded with decide add --by person: when there is none, hold the question with decide hold. An accept of a delegate is one decide add --by delegate --key verify-accept:<slice>:<item> for each item.');
+    else if (!held.ok) blocking.push(`the record says that ${by === 'person' ? 'the person' : by === 'delegate' ? 'a delegate' : by} accepted failing items, and the decision store holds no such accept for ${slice}${held.missing.length ? ` (no accept of ${held.missing.join(', ')})` : ''}`);
+    if (!by || !held.ok) {
+      const keys = (items.length ? items : ['<item>']).map((i) => `verify-accept:${slice}:${i}`);
+      fixes.push(by === 'delegate'
+        ? `A delegate accepts each item with its own entry: ${keys.map((k) => `decide add --by delegate --key ${k}`).join('; ')}.`
+        : `Hold the question for the person with its keys, one per item: ${keys.map((k) => `decide hold --key ${k} --question "Accept ${k.split(':').pop()} as it is?"`).join('; ')}. An answer of the person to one key verify-accept:${slice} holds only when it names every item.`);
+    }
   }
   return { blocking, fix: fixes.join(' ') };
 }
@@ -97,4 +118,35 @@ export function redTestGate(projectRoot, dir, slice, { suites }) {
     }
   }
   return { blocking, red };
+}
+
+const ACCEPT_BY = (e) => e.by === 'person' || e.by === 'delegate' || settledByStanding(e.by);
+
+/**
+ * Does the decision store hold the accept that a verify record names? `by` is `person`, `delegate`
+ * or a decision id; `items` are the accepted items.
+ * - person: a live answer of the person with the key `verify-accept:<slice>:<item>` for each item,
+ *   or one `verify-accept:<slice>` whose answer names every item;
+ * - delegate: a live entry by a delegate with the key `verify-accept:<slice>:<item>` for each item;
+ * - D-n: that live entry is an answer by the person, a delegate or a standing rule, in the scope
+ *   of the slice.
+ * @returns {{ ok: boolean, missing: string[] }}
+ */
+export function acceptHeld(live, slice, by, items) {
+  const forSlice = (e) => !e.scope?.slice || e.scope.slice === slice;
+  // An item is named by its AC token (acKey): `AC3 fails` and `ac3` are one item.
+  const prefix = `verify-accept:${slice}:`;
+  const keyed = (who, item) => live.some((e) => who(e) && e.kind === 'answer' && String(e.key ?? '').startsWith(prefix) && acKey(String(e.key).slice(prefix.length)) === acKey(item));
+  if (by === 'person' || by === 'delegate') {
+    const who = (e) => e.by === by;
+    const whole = by === 'person' ? live.filter((e) => who(e) && e.kind === 'answer' && e.key === `verify-accept:${slice}`) : [];
+    const named = (item) => whole.some((e) => String(e.answer ?? '').replace(/[-\s]/g, '').toUpperCase().includes(acKey(item)));
+    const missing = items.filter((i) => !keyed(who, i) && !named(i));
+    return { ok: items.length > 0 && !missing.length, missing };
+  }
+  if (/^D-\d+$/.test(by)) {
+    const e = live.find((x) => x.id === by);
+    return { ok: Boolean(e && e.kind === 'answer' && ACCEPT_BY(e) && forSlice(e)), missing: [] };
+  }
+  return { ok: false, missing: [] };
 }

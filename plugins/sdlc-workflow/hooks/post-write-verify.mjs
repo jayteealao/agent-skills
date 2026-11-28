@@ -24,6 +24,7 @@ import { logError } from '../lib/error-log.mjs';
 import { isEntry, refuseWrite, runStandalone } from '../lib/hook-runner.mjs';
 import { safeParseFrontmatter } from '../lib/frontmatter.mjs';
 import { frontmatterOfDoc } from '../lib/records.mjs';
+import { verifyResultProblems } from '../lib/verify-gate.mjs';
 import { workflowDirOf } from '../lib/records-root.mjs';
 import { validateBrainstormBoardFile, validateFrontmatterFile, validatePrototypeLedgerFile, formatValidationErrors } from '../lib/schema-validator.mjs';
 import { ledgerProblems } from '../lib/prototype.mjs';
@@ -107,38 +108,9 @@ async function enforceVerifyResultGate(paths, config) {
     const { data, content } = safeParseFrontmatter(text, { filePath: path.absolute });
     if (!data || data.result !== 'pass') continue;
 
-    // Mock-evidence gate: a mock rung never counts as evidence that an AC is met.
-    // A user-observable AC evidenced only by a mock / static rung is NOT met. The verify
-    // stage records the count in metric-acceptance-mock-rung (the machine-readable projection
-    // of the per-AC evidence-rung labels). result: pass with any such AC is a hard block.
-    const mock = data['metric-acceptance-mock-rung'];
-    if (typeof mock === 'number' && mock > 0) {
-      blockVerifyResultGate(config, path.original,
-        `result: pass but metric-acceptance-mock-rung (${mock}) > 0. At least one user-observable AC's ` +
-        'highest evidence-rung is cited-mock / uncited-mock / static / asserted — a mock, a static ' +
-        'analysis, or an unverified claim of success does not evidence user-observable behaviour. ' +
-        'Climb the constraint-resolution ladder to a live/headless/emulator rung (for a task AC: ' +
-        're-read the system of record — live — or record a cited attestation — attested), or take ' +
-        'the deferral path (interactive-verification: deferred + a 00-index ' +
-        'runtime-evidence-deferrals entry), then set result: partial.');
-    }
-
-    const met = data['metric-acceptance-met'];
-    const total = data['metric-acceptance-total'];
-    if (typeof met === 'number' && typeof total === 'number' && total > 0 && met < total) {
-      blockVerifyResultGate(config, path.original,
-        `result: pass but metric-acceptance-met (${met}) < metric-acceptance-total (${total}). ` +
-        'A passing slice must meet EVERY acceptance criterion. Either evidence the unmet AC(s) and ' +
-        `raise metric-acceptance-met to ${total}, or set result to \`partial\` / \`fail\`. If an unmet ` +
-        'AC is user-observable and this environment cannot evidence it, set interactive-verification: ' +
-        'deferred (result becomes `partial`) and register a 00-index runtime-evidence-deferrals entry.');
-    }
-    if (data['interactive-verification'] === 'deferred') {
-      blockVerifyResultGate(config, path.original,
-        'result: pass but interactive-verification: deferred. A deferred user-observable AC has no ' +
-        'runtime evidence, so the slice cannot pass — set result: partial. (`/wf ship` then hard-blocks ' +
-        'until a probe/re-verify run clears the deferral.)');
-    }
+    // The rules of a pass live in lib/verify-gate.mjs: record put, record set and record
+    // stage-done check the same ones.
+    for (const problem of verifyResultProblems(data)) blockVerifyResultGate(config, path.original, problem);
 
     const hit = SHADOW_DEFERRAL_RE.exec(content || '');
     if (hit) warnings.push({ rel: path.original, phrase: hit[0].trim() });

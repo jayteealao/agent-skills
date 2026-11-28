@@ -65,3 +65,19 @@ test('a put refuses a new problem, keeps an old one, and holds the step limit on
     assert.match(draftProblems(draft, dir).join(' '), /done check runs a test/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a plan draft waits for a design that the person settled, whichever write puts it', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'sdlc-plan-design-'));
+  try {
+    const dir = path.join(root, '.ai', 'workflows', 'demo');
+    mkdirSync(path.join(dir, '.draft'), { recursive: true });
+    writeFileSync(path.join(dir, '00-index.md'), '---\nschema: sdlc/v1\ntype: index\nslug: demo\nux-impact: visual\nprogress:\n  design: not-started\n---\n');
+    const draft = path.join(dir, '.draft', '04-plan-api.md');
+    writeFileSync(draft, plan(['1. **Route** — files: `a.js`.']));
+    assert.match(draftProblems(draft, dir, { root }).join(' '), /Design is needed for 'demo'.*02c-craft\.md is missing/);
+    // A slice that changes nothing a person sees needs no design.
+    writeFileSync(path.join(dir, '03-slice-api.md'), '---\nschema: sdlc/v1\ntype: slice\nslug: demo\nslice-slug: api\nux-impact: none\n---\n');
+    assert.deepEqual(draftProblems(draft, dir, { root }), []);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+

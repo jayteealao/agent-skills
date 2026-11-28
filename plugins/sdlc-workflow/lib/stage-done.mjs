@@ -10,6 +10,7 @@ import { INDEX_NAME, frontmatterOfDoc, readDoc, setFields } from './records.mjs'
 import { readPlan } from './steps.mjs';
 import { bestFirstOf } from './derive.mjs';
 import { syncRosterCopies } from './roster.mjs';
+import { verifyRosterStatus } from './verify-gate.mjs';
 
 // The nine stages and the files each one writes, in order. Intake writes the brief and the
 // shape; ship writes the PR package, then its runs.
@@ -65,20 +66,14 @@ const PREFIX_OF = Object.fromEntries([['plan', '04-plan'], ['implement', '05-imp
 /**
  * The roster status of a slice after implement or verify, or null for no change. Implement
  * gives `in-progress`. Verify reads `result` and `convergence` of its record and the open
- * runtime-evidence deferrals of the index: a pass gives `complete`; a partial whose only
- * residue is open deferrals gives `deferred`; each other outcome gives `in-progress`.
+ * runtime-evidence deferrals of the index (lib/verify-gate.mjs verifyRosterStatus): a pass gives
+ * `complete`; a clean partial whose only residue is open runtime-evidence deferrals gives
+ * `deferred`; each other outcome gives `in-progress`.
  */
 function rosterStatusAfter(dir, stage, slice, index) {
   if (stage === 'implement') return 'in-progress';
   if (stage !== 'verify') return null;
-  const verify = frontmatterOfDoc(dir, stageFileOf(dir, '06-verify', slice, index)) ?? {};
-  const result = String(verify.result ?? '');
-  if (result === 'pass') return 'complete';
-  const deferrals = Array.isArray(index['runtime-evidence-deferrals']) ? index['runtime-evidence-deferrals'] : [];
-  const open = deferrals.some((d) => d && !d['cleared-by']
-    && (d.slice === slice || (Array.isArray(d['absorbed-by']) && d['absorbed-by'].includes(slice))));
-  if (result === 'partial' && open && verify.convergence !== 'escalated') return 'deferred';
-  return 'in-progress';
+  return verifyRosterStatus(frontmatterOfDoc(dir, stageFileOf(dir, '06-verify', slice, index)) ?? {}, index, slice);
 }
 
 /** Write the roster status of one slice into 03-slice.md. No roster, no entry or a fixed status: no change. */
@@ -138,7 +133,14 @@ export function defaultRoute(dir, stage, slice = null) {
     case 'slice': return { stage: 'plan', slice: bestSlice(dir) };
     case 'plan': return { stage: 'implement', slice: slice ?? bestSlice(dir) };
     case 'implement': return { stage: 'verify', slice };
-    case 'verify': return { stage: 'review', slice };
+    case 'verify': {
+      // A verify that failed, or a partial that is not only deferrals, goes back to implement,
+      // unless the decision store holds an accept of its failing items (record stage-done checks it).
+      const fm = frontmatterOfDoc(dir, stageFileOf(dir, '06-verify', slice, index)) ?? {};
+      const result = String(fm.result ?? '');
+      const back = slice && !String(fm['accepted-by'] ?? '').trim() && (result === 'fail' || (result === 'partial' && verifyRosterStatus(fm, index, slice) !== 'deferred'));
+      return { stage: back ? 'implement' : 'review', slice };
+    }
     case 'review': {
       const next = slice ? nextOpenSlice(dir, slice) : null;
       return next ? { stage: 'plan', slice: next } : { stage: 'ship' };
@@ -184,6 +186,8 @@ export function stageDone(dir, slug, stage, slice = null, { next = null, status 
     if (open.some((s) => !frontmatterOfDoc(dir, stageFileOf(dir, prefix, s.slug, index)))) progress = 'in-progress';
   }
   const route = next ? null : defaultRoute(dir, stage, slice);
+  // A verify that routes back to implement has not ended the verify of the slice.
+  if (!status && stage === 'verify' && route?.stage === 'implement') progress = 'in-progress';
   const invocation = next ?? invocationOf(slug, route);
   const nextStage = next ? /^\/wf\s+(\S+)/.exec(next)?.[1] ?? null : route?.stage ?? null;
   const listed = Array.isArray(index['workflow-files']) ? index['workflow-files'] : [];

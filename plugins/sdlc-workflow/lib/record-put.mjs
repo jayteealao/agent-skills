@@ -11,8 +11,12 @@ import { decisionsOf, liveDecisions } from './decisions.mjs';
 import { planProblems, planRuleProblems, readPlan } from './steps.mjs';
 import { bareSuiteChecks } from './slice-checks.mjs';
 import { readProfile } from './test-profile.mjs';
+import { verifyResultProblems } from './verify-gate.mjs';
+import { designGateRefusal, planSliceOf } from './design-lane.mjs';
+import { missingDesignFiles } from './design-surface.mjs';
 
 const PLAN_DRAFT = /^04-plan(-[^.]+)?\.md$/;
+const VERIFY_DRAFT = /^06-verify(-[^.]+)?\.md$/;
 const ROSTER_COPIES = /^(03-slice(-[^.]+)?|04-plan|00-index)\.md$/;
 
 /** The step count of a plan draft, for its `metric-step-count`; null for any other draft or a plan with no step section. */
@@ -26,9 +30,16 @@ function planStepCountOf(path) {
 export function draftProblems(path, dir = null, { root = null } = {}) {
   const name = basename(path);
   if (name === '03-slice.md' && existsSync(path)) return rosterDraftProblems(path, dir, root);
+  if (VERIFY_DRAFT.test(name) && existsSync(path)) {
+    const fm = safeParseFrontmatter(readFileSync(path, 'utf8'), { filePath: path }).data;
+    return verifyResultProblems(fm).map((p) => `the verify: ${p}`);
+  }
   if (!PLAN_DRAFT.test(name) || !existsSync(path)) return [];
   const text = readFileSync(path, 'utf8');
   if (safeParseFrontmatter(text, { filePath: path }).parseError) return [];
+  // A plan waits for a design that a person settled, when the change needs one.
+  const design = dir && root ? planDesignRefusal(dir, name, root) : null;
+  if (design) return [`the plan: ${design}`];
   // The whole file, so that each problem names the line of the draft.
   // A slice rule that the stored plan already breaks does not stop a new write of that plan:
   // a plan in flight keeps its shape, and only a new problem is refused.
@@ -48,6 +59,23 @@ export function draftProblems(path, dir = null, { root = null } = {}) {
     } catch { bare = []; }
   }
   return [...planProblems(text), ...rules, ...bare].map((p) => `the plan: ${p}`);
+}
+
+/** The refusal of the design lane for a plan of the workflow in `dir`, or null (lib/design-lane.mjs). */
+function planDesignRefusal(dir, name, root) {
+  try {
+    const index = readDoc(dir, '00-index.md')?.frontmatter ?? null;
+    if (!index) return null;
+    const contract = readDoc(dir, '02c-craft.md')?.frontmatter ?? null;
+    let hasBrief = false;
+    try { hasBrief = Boolean(readDoc(dir, '02b-design.md')); } catch { hasBrief = false; }
+    const sliceSlug = planSliceOf(name);
+    const slice = sliceSlug === null ? null : readDoc(dir, `03-slice-${sliceSlug}.md`)?.frontmatter ?? null;
+    const missingBoards = contract ? missingDesignFiles(root, dir, contract) : null;
+    return designGateRefusal({ index, hasBrief, contract, slug: basename(dir), slice, sliceSlug, missingBoards });
+  } catch {
+    return null;
+  }
 }
 
 /** The size of a fix or a task: past it, the plan is still written, and the person sees the breach. */

@@ -25,12 +25,14 @@
 //             `.ai/workflows/<slug>/` (only _records.md defines the local folder)
 //   reads     no card or driver tells an agent to read a store that grows with a run
 //             (decisions.yaml, findings.yaml, talk.jsonl, ...) whole; it names the wf read
+//   copies    each function and constant that a driver (a Workflow script, which cannot import)
+//             copies from lib/ has the same body or value as the lib export
 //
 //   node scripts/lint-drift.mjs [--json]     exit 1 when it finds any drift
 import { isMainModule } from '../lib/proc.mjs';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { RETIRED_CONFIG_KEYS } from '../lib/config.mjs';
 import { parseForm } from '../lib/dispatch.mjs';
@@ -645,7 +647,67 @@ export function lintWholeReads(root = PLUGIN_ROOT) {
   return out;
 }
 
-export function lintDrift(root = PLUGIN_ROOT) {
+// ---------------------------------------------------------------- copies
+
+/**
+ * The drivers are Workflow scripts and cannot import, so they keep copies of lib functions and
+ * constants. Each entry names the lib module, the driver, the functions whose bodies must be the
+ * same text, and the constants whose values must be equal.
+ */
+export const DRIVER_COPY_TABLE = [
+  { lib: 'lib/verify-gate.mjs', driver: 'skills/wf/workflows/yolo.js', functions: 'DRIVER_COPIES' },
+];
+
+/** The source of top-level function `name` in `src`, from `function` to its closing brace, or null. */
+export function functionSource(src, name) {
+  const m = new RegExp(`(?:^|\\n)(?:export\\s+)?((?:async\\s+)?function\\s+${name}\\s*\\()`).exec(src);
+  if (!m) return null;
+  const start = m.index + m[0].length - m[1].length;
+  let at = m.index + m[0].length - 1;
+  for (let paren = 0; at < src.length; at++) {
+    if (src[at] === '(') paren++;
+    else if (src[at] === ')' && --paren === 0) break;
+  }
+  for (let depth = 0, j = src.indexOf('{', at); j >= 0 && j < src.length; j++) {
+    if (src[j] === '{') depth++;
+    else if (src[j] === '}' && --depth === 0) return src.slice(start, j + 1);
+  }
+  return null;
+}
+
+/** The value of `const NAME = <literal>` in a driver, evaluated, or undefined. */
+export function constantValue(src, name) {
+  const m = new RegExp(`(?:^|\n)const ${name} = ([^\n]+)`).exec(src);
+  if (!m) return undefined;
+  try { return new Function(`return (${m[1].replace(/;\s*$/, '')})`)(); } catch { return undefined; }
+}
+
+const norm = (v) => JSON.stringify(v instanceof Set ? [...v] : v);
+
+export async function lintCopies(root = PLUGIN_ROOT, table = DRIVER_COPY_TABLE) {
+  const out = [];
+  for (const row of table) {
+    const libSrc = readFileSync(join(root, row.lib), 'utf8');
+    const drvSrc = readFileSync(join(root, row.driver), 'utf8');
+    const mod = await import(pathToFileURL(join(root, row.lib)).href);
+    const fns = typeof row.functions === 'string' ? mod[row.functions] : row.functions ?? [];
+    for (const name of fns) {
+      const a = functionSource(libSrc, name);
+      const b = functionSource(drvSrc, name);
+      if (!a) out.push({ check: 'copies', file: row.lib, line: 1, message: `has no function ${name}` });
+      else if (!b) out.push({ check: 'copies', file: row.driver, line: 1, message: `has no copy of ${name} from ${row.lib}` });
+      else if (a !== b) out.push({ check: 'copies', file: row.driver, line: lineOf(drvSrc, drvSrc.indexOf(b)), message: `the copy of ${name} differs from ${row.lib}: copy the lib body` });
+    }
+    for (const [name, exported] of Object.entries(row.constants ?? {})) {
+      const got = constantValue(drvSrc, name);
+      if (got === undefined) out.push({ check: 'copies', file: row.driver, line: 1, message: `has no constant ${name} (a copy of ${exported} of ${row.lib})` });
+      else if (norm(got) !== norm(mod[exported])) out.push({ check: 'copies', file: row.driver, line: lineOf(drvSrc, drvSrc.indexOf(`const ${name} =`)), message: `${name} differs from ${exported} of ${row.lib}` });
+    }
+  }
+  return out;
+}
+
+export async function lintDrift(root = PLUGIN_ROOT) {
   const reg = loadRegistry(root);
   const findings = [
     ...registryErrors(reg, root).map((message) => ({ check: 'hosts', file: 'skills/wf/keys.json', line: 1, message })),
@@ -663,6 +725,7 @@ export function lintDrift(root = PLUGIN_ROOT) {
     ...lintPublic(root),
     ...lintWfDir(root),
     ...lintWholeReads(root),
+    ...(await lintCopies(root)),
   ];
   return findings;
 }
@@ -670,7 +733,7 @@ export function lintDrift(root = PLUGIN_ROOT) {
 const isMain = isMainModule(import.meta.url);
 if (isMain) {
   const root = process.argv.includes('--root') ? resolve(process.argv[process.argv.indexOf('--root') + 1]) : PLUGIN_ROOT;
-  const findings = lintDrift(root);
+  const findings = await lintDrift(root);
   if (process.argv.includes('--json')) process.stdout.write(`${JSON.stringify(findings, null, 2)}\n`);
   else {
     for (const f of findings) console.error(`[drift] ${f.check} ${f.file}:${f.line} ${f.message}`);

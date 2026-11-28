@@ -31,7 +31,10 @@ You are running `/wf verify`, stage 6 of 9: 1·intake → 2·design → 3·slice
 - `record stage-done verify` checks these facts in code, and refuses the end of the stage when one does not hold:
   - A `pass` names `verified-head`, and no code changed after that commit. After a fix commit of Step 7.6, run the checks again and write the new HEAD.
   - Each slice check of the plan is met on that code. Run each one through wf (`step check --run "<command>"`, or `talk job` and `step check --job <id>`), so that wf sees its exit code. A check that implement left as not met needs a new run that passes, or the result is not `pass`.
-  - `accepted-items` names who accepted in `accepted-by`, and the decision store holds that accept: an answer by the person for this slice, or one `verify-accept:<slice>:<item>` entry by a delegate.
+  - `accepted-items` names who accepted in `accepted-by`, and the decision store holds an accept of each item: a `verify-accept:<slice>:<item>` answer by the person or by a delegate, or a decision id of such an answer.
+  - Each runtime-evidence deferral of the slice in the index carries its probe receipt in `probe`, as in a driven verify.
+  - A `pass` agrees with its acceptance counts (`record put` and `record set` refuse the same contradictions).
+  - A `fail`, or a `partial` whose residue is more than its deferrals, routes to `/wf implement`.
 - Use an emulator or a simulator. Do not drive a physical device that `devices.test` of `.ai/sdlc-config.json` does not name.
 - Set the terminal state honestly: `convergence` and `result`.
 - Done when `06-verify-<slice>.md` records the result of every acceptance criterion.

@@ -129,12 +129,65 @@ test('stage-done after verify sets deferred for a partial whose only residue is 
   const f = fixture();
   try {
     verifyRecord(f.dir, 'api', { result: 'partial', convergence: 'not-needed', 'interactive-verification': 'deferred' });
-    setDeferrals(f.dir, [{ slice: 'api', reason: 'no device', 'cleared-by': null }]);
+    setDeferrals(f.dir, [{ slice: 'api', reason: 'no device', 'cleared-by': null, probe: 'adb devices -> none' }]);
     assert.equal(run(['record', 'stage-done', f.root, 'demo', 'verify', 'api']).status, 0);
     assert.equal(rosterOf(f.dir).api, 'deferred');
     // A deferred slice is built: the review routes past it to the next open slice.
     assert.equal(run(['record', 'stage-done', f.root, 'demo', 'review', 'ui']).status, 0);
     assert.equal(frontmatterOfDoc(f.dir, INDEX_NAME)['next-invocation'], '/wf plan demo docs');
+  } finally { f.done(); }
+});
+
+test('stage-done of a hand-run verify refuses a deferral with no probe receipt, and names the probe', () => {
+  const f = fixture();
+  try {
+    verifyRecord(f.dir, 'api', { result: 'partial', convergence: 'not-needed', 'interactive-verification': 'deferred' });
+    setDeferrals(f.dir, [{ slice: 'api', reason: 'no device', 'cleared-by': null, 'clearing-probe': 'adb devices' }]);
+    const r = run(['record', 'stage-done', f.root, 'demo', 'verify', 'api']);
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes("runtime-evidence-deferrals[0] (no device) has no probe receipt"), r.stderr);
+    assert.match(r.stderr, /adb devices/);
+    assert.equal(rosterOf(f.dir).api, 'defined');
+    // A wall that the code owns owes no receipt.
+    setDeferrals(f.dir, [{ slice: 'api', reason: 'no device', 'cleared-by': null, 'wall-ownership': 'code-owned' }]);
+    assert.equal(run(['record', 'stage-done', f.root, 'demo', 'verify', 'api']).status, 0);
+  } finally { f.done(); }
+});
+
+test('stage-done after a failed verify, or a partial with residue beside its deferrals, routes to implement', () => {
+  const f = fixture();
+  try {
+    verifyRecord(f.dir, 'api', { result: 'fail', convergence: 'escalated' });
+    assert.equal(run(['record', 'stage-done', f.root, 'demo', 'verify', 'api']).status, 0);
+    let idx = frontmatterOfDoc(f.dir, INDEX_NAME);
+    assert.equal(idx['next-invocation'], '/wf implement demo api');
+    assert.equal(idx.progress.verify, 'in-progress');
+    // Two ACs unmet and one deferral: one AC is residue, so the slice is not deferred.
+    verifyRecord(f.dir, 'ui', { result: 'partial', convergence: 'converged', 'metric-acceptance-met': 1, 'metric-acceptance-total': 3 });
+    setDeferrals(f.dir, [{ slice: 'ui', reason: 'no device', 'cleared-by': null, probe: 'adb devices -> none' }]);
+    assert.equal(run(['record', 'stage-done', f.root, 'demo', 'verify', 'ui']).status, 0);
+    assert.equal(rosterOf(f.dir).ui, 'in-progress');
+    assert.equal(frontmatterOfDoc(f.dir, INDEX_NAME)['next-invocation'], '/wf implement demo ui');
+    // The same partial whose only unmet AC is the deferral is deferred and goes to review.
+    verifyRecord(f.dir, 'ui', { result: 'partial', convergence: 'converged', 'metric-acceptance-met': 2, 'metric-acceptance-total': 3 });
+    assert.equal(run(['record', 'stage-done', f.root, 'demo', 'verify', 'ui']).status, 0);
+    assert.equal(rosterOf(f.dir).ui, 'deferred');
+    assert.equal(frontmatterOfDoc(f.dir, INDEX_NAME)['next-invocation'], '/wf review demo ui');
+  } finally { f.done(); }
+});
+
+test('record set and stage-done refuse a verify pass that its own acceptance counts contradict', () => {
+  const f = fixture();
+  try {
+    verifyRecord(f.dir, 'api', { result: 'partial', 'metric-acceptance-met': 2, 'metric-acceptance-total': 3 });
+    const r = run(['record', 'set', f.root, 'demo', '06-verify-api', 'result=pass']);
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes("metric-acceptance-met (2) < metric-acceptance-total (3)"), r.stderr);
+    assert.equal(frontmatterOfDoc(f.dir, '06-verify-api.md').result, 'partial');
+    verifyRecord(f.dir, 'api', { result: 'pass', 'metric-acceptance-mock-rung': 1 });
+    const g = run(['record', 'stage-done', f.root, 'demo', 'verify', 'api']);
+    assert.equal(g.status, 1);
+    assert.match(g.stderr, /metric-acceptance-mock-rung is 1/);
   } finally { f.done(); }
 });
 
@@ -149,7 +202,7 @@ test('stage-done after verify sets in-progress for any other outcome', () => {
     assert.equal(rosterOf(f.dir).api, 'in-progress');
     // An open deferral with a failure left after the fix round is not deferred.
     verifyRecord(f.dir, 'ui', { result: 'partial', convergence: 'escalated' });
-    setDeferrals(f.dir, [{ slice: 'ui', 'cleared-by': null }]);
+    setDeferrals(f.dir, [{ slice: 'ui', 'cleared-by': null, probe: 'adb devices -> none' }]);
     run(['record', 'stage-done', f.root, 'demo', 'verify', 'ui']);
     assert.equal(rosterOf(f.dir).ui, 'in-progress');
     verifyRecord(f.dir, 'docs', { result: 'fail', convergence: 'escalated' });

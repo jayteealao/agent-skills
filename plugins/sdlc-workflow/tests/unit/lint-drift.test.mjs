@@ -7,14 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-import { PUBLIC_SKIP, WFDIR_SKIP, checkForm, commentsOf, formsIn, hasStep, headingSlugs, lintDrift, lintWfDir, lintWholeReads, planIdsIn, publicFiles, testTitlesOf } from '../../scripts/lint-drift.mjs';
+import { PUBLIC_SKIP, WFDIR_SKIP, checkForm, commentsOf, formsIn, hasStep, headingSlugs, lintCopies, lintDrift, lintWfDir, lintWholeReads, planIdsIn, publicFiles, testTitlesOf } from '../../scripts/lint-drift.mjs';
 import { loadRegistry } from '../../lib/registry.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reg = loadRegistry(pluginRoot);
 
-test('the tree has no drift', () => {
-  assert.deepEqual(lintDrift(pluginRoot).map((f) => `${f.check} ${f.file}:${f.line} ${f.message}`), []);
+test('the tree has no drift', async () => {
+  assert.deepEqual((await lintDrift(pluginRoot)).map((f) => `${f.check} ${f.file}:${f.line} ${f.message}`), []);
 });
 
 test('forms: a written form fits a form of its key, or the linter says why', () => {
@@ -104,6 +104,24 @@ test('reads: a card that reads a growing store whole is refused; a bounded read 
       'Write `talk.jsonl` by hand.',
     ].join('\n'));
     assert.deepEqual(lintWholeReads(root).map((f) => `${f.file}:${f.line}`), ['skills/wf/reference/a.md:1']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('copies: a driver copy of a lib function or constant that differs is drift', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'sdlc-copies-'));
+  try {
+    mkdirSync(path.join(root, 'lib'));
+    writeFileSync(path.join(root, 'lib', 'm.mjs'), 'export function twice(n) {\n  return n * 2\n}\nexport const MODES = Object.freeze([\'a\', \'b\']);\n');
+    writeFileSync(path.join(root, 'driver.js'), 'function twice(n) {\n  return n * 2\n}\nconst MODES = [\'a\', \'b\']\n');
+    const table = [{ lib: 'lib/m.mjs', driver: 'driver.js', functions: ['twice'], constants: { MODES: 'MODES' } }];
+    assert.deepEqual(await lintCopies(root, table), []);
+    writeFileSync(path.join(root, 'driver.js'), 'function twice(n) {\n  return n + n\n}\nconst MODES = [\'a\']\n');
+    assert.deepEqual((await lintCopies(root, table)).map((f) => f.message), [
+      'the copy of twice differs from lib/m.mjs: copy the lib body',
+      'MODES differs from MODES of lib/m.mjs',
+    ]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

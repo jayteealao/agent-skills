@@ -157,7 +157,7 @@ const byStanding = (by) => typeof by === 'string' && by.startsWith(STANDING_PREF
  */
 export const STANDING_BY = ['standing rule', 'standing default'];
 
-const settledByStanding = (by) => byStanding(by) || STANDING_BY.includes(by);
+export const settledByStanding = (by) => byStanding(by) || STANDING_BY.includes(by);
 
 /**
  * The live entries in a scope, in the order of writing. `by: 'standing'` takes the cases that a

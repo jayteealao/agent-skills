@@ -12,6 +12,7 @@ import { INDEX_NAME, docText, frontmatterOfDoc, listDocs, markSuperseded, readDo
 import { agentFix, refuse } from './fix.mjs';
 import { rosterOf } from './roster-edit.mjs';
 import { syncRosterCopies } from './roster.mjs';
+import { verifyResultProblems } from './verify-gate.mjs';
 
 const SCHEMA_FILE = fileURLToPath(new URL('../schemas/frontmatter.schema.json', import.meta.url));
 
@@ -148,6 +149,11 @@ export function setRecordPaths(dir, name, args, { slug = basename(dir) } = {}) {
       applySet(fm, c);
     }
     for (const k of new Set(changes.map((c) => c.path[0].key))) if (fm[k] == null) delete fm[k];
+    // A verify that says pass agrees with its own acceptance counts, whichever write sets it.
+    if (/^06-verify(-[^.]+)?\.md$/.test(basename(name))) {
+      const bad = verifyResultProblems(fm);
+      if (bad.length) throw refuse(`record set: the verify: ${bad.join('; ')}`, agentFix('Run record set again with the result that the evidence supports (result=partial or result=fail), or evidence each AC first.'));
+    }
   }, { missing: () => refuse(noRecord(name, slug, dir), agentFix('Run the command again with the name of a record of the workflow.')) });
   // A change of the roster, a slice record or the plan index brings the read-only copies of the roster in step.
   if (/^(03-slice(-[^.]+)?|04-plan)\.md$/.test(basename(name))) syncRosterCopies(dir);
