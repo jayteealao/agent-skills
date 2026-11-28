@@ -15,12 +15,19 @@ import {
   isReviewThread, readChecks, readComments, readReviewStamp, reviewPacketsDir, writeReviewStamp,
 } from './design-records.mjs';
 import { pageFingerprint } from './design-state.mjs';
-import { COMPONENTS_FILE, LAYOUT_SHEET, TOKENS_JSON, listScreens, readManifest, screenFile, surfaceDir, undrawnScreen, writeJson } from './design-surface.mjs';
+import { COMPONENTS_FILE, LAYOUT_SHEET, TOKENS_JSON, listScreens, readManifest, screenFile, surfaceDir, undrawnScreen } from './design-surface.mjs';
 import { agentFix, refuse } from './fix.mjs';
+import { writeFileAtomic } from './atomic-write.mjs';
 
 export const REVIEW_SCHEMA = 'sdlc/design-review/v1';
 export const REVIEW_SIZE = 3;
 export const MAX_REVIEW_THREADS = 8;
+/** The most characters of a packet file: a reviewer reads it in one read. */
+export const PACKET_MAX = 20_000;
+/** The most check failures of one screen in a packet: the reviewer leaves them out, so their count is enough past this. */
+const MAX_PACKET_FAILURES = 30;
+/** The fields of a packet, in its table of contents. */
+const PACKET_FIELDS = 'screens[] (key, title, file: the page, states, components[] (key, page: the component page that holds its spec), failures, openThreads), library, viewports, tokens, layout, componentsCss, rules, post';
 const HISTORY = 20;
 const nowIso = (d = new Date()) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
@@ -79,18 +86,20 @@ export function openReviewThreads(root, keys) {
 /** One screen of a packet: its page, states, components with their specs, check failures and open threads. */
 function packetScreen(root, s, fingerprint, failures, library) {
   const html = s.html ?? '';
+  // A component names the page that holds its spec; the reviewer reads the spec there.
   const components = componentsUsed(html).map((key) => {
-    if (!library[key]) return { key, inLibrary: false, page: null, spec: null };
+    if (!library[key]) return { key, inLibrary: false, page: null, spec: false };
     const page = componentFile(root, key);
-    let spec = null;
-    try { spec = componentSpec(readFileSync(page, 'utf8')); } catch { spec = null; }
+    let spec = false;
+    try { spec = Boolean(componentSpec(readFileSync(page, 'utf8'))); } catch { spec = false; }
     return { key, inLibrary: true, page: existsSync(page) ? page : null, spec };
   });
   const seen = new Set();
   const own = failures.filter((f) => f.screen === s.key).map((f) => ({ check: f.check, message: f.message, selector: f.selector ?? null }))
-    .filter((f) => { const k = `${f.check}|${f.message}|${f.selector}`; if (seen.has(k)) return false; seen.add(k); return true; });
+    .filter((f) => { const k = `${f.check}|${f.message}|${f.selector}`; if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, MAX_PACKET_FAILURES);
   const openThreads = readComments(root, s.key).threads.filter((t) => t.open).map((t) => ({
-    id: t.id, author: t.comments[0]?.author ?? 'someone', text: String(t.comments[0]?.text ?? '').slice(0, 600), selector: t.anchor?.selector ?? null,
+    id: t.id, author: t.comments[0]?.author ?? 'someone', text: String(t.comments[0]?.text ?? '').slice(0, 300), selector: t.anchor?.selector ?? null,
   }));
   return { key: s.key, title: s.title ?? s.key, file: screenFile(root, s.key), fingerprint, states: s.states, components, failures: own, openThreads };
 }
@@ -119,22 +128,35 @@ export function reviewPack(root, slug, { size = REVIEW_SIZE, now = new Date() } 
   const at = nowIso(now);
   const base = surfaceDir(root);
   const files = [];
-  const todo = screens.filter((s) => changed.includes(s.key));
-  for (let i = 0; i < todo.length; i += n) {
-    const packet = i / n + 1;
-    const body = {
-      schema: REVIEW_SCHEMA, slug, packet, at,
-      screens: todo.slice(i, i + n).map((s) => packetScreen(root, s, fingerprints[s.key], failures, known)),
-      library,
+  const todo = screens.filter((s) => changed.includes(s.key)).map((s) => packetScreen(root, s, fingerprints[s.key], failures, known));
+  // The library names every component; the page path only of those that the packet's screens use.
+  const bodyOf = (batch) => {
+    const used = new Set(batch.flatMap((s) => s.components.map((c) => c.key)));
+    return {
+      // The table of contents first: the fields of the packet and a line per screen.
+      contents: { fields: PACKET_FIELDS, screens: batch.map((s) => ({ key: s.key, components: s.components.length, failures: s.failures.length, threads: s.openThreads.length })) },
+      schema: REVIEW_SCHEMA, slug, packet: 0, at,
+      screens: batch,
+      library: library.map((c) => (used.has(c.key) ? c : { key: c.key, title: c.title })),
       viewports: m.viewports,
       tokens: join(base, TOKENS_JSON), layout: join(base, LAYOUT_SHEET), componentsCss: join(base, COMPONENTS_FILE),
       rules: REVIEW_RULES,
       post: postForm(root),
     };
-    const file = join(dir, `packet-${packet}.json`);
-    writeJson(file, body);
-    files.push(file);
+  };
+  // Up to `size` screens a packet, and fewer when the packet would pass PACKET_MAX characters.
+  const batches = [];
+  let cur = [];
+  for (const s of todo) {
+    if (cur.length && (cur.length >= n || JSON.stringify(bodyOf([...cur, s])).length > PACKET_MAX)) { batches.push(cur); cur = []; }
+    cur.push(s);
   }
+  if (cur.length) batches.push(cur);
+  batches.forEach((batch, i) => {
+    const file = join(dir, `packet-${i + 1}.json`);
+    writeFileAtomic(file, `${JSON.stringify({ ...bodyOf(batch), packet: i + 1 })}\n`);
+    files.push(file);
+  });
   return { ok: true, slug, nothing: false, packets: files, screens: todo.map((s) => s.key) };
 }
 

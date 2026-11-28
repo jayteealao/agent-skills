@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { addScreen, initSurface, screenFile } from '../../../lib/design-surface.mjs';
 import { addComponent, componentFile } from '../../../lib/design-components.mjs';
 import { addComment, readComments, readReviewStamp, reviewPacketsDir, writeChecks } from '../../../lib/design-records.mjs';
-import { REVIEW_RULES, reviewDone, reviewPack, reviewState } from '../../../lib/design-review.mjs';
+import { PACKET_MAX, REVIEW_RULES, reviewDone, reviewPack, reviewState } from '../../../lib/design-review.mjs';
 import { runDesign } from '../../../lib/design-cli.mjs';
 
 function repo() {
@@ -58,7 +58,9 @@ test('review-pack writes a packet per batch of the changed drawn screens, with w
     assert.deepEqual(r.screens.sort(), ['basket', 'done', 'help', 'pay'], 'the screen that holds the template is left out');
     assert.equal(r.packets.length, 2, 'three screens per packet');
     const p = JSON.parse(readFileSync(r.packets[0], 'utf8'));
-    assert.deepEqual(Object.keys(p).sort(), ['at', 'componentsCss', 'layout', 'library', 'packet', 'post', 'rules', 'schema', 'screens', 'slug', 'tokens', 'viewports']);
+    assert.deepEqual(Object.keys(p).sort(), ['at', 'componentsCss', 'contents', 'layout', 'library', 'packet', 'post', 'rules', 'schema', 'screens', 'slug', 'tokens', 'viewports']);
+    assert.equal(Object.keys(p)[0], 'contents', 'the table of contents comes first');
+    assert.deepEqual(p.contents.screens.map((s) => s.key), p.screens.map((s) => s.key));
     assert.equal(p.screens.length, 3);
     assert.equal(p.rules, REVIEW_RULES);
     assert.match(p.post, /^wf\.mjs design comments add .* <key> --author review:<model> --selector/);
@@ -67,13 +69,36 @@ test('review-pack writes a packet per batch of the changed drawn screens, with w
     assert.equal(resolve(basket.file), resolve(screenFile(root, 'basket')));
     assert.deepEqual(basket.states, ['default', 'empty']);
     assert.deepEqual(basket.components.map((c) => [c.key, c.inLibrary, resolve(c.page)]), [['button', true, resolve(componentFile(root, 'button'))]]);
-    assert.ok(basket.components[0].spec && 'variants' in basket.components[0].spec);
+    assert.equal(basket.components[0].spec, true, 'the packet names the page of the spec, not the spec');
     assert.deepEqual(basket.failures, [{ check: 'contrast', message: 'low', selector: 'p' }], 'one failure per element, not per viewport');
     assert.deepEqual(basket.openThreads.map((t) => [t.author, t.text, t.selector]), [['po', 'Bigger total', '.total']]);
     assert.match(basket.fingerprint, /^[0-9a-f]{16}$/);
     assert.ok(REVIEW_RULES.split('\n').length <= 40, 'the rules stay short');
     assert.throws(() => reviewPack(root, 'w1', { size: 0 }), /--size 0/);
     assert.equal(reviewPack(root, 'w1', { size: 10 }).packets.length, 1);
+  } finally { done(); }
+});
+
+test('review-pack of 40 screens with many failures and threads writes packets that each fit one read', () => {
+  const { root, done } = repo();
+  try {
+    initSurface(root);
+    for (let c = 0; c < 8; c += 1) addComponent(root, `part-${c}`, { title: `Part ${c}` });
+    const keys = Array.from({ length: 40 }, (_, i) => `screen-${i}`);
+    const failures = [];
+    for (const k of keys) {
+      addScreen(root, k, { workflow: 'w1' });
+      const parts = Array.from({ length: 8 }, (_, c) => `<div data-component="part-${c}">x</div>`).join('');
+      writeFileSync(screenFile(root, k), page(`<p>${k}</p>${parts}`));
+      for (let f = 0; f < 40; f += 1) failures.push({ screen: k, viewport: 'phone', state: 'default', check: 'contrast', message: `low contrast on the element number ${f} of the page`, selector: `.row-${f}` });
+      for (let t = 0; t < 1; t += 1) addComment(root, k, { text: 'A long remark about the spacing of the rows. '.repeat(20), author: 'po', anchor: { selector: `.row-${t}` } });
+    }
+    writeChecks(root, { at: new Date().toISOString(), ran: true, screens: keys, failures });
+    const r = reviewPack(root, 'w1', { size: 10 });
+    const sizes = r.packets.map((f) => readFileSync(f, 'utf8').length);
+    assert.ok(sizes.every((n) => n <= PACKET_MAX), `packet sizes ${sizes.join(', ')}`);
+    const all = r.packets.flatMap((f) => JSON.parse(readFileSync(f, 'utf8')).screens.map((s) => s.key));
+    assert.deepEqual(all.sort(), [...keys].sort(), 'every changed screen is in one packet');
   } finally { done(); }
 });
 

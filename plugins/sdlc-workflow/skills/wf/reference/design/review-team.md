@@ -10,11 +10,11 @@ A team of small reviewers reads each changed screen against the tokens and the c
 
 ## Run the team
 
-1. Run `<wf> design review-pack <root> <slug>`. It prints the file of each packet: a batch of changed screens, with the page of each screen, the components it uses and their specs, the token model, the deterministic failures, the open threads, the rules of the review and the command that posts a finding. When it prints `review: nothing changed since the last review`, skip to step 5.
+1. Run `<wf> design review-pack <root> <slug>`. It prints the file of each packet: a batch of changed screens under 20,000 characters, with a table of contents (`contents`) first, the page of each screen, the components it uses and the page of each spec, the token model, the deterministic failures, the open threads, the rules of the review and the command that posts a finding. When it prints `review: nothing changed since the last review`, skip to step 5.
 2. Start one sub-agent for each packet, in waves, at the **summary** tier of [_subagents.md](../_subagents.md) (the smallest model of the host). Give each sub-agent this prompt, with the packet file in it, and nothing else:
 
    ```
-   You review design screens against a design system. Read the packet file <packet file> whole: it names the screen pages, the component pages and specs, the token model (tokens.json), layout.css, components.css, the rules of the review, and the command that posts a finding. Read each file that it names. Follow the rules of the packet exactly. Post each finding with the command of the packet, with --author review:<your model name>. Do not edit any file. Reply with one line per screen: the screen key and the number of threads that you posted.
+   You review design screens against a design system. Read the packet file <packet file>: its `contents` field lists its fields and screens. It names the screen pages, the component pages that hold the specs, the token model (tokens.json), layout.css, components.css, the rules of the review, and the command that posts a finding. Read each file that it names. Follow the rules of the packet exactly. Post each finding with the command of the packet, with --author review:<your model name>. Do not edit any file. Reply with one line per screen: the screen key and the number of threads that you posted.
    ```
 
    A host with no sub-agent tool runs the packets itself, one after the other, with the same prompt.
