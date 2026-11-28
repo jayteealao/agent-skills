@@ -193,8 +193,9 @@ export const MAX_FIX_ROUNDS = 3;
 
 /**
  * The fix rounds of the current run of a slice: each commit at which a slice check was recorded
- * not met, after `since` (the time the run started; all rows when null). A round is a commit, so
- * two checks that failed at one commit are one round.
+ * not met after the first such commit, from `since` (the time the run started; all rows when
+ * null). The first red is the finding, not a round. A round is a commit, so two checks that
+ * failed at one commit are one round.
  */
 export function fixRounds(dir, slice, since = null) {
   const from = since ? Date.parse(since) : NaN;
@@ -204,5 +205,5 @@ export function fixRounds(dir, slice, since = null) {
     if (Number.isFinite(from) && !(Date.parse(r.at ?? '') >= from)) continue;
     shas.add(String(r.sha ?? r.at ?? ''));
   }
-  return shas.size;
+  return Math.max(0, shas.size - 1);
 }

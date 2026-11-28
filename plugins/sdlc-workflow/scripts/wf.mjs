@@ -542,7 +542,7 @@
  *             Example: wf.mjs control show . demo
  *   step     start <root> <slug> <slice> <n> [--title t]
  *             Example: wf.mjs step start . demo api 3 --title "add the route"
- *   step     done <root> <slug> <slice> <n> (--sha s|HEAD | --no-change)
+ *   step     done <root> <slug> <slice> <n> (--sha s|HEAD | --no-change) [--no-start]
  *             Example: wf.mjs step done . demo api 3 --sha HEAD
  *   step     check <root> <slug> <slice> [--name n (--run "<command>" | --job <id> |
  *                --result not-met|not-run [--sha s|HEAD]) [--optional] [--note t]
@@ -1440,6 +1440,15 @@ export function runStep(pos, opt) {
   if (!slice) throw usage(`step ${verb}: <slice> is required`);
   // The same step command with other arguments, for the fix line of a refusal.
   const again = (v, s, tail = '') => `wf.mjs step ${v} ${word(root)} ${word(slug)} ${word(s)}${tail}`;
+  // Three fix rounds that left a slice check failing: a fourth is not a fix, the plan is wrong. It
+  // is refused where it happens: at the start or the end of a step, and at the check that fails again.
+  const refuseFourthRound = (v) => {
+    const all = readSteps(dir).filter((r) => r.slice === slice);
+    const lastEnd = all.map((r, i) => (r.event === 'complete' || r.event === 'retry' ? i : -1)).filter((i) => i >= 0).at(-1) ?? -1;
+    const runStart = all.slice(lastEnd + 1).find((r) => r.event === 'start')?.at ?? null;
+    const rounds = runStart ? fixRounds(dir, slice, runStart) : 0;
+    if (rounds >= MAX_FIX_ROUNDS) throw refuse(`step ${v}: route back: ${rounds} fix rounds of ${slice} left a slice check failing (the limit is ${MAX_FIX_ROUNDS})`, agentFix(`Stop the implement with step stop --reason "${MAX_FIX_ROUNDS} fix rounds failed", and route back to plan with what the checks showed.`, again('stop', slice, ` --reason "${MAX_FIX_ROUNDS} fix rounds failed"`)));
+  };
   if (['start', 'done', 'complete'].includes(verb)) {
     const refused = sliceRefusal(dir, slug, slice);
     const one = refused && /its one slice is (\S+)$/.exec(refused)?.[1];
@@ -1474,6 +1483,10 @@ export function runStep(pos, opt) {
       sha = j.head;
       result = j.exit === 0 ? 'met' : 'not-met';
     } else if (opt.run) {
+      // A check that wf runs here is recorded at HEAD: code that is not committed is in no commit of the slice.
+      const diff = spawnSync('git', ['-C', checkout, 'diff', '--name-only', 'HEAD', '--', '.', ':!.ai'], { encoding: 'utf8', windowsHide: true });
+      const dirty = diff.status === 0 ? diff.stdout.split(/\r?\n/).filter(Boolean).filter((f) => !isProse(f)) : [];
+      if (dirty.length) throw refuse(`step check: the checkout has code that is not committed (${dirty.slice(0, 3).join(', ')}${dirty.length > 3 ? `, and ${dirty.length - 3} more` : ''}), and a check is recorded at HEAD`, agentFix('Commit the work of the slice, then run step check --run again.'));
       const before = gitRevParse(checkout, 'HEAD');
       const logDir = join(runRoot(projectRoot), SUITE_LOG_DIR);
       mkdirSync(logDir, { recursive: true });
@@ -1489,6 +1502,8 @@ export function runStep(pos, opt) {
       resolve: (name) => gitRevParse(checkout, name),
       isAncestor: (base, tip) => spawnSync('git', ['-C', checkout, 'merge-base', '--is-ancestor', base, tip], { windowsHide: true }).status === 0,
     });
+    // A red after the last fix round that the limit allows: the row stays, and the implement routes back.
+    if (row.result === 'not-met') refuseFourthRound('check');
     out(opt.json ? row : [checkLine(row), ...(proof && proof.exit !== 0 ? [`output: ${proof.log}`] : [])].join('\n'));
     return 0;
   }
@@ -1534,13 +1549,18 @@ export function runStep(pos, opt) {
     complete,
   };
   if (!rows[verb]) throw usage(`step: unknown verb ${verb}`);
-  // Three fix rounds that left a slice check failing: a fourth is not a fix, the plan is wrong.
-  if (verb === 'start') {
-    const all = readSteps(dir).filter((r) => r.slice === slice);
-    const lastEnd = all.map((r, i) => (r.event === 'complete' || r.event === 'retry' ? i : -1)).filter((i) => i >= 0).at(-1) ?? -1;
-    const runStart = all.slice(lastEnd + 1).find((r) => r.event === 'start')?.at ?? null;
-    const rounds = runStart ? fixRounds(dir, slice, runStart) : 0;
-    if (rounds >= MAX_FIX_ROUNDS) throw refuse(`step start: route back: ${rounds} fix rounds of ${slice} left a slice check failing (the limit is ${MAX_FIX_ROUNDS})`, agentFix('Stop the implement with step stop --reason "three fix rounds failed", and route back to plan with what the checks showed.', again('stop', slice, ' --reason "three fix rounds failed"')));
+  if (verb === 'start' || verb === 'done') {
+    // A step is a step of the plan, and a done follows its start.
+    const w = where();
+    if (!Number.isInteger(step) || (w.steps.length && !w.steps.some((s) => s.n === step))) throw refuse(`step ${verb}: ${n ?? '(no n)'} is not a step of the plan of ${slice}; its steps are ${w.steps.map((s) => s.n).join(', ') || 'none'}`, agentFix('Run the command again with the number of a step of the plan.'));
+    if (verb === 'done' && !opt['no-start']) {
+      const run = readSteps(dir).filter((r) => r.slice === slice);
+      const from = run.map((r, i) => (r.event === 'complete' ? i + 1 : 0)).reduce((a, b) => Math.max(a, b), 0);
+      if (!run.slice(from).some((r) => r.event === 'start' && r.step === step)) throw refuse(`step done: step ${step} of ${slice} has no start`, agentFix(`Record the start first (step start), or run step done again with --no-start when the step was done before its start was recorded.`, again('start', slice, ` ${step}`)));
+    }
+    // An implement that hard-stopped SPLIT_AFTER_STOPS times waits for the person: split the slice, or try again.
+    if (verb === 'start' && w.splitQuestion) throw refuse(`step start: the implement of ${slice} hard-stopped ${w.hardStops} times: the person decides whether to split the slice`, agentFix('Hold the question for the person with decide hold. On a split, run slice split; when the person says to try again, run step retry, then start the step.', again('retry', slice)));
+    refuseFourthRound(verb);
   }
   const line = appendStep(dir, rows[verb]());
   // The progress record follows the step of the slice.

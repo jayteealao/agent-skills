@@ -112,3 +112,50 @@ test('an accept of failing items is in the decision store, under the name that t
     assert.deepEqual(f.gate().blocking, []);
   } finally { f.done(); }
 });
+
+const red = (f) => check(f, '--name', 'tests', '--run', `"${process.execPath}" -e "process.exit(1)"`);
+
+test('fix rounds count from the first red, and the red after the third round is refused at step check', () => {
+  const f = fixture();
+  try {
+    assert.equal(f.cli('step', 'start', f.root, 'demo', 'api', '1').status, 0);
+    assert.equal(red(f).status, 0, 'the first red is the finding');
+    for (const n of [2, 3]) {
+      f.commit('src/a.js', `export const a = ${n};\n`, `fix ${n}`);
+      assert.equal(red(f).status, 0, `round ${n - 1}`);
+    }
+    f.commit('src/a.js', 'export const a = 4;\n', 'fix 4');
+    const r = red(f);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /step check: route back: 3 fix rounds of api left a slice check failing \(the limit is 3\)/);
+    assert.match(f.cli('step', 'done', f.root, 'demo', 'api', '1', '--sha', 'HEAD').stderr, /step done: route back: 3 fix rounds/);
+  } finally { f.done(); }
+});
+
+test('step check --run refuses code that is not committed', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'src', 'a.js'), 'export const a = 9;\n');
+    const r = check(f, '--name', 'tests', '--run', `"${process.execPath}" -e "process.exit(0)"`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /the checkout has code that is not committed \(src\/a\.js\)/);
+  } finally { f.done(); }
+});
+
+test('a step is a step of the plan, a done follows its start, and two hard-stops wait for the person', () => {
+  const f = fixture();
+  try {
+    assert.match(f.cli('step', 'start', f.root, 'demo', 'api', '7').stderr, /7 is not a step of the plan of api; its steps are 1/);
+    assert.match(f.cli('step', 'done', f.root, 'demo', 'api', '1', '--no-change').stderr, /step done: step 1 of api has no start/);
+    assert.equal(f.cli('step', 'done', f.root, 'demo', 'api', '1', '--no-change', '--no-start').status, 0);
+    for (let i = 0; i < 2; i += 1) {
+      assert.equal(f.cli('step', 'start', f.root, 'demo', 'api', '1').status, 0);
+      assert.equal(f.cli('step', 'stop', f.root, 'demo', 'api', '--reason', 'the build breaks').status, 0);
+    }
+    const r = f.cli('step', 'start', f.root, 'demo', 'api', '1');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /hard-stopped 2 times: the person decides whether to split the slice/);
+    assert.equal(f.cli('step', 'retry', f.root, 'demo', 'api').status, 0);
+    assert.equal(f.cli('step', 'start', f.root, 'demo', 'api', '1').status, 0);
+  } finally { f.done(); }
+});

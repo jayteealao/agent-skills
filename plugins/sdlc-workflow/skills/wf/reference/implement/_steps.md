@@ -20,7 +20,7 @@ The step record is `<wf-dir>/steps.jsonl`. Only `wf.mjs step` writes it. Use it 
    - `gate`: a gate of the plan stops the run, as the plan says.
    - `question`: the step needs an answer of the person.
 
-   Only `fail` stops count. After 2 `fail` stops of one slice, `step where` says to ask the person to split the slice instead of a third run. On a yes, cut it with `slice split` ([../slice.md](../slice.md)): a slice whose run of steps is stopped can be cut; the part named after it keeps what is built, and the new parts take the criteria that are not built yet. `step retry` clears the count.
+   Only `fail` stops count. After 2 `fail` stops of one slice, `step start` refuses a third run until the person decides: hold the question to split the slice. On a yes, cut it with `slice split` ([../slice.md](../slice.md)): a slice whose run of steps is stopped can be cut; the part named after it keeps what is built, and the new parts take the criteria that are not built yet. `step retry` clears the count.
 5. After the final commit of the slice (step 12), run `<wf> step complete "<projectRoot>" <slug> <slice-slug> --sha HEAD`. It refuses while a plan step is open. When a step must stay undone, name it: `--skip <n>,<n> --reason "<why>"`. The steps table shows it as `skipped`.
 
 A slice that is complete starts again at step 1 when a later stage sends it back with the same plan. A slice whose plan changed starts at the next step that `step where` names.

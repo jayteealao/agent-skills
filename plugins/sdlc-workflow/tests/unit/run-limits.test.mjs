@@ -132,7 +132,7 @@ test('rung 6: the issues carried into a packet reach the talk of its workflow on
   } finally { f.done(); }
 });
 
-test('fix rounds: each commit at which a slice check failed is one round', () => {
+test('fix rounds: each commit after the first at which a slice check failed is one round', () => {
   const f = workflow();
   try {
     const rows = [
@@ -143,8 +143,8 @@ test('fix rounds: each commit at which a slice check failed is one round', () =>
       { at: '2026-11-26T00:00:00Z', slice: 'a', name: 'unit', result: 'not-met', sha: 's0' },
     ];
     writeFileSync(path.join(f.dir, CHECKS), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
-    assert.equal(fixRounds(f.dir, 'a', '2026-11-27T00:00:00Z'), 2);
-    assert.equal(fixRounds(f.dir, 'a'), 3);
+    assert.equal(fixRounds(f.dir, 'a', '2026-11-27T00:00:00Z'), 1);
+    assert.equal(fixRounds(f.dir, 'a'), 2);
   } finally { f.done(); }
 });
 
