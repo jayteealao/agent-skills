@@ -4,9 +4,10 @@
 // event to answers.jsonl (lib/answers.mjs), and `grantConsent` writes the consent into the index
 // only when that event exists and its answer is a yes. A work packet workflow also runs under
 // the consent of its list: the workflow that holds the packet file.
-import { findAnswer, norm } from './answers.mjs';
+import { findAnswer, norm, readAnswerEvents } from './answers.mjs';
 import { INDEX_NAME, frontmatterOfDoc, setFields } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
+import { answerSession, requirePerson } from './person-proof.mjs';
 
 export const CONSENT_FIELD = 'model-invocation';
 
@@ -35,9 +36,16 @@ export function listOf(index) {
   return m ? m[1] : null;
 }
 
-const granted = (index) => {
+/**
+ * The consent of an index, when the answer log of this machine holds the answer that granted it:
+ * a field that an agent wrote by hand grants nothing.
+ */
+const granted = (projectRoot, index, slug) => {
   const c = index?.[CONSENT_FIELD];
-  return c && typeof c === 'object' && c.granted === true ? c : null;
+  if (!c || typeof c !== 'object' || c.granted !== true || !c['answered-at']) return null;
+  const logged = readAnswerEvents(projectRoot).some((ev) => ev.at === c['answered-at'] && ev.session
+    && (ev.questions ?? []).some((q) => isConsentQuestion(q.question, slug) && /^\s*yes\b/i.test(String(q.answer ?? ''))));
+  return logged ? c : null;
 };
 
 /**
@@ -47,10 +55,10 @@ const granted = (index) => {
 export function checkConsent(projectRoot, slug) {
   const index = frontmatterOfDoc(workflowDir(projectRoot, slug), INDEX_NAME);
   if (!index) return { ok: false, via: null, consent: null, reason: `no workflow ${slug}` };
-  const own = granted(index);
+  const own = granted(projectRoot, index, slug);
   if (own) return { ok: true, via: slug, consent: own };
   const list = listOf(index);
-  const of = list ? granted(frontmatterOfDoc(workflowDir(projectRoot, list), INDEX_NAME)) : null;
+  const of = list ? granted(projectRoot, frontmatterOfDoc(workflowDir(projectRoot, list), INDEX_NAME), list) : null;
   if (of) return { ok: true, via: list, consent: of };
   return { ok: false, via: null, consent: null, reason: 'no consent recorded', question: consentQuestion(list ?? slug), for: list ?? slug };
 }
@@ -60,7 +68,9 @@ export function checkConsent(projectRoot, slug) {
  * question. Without that event, or with an answer that is not a yes, nothing is written. After a
  * revoke, only an answer given after the revoke counts: an older yes does not grant it again.
  */
-export function grantConsent(projectRoot, slug, { since = null, now = new Date() } = {}) {
+export function grantConsent(projectRoot, slug, { since = null, now = new Date(), env = process.env } = {}) {
+  // The answer counts only when this session's question tool logged it.
+  const bound = answerSession('grant consent', env);
   const dir = workflowDir(projectRoot, slug);
   const index = frontmatterOfDoc(dir, INDEX_NAME);
   if (!index) return { ok: false, reason: `no workflow ${slug}` };
@@ -68,7 +78,7 @@ export function grantConsent(projectRoot, slug, { since = null, now = new Date()
   const revokedAt = Date.parse(index[CONSENT_FIELD]?.['revoked-at'] ?? '');
   const after = Number.isFinite(revokedAt) ? new Date(revokedAt + 1).toISOString() : null;
   const from = since && after ? (Date.parse(since) > Date.parse(after) ? since : after) : (since ?? after);
-  const answer = findAnswer(projectRoot, (text) => isConsentQuestion(text, slug), { since: from });
+  const answer = findAnswer(projectRoot, (text) => isConsentQuestion(text, slug), { since: from, ...bound });
   if (!answer) return { ok: false, reason: 'no answer event for the consent question', question };
   // A yes with a condition ("yes, but ask me before implement") is not the consent.
   if (!/^\s*yes\b/i.test(answer.answer) || /\b(but|only|except|unless|ask|before|not|until|first)\b/i.test(answer.answer)) return { ok: false, reason: `the person answered: ${answer.answer}`, question };
@@ -81,7 +91,8 @@ export function grantConsent(projectRoot, slug, { since = null, now = new Date()
  * Withdraw the consent of `slug`. The index keeps when, so that the yes answer that granted it
  * cannot grant it again: a new grant needs an answer given after this time.
  */
-export function revokeConsent(projectRoot, slug, { now = new Date() } = {}) {
+export function revokeConsent(projectRoot, slug, { now = new Date(), env = process.env } = {}) {
+  requirePerson('revoke consent', { env });
   const dir = workflowDir(projectRoot, slug);
   if (!frontmatterOfDoc(dir, INDEX_NAME)) return { ok: false, reason: `no workflow ${slug}` };
   setFields(dir, INDEX_NAME, { [CONSENT_FIELD]: { granted: false, 'revoked-at': now.toISOString() } });

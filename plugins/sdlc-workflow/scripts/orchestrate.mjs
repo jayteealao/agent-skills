@@ -50,6 +50,7 @@ import { fileURLToPath } from 'node:url';
 
 import { appendRecord, writeFileAtomic } from '../lib/atomic-write.mjs';
 import { addDecision, answeredBy, decisionsOf, isLive } from '../lib/decisions.mjs';
+import { personOnly } from '../lib/actor.mjs';
 import { withFileLock } from '../lib/file-lock.mjs';
 import { OPEN_STATUSES, readLedger } from '../lib/findings.mjs';
 import { agentFix, failureOf, fixLines, personFix, refuse, withFix } from '../lib/fix.mjs';
@@ -225,6 +226,8 @@ function contractCmd(root, slug, [action, a], f) {
     });
   }
   if (action === 'design') {
+    // The approval of a design is the person's: the proof comes before any change of the state.
+    personOnly('record an approval');
     const checklist = readJsonFile(f.checklist, 'match checklist');
     return update(root, slug, (s) => {
       if (!s.contract) throw refuse(`${slug} has no contract`, agentFix('Run contract put first.'));
@@ -234,6 +237,7 @@ function contractCmd(root, slug, [action, a], f) {
     });
   }
   if (action === 'approve') {
+    personOnly('record an approval');
     const oneUnit = f['one-unit'] == null ? null : /^(yes|true)$/i.test(str(f['one-unit']));
     const out = update(root, slug, (s) => {
       if (!s.contract) throw refuse(`${slug} has no contract`, agentFix('Run contract put first.'));
@@ -259,6 +263,7 @@ function changeCmd(root, slug, [action, a], f) {
     });
   }
   if (action === 'approve' || action === 'refuse') {
+    personOnly('record an approval');
     const accept = action === 'approve';
     const out = update(root, slug, (s) => {
       if (!s.contract) throw refuse(`${slug} has no contract`, agentFix('Run contract put first.'));
@@ -298,6 +303,7 @@ function holdCmd(root, slug, [id], f) {
 const heldCommand = (root, slug, id, question) => `node "${WF_WRAPPER}" decide hold "${root}" ${slug} --key ${id} --question "${str(question).replace(/"/g, '\\"')}" --stage orchestrate`;
 
 function answerCmd(root, slug, [id], f) {
+  personOnly('record an entry by the person');
   const out = update(root, slug, (s) => {
     needApproved(s, root, slug);
     s.contract = answerHeld(s.contract, id, { words: f.words, drop: Boolean(f.drop), now: nowIso() });
@@ -823,6 +829,7 @@ function agentsCmd(root, slug, [action], f) {
     if (REFUSED_MODEL_RE.test(model)) errors.push(`${id}: a Fable-class or Mythos-class model is never an agent of a run`);
     else if (!['host', 'claude', 'codex', 'pi'].includes(program) || !modelEntry(tiers, model)) errors.push(`${id}: not an id of the roster`);
   }
+  personOnly('record an entry by the person');
   if (errors.length) throw refuse(`agents allow has ${errors.length} error(s):\n${errors.join('\n')}`, agentFix('Use the ids that roster prints, then run agents allow again.', line(root, slug, 'roster')));
   const out = update(root, slug, (s) => {
     s.run.agents = { allowed: ids, words: str(f.words), at: nowIso() };

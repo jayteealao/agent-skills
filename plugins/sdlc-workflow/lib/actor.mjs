@@ -2,25 +2,30 @@
 //
 // A launcher that starts each agent as its own process (the Codex driver, an orchestrate builder
 // or validator) sets WF_ACTOR in the environment of that process. On a host whose sub-agents
-// share the process of the session, a hook refuses the same commands for a sub-agent
-// (hooks/pre-tool-use-all.mjs). The session of the person has no WF_ACTOR.
+// share the process of the session, a hook refuses the same commands for a sub-agent early
+// (hooks/person-guard.mjs). No WF_ACTOR proves nothing: a write in the name of the person needs
+// the proof of lib/person-proof.mjs, checked in the handler.
 //
 // An agent of a run writes nothing in the name of the person: no entry by the person, no steer,
 // no approval, no rule of the project, no standing answer. It holds the question and waits.
 import { readFileSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
-import { agentFix, refuse } from './fix.mjs';
+import { basename, isAbsolute, resolve } from 'node:path';
+import { requirePerson } from './person-proof.mjs';
+import { BOOLEAN_FLAGS } from './cli-flags.mjs';
+import { commandAt, segmentsOf } from './shell-words.mjs';
 
 export const ACTOR_ENV = 'WF_ACTOR';
 
-/** The name of the agent that runs this process, or null in the session of the person. */
+/** The name of the agent that runs this process, or null when none is named. */
 export const callerActor = (env = process.env) => String(env[ACTOR_ENV] ?? '').trim() || null;
 
-/** Refuse `what` (for example "write a steer") when an agent of a run runs the command. */
-export function personOnly(what, env = process.env) {
-  const actor = callerActor(env);
-  if (!actor) return;
-  throw refuse(`${actor} is an agent of a run: it does not ${what} in the name of the person`, agentFix('Hold the question for the person with decide hold and wait for the answer with decide wait. For a choice of your own, record it with --by stage or --by delegate. For another agent, post in the talk.'));
+/**
+ * Refuse `what` (for example "write a steer") unless the person is proven: an agent of a run is
+ * refused, and so is a caller with no proof (lib/person-proof.mjs). `opts.witness` is a check of
+ * the answer log of the session (or true when the handler checked it itself).
+ */
+export function personOnly(what, env = process.env, opts = {}) {
+  return requirePerson(what, { env, ...opts });
 }
 
 /**
@@ -34,29 +39,84 @@ function personInFile(path, cwd) {
   } catch {
     return 'record entries from a file that cannot be read before the command runs (write the file in an earlier call)';
   }
-  const list = Array.isArray(entries) ? entries : [entries];
+  const list = Array.isArray(entries) ? entries : entries?.answers ?? entries?.decisions ?? [entries];
   if (list.some((e) => e?.by === 'person')) return 'record an entry by the person';
   if (list.some((e) => e?.kind === 'steer' || e?.kind === 'approval')) return 'write a steer or an approval';
   return null;
 }
 
-/** The commands of wf that only the session of the person runs, as one test of a shell command line. */
+// The operations of the person, by their words (the script of a sibling first), and what each does.
+const PERSON_OPS = [
+  ['rule add', 'change a rule of the project'], ['rule adopt', 'change a rule of the project'], ['rule end', 'change a rule of the project'],
+  ['report decide', 'decide what to build'],
+  ['standing set', 'set a standing answer'], ['standing clear', 'clear a standing answer'], ['standing decline', 'decline a standing answer'],
+  ['consent grant', 'grant consent'], ['consent revoke', 'revoke consent'],
+  ['design approve', 'record an approval'], ['design waive', 'waive a design check'],
+  ['decide import', 'import the old answer logs'],
+  ['campaign skip', 'skip a packet'], ['campaign unskip', 'skip a packet'], ['campaign ahead', 'skip a packet'], ['campaign digest', 'record an approval'],
+  ['orchestrate contract approve', 'record an approval'], ['orchestrate contract design', 'record an approval'],
+  ['orchestrate change approve', 'record an approval'], ['orchestrate change accept', 'record an approval'], ['orchestrate change refuse', 'record an approval'],
+  ['orchestrate answer', 'record an entry by the person'], ['orchestrate agents', 'record an entry by the person'],
+  ['prototype exit', 'end a prototype'],
+];
+
+const SCRIPT = /(?:^|[\\/])(wf|campaign|orchestrate|prototype)\.mjs$/;
+
+/** The positional words and the flags of the words after a script. */
+function argvOf(words) {
+  const pos = [];
+  const flags = {};
+  for (let k = 0; k < words.length; k += 1) {
+    const t = words[k].text;
+    const m = /^--([\w-]+)(?:=(.*))?$/.exec(t);
+    if (!m || words[k].quoted) { pos.push(t); continue; }
+    if (m[2] !== undefined) { flags[m[1]] = m[2]; continue; }
+    if (BOOLEAN_FLAGS.has(m[1]) || k + 1 >= words.length || /^--/.test(words[k + 1].text)) { flags[m[1]] = true; continue; }
+    flags[m[1]] = words[k + 1].text;
+    k += 1;
+  }
+  return { pos, flags };
+}
+
+/** What one call of a wf script does in the name of the person, or null. */
+function personOpOf(script, args, cwd) {
+  const { pos, flags } = argvOf(args);
+  const words = [...(script === 'wf' ? [] : [script]), ...pos].map((w) => w.toLowerCase());
+  const said = words.join(' ');
+  if (said.startsWith('decide add')) {
+    if (flags.by === 'person') return 'record an entry by the person';
+    if (flags.kind === 'steer' || flags.kind === 'approval') return 'write a steer or an approval';
+    if (flags.replaces) return 'replace an entry';
+    if (typeof flags.file === 'string') return personInFile(flags.file, cwd);
+    return null;
+  }
+  const hit = PERSON_OPS.find(([op]) => said === op || said.startsWith(`${op} `));
+  return hit ? hit[1] : null;
+}
+
+/**
+ * The commands of wf that only the session of the person runs, read from a shell command line:
+ * each command whose program is node and whose script is wf.mjs or a sibling script (or a shell
+ * variable that names one: `node $wf`). A command that only mentions the words is not one. This
+ * is an early message for a sub-agent; the handlers hold the rule.
+ */
 export function personOnlyCommand(command, { cwd } = {}) {
-  const c = String(command ?? '');
-  // A wf script by its name, or by a shell variable that an earlier command set (node $wf ...).
-  if (!/\b(wf|campaign|orchestrate)\.mjs\b/.test(c) && !/\bnode(?:\.exe)?\s+["']?\$(?:env:)?\{?[A-Za-z_]/.test(c)) return null;
-  if (/\bdecide\s+add\b/.test(c) && /--by[=\s]+["']?person\b/.test(c)) return 'record an entry by the person';
-  if (/\bdecide\s+add\b/.test(c) && /--kind[=\s]+["']?(steer|approval)\b/.test(c)) return 'write a steer or an approval';
-  // decide add --file: the entries are in the file, so the test reads it.
-  const file = /\bdecide\s+add\b/.test(c) && c.match(/--file[=\s]+(?:"([^"]+)"|'([^']+)'|(\S+))/);
-  if (file) {
-    const what = personInFile(file[1] ?? file[2] ?? file[3], cwd);
+  for (const seg of segmentsOf(command)) {
+    const words = seg.filter((w) => !w.redirect);
+    const at = commandAt(words);
+    const prog = words[at];
+    if (!prog || !/^node(?:\.exe)?$/i.test(basename(prog.text.replace(/\\/g, '/')))) continue;
+    // The script: the first word after node's own flags.
+    let k = at + 1;
+    while (k < words.length && /^-/.test(words[k].text)) k += 1;
+    const scriptWord = words[k];
+    if (!scriptWord) continue;
+    const m = SCRIPT.exec(scriptWord.text.replace(/\\/g, '/'));
+    const script = m ? m[1] : scriptWord.variable || /^\$/.test(scriptWord.text) ? 'wf' : null;
+    if (!script) continue;
+    const what = personOpOf(script, words.slice(k + 1), cwd);
     if (what) return what;
   }
-  if (/\brule\s+(add|adopt|end)\b/.test(c)) return 'change a rule of the project';
-  if (/\breport\s+decide\b/.test(c)) return 'decide what to build';
-  if (/\bstanding\s+set\b/.test(c)) return 'set a standing answer';
-  if (/\bconsent\s+grant\b/.test(c)) return 'grant consent';
-  if (/\bcontract\s+approve\b|\bdigest\b|\bchange\s+(accept|refuse)\b/.test(c) && /\b(campaign|orchestrate)\.mjs\b/.test(c)) return 'record an approval';
   return null;
 }
+

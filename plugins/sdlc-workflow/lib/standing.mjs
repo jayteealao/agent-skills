@@ -160,6 +160,7 @@ export function setStanding(root, key, { answer, question, by } = {}) {
 /** Remember that the person declined the offer for a key: it is not offered again. */
 export function declineStanding(root, key) {
   knownKey(key, 'decline');
+  personOnly('decline a standing answer');
   const at = nowIso();
   writeStanding(root, (s) => { s.declined[key] = { at }; });
   return { key, declined: { at } };
@@ -168,6 +169,7 @@ export function declineStanding(root, key) {
 /** Remove the standing answer of a key and its declined offer. */
 export function clearStanding(root, key) {
   knownKey(key, 'clear');
+  personOnly('clear a standing answer');
   return writeStanding(root, (s) => {
     const had = Boolean(s.rules[key] || s.declined[key]);
     delete s.rules[key];

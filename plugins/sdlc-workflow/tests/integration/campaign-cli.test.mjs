@@ -19,6 +19,10 @@ import { mergeRun, writeLedger } from '../../lib/findings.mjs';
 import { linkProject } from '../../lib/records-sync.mjs';
 import { workflowsRoot } from '../../lib/records-root.mjs';
 import { commitIdentity, gitSteps, whereOf } from '../../lib/steps.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The skip, ahead and digest answers and the steers of the walk are the person's.
+actAsPerson();
 
 const SRC = 'brainstorm-demo';
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -136,7 +140,7 @@ test('6.1 and 6.2: the serial walk opens, starts, builds and closes each packet;
     const refused = run(['done', root, SRC, 'engine']);
     assert.equal(refused.ok, false);
     assert.match(refused.error, /not approved/);
-    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'd-one', answer: 'approved', question: 'fine for now' });
+    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'd-one', answer: 'approved', by: 'person', question: 'fine for now' });
 
     // The trunk moves while the packet is built: done merges it in.
     git(root, 'switch', '-q', 'main');
@@ -211,7 +215,7 @@ test('delegate mode: the next packet starts while a built packet waits on its fi
     assert.equal(st.waiting, undefined);
 
     // The run takes the recommended option: the next packet starts, and the engine waits.
-    addDecision(wf(root, 'demo-engine'), { kind: 'steer', key: 'run-decisions', question: 'q', answer: 'Take the recommended option and show me each one at the end' });
+    addDecision(wf(root, 'demo-engine'), { kind: 'steer', key: 'run-decisions', question: 'q', answer: 'Take the recommended option and show me each one at the end', by: 'person' });
     st = run(['status', root, SRC]);
     assert.deepEqual([st.current.key, st.current.step], ['api', 'open']);
     assert.deepEqual(st.waiting.map((w) => [w.key, w.step, w.rows.map((r) => r.key)]), [['engine', 'fidelity', ['d-one']]]);
@@ -223,7 +227,7 @@ test('delegate mode: the next packet starts while a built packet waits on its fi
     git(root, 'commit', '-qm', 'api');
 
     // The person approves the row later: done keeps the end branch at the built commit.
-    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'd-one', answer: 'approved', question: 'fine' });
+    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'd-one', answer: 'approved', by: 'person', question: 'fine' });
     const done = run(['done', root, SRC, 'engine']);
     assert.equal(done.ok, true, JSON.stringify(done));
     assert.equal(git(root, 'rev-parse', `packets/${SRC}--engine`), engineEnd);
@@ -249,7 +253,7 @@ test('status says what to ask now and what waits: no driver, a running driver, -
     assert.equal(run(['open', root, SRC, 'engine']).ok, true);
     run(['land', root, SRC]);
     assert.equal(run(['start', root, SRC, 'engine']).ok, true);
-    addDecision(wf(root, 'demo-engine'), { kind: 'steer', key: 'run-decisions', question: 'q', answer: 'Take the recommended option and show me each one at the end' });
+    addDecision(wf(root, 'demo-engine'), { kind: 'steer', key: 'run-decisions', question: 'q', answer: 'Take the recommended option and show me each one at the end', by: 'person' });
     assert.equal(run(['built', root, SRC, 'engine']).ok, true);
     review(root, 'demo-engine', [['d-one', 'narrowed', 'app.txt:1', '—']]);
 
@@ -275,7 +279,7 @@ test('status says what to ask now and what waits: no driver, a running driver, -
     assert.deepEqual(st.then, { fix: 'now', clear: 'now', running: null });
 
     // A digest waits beside the try-out of the same packet.
-    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'd-one', answer: 'approved', question: 'fine' });
+    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'd-one', answer: 'approved', by: 'person', question: 'fine' });
     addDecision(wf(root, 'demo-engine'), { kind: 'answer', by: 'delegate', key: 'cache', question: 'Cache the result?', answer: 'yes, in memory', scope: { slice: 'core' }, stage: 'plan' });
     st = run(['status', root, SRC]);
     assert.deepEqual(st.askLater.map((e) => [e.key, e.kind]), [['engine', 'try-out'], ['engine', 'digest']]);
@@ -343,8 +347,8 @@ test('8: the fidelity check fails closed: markdown, other verdicts, the Approval
     review(root, 'demo-engine', [['`d-one`', '**narrowed**', 'app.txt:1', 'pending'], ['d-two', 'partial', 'app.txt:1', '—'], ['d-three', 'Honored', 'app.txt:1', '—']]);
     st = run(['status', root, SRC]);
     assert.deepEqual(st.current.rows.map((r) => [r.key, r.verdict]), [['d-one', 'narrowed'], ['d-two', 'partial']], 'only an approval in the decision store approves a row');
-    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'd-one', answer: 'approved' });
-    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'd-two', answer: 'approved' });
+    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'd-one', answer: 'approved', by: 'person' });
+    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'd-two', answer: 'approved', by: 'person' });
     assert.equal(run(['status', root, SRC]).current.step, 'done');
     assert.equal(run(['done', root, SRC, 'engine']).ok, true);
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -1237,7 +1241,7 @@ test('next gives one action at a time over the whole walk, and changes nothing',
     assert.deepEqual([a.action, a.args], ['fix-run', { slug: 'demo-engine', reviewFindings: true }]);
     journalLine(root, 'demo-engine', { at: new Date(Date.now() + 2000).toISOString(), run: 'r2', event: 'run-end', agent: 'run-end' });
     assert.equal(next(...F).action, 'ask', 'after the fix run the rows are asked again');
-    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'd-one', answer: 'approved', question: 'q' });
+    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'd-one', answer: 'approved', by: 'person', question: 'q' });
     a = next(...F);
     assert.equal(a.action, 'done');
     assert.equal(execAction(a).state, 'done');

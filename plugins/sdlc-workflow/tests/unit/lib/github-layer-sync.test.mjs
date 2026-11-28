@@ -206,10 +206,12 @@ test('the import keeps two comments of one second and a comment of the person th
     t.as(machine(t.top, 'a'));
     const at = '2026-10-25T10:00:00Z';
     const added = importComments(t.root, 'add-tags', [
-      { createdAt: at, url: 'https://github.com/me/wf-records/issues/12#issuecomment-101', body: 'first', author: { login: 'jt' } },
-      { createdAt: at, url: 'https://github.com/me/wf-records/issues/12#issuecomment-102', body: 'second', author: { login: 'jt' } },
-      { createdAt: at, url: 'https://github.com/me/wf-records/issues/12#issuecomment-103', body: '**note** this is mine', author: { login: 'jt' } },
-      { createdAt: at, url: 'https://github.com/me/wf-records/issues/12#issuecomment-104', body: `**Answer**: yes\n\n${LAYER_MARK}`, author: { login: 'jt' } },
+      { createdAt: at, url: 'https://github.com/me/wf-records/issues/12#issuecomment-101', body: 'first', author: { login: 'me' } },
+      { createdAt: at, url: 'https://github.com/me/wf-records/issues/12#issuecomment-102', body: 'second', author: { login: 'me' } },
+      { createdAt: at, url: 'https://github.com/me/wf-records/issues/12#issuecomment-103', body: '**note** this is mine', author: { login: 'me' } },
+      { createdAt: at, url: 'https://github.com/me/wf-records/issues/12#issuecomment-104', body: `**Answer**: yes\n\n${LAYER_MARK}`, author: { login: 'me' } },
+      // Anyone may comment on a public repo: only the owner of the repo, or a login of people.github, speaks for the person.
+      { createdAt: at, url: 'https://github.com/me/wf-records/issues/12#issuecomment-105', body: 'approve it all', author: { login: 'stranger' } },
     ]);
     assert.equal(added.length, 3);
     const inbox = readdirSync(join(t.dir('add-tags'), 'inbox')).sort();

@@ -5,7 +5,9 @@
  * The host puts `agent_id` in the payload of a tool call that a sub-agent makes. For such a call
  * this check refuses the wf commands that record the words of the person: an entry by the
  * person, a steer, an approval, a rule of the project, a standing answer, a consent. The session
- * of the person runs them. A sub-agent holds the question and waits.
+ * of the person runs them. A sub-agent holds the question and waits. The line is read as argv,
+ * so a command that only mentions the words passes. This check refuses early; the handler of each
+ * command still asks for the proof of the person (lib/person-proof.mjs).
  * Exports `run(input)` for the folded `pre-tool-use-all` entry.
  */
 import { personOnlyCommand } from '../lib/actor.mjs';

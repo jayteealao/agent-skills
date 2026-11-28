@@ -10,6 +10,10 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { assertFix, fixFromLines } from '../helpers/fix-shape.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PLAN = '---\ntype: plan\n---\n# Plan: api\n\n## Step-by-Step Plan\n\n1. **Route** — files: `a.js`.\n2. **Store** — files: `b.js`.\n';

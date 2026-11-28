@@ -24,19 +24,23 @@
 //   superseded-by  the id of the entry that replaced this one, `ended` for an entry that was
 //                  ended with no successor (with ended-at and ended-why), or null
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { writeFileAtomic } from './atomic-write.mjs';
 import { withFileLock } from './file-lock.mjs';
 import { parse, stringify } from './yaml.mjs';
 import { agentFix, refuse } from './fix.mjs';
-import { callerActor, personOnly } from './actor.mjs';
 import { clip, compact } from './output-budget.mjs';
 import { SLICE_CLOSED } from './enums.mjs';
+import { requirePerson } from './person-proof.mjs';
+import { witnessedEntry } from './answer-witness.mjs';
+import { machineName } from './home.mjs';
 
 export const DECISIONS_FILE = 'decisions.yaml';
 export const KINDS = ['answer', 'steer', 'approval', 'try-out', 'delegate', 'note', 'settled'];
 export const BY = ['person', 'policy', 'delegate', 'stage'];
+/** The `by` of an entry imported from po-answers.md or steer.md: it proves no word of the person. */
+export const LEGACY_BY = 'legacy';
 /** The stages that run as agents of a build. They write notes and settled entries, never a steer. */
 export const STAGE_WRITERS = ['plan', 'implement', 'verify', 'review'];
 export const CLASSES = ['implementation-detail', 'intent-bearing'];
@@ -146,6 +150,23 @@ export function inScope(entry, query = {}) {
 
 export const isLive = (e) => !e['superseded-by'];
 
+/** True when an entry is the person's own: ending or replacing it takes the proof of the person. */
+export const ofPerson = (e) => e?.by === 'person';
+
+/**
+ * True when an entry by the person counts as the person's on this computer: one written here, or
+ * one from before entries named their computer. An entry that a sync brought from another
+ * computer is kept and read, but a gate that needs the person does not count it until the person
+ * records it again here: anyone with push to the records repo can write one.
+ */
+export const personHere = (e, here = machineName()) => ofPerson(e) && (!e.machine || e.machine === here);
+
+/** The project root of a local workflow folder (<root>/.ai/workflows/<slug>), or null for a records clone. */
+export function projectRootOf(slugDir) {
+  const m = /^(.*)[\\/]\.ai[\\/]workflows[\\/][^\\/]+[\\/]?$/.exec(resolve(String(slugDir)));
+  return m ? m[1] : null;
+}
+
 /** The prefix of the key of a standing answer: `standing:<kind>` settles each question `<kind>:<case>`. */
 export const STANDING_PREFIX = 'standing:';
 
@@ -235,22 +256,26 @@ export function dropAnswered(list, questions, query = {}) {
  * `input.source` names where. An agent of a run may carry such a copy (a packet takes the
  * decisions of its brainstorm); it still never writes a new entry in the name of the person.
  */
-export function appendEntry(list, input, { now = nowIso(), copied = false } = {}) {
+export function appendEntry(list, input, { now = nowIso(), copied = false, root = null, env = process.env } = {}) {
   const kind = input.kind ?? 'answer';
-  // With no --by, the session of the person records the words of the person. An agent of a run never does.
-  const by = input.by ?? (kind === 'note' || kind === 'settled' || callerActor() ? 'stage' : 'person');
+  // With no --by, the entry is the entry of a stage: `by: person` is always said, and proven.
+  const by = input.by ?? 'stage';
   const copy = copied && typeof input.source === 'string' && input.source.trim() !== '';
-  if (!copy && by === 'person') personOnly('record an entry');
-  else if (!copy && (kind === 'steer' || kind === 'approval')) personOnly(`write ${kind === 'steer' ? 'a steer' : 'an approval'}`);
+  if (!copy && by === 'person') {
+    const what = kind === 'steer' ? 'write a steer' : kind === 'approval' ? 'write an approval' : 'record an entry';
+    requirePerson(what, { env, witness: root ? (session) => witnessedEntry(root, { ...input, kind }, { session }) : null });
+  } else if (!copy && (kind === 'steer' || kind === 'approval') && by !== 'policy') {
+    requirePerson(`write ${kind === 'steer' ? 'a steer' : 'an approval'}`, { env });
+  }
   if (!KINDS.includes(kind)) {
     throw refuse(`kind ${kind} is not a kind; the kinds are: answer (a decision or a choice), steer (a standing rule of the person), approval (a sign-off of a decision), try-out (a manual check: works or fails), delegate (a decision that the run made for the person), note (a hand-off from a stage to one slice), settled (a decision that a stage settled itself)`, agentFix('Run the command again with a --kind that the error lists.'));
   }
-  if (!BY.includes(by) && !STANDING_BY.includes(by) && !(byStanding(by) && /^D-\d+$/.test(by.slice(STANDING_PREFIX.length)))) throw refuse(`by must be one of ${BY.join(', ')}, ${STANDING_BY.join(', ')}, or standing:<id> of a standing answer`, agentFix('Run the command again with the --by that says who decided: one of the values that the error lists.'));
+  if (!BY.includes(by) && !(copy && by === LEGACY_BY) && !STANDING_BY.includes(by) && !(byStanding(by) && /^D-\d+$/.test(by.slice(STANDING_PREFIX.length)))) throw refuse(`by must be one of ${BY.join(', ')}, ${STANDING_BY.join(', ')}, or standing:<id> of a standing answer`, agentFix('Run the command again with the --by that says who decided: one of the values that the error lists.'));
   if (input.answer == null || String(input.answer).trim() === '') throw refuse('an answer is required', agentFix('Run the command again with --answer, the answer in the words of who gave it.'));
   // A steer is a standing rule of the person. A build stage that has something for a later slice
   // writes a note to that slice; a choice of its own is a settled entry.
   if (kind === 'steer' && STAGE_WRITERS.includes(input.stage)) {
-    throw refuse(`the ${input.stage} stage does not write a steer: a steer is a standing rule of the person`, agentFix('For a hand-off to another slice, run the command again with --kind note --slice <the slice it is for>. For a choice that you settled, use --kind settled --class implementation-detail --slice <your slice>. To record the words of the person, leave --stage out.'));
+    throw refuse(`the ${input.stage} stage does not write a steer: a steer is a standing rule of the person`, agentFix('For a hand-off to another slice, run the command again with --kind note --slice <the slice it is for>. For a choice that you settled, use --kind settled --class implementation-detail --slice <your slice>. To record the words of the person, give --by person and leave --stage out.'));
   }
   if (kind === 'note' && !cleanScope(input.scope).slice && !cleanScope(input.scope).files) {
     throw refuse('a note needs the slice that it is for', agentFix('Run the command again with --slice <the slice that must read the note>, or with --files <paths> for a note about some files.'));
@@ -262,6 +287,8 @@ export function appendEntry(list, input, { now = nowIso(), copied = false } = {}
     const old = list.find((e) => e.id === id);
     // An id at or under last-id that the store lacks moved to the history: it is not live, so it has nothing to supersede.
     if (!old && !(list.lastId && idNum(id) <= idNum(list.lastId))) throw refuse(`no entry ${id} to replace`, agentFix('Run decide list to see the ids, then run the command again with --replaces <an id of the list>.'));
+    // Replacing an entry of the person takes the proof that writing one takes.
+    if (old && !copy && ofPerson(old)) requirePerson(`replace ${id}, an entry of the person`, { env });
   }
   if (!['steer', 'note', 'settled'].includes(kind) && !input.key) throw refuse(`a${/^[aeiou]/.test(kind) ? 'n' : ''} ${kind} needs --key <a short stable name of the question>`, agentFix('Run the command again with --key, a short stable name of the question.'));
   const max = maxIdOf(list);
@@ -278,6 +305,8 @@ export function appendEntry(list, input, { now = nowIso(), copied = false } = {}
     source: input.source ?? input.stage ?? null,
     rewrote: Array.isArray(input.rewrote) ? input.rewrote.map(norm) : [],
     ...(input.class ? { class: input.class } : {}),
+    // The computer that wrote an entry of the person: a sync brings entries of other computers.
+    ...(by === 'person' && !copy ? { machine: machineName() } : {}),
     'superseded-by': null,
   };
   const superseded = [];
@@ -304,13 +333,18 @@ export function appendEntry(list, input, { now = nowIso(), copied = false } = {}
 
 /**
  * Add an entry and write the store. The first write of a workflow that still has
- * po-answers.md or steer.md imports them first, so the store holds every earlier answer.
+ * po-answers.md or steer.md imports them first, as legacy entries, when the person makes it:
+ * the old logs are files that anyone could write. Otherwise `decide import` imports them later.
  */
-export function addDecision(slugDir, input, { now = nowIso() } = {}) {
+export function addDecision(slugDir, input, { now = nowIso(), root = null, env = process.env } = {}) {
   return withStoreLock(slugDir, () => {
-    if (!existsSync(join(slugDir, DECISIONS_FILE)) && hasLegacy(slugDir)) importLegacyLocked(slugDir, { now });
+    if (!existsSync(join(slugDir, DECISIONS_FILE)) && hasLegacy(slugDir)) {
+      let proven = false;
+      try { requirePerson('import the old answer logs', { env }); proven = true; } catch { /* left for decide import */ }
+      if (proven) importLegacyLocked(slugDir, { now });
+    }
     const list = readDecisions(slugDir);
-    const r = appendEntry(list, input, { now });
+    const r = appendEntry(list, input, { now, root: root ?? projectRootOf(slugDir), env });
     writeDecisions(slugDir, list);
     return r;
   });
@@ -320,13 +354,14 @@ export function addDecision(slugDir, input, { now = nowIso() } = {}) {
  * End a live entry that has no successor: a rule that no longer holds, or a note that was handled.
  * Returns the entry, or throws when the id is not a live entry.
  */
-export function endDecision(slugDir, id, why, { now = nowIso() } = {}) {
+export function endDecision(slugDir, id, why, { now = nowIso(), env = process.env } = {}) {
   return withStoreLock(slugDir, () => {
     const list = readDecisions(slugDir);
     const e = list.find((x) => x.id === id) ?? readDecisionsHistory(slugDir).find((x) => x.id === id);
     if (!e) throw refuse(`no entry ${id}`, agentFix('Run decide list to see the ids, then run the command again with an id of the list.'));
     if (!isLive(e)) throw refuse(`entry ${id} is not live: ${e['superseded-by'] === ENDED ? 'it was ended' : `${e['superseded-by']} replaced it`}`, agentFix('Nothing to do: the entry is already out of every list.'));
     if (!String(why ?? '').trim()) throw refuse('an end needs its reason', agentFix('Run the command again with --reason "<why the entry no longer holds, or how the note was handled>".'));
+    if (ofPerson(e)) requirePerson(`end ${id}, an entry of the person`, { env });
     e['superseded-by'] = ENDED;
     e['ended-at'] = now;
     e['ended-why'] = String(why).trim();
@@ -398,11 +433,25 @@ export function tidyPlan(list, statusOf = {}) {
 }
 
 /** Apply the `end` and `toNote` rows of a tidy plan, and write the store. Returns the plan. */
-export function applyTidy(slugDir, statusOf = {}, { now = nowIso() } = {}) {
+export function applyTidy(slugDir, statusOf = {}, { now = nowIso(), env = process.env } = {}) {
   return withStoreLock(slugDir, () => {
     const list = readDecisions(slugDir);
     const plan = tidyPlan(list, statusOf);
     const byId = new Map(list.map((e) => [e.id, e]));
+    // An entry of the person ends only with the proof of the person: without it, the row stays for the person.
+    let proven = null;
+    const mayChange = (id) => {
+      if (!ofPerson(byId.get(id))) return true;
+      if (proven === null) { try { requirePerson('end an entry of the person', { env }); proven = true; } catch { proven = false; } }
+      return proven;
+    };
+    const held = [...plan.end, ...plan.toNote].filter((r) => !mayChange(r.id));
+    if (held.length) {
+      const ids = new Set(held.map((r) => r.id));
+      plan.end = plan.end.filter((r) => !ids.has(r.id));
+      plan.toNote = plan.toNote.filter((r) => !ids.has(r.id));
+      plan.held = held.map((r) => ({ id: r.id, why: 'an entry of the person: end it with wf_person { "op": "decide end" }' }));
+    }
     for (const r of plan.end) { const e = byId.get(r.id); e['superseded-by'] = ENDED; e['ended-at'] = now; e['ended-why'] = r.why; }
     for (const r of plan.toNote) { const e = byId.get(r.id); e.kind = 'note'; e['was-kind'] = 'steer'; }
     if (plan.end.length || plan.toNote.length) writeDecisions(slugDir, list);
@@ -475,14 +524,14 @@ export function legacyInputs(slugDir) {
       const n = (seen.get(base) ?? 0) + 1;
       seen.set(base, n);
       inputs.push({ kind: 'answer', key: n > 1 ? `${base}-${n}` : base, question: r.question, answer: r.answer,
-        by: 'person', stage: r.stage, source: LEGACY_ANSWERS, at: r.at ?? undefined });
+        by: LEGACY_BY, stage: r.stage, source: LEGACY_ANSWERS, at: r.at ?? undefined });
     }
-    for (const v of parseLegacyVerdicts(text)) inputs.push({ ...v, by: 'person', source: LEGACY_ANSWERS });
+    for (const v of parseLegacyVerdicts(text)) inputs.push({ ...v, by: LEGACY_BY, source: LEGACY_ANSWERS });
   }
   const steer = join(slugDir, LEGACY_STEER);
   if (existsSync(steer)) {
     for (const s of parseLegacySteer(readFileSync(steer, 'utf8'))) {
-      inputs.push({ kind: 'steer', key: null, answer: s, by: 'person', source: LEGACY_STEER });
+      inputs.push({ kind: 'steer', key: null, answer: s, by: LEGACY_BY, source: LEGACY_STEER });
     }
   }
   return inputs;
@@ -496,6 +545,8 @@ export const hasLegacy = (slugDir) => existsSync(join(slugDir, LEGACY_ANSWERS)) 
  * The old files stay. Returns { added, skipped }.
  */
 export function importLegacy(slugDir, opts = {}) {
+  // The old logs are files that anyone could write: only the person imports them, as legacy entries.
+  requirePerson('import the old answer logs', { env: opts.env ?? process.env });
   return withStoreLock(slugDir, () => importLegacyLocked(slugDir, opts));
 }
 
@@ -509,7 +560,7 @@ function importLegacyLocked(slugDir, { now = nowIso() } = {}) {
   let skipped = 0;
   for (const input of legacyInputs(slugDir)) {
     if (have.has(sig({ key: null, ...input }))) { skipped += 1; continue; }
-    appendEntry(list, input, { now });
+    appendEntry(list, input, { now, copied: true });
     added += 1;
   }
   if (added) writeDecisions(slugDir, list);
@@ -529,7 +580,7 @@ export function decisionsOf(slugDir, { all = false } = {}) {
     return withLastId([...readDecisionsHistory(slugDir).filter((e) => !seen.has(e.id)), ...live].sort((a, b) => idNum(a.id) - idNum(b.id)), live.lastId);
   }
   const list = [];
-  for (const input of legacyInputs(slugDir)) appendEntry(list, input);
+  for (const input of legacyInputs(slugDir)) appendEntry(list, input, { copied: true });
   return list;
 }
 
@@ -581,7 +632,7 @@ export function runDelegatedIn(slugDir) {
   try {
     const entry = answeredBy(decisionsOf(slugDir), RUN_DECISIONS_KEY);
     // Only the person, or a standing answer of the person, lets a run settle the decisions of the person.
-    return Boolean(entry) && (entry.by === 'person' || settledByStanding(entry.by)) && delegatesDecisions(entry.answer);
+    return Boolean(entry) && (personHere(entry) || settledByStanding(entry.by)) && delegatesDecisions(entry.answer);
   } catch { return false; }
 }
 

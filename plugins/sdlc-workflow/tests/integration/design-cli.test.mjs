@@ -19,6 +19,12 @@ import { writeChecks } from '../../lib/design-records.mjs';
 import { stopServer } from '../../lib/design-server.mjs';
 import { restoreVersion } from '../../lib/design-versions.mjs';
 import { readDesignRepos, readManifest, screenFile, surfaceDir } from '../../lib/design-surface.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The answers come from the question tool of this session, and the calls run as the person.
+const TEST_SESSION = 'test-session';
+process.env.WF_SESSION_ID = TEST_SESSION;
+actAsPerson();
 
 const WF = fileURLToPath(new URL('../../scripts/wf.mjs', import.meta.url));
 // Every kind that a surface needs: colours, a family, a font size, the space steps, a size and a radius.
@@ -257,7 +263,7 @@ test('design next names the one next action at each step, and design status has 
     assert.equal(n.command, undefined, 'a question for the person is no command');
 
     // The person approves: first the contract, then the approval.
-    appendAnswerEvent(p.root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion('w1'), header: 'Design', answer: 'Approve' }] }, { now: new Date(Date.now() + 10000) });
+    appendAnswerEvent(p.root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion('w1'), header: 'Design', answer: 'Approve' }] }, { session: TEST_SESSION, now: new Date(Date.now() + 10000) });
     n = await step();
     assert.equal(n.step, 'contract');
     put('02c-craft.md', '---\nschema: sdlc/v1\ntype: design-contract\nslug: w1\n---\n# Contract\n');
@@ -275,7 +281,7 @@ test('design next names the one next action at each step, and design status has 
     // A second version, then the first one is put back.
     writeFileSync(screenFile(p.root, 'basket'), readFileSync(screenFile(p.root, 'basket'), 'utf8').replace('<p>Two items</p>', '<p>Three items</p>'));
     assert.equal((await design(['round', p.root, 'w1'])).code, 0);
-    appendAnswerEvent(p.root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion('w1'), header: 'Design', answer: 'Approve' }] }, { now: new Date(Date.now() + 40000) });
+    appendAnswerEvent(p.root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion('w1'), header: 'Design', answer: 'Approve' }] }, { session: TEST_SESSION, now: new Date(Date.now() + 40000) });
     const second = await approveDesign(p.root, 'w1', { browser: null, now: new Date(Date.now() + 50000) });
     assert.deepEqual([second.ok, second.version], [true, 'v2'], second.reason);
     const back = restoreVersion(p.root, 'w1', 'v1', { now: new Date(Date.now() + 60000) });

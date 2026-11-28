@@ -9,6 +9,10 @@ import { fileURLToPath } from 'node:url';
 
 import { SECTION_CAP, absoluteLinks, buildBrief, sectionOf } from '../../lib/brief.mjs';
 import { addDecision } from '../../lib/decisions.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -47,9 +51,9 @@ function fixture() {
 test('buildBrief: card, slice sections, the plan sections of the stage, and the decisions of the slice only', () => {
   const f = fixture();
   try {
-    addDecision(f.dir, { key: 'db', question: 'Which store?', answer: 'sqlite' });
-    addDecision(f.dir, { key: 'cache', answer: 'none', scope: { slice: 'ui' } });
-    addDecision(f.dir, { key: 'page', answer: '50 rows', scope: { slice: 'api' } });
+    addDecision(f.dir, { by: 'person', key: 'db', question: 'Which store?', answer: 'sqlite' });
+    addDecision(f.dir, { by: 'person', key: 'cache', answer: 'none', scope: { slice: 'ui' } });
+    addDecision(f.dir, { by: 'person', key: 'page', answer: '50 rows', scope: { slice: 'api' } });
     const b = buildBrief({ projectRoot: f.root, referenceRoot: f.ref, slug: 'demo', stage: 'implement', slice: 'api' });
     assert.deepEqual(b.missing, []);
     assert.equal(b.parts.card, '- Red before green.\n- One commit per step.');
@@ -78,8 +82,8 @@ test('buildBrief: the header carries the output boundary and the standing steer 
 test('buildBrief: the decisions carry their keys, and one line says when a question is answered', () => {
   const f = fixture();
   try {
-    addDecision(f.dir, { key: 'db', question: 'Which store?', answer: 'sqlite' });
-    addDecision(f.dir, { kind: 'steer', key: 'standing:retry', answer: 'retry twice' });
+    addDecision(f.dir, { by: 'person', key: 'db', question: 'Which store?', answer: 'sqlite' });
+    addDecision(f.dir, { by: 'person', kind: 'steer', key: 'standing:retry', answer: 'retry twice' });
     const b = buildBrief({ projectRoot: f.root, referenceRoot: f.ref, slug: 'demo', stage: 'implement', slice: 'api' });
     assert.match(b.parts.decisions, /^- D-001 \[db\] Which store\? → sqlite \(answer\)$/m);
     assert.match(b.parts.rules, /^- D-002 \[standing:retry\] retry twice \(steer\)$/m);

@@ -14,7 +14,8 @@ import { existsSync } from 'node:fs';
 import { writeFileAtomic } from '../lib/atomic-write.mjs';
 import { READS, WRITES, libraryHelp } from '../lib/ops/code-host.mjs';
 import { READ_TOOLS, TOOLS, opsOfTool, refusal, registry } from '../lib/ops/registry.mjs';
-import { witnessed } from '../lib/answer-witness.mjs';
+import { entriesOf } from '../lib/answer-witness.mjs';
+import { SESSION_ENV, mintHostProof } from '../lib/person-proof.mjs';
 
 const ABOUT = {
   wf_context: 'Where a workflow stands and what to do next. Call it first. Give the /wf words as `argv` (["implement", "demo", "api"]) to route them, or `slug` (and `stage`, `slice`) for the brief of a stage.',
@@ -26,7 +27,7 @@ const ABOUT = {
   wf_wait: 'Wait for an answer (decide wait), a message (talk wait), the end of a job (`{ "for": "job", "job": "<id>" }`), or the next event of a run: `{ "for": "run", "slug", "cursor" }` ends at the next journal line, message or job end after the cursor. It returns within its time; `next` is the call to make again, with the cursor, so no event is missed. progress watch reads where a run stands, once.',
   wf_job: 'A long run: a suite (profile run, receipt), a design capture or check, a drive, the long steps of optimize, orchestrate and goal. It starts a job that runs on in its own process and returns its id at once; the same call while the job runs returns that job, never a second one. Wait for its end with wf_wait { for: "job", job }. `op: "status" | "logs" | "stop" | "list"` with `job` reads or stops a job. `wait: true` runs the operation in the call instead (up to 10 minutes). A check of a step is step check in wf_step.',
   wf_act: 'Effects outside the records of this computer: the records repo, GitHub, worktrees, the design server, setup, close and ship. Each call may need the permission of the person.',
-  wf_person: 'What only the person does: consent, approvals, rules of the project, standing answers, an answer by the person. Call it only for the person\'s own choice: the person is asked.',
+  wf_person: 'What only the person does: consent, approvals, rules of the project, standing answers, an answer typed in the chat, a steer. The main session calls it only for the person\'s own choice, never a sub-agent: the person is asked.',
 };
 
 export const INLINE = {
@@ -96,7 +97,10 @@ function readItem(item) {
   return item;
 }
 
-const opsOf = (tool) => opsOfTool(tool).concat(tool === 'wf_person' ? ['decide add'] : [], tool === 'wf_job' ? ['status', 'logs', 'stop', 'list'] : []);
+// wf_person records an entry of the person that the answer log cannot prove (an answer typed in
+// the chat, a steer, an approval), and ends or replaces one: decide add and decide end, by the person.
+const PERSON_DECIDE = ['decide add', 'decide end'];
+const opsOf = (tool) => opsOfTool(tool).concat(tool === 'wf_person' ? PERSON_DECIDE : [], tool === 'wf_job' ? ['status', 'logs', 'stop', 'list'] : []);
 
 /**
  * The code mode text of wf_query and wf_run: what the code is, the functions it may call, and
@@ -222,19 +226,27 @@ export async function callTool(name, args = {}, ctx = {}) {
     if (name === 'wf_person') return fail('an agent does not call wf_person: it acts in the name of the person', { fix: 'Hold the question with wf_decide { "op": "hold" } and wait with wf_wait { "op": "decide wait" }.' });
     if (args.as === 'person' || args.as === 'session') return fail(`an agent does not call as "${args.as}"`, { fix: 'Give its own name: <stage>:<slice> (verify:api), or driver.' });
   }
-  // Only wf_person runs as the person. A caller that names itself the person in any other tool
-  // runs as an agent, so the person-only guards of the handlers still refuse it.
-  // A wf_decide add of the main session runs as the person when the answer log of the host's
-  // question tool proves each entry by the person (lib/answer-witness.mjs): no second ask.
+  // Only wf_person runs as the person: the host asked the person to confirm the call, and the
+  // worker gets the token of that call (lib/person-proof.mjs). A caller that names itself the
+  // person in any other tool runs as an agent, so the person-only guards of the handlers refuse it.
+  // A wf_decide add of the main session runs with no actor and the session of the host: the
+  // handler proves each entry by the person against the answer log of that session
+  // (lib/answer-witness.mjs), and refuses the rest.
   const decideAdd = name === 'wf_decide' && (args.op === 'add_many' || ['decide add', 'add'].includes(String(args.op ?? '')));
-  const proven = decideAdd && ctx.caller === 'session' && !ctx.identity?.agent_id && witnessed(root, args, { session: ctx.identity?.session_id ?? null });
-  const caller = name === 'wf_person' || proven ? 'person' : (ctx.caller && ctx.caller !== 'person' ? ctx.caller : 'agent');
+  const mainDecide = decideAdd && ctx.caller === 'session' && !ctx.identity?.agent_id;
+  if (name === 'wf_person' && ['decide add', 'add', 'add_many'].includes(String(args.op ?? '')) && (entriesOf(args) ?? []).some((e) => e?.by !== 'person')) {
+    return fail('wf_person records only entries by the person', { fix: 'Give each entry by: "person". A choice of your own goes to wf_decide.' });
+  }
+  const caller = name === 'wf_person' || mainDecide ? 'person' : (ctx.caller && ctx.caller !== 'person' ? ctx.caller : 'agent');
+  const session = ctx.identity?.session_id ? { [SESSION_ENV]: String(ctx.identity.session_id) } : {};
   const run = async (op, fields, extra = {}) => {
     const inl = inlineFields(root, op, fields);
     if (inl.error) return fail(inl.error);
+    const proof = name === 'wf_person' ? mintHostProof({ op }) : null;
     try {
-      return result(await invoke({ op, fields: inl.fields, root, checkout: args.checkout ?? root, caller, env: { ...(ctx.env ?? {}), ...extra } }));
+      return result(await invoke({ op, fields: inl.fields, root, checkout: args.checkout ?? root, caller, env: { ...(ctx.env ?? {}), ...session, ...extra, ...(proof?.env ?? {}) } }));
     } finally {
+      proof?.release();
       for (const file of inl.files) rmSync(file, { force: true });
     }
   };
@@ -277,7 +289,7 @@ export async function callTool(name, args = {}, ctx = {}) {
     await Promise.all(Array.from({ length: Math.min(4, items.length) }, one));
     return { ok: out.every((x) => x.ok), data: out };
   }
-  if (name === 'wf_decide' && args.op === 'add_many') {
+  if ((name === 'wf_decide' || name === 'wf_person') && args.op === 'add_many') {
     if (!Array.isArray(args.entries) || !args.entries.length) return fail('add_many needs entries: [{ kind, key, question, answer, by }]');
     return run('decide add', { slug: args.slug, entries: args.entries });
   }
@@ -314,7 +326,7 @@ export async function callTool(name, args = {}, ctx = {}) {
   if (name === 'wf_job' && JOB_VERBS.includes(String(args.op ?? '').replace(/^job /, ''))) return jobVerb(String(args.op).replace(/^job /, ''), args, ctx);
   if (!args.op) return fail(`${name} needs op${name === 'wf_query' || name === 'wf_run' ? ' or code' : ''}; its operations are: ${opsOf(name).join(', ')}`);
   const op = fullOp(name, args.op);
-  const why = name === 'wf_person' && op === 'decide add' ? null : refusal(name, op, args);
+  const why = name === 'wf_person' && PERSON_DECIDE.includes(op) ? null : refusal(name, op, args);
   if (why) return fail(why);
   // A job runs on in its own process and returns at once; `wait: true` runs it in the call.
   // `talk job` starts its own job, so it runs in the call.

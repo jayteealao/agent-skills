@@ -13,6 +13,10 @@ import { libraryHelp } from '../../lib/ops/code-host.mjs';
 import { INDEX_NAME, frontmatterOfDoc, writeDoc } from '../../lib/records.mjs';
 import { runDir } from '../../lib/records-root.mjs';
 import { describeAll, helpText } from '../../scripts/wf.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const wfCli = path.join(pluginRoot, 'scripts', 'wf.mjs');

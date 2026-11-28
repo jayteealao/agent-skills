@@ -17,6 +17,12 @@ import { canvasState } from '../../lib/design-state.mjs';
 import { addScreen, initSurface, screenFile, surfaceDir, tokensFromDesign, writeTokens } from '../../lib/design-surface.mjs';
 import { restoreVersion, saveRound, versionDir } from '../../lib/design-versions.mjs';
 import { frontmatterOfDoc } from '../../lib/records.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The answers come from the question tool of this session, and the calls run as the person.
+const TEST_SESSION = 'test-session';
+process.env.WF_SESSION_ID = TEST_SESSION;
+actAsPerson();
 
 const WF = fileURLToPath(new URL('../../scripts/wf.mjs', import.meta.url));
 const DESIGN = '# Design\n\n## Colors\n\n| Role | Token | Value | Used for |\n|---|---|---|---|\n| ground | | #ffffff | page |\n| text | | #111111 | body |\n\n## Typography\n\n| Role | Value |\n|---|---|\n| font-body | Inter, sans-serif |\n| text-md | 16px |\n\n## Layout\n\n| Breakpoint | Width |\n|---|---|\n| phone | 375 |\n\n### Token roles\n| Role | Token | Value | Used for |\n|---|---|---|---|\n| space-2 | | 8px | gaps |\n| size-control | | 44px | targets |\n\n## Shapes\n\n| Role | Value |\n|---|---|\n| radius-md | 8px |\n';
@@ -120,7 +126,7 @@ test('the approval names the components to build, and the code must make and use
     writeFileSync(screenFile(root, 'basket'), page('<div data-component="order-row">One</div>'));
     writeFileSync(join(surfaceDir(root), 'components.css'), '.order-row { color: var(--text); }\n');
     const at = new Date('2026-11-01T10:05:00Z');
-    appendAnswerEvent(root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion('w1'), header: 'Design', answer: 'Approve' }] }, { now: at });
+    appendAnswerEvent(root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion('w1'), header: 'Design', answer: 'Approve' }] }, { session: TEST_SESSION, now: at });
     const r = await approveDesign(root, 'w1', { browser: null, now: at, since: '2026-11-01T10:00:00Z' });
     assert.equal(r.ok, true, r.reason);
     const contract = frontmatterOfDoc(dir, '02c-craft.md');

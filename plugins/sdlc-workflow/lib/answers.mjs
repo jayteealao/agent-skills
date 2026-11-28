@@ -81,14 +81,17 @@ export const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 /**
  * The newest answer to a question, or null. `question` is the exact text (white space aside),
  * or a function that takes the normalized text of a question and says whether it matches. With
- * `since`, an older event does not count.
+ * `since`, an older event does not count. With `session` given, an event counts only when it names
+ * a session, and that session when `session` is not null.
  */
-export function findAnswer(projectRoot, question, { since = null } = {}) {
+export function findAnswer(projectRoot, question, { since = null, ...opts } = {}) {
+  const bound = Object.hasOwn(opts, 'session');
   const want = typeof question === 'function' ? null : norm(question);
   const matches = typeof question === 'function' ? question : (text) => text === want;
   const after = since ? Date.parse(since) : null;
   for (const ev of readAnswerEvents(projectRoot).reverse()) {
     if (after != null && Date.parse(ev.at) < after) continue;
+    if (bound && (!ev.session || (opts.session != null && ev.session !== opts.session))) continue;
     const hit = (ev.questions ?? []).find((q) => matches(norm(q.question)));
     if (hit) return { at: ev.at, host: ev.host ?? null, session: ev.session ?? null, ...hit };
   }

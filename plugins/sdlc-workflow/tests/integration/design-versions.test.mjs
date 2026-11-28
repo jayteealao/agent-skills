@@ -20,6 +20,12 @@ import { canvasState } from '../../lib/design-state.mjs';
 import { addScreen, initSurface, readManifest, screenFile } from '../../lib/design-surface.mjs';
 import { approvalProblems, approvedPages, briefDigest, dropRounds, listVersions, restoreVersion, saveApproved, saveRound, versionDir, versionDrift, versionName } from '../../lib/design-versions.mjs';
 import { frontmatterOfDoc } from '../../lib/records.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The answers come from the question tool of this session, and the calls run as the person.
+const TEST_SESSION = 'test-session';
+process.env.WF_SESSION_ID = TEST_SESSION;
+actAsPerson();
 
 function project() {
   const top = mkdtempSync(join(tmpdir(), 'design-versions-'));
@@ -43,7 +49,7 @@ function project() {
 const edit = (root, key, text) => writeFileSync(screenFile(root, key), `<html><body>${text}</body></html>`);
 const at = (m) => new Date(`2026-11-01T10:${String(m).padStart(2, '0')}:00Z`);
 const approve = async (root, m, opts = {}) => {
-  appendAnswerEvent(root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion('w1'), header: 'Design', answer: 'Approve' }] }, { now: at(m) });
+  appendAnswerEvent(root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion('w1'), header: 'Design', answer: 'Approve' }] }, { session: TEST_SESSION, now: at(m) });
   const r = await approveDesign(root, 'w1', { browser: null, now: at(m + 1), since: at(m - 1).toISOString(), ...opts });
   assert.equal(r.ok, true, r.reason);
   return r;

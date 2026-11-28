@@ -10,6 +10,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { judgeSilence } from '../../lib/live-events.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = path.join(pluginRoot, 'scripts', 'yolo-watch.mjs');
@@ -310,7 +313,7 @@ test('protected files: a live steer entry of the store protects its path; a supe
   const root = makeRepo();
   try {
     const dir = path.join(root, '.ai', 'workflows', SLUG);
-    addDecision(dir, { kind: 'steer', answer: 'do not touch `config/loader.ts`' });
+    addDecision(dir, { kind: 'steer', by: 'person', answer: 'do not touch `config/loader.ts`' });
     addDecision(dir, { key: 'k', answer: 'never edit `src/answer.ts`' });
     const w = W.createWatcher({ projectRoot: root, slugs: [SLUG], now: clockAt(0) });
     const files = Object.keys(w.states.get(SLUG).st.repo.hashes);
@@ -871,9 +874,9 @@ test('look-in: a delegated run gets a quiet look-in, written to commentary.md, t
   try {
     const dir = path.join(root, '.ai', 'workflows', SLUG);
     assert.equal(W.runDelegated(root, SLUG), false, 'no steer: the run stops and waits');
-    D.addDecision(dir, { kind: 'steer', key: 'run-decisions', answer: 'stop and wait' });
+    D.addDecision(dir, { kind: 'steer', by: 'person', key: 'run-decisions', answer: 'stop and wait' });
     assert.equal(W.runDelegated(root, SLUG), false);
-    D.addDecision(dir, { kind: 'steer', key: 'run-decisions', answer: 'take the recommended option' });
+    D.addDecision(dir, { kind: 'steer', by: 'person', key: 'run-decisions', answer: 'take the recommended option' });
     assert.equal(W.runDelegated(root, SLUG), true);
     let now = T0;
     const w = W.createWatcher({ projectRoot: root, slugs: [SLUG], now: () => now, lockDir, projectsDir });

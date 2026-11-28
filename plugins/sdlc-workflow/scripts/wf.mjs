@@ -853,7 +853,7 @@ import { stageYoloDriver } from './stage-yolo-driver.mjs';
 import { linkedProject, localWorkflowsRoot, recordsHome, runRoot, workflowDir, workflowsRoot } from '../lib/records-root.mjs';
 import { briefText, costSummary, count, statusBrief, statusOf, stepGit } from '../lib/wf-status.mjs';
 import { resolveTarget, targetText } from '../lib/wf-target.mjs';
-import { refuseNoteToDoneSlice, refuseStageAnswerToHeld, checkDismissDecision, decideAdd, defOfType, editRecord, holdQuestion, noRecord, pick, recordName, resolveRecord, resolveRef, schemaOf, setRecordPaths, settleQuestion } from '../lib/wf-ops.mjs';
+import { refuseNoteToDoneSlice, refuseStageAnswerToHeld, checkDecideAll, checkDismissDecision, decideAdd, defOfType, editRecord, holdQuestion, noRecord, pick, recordName, resolveRecord, resolveRef, schemaOf, setRecordPaths, settleQuestion } from '../lib/wf-ops.mjs';
 import { inboxOf, inboxText } from '../lib/inbox.mjs';
 import { REQUIRES_MAX_BYTES, resolveRequires } from '../lib/requires-resolve.mjs';
 import { runStanding } from '../lib/standing.mjs';
@@ -1276,7 +1276,11 @@ export function runDecide(pos, opt) {
         const doc = JSON.parse(readFileSync(resolve(opt.file), 'utf8'));
         const list = Array.isArray(doc) ? doc : doc.answers ?? doc.decisions ?? [];
         if (!list.length) throw redo(`decide add: ${opt.file} holds no answers`, 'Write the answers into the file as a JSON array, or give one answer with --answer, then run decide add again.');
-        const rows = list.map((a) => decideAdd(dir, a, { by: opt.by ?? null, stage: opt.stage ?? null, kind: opt.kind ?? null, cls: opt.class ?? null }));
+        // --by is the default of the entries with no by, but never the person: each entry by the person says so.
+        const defaults = { by: opt.by && opt.by !== 'person' ? opt.by : null, stage: opt.stage ?? null, kind: opt.kind ?? null, cls: opt.class ?? null };
+        // Each entry is proven on its own, and the call writes all of them or none.
+        checkDecideAll(dir, list, defaults, { root: resolve(root) });
+        const rows = list.map((a) => decideAdd(dir, a, { ...defaults, root: resolve(root) }));
         // What changed, not the store: the ids added, superseded and settled (--full: each entry).
         if (opt.full) out(opt.json ? rows : rows.flatMap((r) => [decisionLine(r.entry), ...r.superseded.map((id) => `supersedes ${id}`), ...(r.settled ? [`settled ${r.entry.key}`] : [])]).join('\n'));
         else { const sum = addedSummary(rows); out(opt.json ? compact(sum) : addedText(sum)); }
@@ -1289,7 +1293,7 @@ export function runDecide(pos, opt) {
         scope: scopeOf(opt), stage: opt.stage, source: opt.source, class: opt.class,
         replaces: opt.replaces ? String(opt.replaces).split(',').map((s) => s.trim()).filter(Boolean) : [],
         rewrote: opt.rewrote ? String(opt.rewrote).split(',').map((s) => s.trim()).filter(Boolean) : [],
-      });
+      }, { root: resolve(root) });
       // Each record that names a superseded entry gets a marker that names the new one.
       const marked = markSuperseded(dir, r.superseded, r.entry.id);
       const settled = !['steer', 'note', 'settled'].includes(r.entry.kind) && settleQuestion(dir, r.entry.key);

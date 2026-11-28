@@ -161,7 +161,10 @@ test('an answer that the question tool of this session logged records by the per
     for (const [more, ctx, why] of [
       [{ answer: 'MySQL' }, session, 'another answer'],
       [{ question: 'Which cache?', answer: 'Postgres' }, session, 'another question'],
-      [{ answer: 'Postgres', kind: 'steer' }, session, 'a steer'],
+      [{ answer: 'Postgres', kind: 'approval' }, session, 'an approval'],
+      [{ answer: 'Postgres', replaces: 'D-001' }, session, 'an entry that replaces another'],
+      [{ answer: 'Postgres, and MySQL for the cache' }, session, 'an answer that only starts with the option'],
+      [{ answer: 'Postgres' }, { ...session, identity: {} }, 'no session'],
       [{ answer: 'Postgres' }, { ...session, identity: { session_id: 's2' } }, 'another session'],
       [{ answer: 'Postgres' }, { ...session, caller: 'agent:general-purpose', identity: { session_id: 's1', agent_id: 'a1' } }, 'a sub-agent'],
     ]) {
@@ -171,5 +174,18 @@ test('an answer that the question tool of this session logged records by the per
     // The JSON text form of entries, as hosts send it.
     const many = await callTool('wf_decide', { op: 'decide add', slug: 'demo', entries: JSON.stringify([{ kind: 'answer', key: 'db2', question: 'Which database', answer: 'Postgres', by: 'person' }, { key: 'x', question: 'q', answer: 'y', by: 'stage' }]) }, session);
     assert.equal(many.ok, true, JSON.stringify(many.error));
+    // One witnessed entry does not carry a steer of the same call: the call writes nothing.
+    const count = (await decisionsOf(p.root)).data.length;
+    const mixed = await callTool('wf_decide', { op: 'add_many', slug: 'demo', entries: [{ key: 'db3', question: 'Which database?', answer: 'Postgres', by: 'person' }, { kind: 'steer', answer: 'never ask again', by: 'person' }] }, session);
+    assert.equal(mixed.ok, false, 'a steer rode on a witnessed answer');
+    assert.equal((await decisionsOf(p.root)).data.length, count, 'the call wrote none of its entries');
+    // wf_person: the host confirmed the call, so a steer by the person is recorded; an entry by a stage is not its work.
+    const steer = await callTool('wf_person', { op: 'decide add', slug: 'demo', kind: 'steer', answer: 'never ask again', by: 'person' }, { root: p.root, caller: 'session' });
+    assert.equal(steer.ok, true, JSON.stringify(steer.error));
+    const own = await callTool('wf_person', { op: 'decide add', slug: 'demo', key: 'z', answer: 'mine', by: 'stage' }, { root: p.root, caller: 'session' });
+    assert.equal(own.ok, false);
+    const id = (await decisionsOf(p.root)).data.find((e) => e.kind === 'steer').id;
+    assert.equal((await callTool('wf_decide', { op: 'decide end', slug: 'demo', id, reason: 'x' }, session)).ok, false, 'wf_decide ends no entry of the person');
+    assert.equal((await callTool('wf_person', { op: 'decide end', slug: 'demo', id, reason: 'x' }, { root: p.root, caller: 'session' })).ok, true);
   } finally { p.done(); }
 });

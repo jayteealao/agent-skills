@@ -3,9 +3,10 @@
 // new version of the plugin takes effect at the next call. The worker gets structured arguments,
 // never a shell line, and runs in the checkout that the call names.
 //
-// The caller: `person` runs with no WF_ACTOR, as the session of the person does. Every other
-// caller, `unknown` too, runs with WF_ACTOR set, so the person-only guards of the handlers refuse
-// it. Only the wf_person tool passes `person`, behind its own guards.
+// The caller: `person` runs with no WF_ACTOR. Every other caller, `unknown` too, runs with WF_ACTOR
+// set, so the person-only guards of the handlers refuse it. No WF_ACTOR is not the proof of the
+// person: the handler still needs the host token of a wf_person call, or a witnessed answer
+// (lib/person-proof.mjs).
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SIBLINGS, allOps, argvOf, scriptOf } from './forms.mjs';
@@ -24,7 +25,7 @@ export function fixOf(stderr) {
 export function workerEnv(caller, extra = {}, base = process.env) {
   const env = { ...base, SDLC_MCP: '1', ...extra };
   if (caller === 'person') delete env.WF_ACTOR;
-  else env.WF_ACTOR = String(caller ?? 'unknown') || 'unknown';
+  else { env.WF_ACTOR = String(caller ?? 'unknown') || 'unknown'; delete env.WF_PERSON_PROOF; }
   return env;
 }
 

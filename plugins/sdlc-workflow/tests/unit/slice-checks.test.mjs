@@ -13,6 +13,10 @@ import { judgeSilence } from '../../lib/live-events.mjs';
 import { REPO_STALE_MS, keptWatchFrom, resumedState } from '../../scripts/yolo-watch.mjs';
 import { driveArgs } from '../../lib/drive.mjs';
 import { markSeen, ping, post, readTalk, unreadFor, watchEventsOf } from '../../lib/talk.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), 'sdlc-checks-'));

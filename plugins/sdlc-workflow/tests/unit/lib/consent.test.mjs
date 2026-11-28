@@ -11,9 +11,14 @@ import { answerEventOf, appendAnswerEvent, answersPath, findAnswer } from '../..
 import { checkConsent, consentQuestion, grantConsent, revokeConsent } from '../../../lib/consent.mjs';
 import { diskFacts, dispatch, dispatchLine } from '../../../lib/dispatch.mjs';
 import { loadRegistry } from '../../../lib/registry.mjs';
+import { actAsPerson } from '../../helpers/person.mjs';
 
 const PLUGIN_ROOT = resolve(import.meta.dirname, '..', '..', '..');
 const reg = loadRegistry(PLUGIN_ROOT);
+// The answers of the consent question come from the question tool of this session.
+const ON = { session: 'consent-session' };
+process.env.WF_SESSION_ID = ON.session;
+actAsPerson();
 
 function project(indexes = {}) {
   const root = mkdtempSync(join(tmpdir(), 'consent-'));
@@ -63,9 +68,9 @@ test('consent: no answer event, no consent; a yes grants it; a packet runs under
     assert.equal(checkConsent(root, 'p1').ok, false);
     assert.equal(checkConsent(root, 'p1').for, 'list', 'the question asks for the list');
     assert.equal(grantConsent(root, 'list').ok, false, 'no answer event yet');
-    appendAnswerEvent(root, answerEventOf(claudeAnswer(consentQuestion('list'), 'No — I type each command')));
+    appendAnswerEvent(root, answerEventOf(claudeAnswer(consentQuestion('list'), 'No — I type each command')), ON);
     assert.match(grantConsent(root, 'list').reason, /answered: No/);
-    appendAnswerEvent(root, answerEventOf(claudeAnswer(consentQuestion('list'), 'Yes — run the walk')));
+    appendAnswerEvent(root, answerEventOf(claudeAnswer(consentQuestion('list'), 'Yes — run the walk')), ON);
     assert.equal(grantConsent(root, 'list').ok, true);
     assert.deepEqual([checkConsent(root, 'p1').ok, checkConsent(root, 'p1').via], [true, 'list']);
     revokeConsent(root, 'list');
@@ -78,7 +83,7 @@ test('consent: no answer event, no consent; a yes grants it; a packet runs under
 test('consent: a question with an added sentence still grants it; another slug or question does not', () => {
   const root = project({ list: 'status: active', 'list-two': 'status: active' });
   try {
-    const t = (iso) => ({ now: new Date(iso) });
+    const t = (iso) => ({ now: new Date(iso), ...ON });
     appendAnswerEvent(root, answerEventOf(claudeAnswer('Shall I start the next steps of list-two now?', 'Yes')), t('2026-10-25T10:00:00Z'));
     appendAnswerEvent(root, answerEventOf(claudeAnswer('May I run list on my own?', 'Yes')), t('2026-10-25T10:01:00Z'));
     assert.equal(grantConsent(root, 'list').ok, false, 'another slug or other words do not count');
@@ -116,7 +121,7 @@ test('wf.mjs consent check prints the question; grant needs the answer event', (
     assert.equal(c.status, 1);
     assert.match(c.stdout, /ask: May I start the next steps of a/);
     assert.equal(wf('grant', root, 'a').status, 1);
-    appendAnswerEvent(root, answerEventOf(claudeAnswer(consentQuestion('a'), 'Yes')));
+    appendAnswerEvent(root, answerEventOf(claudeAnswer(consentQuestion('a'), 'Yes')), ON);
     assert.equal(wf('grant', root, 'a').status, 0);
     assert.equal(wf('check', root, 'a').status, 0);
   } finally {
@@ -148,7 +153,7 @@ test('/wf <slug> dispatches the recorded next step; a closed workflow or no step
 test('consent: after a revoke, the old yes does not grant it again; a new yes does', () => {
   const root = project({ list: 'status: active' });
   try {
-    const t = (iso) => ({ now: new Date(iso) });
+    const t = (iso) => ({ now: new Date(iso), ...ON });
     appendAnswerEvent(root, answerEventOf(claudeAnswer(consentQuestion('list'), 'Yes')), t('2026-10-25T10:00:00.400Z'));
     assert.equal(grantConsent(root, 'list').ok, true);
     revokeConsent(root, 'list', t('2026-10-25T10:00:00.800Z'));

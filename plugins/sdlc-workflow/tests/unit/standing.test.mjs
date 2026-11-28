@@ -9,6 +9,10 @@ import { fileURLToPath } from 'node:url';
 
 import { addDecision, decisionsOf, liveDecisions } from '../../lib/decisions.mjs';
 import { STANDING_KEYS, STANDING_RULE_BY, clearStanding, declineStanding, listStanding, personAnswers, sameAnswerKey, setStanding, standingChanged, standingRule, suggestStanding } from '../../lib/standing.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const WF = path.join(PLUGIN_ROOT, 'scripts', 'wf.mjs');
@@ -23,7 +27,7 @@ function project() {
     const dir = path.join(root, '.ai', 'workflows', slug);
     mkdirSync(dir, { recursive: true });
     n += 1;
-    return addDecision(dir, { key, question: `the ${key} question`, answer: value, at: `2026-10-${String(n).padStart(2, '0')}T00:00:00Z`, ...extra }).entry;
+    return addDecision(dir, { by: 'person', key, question: `the ${key} question`, answer: value, at: `2026-10-${String(n).padStart(2, '0')}T00:00:00Z`, ...extra }).entry;
   };
   return { root, answer, done: () => rmSync(root, { recursive: true, force: true }) };
 }

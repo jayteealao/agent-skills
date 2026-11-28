@@ -11,6 +11,10 @@ import { fileURLToPath } from 'node:url';
 
 import { undoGitBashPath, unrepairedWarning } from '../../lib/msys.mjs';
 import { noSuiteReceipt, receiptState } from '../../lib/test-receipt.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const run = (args, opts = {}) => spawnSync(process.execPath, [path.join(pluginRoot, 'scripts', 'wf.mjs'), ...args], { encoding: 'utf8', ...opts });

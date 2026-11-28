@@ -18,6 +18,7 @@ import { componentFile, componentRel, workflowComponents } from './design-compon
 import { isWorkflowSlug, listVersions, saveApproved } from './design-versions.mjs';
 import { COMPONENTS_FILE, KEY_RE, DTCG_DIR, LAYOUT_SHEET, MANIFEST_FILE, SURFACE_REL, TOKENS_FILE, TOKENS_JSON, listScreens, readManifest, screenRel, surfaceDir, updateManifest } from './design-surface.mjs';
 import { Refusal, agentFix, personFix, refuse } from './fix.mjs';
+import { answerSession, requirePerson } from './person-proof.mjs';
 import { INDEX_NAME, frontmatterOfDoc, setFields } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
 import { stageDone } from './stage-done.mjs';
@@ -157,6 +158,7 @@ export const waiveCommand = (root, slug) => `wf.mjs design waive ${String(root).
  * of the same cause replaces the reason. Returns `{ ok, waiver, waivers }`.
  */
 export function waiveCause(root, slug, { cause, reason, now = new Date() } = {}) {
+  requirePerson('waive a design check');
   const c = typeof cause === 'string' ? cause.trim() : '';
   const why = typeof reason === 'string' ? reason.trim() : '';
   if (!c) throw refuse('design waive needs --cause', agentFix('Run the command again with --cause and the cause of a token, component, layout or library failure, as design check or design next prints it.', waiveCommand(root, slug)));
@@ -208,7 +210,7 @@ export async function approveDesign(root, slug, { keys = null, slice = null, sin
     } else {
       const marks = [contract['answered-at'], lastApprovalAnswer(root, slug)].filter((t) => t && Number.isFinite(Date.parse(t)));
       const mark = marks.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
-      answer = findAnswer(root, question, { since: since ?? mark });
+      answer = findAnswer(root, question, { since: since ?? mark, ...answerSession('record an approval') });
       if (!answer || (mark && Date.parse(answer.at) <= Date.parse(mark))) {
         return fail('no new answer event for the approval question', agentFix(`Ask the approval question with the host question tool, with this exact text and the options ${APPROVE_LABEL}, Adjust and Stop. Then run the command again.`), { question });
       }

@@ -10,6 +10,10 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { run } from '../../scripts/orchestrate.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const S = 'demo';
 const B = 'host:claude-sonnet-5-5';

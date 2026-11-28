@@ -5,12 +5,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addDecision, decisionsOf, liveDecisions } from './decisions.mjs';
-import { callerActor } from './actor.mjs';
+import { addDecision, appendEntry, decisionsOf, liveDecisions, personHere, readDecisions } from './decisions.mjs';
 import { SLICE_CLOSED } from './enums.mjs';
 import { limitsOf } from './limits.mjs';
 import { PATH_FORMS, applySet, enumAt, parseSetArg } from './record-path.mjs';
 import { putChecked } from './record-put.mjs';
+import { assertNoProtectedChange } from './protected-fields.mjs';
 import { INDEX_NAME, docText, frontmatterOfDoc, listDocs, markSuperseded, readDoc, replaceOnce, replaceSection, updateFields } from './records.mjs';
 import { agentFix, refuse } from './fix.mjs';
 import { rosterOf } from './roster-edit.mjs';
@@ -45,11 +45,11 @@ export function defOfType(schema, type) {
 /**
  * A question held for the person ends on an answer of the person, a delegate or a standing rule
  * (lib/decide-wait.mjs). A stage answer under the key of a held question is refused. `by` is the
- * by of the entry as given; with none, an agent of a run records as the stage.
+ * by of the entry as given; with none, the entry is by the stage.
  */
 export function refuseStageAnswerToHeld(dir, { key, kind, by } = {}) {
   if (!key || ['note', 'steer', 'settled'].includes(String(kind ?? 'answer'))) return;
-  const as = by ?? (callerActor() ? 'stage' : 'person');
+  const as = by ?? 'stage';
   if (as !== 'stage') return;
   const held = frontmatterOfDoc(dir, INDEX_NAME)?.['open-questions'];
   if (!Array.isArray(held) || !held.some((q) => (q && typeof q === 'object' ? q.key ?? q.id : q) === key)) return;
@@ -146,7 +146,7 @@ export function checkDismissDecision(dir, id, what = 'findings set') {
   if (!d) throw refuse(`${what}: no decision ${id}`, agentFix('List the decisions with decide list, then run the command again with an id that it lists.'));
   if (d['superseded-by'] === 'ended') throw refuse(`${what}: decision ${d.id} was ended${d['ended-why'] ? `: ${d['ended-why']}` : ''}`, agentFix('Run the command again with the id of a live answer, steer or approval of the person.'));
   if (d['superseded-by']) throw refuse(`${what}: decision ${d.id} is superseded by ${d['superseded-by']}`, agentFix('Run the command again with the id of the decision that supersedes it.'));
-  if (d.by !== 'person' || !['answer', 'steer', 'approval'].includes(d.kind)) throw refuse(`${what}: decision ${d.id} is not an answer, steer or approval of the person`, agentFix('Run the command again with the id of an answer, steer or approval of the person.'));
+  if (!personHere(d) || !['answer', 'steer', 'approval'].includes(d.kind)) throw refuse(`${what}: decision ${d.id} is not an answer, steer or approval of the person`, agentFix('Run the command again with the id of an answer, steer or approval of the person.'));
 }
 
 /** A `cleared-by` of a deferral names its evidence: a probe or verify receipt, or a decision that the store holds. */
@@ -169,6 +169,7 @@ export function setRecordPaths(dir, name, args, { slug = basename(dir), root = n
     const before = isRoster && Array.isArray(fm.slices) ? structuredClone(fm.slices) : null;
     const deferralsBefore = JSON.stringify(fm['runtime-evidence-deferrals'] ?? null);
     const def = defOfType(schema, fm.type ?? (name === INDEX_NAME ? 'index' : null));
+    const fmBefore = structuredClone(fm);
     for (const c of changes) {
       const allowed = def && c.op === '=' && c.value !== null ? enumAt(def, c.path, (n) => resolveRef(schema, n)) : null;
       if (allowed && !allowed.includes(c.value)) {
@@ -205,6 +206,8 @@ export function setRecordPaths(dir, name, args, { slug = basename(dir), root = n
         if (/^D-\d+$/.test(s) ? !ids.has(s) : !CLEARING.test(s)) throw refuse(`record set: cleared-by ${s} of the deferral of ${d.slice ?? '?'} names no evidence: it takes a probe or verify receipt (probe:<descriptor>) or the id of a live decision`, agentFix('Clear the deferral with the evidence that cleared it: the receipt of the probe or verify run, or the id of the decision of the person that accepts it.'));
       }
     }
+    // A field of the person, or of the op that owns it, is not a field of record set.
+    assertNoProtectedChange(`record set ${name}`, fmBefore, fm, { dir });
   }, { missing: () => refuse(noRecord(name, slug, dir), agentFix('Run the command again with the name of a record of the workflow.')) });
   // A change of the roster, a slice record or the plan index brings the read-only copies of the roster in step.
   if (/^(03-slice(-[^.]+)?|04-plan)\.md$/.test(basename(name))) syncRosterCopies(dir);
@@ -252,18 +255,39 @@ export function refuseNoteToDoneSlice(dir, a) {
   }
 }
 
-export function decideAdd(dir, a, { by = null, stage = null, kind = null, cls = null } = {}) {
+/** The store input of one entry of decide add: the flags of the call are the default of each entry. */
+function decideInput(a, { by = null, stage = null, kind = null, cls = null } = {}) {
   // The flags of the call (--kind, --class) are the default of every entry of a file; an entry
   // that names its own wins.
   a = { ...a, kind: a.kind ?? kind ?? undefined, class: a.class ?? cls ?? undefined };
-  refuseNoteToDoneSlice(dir, a);
-  refuseStageAnswerToHeld(dir, { key: a.key, kind: a.kind, by: a.by ?? by });
-  const r = addDecision(dir, {
+  return {
     kind: a.kind, key: a.key, question: a.question, answer: a.answer, by: a.by ?? by,
     scope: { packet: a.packet, slice: a.slice && a.slice !== 'slug-wide' ? a.slice : undefined, files: a.files },
     stage: a.stage ?? stage, source: a.source, rewrote: Array.isArray(a.rewrote) ? a.rewrote : [],
     class: a.class, replaces: Array.isArray(a.replaces) ? a.replaces : [],
-  });
+  };
+}
+
+/**
+ * Check every entry of a decide add call on a copy of the store before any is written: an entry
+ * that the proof of the person or a rule refuses refuses the whole call, so a call never writes
+ * half of its entries.
+ */
+export function checkDecideAll(dir, list, defaults = {}, { root = null } = {}) {
+  const store = readDecisions(dir);
+  const copy = structuredClone(store);
+  copy.lastId = store.lastId;
+  for (const a of list) {
+    refuseNoteToDoneSlice(dir, { ...a, kind: a.kind ?? defaults.kind ?? undefined });
+    refuseStageAnswerToHeld(dir, { key: a.key, kind: a.kind ?? defaults.kind, by: a.by ?? defaults.by });
+    appendEntry(copy, decideInput(a, defaults), { root });
+  }
+}
+
+export function decideAdd(dir, a, { by = null, stage = null, kind = null, cls = null, root = null } = {}) {
+  refuseNoteToDoneSlice(dir, { ...a, kind: a.kind ?? kind ?? undefined });
+  refuseStageAnswerToHeld(dir, { key: a.key, kind: a.kind ?? kind, by: a.by ?? by });
+  const r = addDecision(dir, decideInput(a, { by, stage, kind, cls }), { root });
   const marked = markSuperseded(dir, r.superseded, r.entry.id);
   return { ...r, marked, settled: !['steer', 'note', 'settled'].includes(r.entry.kind) && settleQuestion(dir, r.entry.key) };
 }

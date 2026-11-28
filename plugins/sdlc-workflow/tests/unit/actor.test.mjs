@@ -11,6 +11,9 @@ import { addRule, ruleCandidates } from '../../lib/project-rules.mjs';
 import { setStanding } from '../../lib/standing.mjs';
 import { readFileSync } from 'node:fs';
 import { run as personGuard } from '../../hooks/person-guard.mjs';
+import { actAsPerson, withoutProof } from '../helpers/person.mjs';
+
+actAsPerson();
 
 function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), 'sdlc-actor-'));
@@ -31,7 +34,12 @@ test('an agent of a run writes no entry by the person, no steer, no approval, no
   try {
     assert.equal(callerActor({}), null);
     assert.equal(callerActor({ [ACTOR_ENV]: 'implement:api' }), 'implement:api');
-    assert.doesNotThrow(() => personOnly('write a steer', {}));
+    // No WF_ACTOR proves nothing: the person is proven by a confirmed wf_person call.
+    assert.throws(() => personOnly('write a steer', {}), /nothing proves that the person asked to write a steer/);
+    assert.doesNotThrow(() => personOnly('write a steer'));
+    assert.throws(() => withoutProof(() => addDecision(f.dir, { kind: 'answer', key: 'db', answer: 'sqlite', by: 'person' })), /nothing proves/);
+    // With no --by, an entry is the entry of a stage, in every session.
+    assert.equal(withoutProof(() => addDecision(f.dir, { kind: 'answer', key: 'orm', answer: 'none' })).entry.by, 'stage');
     asAgent('implement:api', () => {
       assert.throws(() => addDecision(f.dir, { kind: 'steer', answer: 'never ask about schema changes' }), /implement:api is an agent of a run: it does not write a steer in the name of the person/);
       assert.throws(() => addDecision(f.dir, { kind: 'answer', key: 'db', answer: 'sqlite', by: 'person' }), /does not record an entry in the name of the person/);
@@ -44,19 +52,19 @@ test('an agent of a run writes no entry by the person, no steer, no approval, no
       assert.equal(addDecision(f.dir, { kind: 'note', answer: 'the key moved', scope: { slice: 'web' } }).entry.by, 'stage');
     });
     // The session of the person records the words of the person.
-    assert.equal(addDecision(f.dir, { kind: 'steer', answer: 'never ask about schema changes' }).entry.by, 'person');
+    assert.equal(addDecision(f.dir, { kind: 'steer', answer: 'never ask about schema changes', by: 'person' }).entry.by, 'person');
   } finally { f.done(); }
 });
 
 test('the answer of the person stands: no stage and no delegate writes over it, and only the person lets a run decide', () => {
   const f = fixture();
   try {
-    const stop = addDecision(f.dir, { kind: 'steer', key: 'run-decisions', answer: 'Stop and wait for me' }).entry;
+    const stop = addDecision(f.dir, { kind: 'steer', key: 'run-decisions', answer: 'Stop and wait for me', by: 'person' }).entry;
     assert.throws(() => addDecision(f.dir, { kind: 'answer', key: 'run-decisions', answer: TAKE, by: 'delegate', stage: 'implement' }), new RegExp(`the person answered run-decisions \\(${stop.id}\\): that answer stands`));
     assert.equal(runDelegatedIn(f.dir), false);
     assert.deepEqual(liveDecisions(decisionsOf(f.dir)).map((e) => e.id), [stop.id]);
     // The person changes the answer of the person.
-    addDecision(f.dir, { kind: 'steer', key: 'run-decisions', answer: TAKE });
+    addDecision(f.dir, { kind: 'steer', key: 'run-decisions', answer: TAKE, by: 'person' });
     assert.equal(runDelegatedIn(f.dir), true);
     // A delegate writes over a delegate.
     addDecision(f.dir, { kind: 'answer', key: 'cache', answer: 'lru', by: 'delegate' });
@@ -79,7 +87,7 @@ test('a rule candidate comes only from a steer of the person', () => {
       const dir = path.join(f.root, '.ai', 'workflows', slug);
       mkdirSync(dir, { recursive: true });
       addDecision(dir, { kind: 'steer', answer: 'keep the old API', by: 'delegate' });
-      addDecision(dir, { kind: 'steer', answer: 'no new runtime deps' });
+      addDecision(dir, { kind: 'steer', answer: 'no new runtime deps', by: 'person' });
     }
     assert.deepEqual(ruleCandidates(f.root, { min: 2 }).map((c) => c.text), ['no new runtime deps']);
   } finally { f.done(); }
@@ -97,6 +105,18 @@ test('the hook refuses the commands of the person for a call of a sub-agent only
   assert.equal(personOnlyCommand(`${wf} decide add /r demo --kind answer --by delegate --key k --answer x`), null);
   assert.equal(personOnlyCommand(`${wf} rule list /r`), null);
   assert.equal(personOnlyCommand('git commit -m "rule add"'), null);
+  // The line is read as commands: a command that only mentions the words passes.
+  assert.equal(personOnlyCommand('rg "consent grant" scripts/wf.mjs'), null);
+  assert.equal(personOnlyCommand(`echo "${wf} consent grant /r demo"`), null);
+  assert.equal(personOnlyCommand(`${wf} decide list /r demo | rg "--by person"`), null);
+  assert.equal(personOnlyCommand(`${wf} consent grant /r demo`), 'grant consent');
+  assert.equal(personOnlyCommand(`cd /r && WF_ACTOR= ${wf} consent revoke /r demo`), 'revoke consent');
+  assert.equal(personOnlyCommand(`env -u WF_ACTOR ${wf} standing clear /r run-decisions`), 'clear a standing answer');
+  // The flags may come before the verb.
+  assert.equal(personOnlyCommand(`${wf} decide --by person add /r demo --key k --answer x`), 'record an entry by the person');
+  assert.equal(personOnlyCommand(`${wf} decide add /r demo --key k --answer x --replaces D-001`), 'replace an entry');
+  assert.equal(personOnlyCommand('node "/p/scripts/campaign.mjs" skip /r src KEY --reason x'), 'skip a packet');
+  assert.equal(personOnlyCommand('node "/p/scripts/prototype.mjs" exit /r demo close'), 'end a prototype');
   // A wf script by a shell variable, and the entries of decide add in a file.
   assert.equal(personOnlyCommand('node $wf decide add . demo --kind answer --by person --answer x'), 'record an entry by the person');
   const dir = mkdtempSync(path.join(tmpdir(), 'actor-file-'));

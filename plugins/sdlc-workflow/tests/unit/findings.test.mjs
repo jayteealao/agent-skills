@@ -8,6 +8,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { findingsTable, mergeRun, metricsOf, prefixOf, readLedger, setStatus, verdictOf, writeLedger } from '../../lib/findings.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const EMPTY = { findings: [], runs: [] };
@@ -199,7 +203,7 @@ test('wf.mjs findings set --decision dismisses only by a live decision of the pe
     const found = path.join(root, 'found.json');
     writeFileSync(found, JSON.stringify({ dimensions: ['security', 'performance'], affectedFiles: ['src/db.js'], findings: [sqlInjection, slowLoop] }));
     assert.match(cli('findings', 'add', root, 'demo', found).stdout, /dropped 1 outside the work packet/);
-    assert.equal(cli('decide', 'add', root, 'demo', '--kind', 'answer', '--key', 'db-quoting', '--question', 'Quote the input?', '--answer', 'no, the input is a constant').status, 0);
+    assert.equal(cli('decide', 'add', root, 'demo', '--by', 'person', '--kind', 'answer', '--key', 'db-quoting', '--question', 'Quote the input?', '--answer', 'no, the input is a constant').status, 0);
     assert.equal(cli('decide', 'add', root, 'demo', '--kind', 'delegate', '--key', 'other', '--question', 'Other?', '--answer', 'yes', '--by', 'delegate').status, 0);
     assert.match(cli('findings', 'set', root, 'demo', 'SEC-1', 'dismissed', '--decision', 'D-002').stderr, /not an answer, steer or approval of the person/);
     assert.match(cli('findings', 'set', root, 'demo', 'SEC-1', 'dismissed', '--decision', 'D-009').stderr, /no decision D-009/);

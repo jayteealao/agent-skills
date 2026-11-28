@@ -68,6 +68,7 @@ import { readLedger, verdictOf } from '../lib/findings.mjs';
 import { lastRunEndAt } from '../lib/stop-request.mjs';
 import { aggregateCost, readCostRows, rebookedEntries } from '../lib/cost-ledger.mjs';
 import { agentFix, failureOf, fixLines, personFix, refuse, withFix } from '../lib/fix.mjs';
+import { personOnly } from '../lib/actor.mjs';
 import { appendRecord, writeFileAtomic } from '../lib/atomic-write.mjs';
 import { issuesOf, readTalk } from '../lib/talk.mjs';
 import { issueKeyOf, issueQuestionKey, issueRecordOf } from '../lib/issue-place.mjs';
@@ -620,6 +621,7 @@ function walkPick(root, src, packets) {
  * delegate entry, of a fix run, opens a new digest.
  */
 function digestCmd(root, src, [key], f) {
+  personOnly('record an approval');
   const { packet } = packetOf(root, src, key);
   const dir = wfDir(root, packet['packet-slug']);
   const open = openDigest(dir);
@@ -791,11 +793,13 @@ export function packetFolderRecords({ src, packet, packetText, list, trunk, now,
   // fidelity approvals and the try-out to the same store.
   const store = [];
   for (const d of decisions) {
-    appendEntry(store, { kind: 'answer', key: d.key, answer: d.text, by: 'person', stage: 'brainstorm', source: `${src}/${boardFile}#${d.key}` }, { now, copied: true });
+    // A board decision is the person's when it carries the brainstorm session that decided it; the
+    // copy never assumes the person.
+    appendEntry(store, { kind: 'answer', key: d.key, answer: d.text, by: d.session ? 'person' : 'stage', stage: 'brainstorm', source: `${src}/${boardFile}#${d.key}` }, { now, copied: true });
   }
   for (const q of decideItems) {
     appendEntry(store, {
-      kind: 'steer', key: q.key, question: q.text, by: 'person', stage: 'brainstorm', source: `${src}/${boardFile}#${q.key}`,
+      kind: 'steer', key: q.key, question: q.text, by: 'stage', stage: 'brainstorm', source: `${src}/${boardFile}#${q.key}`,
       answer: 'The person left this to the build. Choose the option that best fits the acceptance criteria, and record the choice as an assumption.',
     }, { now, copied: true });
   }
@@ -1570,6 +1574,7 @@ function removeFields(file, keys) {
  * that is not built: a packet that ran ahead would carry that work into its review.
  */
 function skipCmd(root, src, [key], f) {
+  personOnly('skip a packet');
   const { packets, packet } = packetOf(root, src, key);
   const slug = packet['packet-slug'];
   const reason = String(f.reason ?? '').trim();
@@ -1598,6 +1603,7 @@ function skipCmd(root, src, [key], f) {
  * list branch that is not built: this packet would start on top of it.
  */
 function unskipCmd(root, src, [key], f) {
+  personOnly('skip a packet');
   const { packets, packet } = packetOf(root, src, key);
   if (!packet.skipped) return { ok: true, key: packet.key, state: packet.state, changed: false };
   const { current } = walkPick(root, src, packets);
@@ -1615,6 +1621,7 @@ function unskipCmd(root, src, [key], f) {
  * list order. Recorded as `ahead-of` on the packet. A packet that nothing holds is refused.
  */
 function aheadCmd(root, src, keys) {
+  personOnly('let a packet run ahead');
   if (!keys.length) return { ok: false, error: 'ahead: name each packet that the person lets run ahead', fix: agentFix('Run ahead again with the key of each packet that the person lets run ahead.', campaignLine(root, 'ahead', src, '<packet-key>...')) };
   if (shapeOf(root) === 'stacked') return { ok: false, error: `ahead: ${STACKED_SKIP}`, fix: stackedSkipFix(keys.join(', ')) };
   const { packets } = readList(root, src);

@@ -1,6 +1,6 @@
 // An entry by the person that the host's question tool proves. The PostToolUse hook of
 // AskUserQuestion (request_user_input on Codex) logs each answer of the person in answers.jsonl
-// (lib/answers.mjs). A wf_decide call of the main session that records such an answer, with the
+// (lib/answers.mjs). A decide add of the main session that records such an answer, with the
 // question that was asked and the option the person picked, needs no second ask: the host already
 // asked the person. wf_person stays for what the log cannot prove: an answer typed in the chat, a
 // steer, an approval.
@@ -16,16 +16,49 @@ export function entriesOf(args) {
   if (typeof list === 'string') { try { list = JSON.parse(list); } catch { return null; } }
   if (Array.isArray(list)) return list;
   if (list && typeof list === 'object') return [list];
-  return [{ kind: args?.kind, key: args?.key, question: args?.question, answer: args?.answer, by: args?.by }];
+  return [{ kind: args?.kind, key: args?.key, question: args?.question, answer: args?.answer, by: args?.by, replaces: args?.replaces }];
 }
 
-/** Whether one logged answer is the answer of an entry: the same question, and the entry's answer starts with or holds the option. */
-function matches(entry, q) {
-  if (fold(entry.question) !== fold(q.question)) return false;
-  const want = fold(entry.answer);
-  const got = fold(q.answer);
+const SEPARATOR = /^\s*(?:[—–:(]|-\s)/;
+
+/**
+ * Whether an answer is the option that the person picked: the same text, or the option followed
+ * by a separator (a dash, a colon, an open bracket) and the words of the agent.
+ */
+export function answerMatches(answer, option) {
+  const want = fold(answer);
+  const got = fold(option);
   if (!want || !got) return false;
-  return want === got || want.startsWith(got) || want.includes(got) || got.includes(want);
+  if (want === got) return true;
+  return want.startsWith(got) && SEPARATOR.test(want.slice(got.length));
+}
+
+/** Whether one logged answer is the answer of an entry: the same question, and the answer of the option. */
+function matches(entry, q) {
+  return fold(entry.question) === fold(q.question) && answerMatches(entry.answer, q.answer);
+}
+
+/** The logged answers of one session in the last 12 hours. A row with no session, or of another, does not count. */
+export function sessionEvents(root, session, { now = Date.now(), events = null } = {}) {
+  if (!session) return [];
+  return (events ?? readAnswerEvents(root)).filter((ev) => {
+    const at = Date.parse(ev.at);
+    return at <= now && now - at <= WITNESS_MS && Boolean(ev.session) && ev.session === session;
+  });
+}
+
+/**
+ * Whether the answer log of `session` proves one entry by the person: an answer, or a steer that
+ * records the pick of a question (the run-decisions question of a launch), whose question and
+ * option the question tool logged. An approval and an entry that replaces others are never proven
+ * this way: they go through wf_person.
+ */
+export function witnessedEntry(root, entry, { session = null, now = Date.now(), events = null } = {}) {
+  if (!entry || (entry.kind && entry.kind !== 'answer' && entry.kind !== 'steer')) return false;
+  if (!entry.question) return false;
+  if (Array.isArray(entry.replaces) ? entry.replaces.length : entry.replaces) return false;
+  const log = sessionEvents(root, session, { now, events });
+  return log.some((ev) => (ev.questions ?? []).some((q) => matches(entry, q)));
 }
 
 /**
@@ -38,11 +71,6 @@ export function witnessed(root, args, { session = null, now = Date.now(), events
   if (!list || !list.length) return false;
   const person = list.filter((e) => e?.by === 'person');
   if (!person.length) return false;
-  if (person.some((e) => e.kind && e.kind !== 'answer')) return false;
-  const log = (events ?? readAnswerEvents(root)).filter((ev) => {
-    const at = Date.parse(ev.at);
-    if (!(at <= now && now - at <= WITNESS_MS)) return false;
-    return !session || !ev.session || ev.session === session;
-  });
-  return person.every((e) => log.some((ev) => (ev.questions ?? []).some((q) => matches(e, q))));
+  const log = events ?? readAnswerEvents(root);
+  return person.every((e) => witnessedEntry(root, e, { session, now, events: log }));
 }

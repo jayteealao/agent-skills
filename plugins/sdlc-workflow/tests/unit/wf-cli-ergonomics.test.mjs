@@ -12,6 +12,10 @@ import { parse } from '../../lib/yaml.mjs';
 import { undoGitBashPath } from '../../lib/msys.mjs';
 import { formatValidationErrors } from '../../lib/schema-validator.mjs';
 import { appendJournalLine, controlPath, stopCheck, writeControl } from '../../scripts/yolo-watch.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const wf = path.join(pluginRoot, 'scripts', 'wf.mjs');

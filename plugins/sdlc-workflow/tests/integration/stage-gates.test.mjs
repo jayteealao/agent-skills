@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url';
 
 import { addDecision } from '../../lib/decisions.mjs';
 import { verifyGate } from '../../lib/stage-gates.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const wf = path.join(pluginRoot, 'scripts', 'wf.mjs');
@@ -106,9 +109,9 @@ test('an accept of failing items is in the decision store, under the name that t
     assert.equal(f.gate().blocking.length, 1, 'an id that the store does not hold');
     f.verify('result: partial\naccepted-by: person\naccepted-items:\n  - AC3 fails');
     // An answer of the person under another key holds no accept of the item.
-    addDecision(f.dir, { kind: 'answer', key: 'ac3', question: 'AC3 fails. Accept it?', answer: 'accept it', scope: { slice: 'api' } });
+    addDecision(f.dir, { kind: 'answer', key: 'ac3', question: 'AC3 fails. Accept it?', answer: 'accept it', by: 'person', scope: { slice: 'api' } });
     assert.equal(f.gate().blocking.length, 1);
-    addDecision(f.dir, { kind: 'answer', key: 'verify-accept:api', question: 'Accept the failing items?', answer: 'accept AC3 as it is', scope: { slice: 'api' } });
+    addDecision(f.dir, { kind: 'answer', key: 'verify-accept:api', question: 'Accept the failing items?', answer: 'accept AC3 as it is', by: 'person', scope: { slice: 'api' } });
     assert.deepEqual(f.gate().blocking, []);
   } finally { f.done(); }
 });

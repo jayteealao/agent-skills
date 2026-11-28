@@ -11,6 +11,10 @@ import { fileURLToPath } from 'node:url';
 import { addDecision, applyTidy, endDecision, liveDecisions, readDecisions, tidyPlan } from '../../lib/decisions.mjs';
 import { addRule, adoptRule, endRule, readRules, ruleCandidates } from '../../lib/project-rules.mjs';
 import { buildBrief } from '../../lib/brief.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const wf = path.join(pluginRoot, 'scripts', 'wf.mjs');
@@ -30,12 +34,12 @@ test('a build stage cannot write a steer; the refusal names the note and the set
   const f = fixture();
   try {
     for (const stage of ['plan', 'implement', 'verify', 'review']) {
-      assert.throws(() => addDecision(f.dir, { kind: 'steer', answer: 'the red test is yours', stage, scope: { slice: 'web' } }),
+      assert.throws(() => addDecision(f.dir, { by: 'person', kind: 'steer', answer: 'the red test is yours', stage, scope: { slice: 'web' } }),
         (e) => /does not write a steer/.test(e.message) && /--kind note/.test(JSON.stringify(e.fix ?? e)) , stage);
     }
     // The person still records a steer, and a brainstorm writes the steers that it carries.
-    assert.equal(addDecision(f.dir, { kind: 'steer', answer: 'no new runtime deps' }).entry.kind, 'steer');
-    assert.equal(addDecision(f.dir, { kind: 'steer', answer: 'left to the build', stage: 'brainstorm', key: 'q1' }).entry.kind, 'steer');
+    assert.equal(addDecision(f.dir, { by: 'person', kind: 'steer', answer: 'no new runtime deps' }).entry.kind, 'steer');
+    assert.equal(addDecision(f.dir, { by: 'person', kind: 'steer', answer: 'left to the build', stage: 'brainstorm', key: 'q1' }).entry.kind, 'steer');
     assert.equal(readDecisions(f.dir).length, 2);
   } finally { f.done(); }
 });
@@ -66,7 +70,7 @@ test('a settled entry needs a class and is in no list unless the list asks for i
     assert.throws(() => addDecision(f.dir, { kind: 'settled', answer: 'a map, not a list', stage: 'implement', scope: { slice: 'api' } }), /needs --class/);
     assert.throws(() => addDecision(f.dir, { kind: 'settled', class: 'small', answer: 'x', scope: { slice: 'api' } }), /class must be one of/);
     addDecision(f.dir, { kind: 'settled', class: 'implementation-detail', key: 'store-shape', answer: 'a map, not a list', stage: 'implement', scope: { slice: 'api' } });
-    addDecision(f.dir, { key: 'db', question: 'Which store?', answer: 'sqlite' });
+    addDecision(f.dir, { by: 'person', key: 'db', question: 'Which store?', answer: 'sqlite' });
     const all = readDecisions(f.dir);
     assert.deepEqual(liveDecisions(all, { slice: 'api' }).map((e) => e.kind), ['answer']);
     assert.deepEqual(liveDecisions(all, {}, { kind: 'settled' }).map((e) => e.class), ['implementation-detail']);
@@ -77,9 +81,9 @@ test('a settled entry needs a class and is in no list unless the list asks for i
 test('a steer that names the entries it replaces takes their place', () => {
   const f = fixture();
   try {
-    addDecision(f.dir, { kind: 'steer', key: 'step-guard-set', answer: 'each step runs the guard set' });
-    assert.throws(() => addDecision(f.dir, { kind: 'steer', answer: 'x', replaces: ['D-099'] }), /no entry D-099 to replace/);
-    const r = addDecision(f.dir, { kind: 'steer', key: 'slice-tests', answer: 'the tests run once, for the slice', replaces: ['D-001'] });
+    addDecision(f.dir, { by: 'person', kind: 'steer', key: 'step-guard-set', answer: 'each step runs the guard set' });
+    assert.throws(() => addDecision(f.dir, { by: 'person', kind: 'steer', answer: 'x', replaces: ['D-099'] }), /no entry D-099 to replace/);
+    const r = addDecision(f.dir, { by: 'person', kind: 'steer', key: 'slice-tests', answer: 'the tests run once, for the slice', replaces: ['D-001'] });
     assert.deepEqual(r.superseded, ['D-001']);
     assert.deepEqual(liveDecisions(readDecisions(f.dir), {}, { kind: 'steer' }).map((e) => e.id), ['D-002']);
   } finally { f.done(); }
@@ -118,8 +122,8 @@ test('a project rule is written once, each brief prints it first, and adopt ends
   const f = fixture(['one', 'two', 'three']);
   try {
     assert.deepEqual(readRules(f.root), []);
-    for (const s of ['one', 'two', 'three']) addDecision(f.dirs[s], { kind: 'steer', key: 'no-budget', answer: `No time box on any stage. (carried from the brainstorm of ${s})` });
-    addDecision(f.dirs.one, { kind: 'steer', answer: 'only in one' });
+    for (const s of ['one', 'two', 'three']) addDecision(f.dirs[s], { by: 'person', kind: 'steer', key: 'no-budget', answer: `No time box on any stage. (carried from the brainstorm of ${s})` });
+    addDecision(f.dirs.one, { by: 'person', kind: 'steer', answer: 'only in one' });
     const c = ruleCandidates(f.root);
     assert.equal(c.length, 1);
     assert.equal(c[0].workflows, 3);
@@ -151,7 +155,7 @@ test('wf.mjs decide: a stage steer is refused with exit 1, a note and an end and
   try {
     const roster = (api) => writeFileSync(path.join(f.dir, '03-slice.md'), ['---', 'type: slice', 'slices:', '  - slug: api', `    status: ${api}`, '  - slug: web', '    status: defined', '---', ''].join('\n'));
     roster('in-progress');
-    const no = cli(['decide', 'add', f.root, 'demo', '--kind', 'steer', '--stage', 'implement', '--answer', 'x']);
+    const no = cli(['decide', 'add', f.root, 'demo', '--by', 'person', '--kind', 'steer', '--stage', 'implement', '--answer', 'x']);
     assert.equal(no.status, 1);
     assert.match(no.stderr, /the implement stage does not write a steer/);
     assert.equal(cli(['decide', 'add', f.root, 'demo', '--kind', 'note', '--slice', 'web', '--stage', 'implement', '--answer', 'the page test is yours']).status, 0);
@@ -174,7 +178,7 @@ test('wf.mjs decide: a stage steer is refused with exit 1, a note and an end and
 test('a steer that the run reads by its key is never a rule candidate', () => {
   const f = fixture(['one', 'two', 'three']);
   try {
-    for (const s of ['one', 'two', 'three']) addDecision(f.dirs[s], { kind: 'steer', key: 'run-decisions', answer: 'Take the recommended option and show me each one at the end' });
+    for (const s of ['one', 'two', 'three']) addDecision(f.dirs[s], { by: 'person', kind: 'steer', key: 'run-decisions', answer: 'Take the recommended option and show me each one at the end' });
     assert.deepEqual(ruleCandidates(f.root), []);
     assert.throws(() => adoptRule(f.root, { from: 'one:D-001' }), /no live steer one:D-001/);
   } finally { f.done(); }

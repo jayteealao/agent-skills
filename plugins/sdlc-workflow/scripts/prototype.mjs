@@ -21,6 +21,7 @@
  * downloads and virtual environments into the worktree, and `-A` commits them.
  */
 import { isMainModule } from '../lib/proc.mjs';
+import { requirePerson } from '../lib/person-proof.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -388,6 +389,8 @@ function decide(root, slug, decisionId, f) {
 
 function exitPrototype(root, slug, how) {
   if (!['park', 'graduate', 'close'].includes(how)) throw new Error('exit needs park, graduate, or close');
+  // The exit is the choice of the person.
+  requirePerson('end a prototype');
   const wt = needWorktree(root, slug);
   const ledger = readLedger(wt, slug);
   const statusOf = { park: 'parked', graduate: 'graduated', close: 'closed' }[how];

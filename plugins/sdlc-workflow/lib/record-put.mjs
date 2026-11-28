@@ -14,6 +14,7 @@ import { readProfile } from './test-profile.mjs';
 import { verifyResultProblems } from './verify-gate.mjs';
 import { designGateRefusal, planSliceOf } from './design-lane.mjs';
 import { missingDesignFiles } from './design-surface.mjs';
+import { protectedChanges } from './protected-fields.mjs';
 
 const PLAN_DRAFT = /^04-plan(-[^.]+)?\.md$/;
 const VERIFY_DRAFT = /^06-verify(-[^.]+)?\.md$/;
@@ -24,6 +25,18 @@ function planStepCountOf(path) {
   if (!PLAN_DRAFT.test(basename(path)) || !existsSync(path)) return null;
   const p = readPlan(safeParseFrontmatter(readFileSync(path, 'utf8'), { filePath: path }).content ?? '');
   return p.found ? p.steps.length : null;
+}
+
+/** The changes of a draft to the fields of the person, or of the op that owns them (lib/protected-fields.mjs). */
+function protectedProblems(dir, path) {
+  if (!dir || !existsSync(path)) return [];
+  const name = basename(path);
+  let before = null;
+  try { before = readDoc(dir, name)?.frontmatter ?? null; } catch { before = null; }
+  const after = safeParseFrontmatter(readFileSync(path, 'utf8'), { filePath: path }).data ?? {};
+  // A field that the draft leaves out is kept by the put: only a field that it names changes.
+  const named = Object.fromEntries(Object.keys(before ?? {}).filter((k) => !Object.hasOwn(after, k)).map((k) => [k, before[k]]));
+  return protectedChanges(before, { ...named, ...after }, { dir }).map((f) => `${f.why}. ${f.fix}`);
 }
 
 /** The refusals of a draft that `putDraft` does not check, each naming its line; [] when none. */
@@ -120,7 +133,7 @@ function rosterDraftProblems(path, dir, root) {
  * `root` is the project root: its config sets the limits that the checks use.
  */
 export function putChecked(dir, path, { root = null } = {}) {
-  const problems = draftProblems(path, dir, { root });
+  const problems = [...draftProblems(path, dir, { root }), ...protectedProblems(dir, path)];
   if (problems.length) return { name: basename(path), file: null, section: null, errors: problems };
   const r = putDraft(dir, path, { stepCount: planStepCountOf(path) });
   if (!r.errors.length) {

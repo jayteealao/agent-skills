@@ -19,6 +19,7 @@ import { addScreen, initSurface, missingDesignFiles, readManifest, screenFile, w
 import { designGateRefusal, designSettled } from '../../lib/design-lane.mjs';
 import { listVersions } from '../../lib/design-versions.mjs';
 import { frontmatterOfDoc, writeDoc } from '../../lib/records.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
 
 function project() {
   const top = mkdtempSync(join(tmpdir(), 'design-approve-'));
@@ -40,7 +41,11 @@ function project() {
   return { root, done: () => { if (saved === undefined) delete process.env.SDLC_HOME; else process.env.SDLC_HOME = saved; rmSync(top, { recursive: true, force: true }); } };
 }
 
-const answer = (root, slug, text, at) => appendAnswerEvent(root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion(slug), header: 'Design', answer: text }] }, { now: new Date(at) });
+// The approval answers come from the question tool of this session.
+const SESSION = 'design-approve-session';
+process.env.WF_SESSION_ID = SESSION;
+actAsPerson();
+const answer = (root, slug, text, at) => appendAnswerEvent(root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion(slug), header: 'Design', answer: text }] }, { now: new Date(at), session: SESSION });
 const contractOf = (root) => frontmatterOfDoc(join(root, '.ai', 'workflows', 'w1'), '02c-craft.md');
 
 test('without a browser, the checks report the missing states and the sheets that the page does not link, and say why they did not run', async () => {

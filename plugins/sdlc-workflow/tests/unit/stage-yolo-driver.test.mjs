@@ -15,6 +15,10 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 import { stageYoloDriver, stagedText, DRIVER_SOURCE } from '../../scripts/stage-yolo-driver.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const PLUGIN_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(PLUGIN_ROOT, 'scripts', 'stage-yolo-driver.mjs');
@@ -138,9 +142,9 @@ test('--slug: the run-decisions answer of the launch sets delegate', async () =>
   try {
     assert.equal(stageYoloDriver(root).delegate, undefined, 'no slug: no delegate field');
     assert.equal(cli().delegate, false, 'no answer: the run stops and waits');
-    addDecision(dir, { kind: 'steer', key: RUN_DECISIONS_KEY, question: RUN_DECISIONS_QUESTION, answer: RUN_DECISIONS_OPTIONS[1] });
+    addDecision(dir, { by: 'person', kind: 'steer', key: RUN_DECISIONS_KEY, question: RUN_DECISIONS_QUESTION, answer: RUN_DECISIONS_OPTIONS[1] });
     assert.equal(cli().delegate, true);
-    addDecision(dir, { kind: 'steer', key: RUN_DECISIONS_KEY, question: RUN_DECISIONS_QUESTION, answer: RUN_DECISIONS_OPTIONS[0] });
+    addDecision(dir, { by: 'person', kind: 'steer', key: RUN_DECISIONS_KEY, question: RUN_DECISIONS_QUESTION, answer: RUN_DECISIONS_OPTIONS[0] });
     assert.equal(stageYoloDriver(root, { slug: 'demo' }).delegate, false, 'the newest answer of a later launch wins');
   } finally {
     rmSync(root, { recursive: true, force: true });

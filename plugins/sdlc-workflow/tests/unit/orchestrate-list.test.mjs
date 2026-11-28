@@ -12,6 +12,10 @@ import { safeParseFrontmatter } from '../../lib/frontmatter.mjs';
 import { writeList } from '../../lib/packets.mjs';
 import { run as campaign } from '../../scripts/campaign.mjs';
 import { OWNER_FILE, run } from '../../scripts/orchestrate.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const SRC = 'brainstorm-engine';
 const S = `${SRC}-run`;

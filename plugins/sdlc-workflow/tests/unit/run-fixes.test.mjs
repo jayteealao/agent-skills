@@ -15,6 +15,10 @@ import { decideAdd } from '../../lib/wf-ops.mjs';
 import { stageYoloDriver } from '../../scripts/stage-yolo-driver.mjs';
 import { isNews, isRoutine, stopLands } from '../../scripts/yolo-watch.mjs';
 import { runNotice } from '../../hooks/run-notice.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const wf = path.join(pluginRoot, 'scripts', 'wf.mjs');

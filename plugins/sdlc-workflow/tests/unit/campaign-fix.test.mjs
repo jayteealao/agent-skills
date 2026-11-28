@@ -9,6 +9,10 @@ import path from 'node:path';
 
 import { run } from '../../scripts/campaign.mjs';
 import { assertFix, words } from '../helpers/fix-shape.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The skip, ahead and digest calls of the table run as the person.
+actAsPerson();
 
 const SRC = 'brainstorm-demo';
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();

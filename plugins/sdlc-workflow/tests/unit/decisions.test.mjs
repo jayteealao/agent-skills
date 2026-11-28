@@ -13,6 +13,10 @@ import {
 } from '../../lib/decisions.mjs';
 import { parse } from '../../lib/yaml.mjs';
 import { setFields } from '../../lib/records.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const wf = path.join(pluginRoot, 'scripts', 'wf.mjs');
@@ -27,11 +31,11 @@ function fixture() {
 test('add numbers entries, writes YAML that reads back, and supersedes the same key in the same scope', () => {
   const f = fixture();
   try {
-    const a = addDecision(f.dir, { key: 'db', question: 'Which store?', answer: 'sqlite', stage: 'plan' }, { now: '2026-10-24T10:00:00Z' });
+    const a = addDecision(f.dir, { by: 'person', key: 'db', question: 'Which store?', answer: 'sqlite', stage: 'plan' }, { now: '2026-10-24T10:00:00Z' });
     assert.equal(a.entry.id, 'D-001');
     assert.deepEqual(a.superseded, []);
-    addDecision(f.dir, { key: 'db', answer: 'postgres', scope: { slice: 'api' } });
-    const c = addDecision(f.dir, { key: 'db', answer: 'duckdb' });
+    addDecision(f.dir, { by: 'person', key: 'db', answer: 'postgres', scope: { slice: 'api' } });
+    const c = addDecision(f.dir, { by: 'person', key: 'db', answer: 'duckdb' });
     assert.equal(c.entry.id, 'D-003');
     assert.deepEqual(c.superseded, ['D-001'], 'the slice-scoped entry has another scope and stays live');
     const doc = parse(readFileSync(path.join(f.dir, DECISIONS_FILE), 'utf8'));
@@ -45,11 +49,11 @@ test('add numbers entries, writes YAML that reads back, and supersedes the same 
 test('add refuses an unknown kind or by, an empty answer, and a keyless answer', () => {
   const f = fixture();
   try {
-    assert.throws(() => addDecision(f.dir, { key: 'k', answer: 'x', kind: 'vote' }), /kind vote is not a kind; the kinds are: answer .*steer .*approval .*try-out .*delegate/);
+    assert.throws(() => addDecision(f.dir, { by: 'person', key: 'k', answer: 'x', kind: 'vote' }), /kind vote is not a kind; the kinds are: answer .*steer .*approval .*try-out .*delegate/);
     assert.throws(() => addDecision(f.dir, { key: 'k', answer: 'x', by: 'robot' }), /by must be one of/);
-    assert.throws(() => addDecision(f.dir, { key: 'k', answer: ' ' }), /an answer is required/);
-    assert.throws(() => addDecision(f.dir, { answer: 'x' }), /an answer needs --key/);
-    assert.equal(addDecision(f.dir, { kind: 'steer', answer: 'no new runtime deps' }).entry.key, null);
+    assert.throws(() => addDecision(f.dir, { by: 'person', key: 'k', answer: ' ' }), /an answer is required/);
+    assert.throws(() => addDecision(f.dir, { by: 'person', answer: 'x' }), /an answer needs --key/);
+    assert.equal(addDecision(f.dir, { by: 'person', kind: 'steer', answer: 'no new runtime deps' }).entry.key, null);
   } finally { f.done(); }
 });
 
@@ -67,9 +71,9 @@ test('scope: an absent field does not narrow; a file covers its folder and the f
 test('live entries, the answered key, and dropping the answered questions', () => {
   const f = fixture();
   try {
-    addDecision(f.dir, { key: 'auth', answer: 'oauth' });
-    addDecision(f.dir, { key: 'auth', answer: 'magic link' });
-    addDecision(f.dir, { key: 'cache', answer: 'none', scope: { slice: 'api' } });
+    addDecision(f.dir, { by: 'person', key: 'auth', answer: 'oauth' });
+    addDecision(f.dir, { by: 'person', key: 'auth', answer: 'magic link' });
+    addDecision(f.dir, { by: 'person', key: 'cache', answer: 'none', scope: { slice: 'api' } });
     addDecision(f.dir, { kind: 'delegate', by: 'delegate', key: 'copy', answer: 'short' });
     const list = readDecisions(f.dir);
     assert.deepEqual(liveDecisions(list).map((e) => e.id), ['D-002', 'D-003', 'D-004']);
@@ -183,7 +187,8 @@ test('wf.mjs decide: add, list, answered, drop and import from the command line'
   try {
     let r = cli('add', f.root, 'demo', '--key', 'db', '--question', 'Which store?', '--answer', 'sqlite', '--slice', 'api', '--files', 'src/db,src/x.js');
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /^D-001 \[db\] Which store\? → sqlite \(answer; slice=api files=src\/db,src\/x\.js\)/);
+    // With no --by, the entry is the entry of a stage.
+    assert.match(r.stdout, /^D-001 \[db\] Which store\? → sqlite \(answer; by stage; slice=api files=src\/db,src\/x\.js\)/);
     r = cli('add', f.root, 'demo', '--key', 'db', '--answer', 'postgres', '--slice', 'api', '--files', 'src/x.js,src/db');
     assert.match(r.stdout, /supersedes D-001/);
     r = cli('list', f.root, 'demo', '--slice', 'api', '--json');
@@ -210,14 +215,14 @@ test('wf.mjs decide: add, list, answered, drop and import from the command line'
 test('a standing answer settles each later question of its kind, and no other kind', () => {
   const f = fixture();
   try {
-    const steer = addDecision(f.dir, { kind: 'steer', key: 'standing:margin-floor', question: 'The margin of band 3 is under its floor. Widen it?', answer: 'Widen, provisional, at every band under its floor' }).entry;
+    const steer = addDecision(f.dir, { by: 'person', kind: 'steer', key: 'standing:margin-floor', question: 'The margin of band 3 is under its floor. Widen it?', answer: 'Widen, provisional, at every band under its floor' }).entry;
     const list = readDecisions(f.dir);
     assert.equal(answeredBy(list, 'margin-floor:band-7')?.id, steer.id, 'a later case of the kind');
     assert.equal(answeredBy(list, 'refit:wave-2'), null, 'another kind');
     assert.equal(answeredBy(list, 'margin-floor'), null, 'a key with no case');
     assert.deepEqual(dropAnswered(list, [{ key: 'margin-floor:band-9' }, { key: 'db' }]).ask.map((q) => q.key), ['db']);
     // A key of its own wins over the standing answer.
-    addDecision(f.dir, { key: 'margin-floor:band-7', answer: 'keep the floor' });
+    addDecision(f.dir, { by: 'person', key: 'margin-floor:band-7', answer: 'keep the floor' });
     assert.equal(answeredBy(readDecisions(f.dir), 'margin-floor:band-7').answer, 'keep the floor');
     // A case that the standing answer settled names it, and list --by standing finds it.
     addDecision(f.dir, { key: 'margin-floor:band-9', answer: 'widen', by: `standing:${steer.id}` });

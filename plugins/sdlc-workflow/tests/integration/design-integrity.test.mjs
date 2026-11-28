@@ -25,6 +25,12 @@ import { approvedPages, dropRounds, listVersions, restoreVersion, saveApproved, 
 import { isFix } from '../../lib/fix.mjs';
 import { frontmatterOfDoc } from '../../lib/records.mjs';
 import { linkProject } from '../../lib/records-sync.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The answers come from the question tool of this session, and the calls run as the person.
+const TEST_SESSION = 'test-session';
+process.env.WF_SESSION_ID = TEST_SESSION;
+actAsPerson();
 
 const LIB = join(import.meta.dirname, '..', '..', 'lib');
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -55,7 +61,7 @@ function project(index = '') {
 
 const edit = (root, key, text) => writeFileSync(screenFile(root, key), `<html><body>${text}</body></html>`);
 const at = (m) => new Date(`2026-11-01T10:${String(m).padStart(2, '0')}:00Z`);
-const answer = (root, text, m) => appendAnswerEvent(root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion('w1'), header: 'Design', answer: text }] }, { now: at(m) });
+const answer = (root, text, m) => appendAnswerEvent(root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion('w1'), header: 'Design', answer: text }] }, { session: TEST_SESSION, now: at(m) });
 const approve = async (root, m, opts = {}) => {
   answer(root, 'Approve', m);
   const r = await approveDesign(root, 'w1', { browser: null, now: at(m + 1), ...opts });

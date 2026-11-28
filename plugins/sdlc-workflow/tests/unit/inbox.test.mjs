@@ -9,6 +9,10 @@ import { fileURLToPath } from 'node:url';
 
 import { addDecision } from '../../lib/decisions.mjs';
 import { INBOX_KINDS, inboxOf, inboxText, parseOpenQuestion, plainText } from '../../lib/inbox.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const WF = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), 'scripts', 'wf.mjs');
 const yaml = (o) => JSON.stringify(o, null, 2);
@@ -42,7 +46,7 @@ function fixture() {
   p.file('demo-engine', '07-review.md', table([['d-one', 'honored', 'app.txt:1', '—']]));
   // A built packet has a roster whose slices are done: the campaign reads what is left from it.
   for (const slug of ['demo-engine', 'demo-api']) p.file(slug, '03-slice.md', p.md({ schema: 'sdlc/v1', type: 'slice-index', slug, status: 'complete', slices: [{ slug: 'core', status: 'complete' }] }));
-  addDecision(p.wf('demo-engine'), { kind: 'steer', key: 'run-decisions', question: 'q', answer: 'Take the recommended option and show me each one at the end', at: '2026-10-04T00:00:00Z' });
+  addDecision(p.wf('demo-engine'), { by: 'person', kind: 'steer', key: 'run-decisions', question: 'q', answer: 'Take the recommended option and show me each one at the end', at: '2026-10-04T00:00:00Z' });
   addDecision(p.wf('demo-engine'), { kind: 'answer', by: 'delegate', key: 'cache', question: 'Cache it?', answer: 'yes', at: '2026-10-03T00:00:00Z' });
   p.index('demo-api', { 'ux-impact': 'none', 'updated-at': '2026-10-06T00:00:00Z', 'next-invocation': '/wf campaign brainstorm-demo' });
   p.file('demo-api', '07-review.md', p.md({ schema: 'sdlc/v1', type: 'review', slug: 'demo-api', status: 'complete', 'updated-at': '2026-10-07T00:00:00Z' }, table([['d-two', 'narrowed', 'app.txt:2', '—']])));
@@ -70,7 +74,7 @@ function fixture() {
     { id: 'COR-3', source: 'review', slice: null, status: 'kept-by-person', 'changes-acceptance': true, issue: 'kept', 'surfaced-at': '2026-10-01T00:00:00Z' },
     { id: 'COR-4', source: 'review', slice: null, status: 'open', issue: 'a plain finding', 'surfaced-at': '2026-10-01T00:00:00Z' },
   ] }));
-  addDecision(p.wf('find-wf'), { key: 'finding:COR-2', question: 'Accept?', answer: 'keep the criterion' });
+  addDecision(p.wf('find-wf'), { by: 'person', key: 'finding:COR-2', question: 'Accept?', answer: 'keep the criterion' });
 
   // A closed workflow waits on nobody, whatever its index says.
   p.index('closed-wf', { status: 'closed', 'open-questions': [{ key: 'old', question: 'An old question' }], 'next-invocation': '/wf ship closed-wf' });
@@ -147,7 +151,7 @@ test('an empty project, and the CLI', async () => {
 test('a question waits only until its answer, and a run that runs again is no gate', async () => {
   const p = fixture();
   try {
-    addDecision(p.wf('find-wf'), { key: 'finding:COR-1', question: 'Accept?', answer: 'accept the change' });
+    addDecision(p.wf('find-wf'), { by: 'person', key: 'finding:COR-1', question: 'Accept?', answer: 'accept the change' });
     writeFileSync(path.join(p.wf('run-wf'), 'progress.json'), JSON.stringify({ run: 'r2', driver: 'yolo', status: 'running', updatedAt: new Date().toISOString() }));
     // A work packet ships with its list: the walk owns that question.
     p.index('pkt-ship', { 'origin-packet': '.ai/workflows/brainstorm-demo/work/pkt-ship.md', 'next-invocation': '/wf ship pkt-ship' });

@@ -116,8 +116,25 @@ export function readMessage(root, slug, id, { to = null } = {}) {
 }
 
 /**
+ * The GitHub logins whose comments speak for the person: the owner of the repo of the issue (from
+ * the comment URL), and `people.github` of the settings of the project.
+ */
+export function personLogins(root, comment) {
+  const logins = new Set();
+  const owner = /github\.com\/([^/]+)\//i.exec(String(comment?.url ?? ''))?.[1];
+  if (owner) logins.add(owner.toLowerCase());
+  try {
+    const listed = JSON.parse(readFileSync(join(root, '.ai', 'sdlc-config.json'), 'utf8'))?.people?.github;
+    for (const l of Array.isArray(listed) ? listed : []) logins.add(String(l).toLowerCase());
+  } catch { /* no settings */ }
+  return logins;
+}
+
+/**
  * Write the person's issue comments as messages from `github`. A comment that the layer wrote
- * itself is skipped; a comment already written is not written again.
+ * itself is skipped, and so is a comment of anyone but the owner of the repo or a login of
+ * `people.github`: a public repo takes comments from anyone. A comment already written is not
+ * written again.
  */
 export function importComments(root, slug, comments) {
   const { dir } = folderOf(root, slug);
@@ -125,8 +142,10 @@ export function importComments(root, slug, comments) {
   const added = [];
   for (const c of comments ?? []) {
     const body = String(c?.body ?? '').trim();
-    // The layer marks each comment that it writes; every other comment is the person's.
+    // The layer marks each comment that it writes.
     if (!body || body.includes(LAYER_MARK)) continue;
+    const author = String(c?.author?.login ?? '').toLowerCase();
+    if (!author || !personLogins(root, c).has(author)) continue;
     const at = new Date(c.createdAt ?? Date.now());
     // The file is named by the comment, so two comments in one second are two files.
     const id = `${stampOf(at)}-github-note-${commentNumber(c)}.md`;

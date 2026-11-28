@@ -10,6 +10,10 @@ import { fileURLToPath } from 'node:url';
 import { SLICE_STEP_LIMIT, issueRecordOf, placeIssue, sliceStates } from '../../lib/issue-place.mjs';
 import { INDEX_NAME, frontmatterOfDoc, readDoc, writeDoc } from '../../lib/records.mjs';
 import { issuesOf, post, readTalk } from '../../lib/talk.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const wf = path.join(pluginRoot, 'scripts', 'wf.mjs');

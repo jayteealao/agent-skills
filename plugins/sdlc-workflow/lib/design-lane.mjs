@@ -97,7 +97,9 @@ export function namesScreens(contract) {
 export function approvedByAnswer(contract) {
   const by = String(contract?.['direction-confirmed-by'] ?? '').trim();
   const from = by === 'answer-event' || (by === 'migrated' && String(contract?.['migrated-from'] ?? '').trim() !== '');
-  return from && String(contract?.['approval-commit'] ?? '').trim() !== '';
+  // design approve writes the time of the answer it recorded; a contract with no answer time proves no answer.
+  const answered = by === 'migrated' || String(contract?.['answered-at'] ?? '').trim() !== '';
+  return from && answered && String(contract?.['approval-commit'] ?? '').trim() !== '';
 }
 
 /** True when a screen page or a board file that the contract names is missing. */

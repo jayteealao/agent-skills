@@ -11,6 +11,10 @@ import { addRule, readRules, ruleCandidates, rulesChanged } from '../../lib/proj
 import { checkDismissDecision } from '../../lib/wf-ops.mjs';
 import { livenessOf } from '../../lib/live-events.mjs';
 import { endDecision } from '../../lib/decisions.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 function fixture(slugs = ['demo']) {
   const root = mkdtempSync(path.join(tmpdir(), 'sdlc-coherence-'));

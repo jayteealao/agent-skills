@@ -10,6 +10,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { run } from '../../scripts/orchestrate.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The writes of the person in this file run with the proof of a confirmed wf_person call.
+actAsPerson();
 
 const FIXTURE = fileURLToPath(new URL('../fixtures/orchestrate-planted/', import.meta.url));
 const S = 'tally';
