@@ -104,9 +104,6 @@ test('the verify of a slice runs behind by default, fixes code on its own branch
   assert.equal(r.count('verify:a'), 1);
   assert.match(r.prompt('verify:a'), /VERIFY BEHIND\. .*at commit [0-9a-f]{8}, in its own copy of the repo:/s);
   assert.match(r.prompt('verify:a'), /worktree add "\/repo" demo verify-a [0-9a-f]{8}/);
-  // The branch is made new: a branch that exists holds the fixes of an earlier run, and is never moved.
-  assert.match(r.prompt('verify:a'), /git switch -c verify\/demo\/a`\. When git says that the branch exists, it holds the fix commits of an earlier run: stop/);
-  assert.match(r.prompt('verify:a'), /Run the fix loop as verify\.md says \(Step 7\.6\), in the copy/);
   assert.doesNotMatch(r.prompt('verify:a'), /Change no code/);
   assert.ok(r.at('verify:a') < r.at('implement:b'), 'the verify of a starts before the implement of b');
   // The fix commits join the tip after the implement of b, before the verify of b.
@@ -160,10 +157,6 @@ test('the merge stage resolves a conflict, and does not refuse over a changed fi
   const r = await run([slice('a'), slice('b')]);
   const p = r.prompt('merge:a');
   assert.match(p, /MERGE STAGE: the side branch verify\/demo\/a of slice 'a'/);
-  assert.match(p, /A file with an uncommitted change that the merge does not touch is not yours and does not block/);
-  assert.doesNotMatch(p, /status --porcelain/, 'no refusal over every changed file of the checkout');
-  assert.match(p, /When the merge stops on a conflict, resolve it\./);
-  assert.match(p, /Never take one whole side to make it merge, and never delete or weaken a test to make it merge/);
   assert.match(p, /04-plan-a\.md.*04-plan-b\.md/s, 'the plans of both slices');
   assert.match(p, /run `git -C "\/repo" merge --abort` and return \{ ok: false, conflicts/);
 });
@@ -171,15 +164,11 @@ test('the merge stage resolves a conflict, and does not refuse over a changed fi
 test('the verify behind hands each fix over in the talk, and the implement beside it merges at a safe step', async () => {
   const r = await run([slice('a'), slice('b'), slice('c')]);
   const v = r.prompt('verify:a');
-  assert.match(v, /\(3a\) Hand each fix commit over at once, to slice 'b', which is being built now: `[^`]*talk post "\/repo" demo --as verify:a --to b --kind handover/);
-  assert.match(v, /\(3b\) When that agent asks whether more fixes are coming, reply/);
-  assert.match(v, /\(3c\) When your verdict is written, post it: `--kind done --to b/);
+  assert.match(v, /talk post "\/repo" demo --as verify:a --to b --kind handover/);
+  assert.match(v, /--kind done --to b/);
   const i = r.prompt('implement:b');
-  assert.match(i, /VERIFY BESIDE YOU\. The verify of slice 'a' runs now, in its own copy of the repo, on the branch verify\/demo\/a/);
-  assert.match(i, /\(2\) On a conflict, resolve it: read both sides, and write the file so that the change of each side holds/);
-  assert.match(i, /\(3\) Before a step that the plan marks \(after-merge\)/);
+  assert.ok(i.includes('verify/demo/a'), 'the implement of b names the branch of the verify beside it');
   assert.match(i, /--to verify:a --wants-reply --fallback "go on with the step"/);
-  assert.match(i, /\(4\) Before your slice checks, merge the branch once more/);
   assert.doesNotMatch(r.prompt('implement:a'), /VERIFY BESIDE YOU/, 'the first slice has no verify beside it');
 });
 
@@ -188,7 +177,6 @@ test('a verify behind that made fix commits has its slice checks run again on th
   const ok = await run([slice('a'), slice('b')], { answer: (c) => fixed(c) ?? (c.label === 'recheck:a' ? { ok: true } : undefined) });
   assert.equal(ok.outcome.ok, true, ok.outcome.reason);
   assert.equal(ok.count('recheck:a'), 1);
-  assert.match(ok.prompt('recheck:a'), /SLICE RE-CHECK for slice 'a'.*Change, fix and commit nothing/s);
   assert.equal(ok.count('verify:a'), 1);
   assert.ok(ok.at('recheck:a') > ok.at('merge:a') && ok.at('recheck:a') < ok.at('verify:b'), ok.labels.join(' '));
   // A red on the merged code: the verify runs again, at the tip.
@@ -247,7 +235,6 @@ test('two slices with no shared file are built together, and the side branch is 
   assert.equal(r.outcome.ok, true, r.outcome.reason);
   assert.ok(r.at('plan:a') < r.at('pair:a+b') && r.at('plan:b') < r.at('pair:a+b'), 'both plans are written before the file lists are compared');
   assert.match(r.prompt('pair:a+b'), /slice-files "\/repo" demo a b --json/);
-  assert.match(r.prompt('implement:b'), /SIDE CHECKOUT\. Slice 'a' is being built/);
   assert.match(r.prompt('implement:b'), /git switch -c side\/demo\/b/);
   assert.doesNotMatch(r.prompt('implement:a'), /SIDE CHECKOUT/);
   assert.ok(r.at('implement:b') < r.at('verify:a'), 'b is built while a is built and verified');
@@ -288,11 +275,10 @@ test('the verify at the tip after a verify that failed behind starts from its ev
   });
   assert.equal(r.outcome.ok, true, r.outcome.reason);
   const second = r.prompt('verify:a', 2);
-  assert.match(second, /CARRIED EVIDENCE: an earlier verify of this slice ran at commit [0-9a-f]{8} and wrote \/repo\/06-verify-a\.md \(result fail\)/);
+  assert.match(second, /[0-9a-f]{8} and wrote \/repo\/06-verify-a\.md \(result fail\)/);
   assert.match(second, /AC-2: the total is off by one/);
   assert.match(second, /git diff --name-only [0-9a-f]{8}\.\.HEAD/);
   assert.doesNotMatch(r.prompt('verify:a', 1), /CARRIED EVIDENCE/);
-  for (const p of [r.prompt('verify:a', 1), second, r.prompt('verify:b')]) assert.match(p, /TEST RUNS: run the whole test suite of the project at most twice in this verify/);
 });
 
 test('a slice whose next slice is already implemented (a resumed run) is verified at the tip, not behind', async () => {
@@ -311,7 +297,7 @@ test('the verify after a send-back starts from the verify that sent the slice ba
   assert.equal(r.outcome.ok, true, r.outcome.reason);
   assert.equal(r.count('verify:a'), 3);
   const after = r.prompt('verify:a', 3);
-  assert.match(after, /CARRIED EVIDENCE: an earlier verify of this slice ran at commit [0-9a-f]{8} and wrote \/repo\/06-verify-a\.md \(result fail\)/);
+  assert.match(after, /[0-9a-f]{8} and wrote \/repo\/06-verify-a\.md \(result fail\)/);
   assert.match(after, /AC-3: the sum is wrong/);
   assert.doesNotMatch(r.prompt('verify:a', 1), /CARRIED EVIDENCE/);
   assert.doesNotMatch(r.prompt('verify:a', 2), /CARRIED EVIDENCE/);

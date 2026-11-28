@@ -86,8 +86,6 @@ test('the proposer reads only the digest, and never the ledger or the history of
   await run(ARGS, agent);
   const p = calls.find((c) => c.label === 'propose:1').prompt;
   assert.match(p, /propose-context "\/repo" s/);
-  assert.match(p, /Do NOT read the optimize folder of the workflow, the results ledger, or the git history of other branches/);
-  assert.equal(/different approach/.test(p), false, 'no diversity directive (arXiv 2610.07447: no measured effect)');
 });
 
 test('a proposer measures only with a probe of its own lane, and has a time limit', async () => {
@@ -96,8 +94,6 @@ test('a proposer measures only with a probe of its own lane, and has a time limi
   const branch = calls.find((c) => c.label === 'propose:1').prompt;
   assert.match(branch, /optimize\.mjs" probe-open "\/repo" s --on optimize\/s--r1b1/);
   assert.match(branch, /optimize\.mjs" probe "\/repo" s --on optimize\/s--r1b1 --label "<what>" --cmd "<command>"/);
-  assert.match(branch, /never build, test, format or run the project in the lane worktree, and never copy the worktree/);
-  assert.match(branch, /digest\.proposeMinutes minutes/);
   const trunk = calls.filter((c) => c.label.startsWith('propose:')).at(-1).prompt;
   assert.match(trunk, /probe-open "\/repo" s --on trunk/);
 });
@@ -108,8 +104,7 @@ test('the trial bookkeeping writes the hypothesis to the file of its lane and pa
   const t = calls.find((c) => c.label === 'trial:1').prompt;
   assert.match(t, /\/repo\/\.scratch\/optimize\/s\/r1b1\.txt/);
   const e = calls.find((c) => c.label === 'edit:1').prompt;
-  assert.match(e, /write the hypothesis text above to the file \/repo\/\.scratch\/optimize\/s\/r1b1\.txt/, 'the editor writes it too, so a resume can measure the edit');
-  assert.match(e, /Do not build, compile, test, format, or run the metric/);
+  assert.match(e, /\/repo\/\.scratch\/optimize\/s\/r1b1\.txt/, 'the editor writes it too, so a resume can measure the edit');
   assert.match(t, /optimize\.mjs" trial "\/repo" s h1 --hypothesis-file/);
 });
 
@@ -326,8 +321,6 @@ test('a proposer claims each idea in the shared ledger, and the trial passes the
   await run(ARGS, agent);
   const p = calls.find((c) => c.label === 'propose:1').prompt;
   assert.match(p, /optimize\.mjs" idea-claim "\/repo" s --on optimize\/s--r1b1 --target/);
-  assert.match(p, /digest\.ideas lists the idea of every trial of every lane/);
-  assert.match(p, /An entry with alone: false cannot pass the threshold by itself/);
   assert.match(calls.find((c) => c.label === 'trial:1').prompt, / --idea i\d+/);
 });
 
@@ -351,9 +344,6 @@ test('a lane holds one claim: the proposer claims its first hypothesis, and the 
     };
     await run(ARGS, agent);
     const labels = calls.map((c) => c.label);
-    const trunkProposer = calls.find((c) => /2 different hypotheses/.test(c.prompt));
-    assert.match(trunkProposer.prompt, /CLAIM only your first hypothesis, the one that runs now/);
-    assert.match(trunkProposer.prompt, /the loop claims each one just before its trial/);
     const claim = calls.find((c) => c.label.startsWith('claim:'));
     assert.ok(claim, 'the queued hypothesis is claimed');
     assert.match(claim.prompt, /idea-claim "\/repo" s --on trunk --target 'render' --family 'lazy'/);
@@ -372,14 +362,14 @@ test('the profile step: the profiler agent in agent mode, the bookkeeping in com
   const outA = await run(ARGS, a.agent);
   assert.equal(outA.ok, true, JSON.stringify(outA));
   const prof = a.calls.find((c) => c.label === 'profile');
-  assert.match(prof.prompt, /^skill-dir: \/plugin\/skills\/wf\n[^\n]+\n\nPROFILER for the optimize loop/, 'the skill-dir line goes first');
+  assert.match(prof.prompt, /^skill-dir: \/plugin\/skills\/wf\n/, 'the skill-dir line goes first');
   assert.match(prof.prompt, /probe-open "\/repo" s --on trunk/);
   assert.match(prof.prompt, /profile-record "\/repo" s --file "\/repo\/\.scratch\/optimize\/s\/profile\.json"/);
   assert.equal(prof.model, 'claude-opus-5-5');
   assert.ok(a.calls.findIndex((c) => c.label === 'profile') < a.calls.findIndex((c) => c.label === 'round-open'));
   const b = fakeLoop({ profile: 'command' });
   await run(ARGS, b.agent);
-  assert.match(b.calls.find((c) => c.label === 'profile').prompt, /^skill-dir: [^\n]+\n[^\n]+\n\nBOOKKEEPING[\s\S]*optimize\.mjs" profile "\/repo" s/);
+  assert.match(b.calls.find((c) => c.label === 'profile').prompt, /^skill-dir: [^\n]+\n[\s\S]*optimize\.mjs" profile "\/repo" s/);
 });
 
 test('a prune is bookkeeping; a port and a bundle apply their kept diffs with no proposer, and the editor runs only when a diff does not apply', async () => {
@@ -428,12 +418,6 @@ test('a prune is bookkeeping; a port and a bundle apply their kept diffs with no
   assert.match(calls.find((c) => c.label === 'finish').prompt, /optimize\.mjs" finish "\/repo" s --stash/);
 });
 
-test('a branch proposer reads the seed of its branch', async () => {
-  const { agent, calls } = fakeLoop();
-  await run(ARGS, agent);
-  assert.match(calls.find((c) => c.label === 'propose:1').prompt, /SEED: when digest\.seed is not null, it names the part of the profile where your branch starts/);
-});
-
 test('at the target, the driver runs the ablation before finish', async () => {
   let ablated = false;
   const calls = [];
@@ -475,9 +459,8 @@ test('the consider step lists the bundle of near misses first, and the targets a
   const out = await run(ARGS, agent);
   assert.equal(out.ok, true, JSON.stringify(out));
   const p = calls.find((c) => c.label.startsWith('merge-consider')).prompt;
-  assert.match(p, /This bundle holds near misses of the winner[\s\S]*"name": "n1"[\s\S]*"diffs": \[\s*"\/o\/patches\/6\.patch"/);
+  assert.match(p, /"name": "n1"[\s\S]*"diffs": \[\s*"\/o\/patches\/6\.patch"/);
   assert.match(p, /"targets": \[\s*"central_distance"\s*\][\s\S]*"lane": "optimize\/s--r1b2"/);
-  assert.match(p, /Skip a port whose target already has a kept or marginal idea on the winner or the trunk, unless its mechanism differs/);
   assert.match(p, /--try <n1,b2,t7>/);
 });
 

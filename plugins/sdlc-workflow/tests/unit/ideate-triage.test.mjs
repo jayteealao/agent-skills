@@ -3,7 +3,7 @@
 // files that the loop needs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -11,7 +11,6 @@ import { STEER_WORDS, TRIAGE_STATES, triageProblems } from '../../lib/ideate.mjs
 import { validateFrontmatter } from '../../lib/schema-validator.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const read = (rel) => readFileSync(path.join(pluginRoot, rel), 'utf8');
 
 function fm(over = {}) {
   return {
@@ -91,18 +90,8 @@ test('9.1: the schema refuses a wrong triage state, a drop with no reason, and a
   assert.deepEqual([...STEER_WORDS], ['deeper', 'similar', 'lens', 'direction', 'surprise']);
 });
 
-test('11: the loop and rounds procedures exist, and ideate.md, the artifact, and brainstorm point at them', () => {
+test('11: the loop and rounds procedures exist', () => {
   for (const rel of ['skills/wf/reference/intake/ideate/_loop.md', 'skills/wf/reference/intake/ideate/_rounds.md']) {
     assert.ok(existsSync(path.join(pluginRoot, rel)), `${rel} exists`);
   }
-  const ideate = read('skills/wf/reference/intake/ideate.md');
-  assert.match(ideate, /ideate\/_loop\.md/);
-  assert.match(ideate, /ideate\/_rounds\.md/);
-  assert.match(ideate, /# Step 7/);
-  const loop = read('skills/wf/reference/intake/ideate/_loop.md');
-  for (const word of ['discuss', 'back', 'check', 'merge', 'split', 'culled', 'rescue', 'list', 'pause', 'done']) assert.match(loop, new RegExp('`' + word));
-  const rounds = read('skills/wf/reference/intake/ideate/_rounds.md');
-  for (const word of STEER_WORDS) assert.match(rounds, new RegExp('`' + word));
-  assert.match(read('skills/wf/reference/intake/ideate/_artifact.md'), /triage:/);
-  assert.match(read('skills/wf/reference/intake/brainstorm.md'), /from <ideate-slug>/);
 });

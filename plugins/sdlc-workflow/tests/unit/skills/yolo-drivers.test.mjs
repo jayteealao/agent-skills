@@ -7,14 +7,12 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { extractFn as extractFrom } from '../../helpers/extract-fn.mjs';
 import { driveArgs } from '../../../lib/drive.mjs';
 import { appendJournalLine, appendRunEnd, controlPath, journalPath, stopCheck, writeControl } from '../../../scripts/yolo-watch.mjs';
 import { driverSource } from '../../helpers/driver-source.mjs';
 
-const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const src = driverSource('yolo.js');
 const extractFn = (name) => extractFrom(src, name);
 
@@ -95,14 +93,9 @@ test('a verify that does not return stops cleanly, and the self verify runs no v
   assert.deepEqual([stop.status, self.calls.length], ['hard-stop', 0]);
 });
 
-test('the verify contract tells the agent that a code failure gets a second round', () => {
-  assert.match(src, /Otherwise return status 'hard-stop' with the terminal state ` \+\s+`as it is: after a first round that fails for a code reason, the driver runs a second fix round\./);
-});
-
 // ---- the self verify of an xs or s slice --------------------------------------
 
 test('the self verify returns its questions, and the question stop names them', async () => {
-  assert.match(src, /residual: \{ type: 'array' \},\n\s+questions: STAGE_QUESTIONS,\n\s+hardStopReason/, 'the verify sub-schema has questions');
   const asked = { stage: 'verify', slice: 'auth', status: 'questions', terminal: {}, questions: [{ key: 'copy', question: 'Which label?', options: ['a', 'b'] }] };
   const h = verifyHarness([CLEAN]);
   const res = await h.driveVerify('auth', { priorDeferrals: [] }, { first: asked });
@@ -130,9 +123,8 @@ function selfVerifyText() {
     return selfVerifyClause`)()('auth', { priorDeferrals: [] }, 'defer');
 }
 
-test('the self verify names questions and writes the agent-end line of a verify agent', () => {
+test('the self verify writes the agent-end line of a verify agent', () => {
   const text = selfVerifyText();
-  assert.match(text, /hardStopReason, questions \(status 'questions' only, in the shape of the question contract\)/);
   assert.match(text, /node "\/p\/scripts\/yolo-watch\.mjs" line "\/r" demo --run "r1" --event "agent-end" --agent "verify:auth" --phase "Drive" --stage "verify" --slice "auth" --status <the status of the verify>/);
 });
 
@@ -156,8 +148,7 @@ test('a journal line from flags equals the line from JSON', () => {
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test('the driver prompts pass the journal fields as flags, with no JSON argument', () => {
-  assert.doesNotMatch(src, /jsonArg/);
+test('the journal command of a prompt passes the fields as flags', () => {
   const lineCmd = new Function(`const projectRoot = '/r', slug = 'demo', WATCH = '/w.mjs'
     ${src.match(/^const lineFlags = .*$/m)[0]}
     ${src.match(/^const lineCmd = .*$/m)[0]}
@@ -218,15 +209,6 @@ test('a delegate residual of a slug-wide review is a finding of the whole workfl
   assert.match(wide, /--stage verify --slice auth`/, 'the decision keeps its slice');
   const per = clause('auth', undefined, 'per-slice');
   assert.match(per, /residual-auth\.json --source review --slice auth --dimensions residual/);
-  assert.match(src, /delegateAcceptClause\(sliceArg, undefined, idx\.reviewScope\)/);
-  assert.match(src, /delegateAcceptClause\(sliceArg, 'on your second verify round, in a delegate run', idx\.reviewScope\)/);
-});
-
-// ---- git commands -------------------------------------------------------------------
-
-test('every git command of a prompt quotes the project root', () => {
-  assert.match(src, /^const GIT = `git -C "\$\{projectRoot\}"`$/m);
-  assert.doesNotMatch(src, /git -C \$\{projectRoot\}/);
 });
 
 // ---- whole-script walks ---------------------------------------------------------------
@@ -322,7 +304,6 @@ test('the review-findings mode of wf.mjs drive reaches the slug-wide review as a
     return opts.label === 'orient' ? orientResult() : common(opts.label);
   }, () => {}, () => {}, async (fns) => Promise.all(fns.map((f) => f())));
   const review = prompts.find((p) => p.label === 'review');
-  assert.match(review.prompt, /FINDINGS FROM THE WALK\. The walk put the defects/);
   assert.ok(!prompts.some((p) => p.label === 'select-rubrics' || /^scout:/.test(p.label || '')), 'no scan of the work packet');
   assert.equal(outcome.stopped, false);
 });

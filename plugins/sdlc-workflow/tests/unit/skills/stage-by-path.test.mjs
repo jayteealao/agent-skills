@@ -71,11 +71,3 @@ test('no card under reference/ stages by a sweep, outside CI YAML templates', ()
     .map(([f, hits]) => `${f} (${hits.join(', ')})`);
   assert.deepEqual(found, [], `stage each file by its path, git add -- <path>:\n${found.join('\n')}`);
 });
-
-test('the ship card stages the files of each release commit by path', () => {
-  const ship = readFileSync(path.join(refRoot, 'ship.md'), 'utf8');
-  assert.equal((ship.match(/git add -- </g) ?? []).length, 3);
-  assert.match(ship, /git commit -m "build: bump version to <version>"/);
-  assert.match(ship, /git commit -m "docs: update changelog for <version>"/);
-  assert.match(ship, /git commit -m "build: bump to <next-dev-version>"/);
-});

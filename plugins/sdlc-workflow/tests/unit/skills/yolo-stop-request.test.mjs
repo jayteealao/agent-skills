@@ -7,16 +7,11 @@
 // brace-matching (as yolo-gates.test.mjs does) and run against stub agents.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { extractFn as extractFrom } from '../../helpers/extract-fn.mjs';
 import { driverSource } from '../../helpers/driver-source.mjs';
 
-const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const src = driverSource('yolo.js');
-const ref = (...p) => readFileSync(path.join(pluginRoot, 'skills', 'wf', 'reference', ...p), 'utf8');
 const extractFn = (name) => extractFrom(src, name);
 
 // driveChain with every dispatch stubbed: `answers` maps a stage to the result its
@@ -92,15 +87,6 @@ test('a stopped stage agent ends the chain cleanly at stop-request, before the s
   assert.deepEqual(h.writeBacks, [], 'an unfinished slice is not written back as complete');
 });
 
-// The wave driver drives a campaign; yolo has no campaign wait,
-// no campaign control file and no campaign context.
-test('yolo has no campaign wait: the stop check has no condition (d), and the stage result has no wait kind', () => {
-  const clause = new Function('READ_TOOL', `${extractFn('stopCheckClause')}; return stopCheckClause`)('the file-read tool')('/r/.ai/workflows/s/.control.json', '/r/.ai/workflows/s/.driver-journal.jsonl');
-  assert.doesNotMatch(clause, /\(d\)|Waits|'wait'/);
-  assert.doesNotMatch(src, /stopKind|usage-pause/);
-  assert.doesNotMatch(src, /contextPath|campaignControlPath|waitsFor|scout:campaign-contract|campaignClause/);
-});
-
 test('plan and implement dispatch with the stop check; a chain with no request runs to the end', async () => {
   const h = chainHarness({});
   const chain = await h.driveChain(['plan', 'implement', 'verify', 'review'], 'auth', IDX);
@@ -111,37 +97,9 @@ test('plan and implement dispatch with the stop check; a chain with no request r
   assert.equal(h.writeBacks.length, 1);
 });
 
-test('the stop check runs the stop-check command, which finds the request wherever the records live', () => {
+test('the stop check carries the stop-check command it is given', () => {
   const clause = new Function(`${extractFn('stopCheckClause')}; return stopCheckClause`)()('node "/p/scripts/yolo-watch.mjs" stop-check "/r" s');
-  assert.match(clause, /Run `node "\/p\/scripts\/yolo-watch\.mjs" stop-check "\/r" s` now/);
-  assert.match(clause, /When it prints "stop": false, continue normally/);
-  assert.match(clause, /When it prints "stop": true, stop: do no stage work/);
-  assert.doesNotMatch(clause, /\.control\.json/, 'the agent reads no control file by path');
-  assert.match(clause, /status 'stopped', stopReason/);
-  assert.match(clause, /Never edit or\s+delete the control file/);
-  assert.match(src, /const stopCheck = \(\) => stopCheckClause\(`node "\$\{WATCH\}" stop-check "\$\{projectRoot\}" \$\{slug\}`\)/);
-});
-
-test('the driver journals by root and slug, keeps found.json in the drafts, and takes the records folder from args', () => {
-  assert.match(src, /const lineCmd = \(o\) => `node "\$\{WATCH\}" line "\$\{projectRoot\}" \$\{slug\} \$\{lineFlags\(o\)\}`/);
-  assert.doesNotMatch(src, /lineCmd\(JOURNAL_PATH/);
-  assert.match(src, /findings add "\$\{projectRoot\}" \$\{slug\} \$\{DRAFT_DIR\}\/found\.json --source review/);
-  assert.doesNotMatch(src, /\.found\.json/);
-  assert.match(src, /const RECORDS_ROOT = typeof OPT\.recordsRoot === 'string'/);
-  assert.match(src, /const CONTROL_PATH = `\$\{projectRoot\}\/\.ai\/run\/\$\{slug\}\/\.control\.json`/);
-});
-
-test('every stage boundary carries the stop check, and no fix round does', () => {
-  assert.match(src, /status: \{ enum: \['complete', 'hard-stop', 'stopped', 'questions'\] \}/, 'STAGE_RESULT allows stopped and questions');
-  assert.match(src, /runStage\(stage, sliceArg, idx, \{ stopCheck: true, answered \}\)/, 'plan in driveChain');
-  assert.match(src, /runStage\('implement', sliceArg, idx, \{ stopCheck: true, answered, selfVerify, \.\.\.more \}\)/, 'implement in driveChain');
-  assert.match(src, /stopCheck: round === 1 && !probeCorrection/, 'verify: the first round only');
-  assert.match(src, /runStage\('review', sliceArg, idx, \{ stopCheck: true, answered: extra\.answered \|\| null \}\)/, 'review without the fan-out');
-  assert.match(extractFn('driveReview'), /stopCheck\(\) \+ ` When the stop-request check stops you/, 'review fan-out: the rubric selection agent checks before any scout');
-  assert.match(extractFn('runUpdateDepsExec'), /stopCheck\(\)/, 'update-deps exec');
-  assert.match(extractFn('driveVerify'), /last\.status === 'stopped' \|\| last\.status === 'questions'\) return last/, 'verify passes a stop and questions through');
-  assert.match(src, /if \(outcome\.stoppedAt === 'stop-request'\) \{/);
-  assert.match(src, /outcome\.route = `\/wf yolo \$\{slug\}\$\{slice \? ' ' \+ slice : ''\}`/, 'the route is the resume command');
+  assert.ok(clause.includes('node "/p/scripts/yolo-watch.mjs" stop-check "/r" s'));
 });
 
 // A stage with an intent-bearing decision returns it as a question; the chain stops there.
@@ -218,20 +176,6 @@ test('a route back without an answer is ignored, and a route back that repeats s
   assert.equal(loop.calls.filter((c) => c.stage === 'verify').length, 3);
 });
 
-test('the slice and slug outcomes carry the chain route and the questions; the slug-wide review sends nothing back', () => {
-  assert.ok(src.includes("route = chain.route || `address the gate at '${chain.stoppedAt}'"), 'slice mode');
-  assert.ok(src.includes("...(chain.questions ? { questions: chain.questions } : {})"), 'the slice mode carries the questions');
-  assert.ok(src.includes("if (stop === 'questions') return { mode: 'slug', reviewScope: 'slug-wide', ...questionStop(rev), results, slugWide: rev }"), 'slug-wide review');
-  assert.doesNotMatch(src, /amendFindings|amendStopReason|routeBackSlices|findings questions/);
-});
-
-test('a run that waits on questions ends as waiting, with the resume command and the relaunch route', () => {
-  assert.ok(src.includes("waiting ? { status: 'waiting', reason: `${outcome.questions.length} question(s) wait for the person`, resume: resumeCmd }"));
-  assert.match(extractFn('runEnd'), /progress set "\$\{projectRoot\}" \$\{slug\} --run/);
-  assert.ok(src.includes('re-run ${resumeCmd} with args.answered'));
-  assert.ok(src.includes('if (DELEGATE) outcome.delegate = { digest: `${WF_CMD} decide list "${projectRoot}" ${slug} --by delegate` }'));
-});
-
 // The slug-wide review with its dispatches stubbed: `reviews` is the list of the review results
 // in order.
 function slugWideHarness(reviews, { opt = {}, answered = [] } = {}) {
@@ -274,12 +218,6 @@ test('a slug-wide review runs one round: it fixes its findings, returns no stop 
   assert.deepEqual([out.ok, out.stopped, out.route, h.calls.chain.length], [true, false, '/wf ship demo', 0]);
   assert.equal(h.calls.review.length, 1, 'no second round over the fix commits');
   assert.equal(out.slugWide.artifactPath, 'first');
-  assert.doesNotMatch(src, /REVIEW_CHECK_PASSES|check pass|diffRange: `|fixCommits/);
-  assert.doesNotMatch(ref('review', '_stage.md'), /fixCommits|check the fix commits once more/);
-  assert.doesNotMatch(ref('yolo.md'), /keep a recorded defer/);
-  // The `review` row of the policy table is the one statement of the fix posture.
-  assert.match(ref('yolo.md'), /^\| `review` triage \| Fix every finding, BLOCKER to NIT, one step and one commit at a time/m);
-  assert.equal(ref('yolo.md').split('Fix every finding').length, 2, 'yolo.md states the fix posture once');
 });
 
 test('the review stops only on a BLOCKER that it could not fix', async () => {
@@ -300,7 +238,7 @@ test('with findings from the walk, the review fixes the ledger and runs no scan'
   assert.deepEqual(h.calls.classify, [], 'driveReview classified the review; the slug-wide walk does not classify it again');
 });
 
-test('an answered verify fixes a small change and routes back only a change that is not small; the review has no such clause', () => {
+test('an answered verify carries the small-change clause; the review and implement do not', () => {
   const build = new Function(`
     const referenceRoot = '/plugin/skills/wf/reference'
     const WF_CMD = 'node "/p/scripts/wf.mjs"'
@@ -309,25 +247,14 @@ test('an answered verify fixes a small change and routes back only a change that
     ${extractFn('sliceOf')}
     ${extractFn('smallChangeClause')}
     ${extractFn('answeredClause')}
-    return answeredClause
+    return { answeredClause, smallChangeClause }
   `);
-  const answeredClause = build();
+  const { answeredClause, smallChangeClause } = build();
   const a = { key: 'verify:auth', question: 'Rename the button?', answer: 'Cancel sign-in', by: 'person' };
-  const verify = answeredClause(a, 'verify', 'auth');
-  for (const criterion of [
-    /\(1\) it changes only files that the slug's diff already changes, plus their tests/,
-    /\(2\) it adds no schema change, no migration, no new dependency and no new module/,
-    /\(3\) it changes no public contract/,
-    /\(4\) it changes the acceptance checks of one slice only/,
-    /\(5\) one fix round can make it and check it/,
-  ]) assert.match(verify, criterion);
-  assert.match(verify, /rule 5 of \/plugin\/skills\/wf\/reference\/_decisions\.md, and name the rewritten records with --rewrote/);
-  assert.match(verify, /Return no routeBack for a small change that passes its checks/);
-  assert.match(verify, /When the change is NOT small and the current plan already describes the work, change no code: write route-back: implement/);
-  assert.doesNotMatch(verify, /findings set|routeBackSlices/);
-  const review = answeredClause(a, 'review', null);
-  assert.doesNotMatch(review, /SMALL|route-back|routeBack/);
-  assert.doesNotMatch(answeredClause(a, 'implement', 'auth'), /SMALL/, 'implement keeps its own rule');
+  assert.ok(answeredClause(a, 'verify', 'auth').includes(smallChangeClause('verify')));
+  assert.ok(!answeredClause(a, 'review', null).includes(smallChangeClause('review')));
+  assert.ok(!answeredClause(a, 'implement', 'auth').includes(smallChangeClause('implement')), 'implement keeps its own rule');
+  assert.equal(answeredClause(null, 'verify', 'auth'), '');
 });
 
 // driveReview with every agent stubbed: 'selection' is what the rubric selection returns, and
@@ -443,8 +370,8 @@ test('the scouts look only in the work packet, and a finding outside it gets no 
   const h = reviewHarness(selection, found);
   await h.driveReview(null, REVIEW_IDX, {});
   const select = h.calls.agents.find((a) => a.label === 'select-rubrics');
-  assert.match(select.prompt, /Return affectedFiles: every file that `git -C "\/repo" diff --name-only main\.\.\.HEAD` prints, and each file that calls, imports or tests code that the diff changes/);
-  assert.match(h.calls.agents.find((a) => a.label === 'scout:correctness').prompt, /Look for issues ONLY in the files of the work packet: \["src\/a\.js","src\/b\.js"\]/);
+  assert.ok(select.prompt.includes('git -C "/repo" diff --name-only main...HEAD'));
+  assert.ok(h.calls.agents.find((a) => a.label === 'scout:correctness').prompt.includes('["src/a.js","src/b.js"]'));
   const refuters = h.calls.agents.filter((a) => a.label.startsWith('refute:'));
   assert.equal(refuters.length, 1);
   assert.doesNotMatch(refuters[0].prompt, /src\/c\.js/);

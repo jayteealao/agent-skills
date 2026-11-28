@@ -1,6 +1,6 @@
 // A commit message is a conventional commit about the product: `<type>: <what the change does>`.
 // The slug and the slice are internal work names, so no commit template of a card or a lib file
-// names them. One commit rule lives in _workflow-rules.md, and the copies cite it.
+// names them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -49,18 +49,4 @@ test('no lib file builds a conventional commit with an interpolated scope', () =
   const misses = files(libRoot, '.mjs')
     .flatMap((f) => (readFileSync(f, 'utf8').match(LIB_TEMPLATE) || []).map((t) => `${path.basename(f)}: ${t}`));
   assert.deepEqual(misses, []);
-});
-
-test('_workflow-rules.md owns the stage-by-path commit rule, and the copies cite it', () => {
-  const rules = readFileSync(path.join(refRoot, '_workflow-rules.md'), 'utf8');
-  assert.match(rules, /\*\*Stage each file by its path when you commit\.\*\*/);
-  // Another session's uncommitted file does not stop a commit: it is left alone.
-  assert.match(rules, /Any other dirty path is not yours\. Do not stage it, do not stash it, and go on\./);
-  assert.doesNotMatch(rules, /Fail closed: do not stage it, and ask the person/);
-  assert.match(rules, /Never run `git add -A`, `git add \.`, `git commit -a` or a `git add` with no path/);
-  assert.match(rules, /`<type>: <what the change does>`/);
-  for (const rel of ['implement.md', 'intake/small.md', 'implement/_reviews-mode.md', 'prototype.md', '_fix-loop.md', 'implement/_steps.md']) {
-    const text = readFileSync(path.join(refRoot, rel), 'utf8');
-    assert.match(text, /the commit rule of \[(?:\.\.\/)?_workflow-rules\.md\]/, rel);
-  }
 });

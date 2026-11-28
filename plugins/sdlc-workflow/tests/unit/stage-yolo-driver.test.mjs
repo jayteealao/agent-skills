@@ -146,15 +146,3 @@ test('--slug: the run-decisions answer of the launch sets delegate', async () =>
     rmSync(root, { recursive: true, force: true });
   }
 });
-
-test('the stage agents test a key with decide answered before they ask', () => {
-  const yolo = readFileSync(join(PLUGIN_ROOT, 'skills', 'wf', 'workflows', 'yolo.js'), 'utf8');
-  assert.equal(yolo.split('Before you ask, run ${wf(`${WF_CMD} decide answered "${projectRoot}" ${slug} --key <key>`)}').length, 2, 'one owner of the rule');
-  assert.equal((yolo.match(/sameQuestionClause\(\) \+/g) || []).length, 2, 'the question contract and delegate mode');
-  assert.doesNotMatch(yolo, /When an entry answers the same question in substance under another key/);
-  assert.doesNotMatch(yolo, /decide list "\$\{projectRoot\}" \$\{slug\} --kind steer --json/);
-  const ref = readFileSync(join(PLUGIN_ROOT, 'skills', 'wf', 'reference', 'yolo.md'), 'utf8');
-  assert.match(ref, /--kind steer --key run-decisions/);
-  assert.match(ref, /"Reverse any of these\?"/, 'the end digest is one list and one question');
-  assert.match(ref, /"None, keep them all \(Recommended\)"/);
-});

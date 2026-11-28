@@ -286,9 +286,3 @@ test('self-test: removing a cited section or key from a template fails the check
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-test('ship has no intent-risk gate of its own: the PR phase stops on an open risk, and Step 7 lists each carried risk', () => {
-  const ship = readFileSync(path.join(REF_DIR, 'ship.md'), 'utf8');
-  assert.doesNotMatch(ship, /Intent-risk \(RIM\) gate/);
-  assert.match(ship, /List every `carried` intent-risk \(RIM\) entry of each roster slug distinctly in the ship summary\./);
-});

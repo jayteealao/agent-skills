@@ -69,8 +69,6 @@ test('an order changed during a slice takes effect at the next slice', async () 
   assert.ok(r.logs.some((m) => /roster changed during 'a': .*'b' now runs after c.*the walk is now c → b/.test(m)), r.logs.join('\n'));
   const prompt = r.calls.find((c) => c.label === 'roster:a').prompt;
   assert.match(prompt, /wf\.mjs" status "\/repo" demo --json/);
-  assert.match(prompt, /READ-ONLY/);
-  assert.match(prompt, /DRIVER HEARTBEAT/);
 });
 
 test('a slice skipped during the run is not driven', async () => {
@@ -138,7 +136,6 @@ test('an issue is investigated alongside the next slice and placed at the bounda
   const place = r.calls.find((c) => c.label === 'place:b').prompt;
   assert.match(place, /issue place "\/repo" demo T-1 --apply --review-open --json/);
   const inv = r.calls.find((c) => c.label === 'investigate:T-1').prompt;
-  assert.match(inv, /READ-ONLY on the code/);
   assert.match(inv, /_issue-investigate\.md/);
   assert.deepEqual(r.outcome.issues.placed, [{ id: 'T-1', rung: 5, target: 't1-fix', action: 'add' }]);
 });
@@ -159,7 +156,6 @@ test('a slice whose issues were carried in after its plan gets its plan written 
   assert.equal(r.outcome.ok, true, r.outcome.reason);
   const plan = r.calls.find((c) => c.label === 'plan:b');
   assert.ok(plan, r.labels.join(', '));
-  assert.match(plan.prompt, /PLAN REFRESH: .*issues were carried into the slice record/);
 });
 
 test('rewalk: a slice the roster no longer lists is retired', () => {

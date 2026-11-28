@@ -6,6 +6,12 @@
 //             typed as a key, or a near miss of a key) is an error
 //   links     every relative markdown link names a file that exists, and its #anchor a
 //             heading of that file; every "<file>.md Step N" pointer names a heading of that file
+//   pointers  every `"Heading" of [file.md](…)`, `[file.md](…) → Heading` and `file.md L<n>` names a
+//             heading, a bold lead or a table row of that file
+//   paths     every `<skill-dir>/…` and `${referenceRoot}/…` path names a file that exists
+//   ops       every wf.mjs operation that the prose and the drivers name is an operation of wf.mjs
+//   escalate  every escalate route of a change-mode intake card carries `from <slug>`
+//   letters   lettered sections read by letter (an init decision and its contract block) agree
 //   config    every backticked dotted setting whose first part is a setting of
 //             schemas/sdlc-config.schema.json resolves in the schema; a retired setting is an error
 //   fields    every frontmatter field that the code reads by name (`fm['current-stage']`)
@@ -28,6 +34,7 @@ import { RETIRED_CONFIG_KEYS } from '../lib/config.mjs';
 import { parseForm } from '../lib/dispatch.mjs';
 import { cardOf } from '../lib/brief.mjs';
 import { PLUGIN_ROOT, loadRegistry, registryErrors, reservedWords } from '../lib/registry.mjs';
+import { allOps } from '../lib/ops/forms.mjs';
 import { generate } from './generate.mjs';
 
 const toPosix = (p) => p.split(sep).join('/');
@@ -230,6 +237,195 @@ function lintLinks(root) {
   return findings;
 }
 
+// ---------------------------------------------------------------- pointers
+
+const normName = (s) => s.toLowerCase().replace(/[`*"“”]/g, '').replace(/\s+/g, ' ').trim().replace(/[.:]$/, '');
+
+/**
+ * The names a pointer can name in a file: its headings (also without a label such as `Step 5 — `),
+ * the bold lead of a paragraph or an item, and the first cell of a table row.
+ */
+export function anchorNames(text) {
+  const out = [];
+  let inFence = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*```/.test(line)) { inFence = !inFence; continue; }
+    if (inFence) continue;
+    const h = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
+    if (h) {
+      out.push(normName(h[1]));
+      const label = /^[^—]{1,20} — (.+)$/.exec(h[1]);
+      if (label) out.push(normName(label[1]));
+      continue;
+    }
+    const cell = /^\|\s*([^|]+?)\s*\|/.exec(line);
+    if (cell) { out.push(normName(cell[1])); continue; }
+    const b = /^\s*(?:[-*]\s+|\d+\.\s+)?\*\*([^*\n]+?)\*\*/.exec(line);
+    if (b) out.push(normName(b[1]));
+  }
+  return out;
+}
+
+/** True when a pointer names an anchor: the same words, or the anchor followed by more words of the sentence. */
+export function namesAnchor(anchors, pointer) {
+  const p = normName(pointer);
+  return anchors.some((a) => a === p || p.startsWith(`${a} `) || a.startsWith(`${p} `) || a.startsWith(`${p}.`));
+}
+
+/**
+ * A pointer into a section of another file names a section that the file has:
+ * `"Heading" of [file.md](path)`, `[file.md](path) → Heading` and `` `file.md` L<n> ``.
+ */
+function lintPointers(root) {
+  const findings = [];
+  const cache = new Map();
+  const anchorsOf = (abs) => {
+    if (!cache.has(abs)) cache.set(abs, anchorNames(readFileSync(abs, 'utf8')));
+    return cache.get(abs);
+  };
+  const fileOf = (rel, target) => {
+    const name = target.split('#')[0];
+    const candidates = [resolve(root, dirname(rel), name), resolve(root, 'skills', 'wf', 'reference', name), resolve(root, 'skills', 'wf', name)];
+    return candidates.find((c) => existsSync(c) && statSync(c).isFile()) ?? null;
+  };
+  const LINK = String.raw`(?:\[[^\]\n]*\]\(([^)\s]+\.md)\)|\x60([A-Za-z0-9_./-]+\.md)\x60)`;
+  const QUOTED = new RegExp(String.raw`"([^"\n]{2,80})" of ${LINK}`, 'g');
+  const ARROW = new RegExp(String.raw`\]\(([^)\s]+\.md)\) → ([A-Z][^.,;:)\x60|\n]{1,80})`, 'g');
+  const RULE = new RegExp(String.raw`${LINK} (L\d+)\b`, 'g');
+  for (const rel of proseFiles(root)) {
+    const text = readFileSync(join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const prose = text.replace(/```[\s\S]*?```/g, (b) => b.replace(/[^\n]/g, ' '));
+    const check = (index, target, pointer) => {
+      if (target.includes('<')) return;
+      const abs = fileOf(rel, target);
+      if (!abs) return; // the links check names a missing file
+      if (!namesAnchor(anchorsOf(abs), pointer)) {
+        findings.push({ check: 'pointers', file: rel, line: lineOf(text, index), message: `${target} has no section "${pointer.trim()}"` });
+      }
+    };
+    for (const m of prose.matchAll(QUOTED)) check(m.index, m[2] ?? m[3], m[1]);
+    for (const m of prose.matchAll(ARROW)) check(m.index, m[1], m[2]);
+    for (const m of prose.matchAll(RULE)) check(m.index, m[1] ?? m[2], m[3]);
+  }
+  return findings;
+}
+
+// ---------------------------------------------------------------- paths
+
+/** The roots of a named path in the prose and the drivers, and the folder each names. */
+const PATH_ROOTS = [
+  ['<skill-dir>/', null], // the folder of the skill of the file
+  ['${skillDir}/', 'skills/wf'],
+  ['${referenceRoot}/', 'skills/wf/reference'],
+];
+
+/** Every named path under the skill folder (`<skill-dir>/reference/x.md`, `${referenceRoot}/x.md`) names a file that exists. */
+function lintPaths(root) {
+  const findings = [];
+  const files = [...proseFiles(root), ...walk(root, 'skills', ['.js', '.mjs'])];
+  for (const rel of files) {
+    const text = readFileSync(join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    for (const [prefix, dir] of PATH_ROOTS) {
+      let at = text.indexOf(prefix);
+      while (at >= 0) {
+        const m = /^[A-Za-z0-9_./-]+/.exec(text.slice(at + prefix.length));
+        const tail = m ? m[0].replace(/\.+$/, '') : '';
+        const next = text[at + prefix.length + (m ? m[0].length : 0)];
+        const base = dir ?? (/^skills\/[^/]+\//.test(rel) ? rel.split('/').slice(0, 2).join('/') : 'skills/wf');
+        if (tail && !tail.endsWith('/') && next !== '<' && next !== '$' && /\.[a-z]+$/.test(tail) && !existsSync(join(root, base, tail))) {
+          findings.push({ check: 'paths', file: rel, line: lineOf(text, at), message: `${prefix}${tail} names no file` });
+        }
+        at = text.indexOf(prefix, at + 1);
+      }
+    }
+  }
+  return findings;
+}
+
+// ---------------------------------------------------------------- ops
+
+/** Operations that the drivers call and that `wf.mjs help` does not list. */
+export const UNLISTED_OPS = new Set(['worktree leftovers']);
+
+/**
+ * Every operation that the prose and the drivers name (`wf.mjs record get`, `${WF_CMD} decide add`,
+ * `"op": "talk post"`) is an operation of wf.mjs or of a sibling script. A first word that is no
+ * operation and no group of operations is a sentence, unless it is one letter from one.
+ */
+function lintOps(root) {
+  const ops = new Set([...allOps().keys(), ...UNLISTED_OPS]);
+  const groups = new Set([...ops].filter((k) => k.includes(' ')).map((k) => k.split(' ')[0]));
+  const firsts = new Set([...ops].map((k) => k.split(' ')[0]));
+  const known = (name) => ops.has(name) || [...ops].some((k) => k.startsWith(`${name} `));
+  const findings = [];
+  const files = [...proseFiles(root), ...walk(root, 'skills/wf/workflows', ['.js'])];
+  for (const rel of files) {
+    const text = readFileSync(join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const report = (index, what) => findings.push({ check: 'ops', file: rel, line: lineOf(text, index), message: `${what} is not an operation of wf.mjs (wf.mjs help lists them)` });
+    for (const m of text.matchAll(/(?:wf\.mjs|\$\{WF_CMD\}) ([a-z][a-z-]*)(?: ([a-z][a-z-]*))?/g)) {
+      const [, w, next] = m;
+      if (groups.has(w)) { if (next && !known(`${w} ${next}`) && !ops.has(w)) report(m.index, `\`${w} ${next}\``); continue; }
+      if (ops.has(w)) continue;
+      if ([...firsts].some((f) => levenshtein(f, w) === 1 && w.length > 3)) report(m.index, `\`${w}\``);
+    }
+    for (const m of text.matchAll(/"op": "([a-z][a-z -]*?)"/g)) if (!ops.has(m[1])) report(m.index, `the op \`${m[1]}\``);
+  }
+  return findings;
+}
+
+// ---------------------------------------------------------------- escalate
+
+/**
+ * A change-mode run that escalates closes its slug and starts a full intake: each escalate route
+ * of a change-mode card carries `from <slug>`, so the new run reads the evidence of the closed one.
+ */
+function lintEscalate(root) {
+  const dir = join(root, 'skills', 'wf', 'reference', 'intake');
+  if (!existsSync(dir)) return [];
+  const findings = [];
+  for (const name of readdirSync(dir).filter((f) => f.endsWith('.md'))) {
+    const text = readFileSync(join(dir, name), 'utf8');
+    if (name !== '_change-mode-tail.md' && !text.includes('_change-mode-tail.md')) continue;
+    text.split(/\r?\n/).forEach((line, i) => {
+      if (!/escalat/i.test(line)) return;
+      for (const cmd of line.match(/`[^`]*\/wf intake [^`]*`/g) || []) {
+        if (cmd.includes('<description>') && !/ from <slug>/.test(cmd)) {
+          findings.push({ check: 'escalate', file: `skills/wf/reference/intake/${name}`, line: i + 1, message: `the escalate route ${cmd} does not carry \`from <slug>\`` });
+        }
+      }
+    });
+  }
+  return findings;
+}
+
+// ---------------------------------------------------------------- letters
+
+/**
+ * Lettered sections that another file reads by letter: each letter of the first file is a letter
+ * of the second, and the two titles of a letter share a word.
+ */
+export const LETTER_PAIRS = [
+  { a: 'skills/wf/reference/observability/init.md', aRe: /^## Decision ([A-Z]) — (.+)$/gm, b: 'skills/wf/reference/observability/init/_artifact.md', bRe: /^# Block ([A-Z]) — (.+)$/gm },
+];
+
+function lintLetters(root) {
+  const findings = [];
+  const words = (s) => new Set(s.toLowerCase().match(/[a-z]{4,}/g) ?? []);
+  for (const { a, aRe, b, bRe } of LETTER_PAIRS) {
+    if (!existsSync(join(root, a)) || !existsSync(join(root, b))) continue;
+    const titles = (file, re) => new Map([...readFileSync(join(root, file), 'utf8').replace(/\r\n/g, '\n').matchAll(re)].map((m) => [m[1], m[2]]));
+    const left = titles(a, aRe);
+    const right = titles(b, bRe);
+    for (const [letter, title] of left) {
+      const other = right.get(letter);
+      if (other == null) findings.push({ check: 'letters', file: a, line: 1, message: `${letter} (${title}) has no section of the same letter in ${b}` });
+      else if (![...words(title)].some((w) => words(other).has(w))) findings.push({ check: 'letters', file: a, line: 1, message: `${letter} names "${title}", but ${letter} of ${b} is "${other}"` });
+    }
+    for (const letter of right.keys()) if (!left.has(letter)) findings.push({ check: 'letters', file: b, line: 1, message: `${letter} has no section of the same letter in ${a}` });
+  }
+  return findings;
+}
+
 // ---------------------------------------------------------------- config
 
 function lintConfig(root) {
@@ -424,6 +620,11 @@ export function lintDrift(root = PLUGIN_ROOT) {
     ...generate({ root, write: false }).map((file) => ({ check: 'generated', file, line: 1, message: 'out of date; run npm run generate' })),
     ...lintForms(root, reg),
     ...lintLinks(root),
+    ...lintPointers(root),
+    ...lintPaths(root),
+    ...lintOps(root),
+    ...lintEscalate(root),
+    ...lintLetters(root),
     ...lintConfig(root),
     ...lintFields(root),
     ...lintCards(root, reg),

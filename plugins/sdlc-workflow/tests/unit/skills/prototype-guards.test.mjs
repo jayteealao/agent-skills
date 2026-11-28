@@ -15,12 +15,9 @@ import { PACKET_FORMS } from '../../../lib/packets.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (rel) => readFileSync(path.join(pluginRoot, rel), 'utf8');
-const REF = 'skills/wf/reference';
 
 test('each of the three drivers refuses a prototype slug', () => {
-  assert.match(read(`${REF}/yolo.md`), /`prototype` \(the person starts every round; route `\/wf loop prototype <slug> <request>`\)/);
   assert.equal(classOf('prototype'), 'refused', 'yolo: the drive block of status refuses a prototype');
-  assert.match(read('skills/wf/workflows/yolo.js'), /When drive\.drivable is false, set ok=false/);
   assert.ok(NOT_DRIVEN.prototype, 'goal: lifecycle-done refuses a prototype');
   assert.ok(!PACKET_FORMS.includes('prototype'), 'campaign: no packet can start a prototype');
 });

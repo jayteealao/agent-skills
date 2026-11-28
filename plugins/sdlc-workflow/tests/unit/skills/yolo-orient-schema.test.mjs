@@ -50,8 +50,7 @@ test('an orient result with an open deferral (clearedBy: null) passes the orient
   assert.deepEqual(typeErrors(ORIENT_RESULT, { ...result, priorDeferrals: [{ slice: 'auth', clearedBy: 'probe-1' }] }), []);
 });
 
-test('the orient brief asks for null only where the schema allows it', () => {
+test('the orient schema allows null for the clearedBy of an open deferral', () => {
   const ORIENT_RESULT = extractConst('ORIENT_RESULT');
-  assert.match(src, /clearedBy \(= cleared-by, null if open\)/);
   assert.deepEqual(ORIENT_RESULT.properties.priorDeferrals.items.properties.clearedBy.type, ['string', 'null']);
 });

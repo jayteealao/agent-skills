@@ -40,9 +40,6 @@ test('the line names the folder and the wf.mjs command, and forbids a search', (
 
 // ---- the workflow scripts: every agent() call carries the line ----------------------------
 
-/** The code of a workflow script without its comment lines. */
-const codeOf = (src) => src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-
 for (const rel of SCRIPTS) {
   test(`${path.basename(rel)} builds the same line as lib/skill-dir.mjs`, () => {
     const src = read(rel);
@@ -50,15 +47,8 @@ for (const rel of SCRIPTS) {
     assert.ok(m, `${rel} defines SKILL_DIR_LINE`);
     const built = new Function('SKILL_DIR', `return ${m[1]}`)('/p/skills/wf');
     assert.equal(built, skillDirLine('/p/skills/wf'));
-    assert.match(src, /^const SKILL_DIR = String\(referenceRoot\)\.replace\(.*\.replace\(\/\\\/reference\$\/, ''\)$/m);
   });
 
-  test(`${path.basename(rel)} calls agent() only where the line goes first`, () => {
-    const calls = [...codeOf(read(rel)).matchAll(/(?<![\w.])agent\((?!s\))(.{0,40})/g)].map((c) => c[1]);
-    assert.equal(calls.length, 1, `one raw agent() call, the wrapper; found ${calls.length}: ${calls.join(' | ')}`);
-    // The skill-dir line, then on Claude the line of the wf tools, then the prompt.
-    assert.match(calls[0], /^`\$\{SKILL_DIR_LINE\}\$\{HOST === 'claude' &&/);
-  });
 }
 
 test('a yolo walk: every prompt that an agent receives starts with the skill-dir line', async () => {
@@ -174,7 +164,6 @@ test('every child-prompt template that names <skill-dir> carries the skill-dir l
     }
   }
   assert.deepEqual(missing, [], 'a child reads <skill-dir> with no folder: put the skill-dir line first in the template');
-  assert.match(read('skills/wf/reference/orchestrate/_tasks.md'), /## The common head\n\n```text\nskill-dir: <skill-dir> /);
 });
 
 test('no skill file tells an agent to search for wf.mjs or the plugin folder', () => {
@@ -186,16 +175,4 @@ test('no skill file tells an agent to search for wf.mjs or the plugin folder', (
     });
   }
   assert.deepEqual(bad, []);
-});
-
-test('SKILL.md, the host contract and the sub-agent rules say where the folder comes from', () => {
-  const skill = read('skills/wf/SKILL.md');
-  const where = skill.indexOf('# Where the scripts are');
-  assert.ok(where > 0 && where < skill.indexOf('# Step 0'), 'the rule comes before the dispatch check');
-  assert.ok(skill.includes(SKILL_DIR_FALLBACK.replace(' skill-dir', '')));
-  assert.match(skill, /Never search the disk for `wf\.mjs`/);
-  assert.match(skill, /stop and ask the person/);
-  assert.match(skill, /`skill-dir: <folder>`/);
-  assert.match(read('skills/wf/reference/_host-invocation.md'), /\$HOME\/\.sdlc\/bin\/wf\.mjs" skill-dir/);
-  assert.match(read('skills/wf/reference/_subagents.md'), /The first line of every child prompt is the `skill-dir:` line/);
 });

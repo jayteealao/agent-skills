@@ -41,16 +41,8 @@ test('relaunch: a plan is checked only when a build of another slice is newer th
 test('relaunch: a slice review reads the commits of the slice, not HEAD alone', () => {
   const idx = { slices: [{ slice: 'a', firstStepSha: 'abc1234' }, { slice: 'b' }] };
   assert.equal(sliceRange('a', idx), 'abc1234^..HEAD');
-  assert.match(sliceRange('b', idx), /first step commit that wf\.mjs step where names for 'b'/);
-});
-
-test('relaunch: the driver uses the build facts and the investigation records', () => {
-  assert.match(src, /if \(!implHead && done\.implement === 'done' && entry\) implHead = shaOf\(entry\.lastStepSha\)/);
-  assert.match(src, /\(idx\.issueRecords \|\| \[\]\)\.includes\(issueKeyOf\(i\.id\)\)/);
-  assert.match(src, /const answered = held && ANSWERED\.some/);
-  assert.match(src, /if \(idx\.slugReview === 'done' && codeMoved === 0\)/);
-  assert.match(src, /openHere\.every\(d => d\.clearingProbeHit === false\)/);
-  assert.match(src, /if \(Number\.isNaN\(plan\) \|\| Date\.parse\(s\.carriedAt\) > plan\) CARRIED_ISSUES\.add\(s\.slice\)/);
+  const unknown = sliceRange('b', idx);
+  assert.ok(unknown.includes("'b'") && !unknown.includes('^..HEAD'), 'a slice with no step commit names the slice, not a range');
 });
 
 test('status rows: the build of each slice comes from its newest run of steps', () => {

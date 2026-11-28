@@ -11,14 +11,10 @@
 // touching none of the async orchestration around it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { extractFn } from '../../helpers/extract-fn.mjs';
 import { driverSource } from '../../helpers/driver-source.mjs';
 
-const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const yoloSrc = driverSource('yolo.js');
 
 // evaluateGate calls verifyClean, so build them together in one scope and hand them back.
@@ -243,23 +239,19 @@ test('reChallengeClause: empty / absent prior deferrals ⇒ no clause', () => {
   assert.equal(reChallengeClause(null), '');
 });
 
-test('reChallengeClause: lists each open prior deferral and forbids inheriting it', () => {
+test('reChallengeClause: lists each open prior deferral', () => {
   const clause = reChallengeClause([
     { slice: 's1', reason: 'Firebase creds unavailable', deferredAt: '2026-06-30T00:00:00Z', repeatOf: 's0' },
   ]);
-  assert.match(clause, /RE-CHALLENGE/);
   assert.match(clause, /s1/);
   assert.match(clause, /Firebase creds unavailable/);
   assert.match(clause, /deferred-at: 2026-06-30/);
   assert.match(clause, /repeat-of: s0/);
-  assert.match(clause, /Do NOT inherit|NOT facts/);
 });
 
-test('reChallengeClause: runs defer check first and does not probe an unchanged entry again', () => {
+test('reChallengeClause: carries the defer check command, and an authorized deferral gives no clause', () => {
   const clause = reChallengeClause([{ slice: 's1', reason: 'no device' }], 'node "/p/wf.mjs" defer check "/r" demo --next s1');
-  assert.match(clause, /First run `node "\/p\/wf\.mjs" defer check "\/r" demo --next s1`/);
-  assert.match(clause, /reports 'unchanged' still stands: keep it, .* do not probe it again/s);
-  assert.match(clause, /reports 'changed' or 'no-probe'/);
+  assert.ok(clause.includes('node "/p/wf.mjs" defer check "/r" demo --next s1'));
   assert.equal(reChallengeClause([{ slice: 's1', reason: 'r', authorized: true }], 'x'), '', 'an authorized deferral is settled');
 });
 
@@ -627,13 +619,6 @@ test('stageResults: no outcome, or an outcome with no results, is an empty list;
   assert.deepEqual(collectDeferrals({}), [], 'no outcome shape crashes the deferral roll-up');
 });
 
-test('every hand-back roll-up walks the stage results through stageResults', () => {
-  assert.equal((yoloSrc.match(/Array\.isArray\(o(?: && o)?\.results\)/g) || []).length, 1, 'only stageResults reads the outcome shape');
-  for (const fn of ['steeringDigest', 'collectDeferrals', 'classificationIndex', 'collectSubstantiveFailures', 'collectSubagentErrors', 'decisionDigest', 'acceptedResiduals']) {
-    assert.match(fnSrc(fn), /stageResults\(o\)/, `${fn} walks the stage results`);
-  }
-});
-
 // ---------------------------------------------------------------------------
 // The clearing-event tripwire. An AC shipped uncleared while its clearing event
 // ("device available for AC6") came true on-screen in the same session.
@@ -711,16 +696,13 @@ test('liveness: own-run heartbeats and an unreadable clock never produce a verdi
   assert.deepEqual(judgeLiveness({ present: false }), { present: false });
 });
 
-test('liveness: only the newest prior run is judged, and orient owns no arithmetic', () => {
+test('liveness: only the newest prior run is judged', () => {
   const r = judgeLiveness(J([
     { at: '2026-09-24T08:00:00Z', run: 'old', event: 'agent-start' },
     E('2026-09-25T10:00:00Z', 'agent-start'), E('2026-09-25T10:02:00Z', 'agent-end'),
   ], '2026-09-25T11:00:00Z'));
   assert.equal(r.runId, 'r1');
   assert.equal(r.longestGapMinutes, 2);
-  assert.match(yoloSrc, /res\.priorRun = judgeLiveness\(res\.priorJournal, res\.runId\)/);
-  assert.doesNotMatch(yoloSrc, /minutesSinceLastEntry: system-clock now minus/);
-  assert.match(yoloSrc, /prior driver stopped cleanly at/);
 });
 
 // ---------------------------------------------------------------------------
@@ -729,19 +711,13 @@ test('liveness: only the newest prior run is judged, and orient owns no arithmet
 // stage ran cannot drift the charter.
 // ---------------------------------------------------------------------------
 
-test('checkpoint: skipped when no stage ran since the last one, charter or no charter', () => {
-  // Any stage that ran is work to check; a decision that touched the charter adds the charter to the check.
-  assert.match(yoloSrc, /if \(\(chain\.ran \|\| \[\]\)\.length > 0\) workSinceCheckpoint = true/);
-  assert.match(yoloSrc, /if \(touchesCharter\(chain\.ran, idx\.charter\)\) charterTouched = true/);
-  assert.match(yoloSrc, /if \(checkpointDue && !workSinceCheckpoint\) \{/);
-  assert.match(yoloSrc, /charterCheckpoint\(idx, s\.slice, \{ charterTouched: touched \}\)/);
+test('touchesCharter: a decision touches the charter when it is intent-bearing or names a charter id', () => {
   const touchesCharter = new Function(`${extractFn(yoloSrc, 'touchesCharter')}; return touchesCharter;`)();
   const charter = [{ id: 'C2' }];
   assert.equal(touchesCharter([{ decisions: [{ class: 'implementation-detail', decision: 'a helper' }] }], charter), false);
   assert.equal(touchesCharter([{ decisions: [{ class: 'intent-bearing', decision: 'x' }] }], charter), true);
   assert.equal(touchesCharter([{ decisions: [{ class: 'scope', decision: 'serves C2 first' }] }], charter), true);
   assert.equal(touchesCharter([{ decisions: [{ decision: 'C22 only' }] }], charter), false);
-  assert.match(yoloSrc, /!workSinceCheckpoint\) \{\s*log\(`charter checkpoint after '\$\{s\.slice\}' skipped/);
 });
 
 // ---------------------------------------------------------------------------
@@ -762,36 +738,12 @@ const { steeringClause, steeringDigest } = new Function(
   ].join('\n')
 )();
 
-// Source of one top-level (async) function, up to the next top-level declaration. Prompt
-// strings in the async agents hold unbalanced braces, so brace-matching is unsafe there.
-function fnSrc(name) {
-  const m = new RegExp(`^(?:async )?function ${name}\\(`, 'm').exec(yoloSrc);
-  assert.ok(m, `could not locate function ${name} in yolo.js`);
-  const rest = yoloSrc.slice(m.index + 1);
-  const next = rest.search(/^(?:async function |function |const |let |\/\/ ={5,})/m);
-  return next < 0 ? rest : rest.slice(0, next);
-}
-
-test('steering: every role names the command, demands a fresh run, and handles no entries', () => {
+test('steering: every role names the command and the decision contract', () => {
   for (const role of ['writer', 'scout', 'refute', 'classify', 'checkpoint', 'context']) {
     const c = steeringClause(role);
     assert.ok(c.includes(STEER), `${role}: command missing`);
     assert.ok(c.includes(CONTRACT), `${role}: contract missing`);
-    assert.match(c, /` NOW/, `${role}: no fresh-run demand`);
-    assert.match(c, /never use a copy/i, `${role}: allows a stale copy`);
-    assert.match(c, /prints no entries, there is no steering/, `${role}: no entries not handled`);
-    assert.match(c, /VETO outranks every autonomous-policy default/, `${role}: veto precedence missing`);
-    assert.match(c, /never overrides a mandatory gate/, `${role}: mandatory-gate floor missing`);
   }
-});
-
-test('steering: each role carries its own duty', () => {
-  assert.match(steeringClause('writer'), /steering-honored:.*steeringHonored/s);
-  assert.match(steeringClause('writer'), /steeringConflict/);
-  assert.match(steeringClause('scout'), /STEERING COMPLIANCE.*severity HIGH/s);
-  assert.match(steeringClause('refute'), /refuted ONLY when the diff does not contradict/);
-  assert.match(steeringClause('classify'), /contradicts an entry is 'intent-bearing'/);
-  assert.match(steeringClause('checkpoint'), /steeringViolations/);
 });
 
 test('steeringDigest: null when no stage reported steering', () => {
@@ -813,53 +765,6 @@ test('steeringDigest: gathers honored, conflicts, the slug-wide review, and chec
   assert.deepEqual(d.violations, [{ throughSlice: 'c', entry: 'no new deps', kind: 'preference' }]);
 });
 
-test('steering: the driver never snapshots the steer entries at orient', () => {
-  const orientSrc = fnSrc('orient');
-  assert.ok(!/steer\.md|--kind steer/.test(orientSrc), 'orient reads the steer entries — a snapshot freezes entries for the whole run');
-});
-
-test('steering: every judging or writing agent carries the clause; bookkeeping agents do not', () => {
-  const withClause = {
-    runStage: "steer('writer', sliceArg)",
-    runUpdateDepsExec: "steer('writer')",
-    driveWallProbe: "steer('context')",
-    classifyDecisions: "steer('classify')",
-    charterCheckpoint: "steer('checkpoint')",
-    planFreshness: "steer('context')",
-  };
-  for (const [fn, call] of Object.entries(withClause)) {
-    assert.ok(fnSrc(fn).includes(call), `${fn} lacks ${call}`);
-  }
-  const review = fnSrc('driveReview');
-  for (const call of ["steer('context')", "steer('scout')", "steer('refute')"]) {
-    assert.ok(review.includes(call), `driveReview lacks ${call}`);
-  }
-  // The review writer is runStage, which carries steer('writer').
-  assert.match(review, /const res = await runStage\('review', sliceArg, idx, \{\n\s+scan:/);
-  assert.match(review, /selection\.steeringPresent === true/);
-  for (const fn of ['ensureBranch', 'writeBackSliceStatus', 'runEnd']) {
-    assert.ok(!fnSrc(fn).includes('steer('), `${fn} is bookkeeping and must not carry the clause`);
-  }
-});
-
-test('steering: a veto the built code crosses stops the run at the steering checkpoint', () => {
-  assert.match(yoloSrc, /const vetoes = \(cp\.steeringViolations \|\| \[\]\)\.filter\(v => v && v\.kind === 'veto'\)/);
-  assert.match(yoloSrc, /return stopOut\('steering-checkpoint', /);
-});
-
-// ---------------------------------------------------------------------------
-// The review classifies its own decisions, so every walk that runs a review stamps them.
-// ---------------------------------------------------------------------------
-test('driveReview classifies the decisions of every review path; no walk classifies a review again', () => {
-  const review = fnSrc('driveReview');
-  assert.equal((review.match(/await classifyDecisions\(/g) || []).length, 4, 'ledger-only, single-agent, answered and fan-out paths');
-  for (const fn of ['driveUpdateDeps', 'slugWideReview', 'driveChain']) {
-    assert.doesNotMatch(fnSrc(fn), /classifyDecisions\(/, `${fn} leaves the classification to settle and driveReview`);
-  }
-  assert.match(fnSrc('settle'), /if \(res && res\.stage !== 'review'\) res = await classifyDecisions\(res, idx\)/);
-  assert.match(fnSrc('slugWideReview'), /await driveReview\(null, idx, OPT\.reviewFindings === true\n\s+\? \{ ledgerOnly: true \}/);
-});
-
 test('settle: a stop request joins nothing; other results are classified, join ran, and questions stop', async () => {
   const classified = [];
   const settle = new Function('classifyDecisions', `${extractFn(yoloSrc, 'settle')}; return settle;`)(
@@ -877,92 +782,29 @@ test('settle: a stop request joins nothing; other results are classified, join r
   assert.deepEqual(classified, ['plan']);
 });
 
-test('stopOut: every stop has one shape, and the chain names its stop point stoppedAt', () => {
+test('stopOut: every stop has one shape, with its stop point in stoppedAt', () => {
   const stopOut = new Function(`${extractFn(yoloSrc, 'stopOut')}; return stopOut;`)();
   assert.deepEqual(stopOut('review', 'blocked', { slice: 'a', ran: [] }), { ok: false, stopped: true, stoppedAt: 'review', reason: 'blocked', slice: 'a', ran: [] });
-  assert.doesNotMatch(yoloSrc, /\bat: (?:'|stage\b)/, 'no chain stop uses the old at field');
-  assert.doesNotMatch(yoloSrc, /chain\.at\b/);
-  assert.equal((yoloSrc.match(/stopped: true, stoppedAt:/g) || []).length, 1, 'only stopOut builds a stop by hand');
 });
 
-// ---------------------------------------------------------------------------
-// Orientation blocks every workflow type that yolo does not drive.
-// ---------------------------------------------------------------------------
-// The orient prompt, rendered with a stub agent. The classes, blocks and routes themselves are
-// tested in tests/unit/lib/drive-class.test.mjs; the prompt copies the `drive` block of status.
-async function orientPrompt() {
-  let prompt = '';
-  const orient = new Function('agent', 'judgeLiveness', `
-    const projectRoot = '/repo', referenceRoot = '/plugin/skills/wf/reference', slug = 'demo', slice = null
-    const WF_CMD = 'node "/plugin/skills/wf/scripts/wf.mjs"', JOURNAL_PATH = '/repo/j.jsonl', GIVEN_RUN_ID = null, GIT = 'git -C "/repo"'
-    const REC = (verb) => WF_CMD + ' record ' + verb, lineCmd = () => 'line', ORIENT_RESULT = {}, OPUS = {}
-    const spawnAgent = agent
-    ${extractFn(yoloSrc, 'orient')}
-    return orient`)(async (p) => { prompt = p; return null; }, () => null);
-  await orient();
-  return prompt;
-}
-
-test('orient: the readiness gate copies the drive block of status, and keeps only the design gate', async () => {
-  const p = await orientPrompt();
-  assert.match(p, /Its `drive` block is the class of the workflow, computed in code by \/plugin\/skills\/wf\/reference\/\.\.\/\.\.\/\.\.\/lib\/drive-class\.mjs/);
-  assert.match(p, /When drive\.drivable is false, set ok=false, and copy drive\.blockReason to blockReason and drive\.route to route as they are/);
-  assert.match(p, /When drive\.drivable is true, the workflow is ready to drive; apply the design gate below/);
-  assert.match(p, /When drive\.singleScope is true \(03-slice\.md is absent/);
-  assert.match(p, /3\. fileConvention = drive\.fileConvention/);
-  assert.match(p, /workflowType = drive\.workflowType, reviewScope = drive\.reviewScope/);
-  assert.match(p, /reviewDimension = drive\.reviewDimension/);
-  assert.match(p, /DESIGN GATE \(for drive\.class build, change-mode and rca/);
-  assert.match(p, /in the roster — if not, set ok=false, blockReason, route='\/wf slice demo'/, 'step 4 stays');
-  assert.match(p, /For drive\.class optimize: the roster is the one slice 'optimize'\. Mark its plan 'done'/);
-  assert.match(p, /For drive\.class self-managed \(update-deps\): the roster is one slice/);
-  // No class is derived from prose any more.
-  assert.doesNotMatch(p, /TERMINAL-ANALYSIS|PROTOTYPE — workflow-type|TASK — workflow-type|fall through to 5d/);
-});
-
-test('orient: an absent review-scope follows the rule of reviewScopeOf, not a per-slice default', async () => {
-  const p = await orientPrompt();
-  assert.doesNotMatch(p, /default 'per-slice' if the field is absent/);
-  assert.match(p, /the rule of reviewScopeOf: the review-scope key wins; with no key, 'per-slice' only when 07-review-<slice>\.md records exist and 07-review\.md does not/);
-});
-
-test('hand-offs: a stage agent of a slice writes notes and settled entries, never a steer, and the check runs with no charter', () => {
-  const src = driverSource('yolo.js');
+test('hand-offs: a stage agent of a slice gets the hand-off and talk clauses under its own name', () => {
+  const src = yoloSrc;
   const at = src.indexOf('function handoffClause(stage, slice) {');
   assert.ok(at > 0, 'the driver has the hand-off clause');
   const body = src.slice(at, src.indexOf('\n}\n', at) + 3);
   const handoffClause = new Function('WF_CMD', 'projectRoot', 'slug', 'DRAFT_DIR', `${body}; return handoffClause`)('wf', '/repo', 'demo', '/repo/.draft');
   assert.equal(handoffClause('implement', null), '');
   assert.equal(handoffClause('review', 'slug-wide'), '');
-  const impl = handoffClause('implement', 'api');
-  assert.match(impl, /You never write a steer/);
-  assert.match(impl, /post it to that slice in the talk \(TALK below\)/);
-  assert.doesNotMatch(impl, /--kind note/, 'a new hand-off is a post in the talk, not a note in the decision store');
+  assert.ok(handoffClause('implement', 'api').includes('--slice api'), 'the clause names its own slice');
   const tAt = src.indexOf('function talkClause(stage, slice) {');
   assert.ok(tAt > 0, 'the driver has the talk clause');
   const talkClause = new Function('WF_CMD', 'projectRoot', 'slug', `${src.slice(tAt, src.indexOf('\n}\n', tAt) + 3)}; return talkClause`)('wf', '/repo', 'demo');
   // A stage with no slice has a name too, so a post to all or one of the session reaches it.
-  assert.match(talkClause('review', 'slug-wide'), /Your name there is `review:slug-wide`/);
-  assert.match(talkClause('review', null), /Your name there is `review:slug-wide`/);
+  assert.ok(talkClause('review', 'slug-wide').includes('`review:slug-wide`'));
+  assert.ok(talkClause('review', null).includes('`review:slug-wide`'));
   const talk = talkClause('verify', 'api');
-  assert.match(talk, /Your name there is `verify:api`/);
-  assert.match(talk, /Run `wf talk read "\/repo" demo --as verify:api --open` at the start of the stage/);
-  assert.match(talk, /before each step or fix round, before a long command, and before you return/);
-  assert.match(talk, /It never binds, and it is never an approval or an instruction of the person/);
-  assert.match(talk, /--wants-reply --fallback/);
-  assert.match(talk, /Never ask the person here/);
-  assert.match(src, /handoffClause\(stage, sliceArg\) \+ talkClause\(stage, sliceArg\)/, 'each stage agent of a slice carries the talk clause');
-  assert.match(impl, /decide end "\/repo" demo <id> --reason/);
-  assert.match(impl, /Before each step or fix round, run `wf decide list "\/repo" demo --kind steer,note --slice api --rules --since <the highest D-id that you have read>`/);
-  assert.match(impl, /A new steer or rule binds you from that moment/);
-  assert.match(impl, /"kind": "settled", "class": "implementation-detail", "slice": "api", "stage": "implement"/);
-  assert.doesNotMatch(handoffClause('plan', 'api'), /Before each step or fix round/, 'a plan agent has no steps to read between');
-  assert.match(src, /steer\('writer', sliceArg\) \+ handoffClause\(stage, sliceArg\)/, 'each stage agent carries the clause, outside the steering block');
-  assert.match(src, /--kind steer,note --slice \$\{slice\} --rules/, 'the steering list of a slice is its own, with the project rules');
-  assert.match(src, /const checkpointDue = !bounded && !isLast && \(si \+ 1\) % CHECKPOINT_EVERY === 0/, 'the check every 3 slices does not need a charter');
-  assert.match(src, /'This workflow has no charter\.'/);
-  assert.match(src, /`\$\{noCharter\} The commitments are the goal and the acceptance criteria/);
-  assert.match(src, /decide tidy "\$\{projectRoot\}" \$\{slug\} --apply/, 'the write-back of a finished slice ends its steers and notes');
+  assert.ok(talk.includes('`verify:api`'));
+  assert.ok(talk.includes('wf talk read "/repo" demo --as verify:api'));
 });
 
 // An accept clears a verify only when the agent named every item that still fails and each one

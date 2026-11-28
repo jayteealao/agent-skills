@@ -8,7 +8,7 @@ import {
   findUncitedLimitationClaims,
   findUnmarkedSuppressions,
   findUnownedMechanisms,
-  LIMITATION_RE, SUPPRESSION_RE, MECHANISM_RE,
+  LIMITATION_RE, SUPPRESSION_RE, MECHANISM_RE, CITATION_MARKER_RE,
 } from '../../../lib/limitation-lexicon.mjs';
 
 // ── limitation claims ───────────────────────────────────────────────────────
@@ -70,4 +70,8 @@ test('exported regexes match their canonical tokens', () => {
   assert.match('as any', SUPPRESSION_RE);
   assert.match('@ts-ignore', SUPPRESSION_RE);
   assert.match('pipeline', MECHANISM_RE);
+});
+
+test('each citation marker that the source-study card names discharges a claim', () => {
+  for (const m of ['source:', 'node_modules/', 'repro:', 'issue: #1', 'https://x', 'study-sources', 'a.d.ts']) assert.match(m, CITATION_MARKER_RE, m);
 });

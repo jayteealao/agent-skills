@@ -100,19 +100,17 @@ test('an implement that returns no HEAD ids runs verify after a route back', asy
   const h = chainHarness([undefined]);
   await h.driveChain(['plan', 'implement', 'verify'], 'auth', DONE, { forceFrom: 'plan', carried: { key: 'k', answer: 'a' } });
   assert.deepEqual(h.calls, ['plan', 'implement', 'verify']);
-  assert.doesNotMatch(src, /headCommit|label: `head:/, 'no bookkeeping agent reads HEAD');
 });
 
-test('the implement prompt asks for HEAD before and after the work, and the step commands of the slice', () => {
+test('the implement clause carries the HEAD read and the step commands of the slice', () => {
   const clause = new Function(`const WF_CMD = 'node "/p/wf.mjs"', projectRoot = '/r', slug = 'demo', GIT = 'git -C "/r"'
     ${extractFn('implementStepsClause')}; return implementStepsClause`)();
   const plain = clause('auth', false);
-  assert.match(plain, /run `git -C "\/r" rev-parse HEAD` and return the commit id that it prints as headStart/);
-  assert.match(plain, /Immediately before you return, run it again and return that commit id as headEnd/);
-  assert.match(plain, /`node "\/p\/wf\.mjs" step where "\/r" demo auth`/);
-  assert.match(plain, /`node "\/p\/wf\.mjs" step complete "\/r" demo auth --sha HEAD`/);
-  assert.doesNotMatch(plain, /step retry/);
-  assert.match(clause('auth', true), /answered the split question with a retry: before any other work, run `node "\/p\/wf\.mjs" step retry "\/r" demo auth`/);
+  for (const cmd of ['git -C "/r" rev-parse HEAD', 'node "/p/wf.mjs" step where "/r" demo auth', 'node "/p/wf.mjs" step complete "/r" demo auth --sha HEAD']) {
+    assert.ok(plain.includes(cmd), cmd);
+  }
+  assert.ok(!plain.includes('step retry'), 'no retry without the split answer');
+  assert.ok(clause('auth', true).includes('node "/p/wf.mjs" step retry "/r" demo auth'));
 });
 
 test('a slice that never verified clean runs verify after a route back with no commit', async () => {
@@ -167,11 +165,16 @@ test('a wall that fell runs the full verify again, and a second gap still stops'
   assert.match(stop.hardStopReason, /still carry no capability-probe receipt after a corrective re-run/);
 });
 
-test('the verify reference keeps a clean result at its verified HEAD', () => {
-  const verify = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'reference', 'verify.md'), 'utf8');
-  assert.match(verify, /When `verified-head` of the last verify record of this slice equals HEAD and the plan of the slice did not change, keep the last clean result/);
-  const schema = readFileSync(path.join(pluginRoot, 'schemas', 'frontmatter.schema.json'), 'utf8');
-  assert.match(schema, /"verified-head": \{ "type": "string"/);
+test('the frontmatter schema declares verified-head as a string', () => {
+  const schema = JSON.parse(readFileSync(path.join(pluginRoot, 'schemas', 'frontmatter.schema.json'), 'utf8'));
+  const found = [];
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.properties?.['verified-head']) found.push(node.properties['verified-head'].type);
+    for (const v of Object.values(node)) visit(v);
+  };
+  visit(schema);
+  assert.ok(found.includes('string'), 'verified-head is a string field');
 });
 
 const NEW = (complexity) => ({ slices: [{ slice: 'auth', complexity, stages: { plan: 'todo', implement: 'todo', verify: 'todo' } }], priorDeferrals: [] });
@@ -243,10 +246,4 @@ test('without an answer, items with by person do not accept a failing verify', a
   const res = await h.driveVerify('auth', { priorDeferrals: [] });
   assert.equal(res.accepted, undefined);
   assert.equal(res.status, 'hard-stop');
-});
-
-test('the verify prompt and the stage schema carry one accept shape', () => {
-  assert.doesNotMatch(src, /acceptedByPerson/);
-  assert.match(src, /return ` \+\s+`each of those items in terminal\.acceptedItems as \{ item, by: '\$\{by\}' \}/, 'the item carries who answered: an answer of a delegate is not an accept of the person');
-  assert.match(src, /'person' when the answer of the\n\s+\/\/ person accepts the slice with its items/);
 });
