@@ -28,8 +28,11 @@ import { DEFAULT_MAX_STEPS } from './limits.mjs';
 import { INDEX_NAME, frontmatterOfDoc, readDoc } from './records.mjs';
 import { stageFileOf } from './stage-done.mjs';
 import { appendRecord } from './atomic-write.mjs';
+import { historyOf, rotateJsonLines } from './history.mjs';
 
 export const STEPS_FILE = 'steps.jsonl';
+/** The rows of the complete slices, moved out of steps.jsonl when it grows (lib/history.mjs). */
+export const STEPS_HISTORY_FILE = historyOf(STEPS_FILE);
 export const LEGACY_PROGRESS = '.implement-progress.jsonl';
 export const EVENTS = ['start', 'done', 'hard-stop', 'retry', 'complete'];
 /** The kinds of a stop. Only a `fail` counts toward the split question. */
@@ -64,7 +67,8 @@ function readJsonl(file) {
 /** Every step row of a workflow, in time order: the old record and the new one together. */
 export function readSteps(slugDir) {
   const legacy = readJsonl(join(slugDir, LEGACY_PROGRESS)).map((r) => (r.event === 'step' ? { ...r, event: 'done' } : r));
-  const rows = readJsonl(join(slugDir, STEPS_FILE));
+  // The history holds the rows of complete slices, written before the rows of the store.
+  const rows = [...readJsonl(join(slugDir, STEPS_HISTORY_FILE)), ...readJsonl(join(slugDir, STEPS_FILE))];
   if (!legacy.length) return rows;
   // A stable sort: rows with the same time, or with no time, keep the order of their file.
   return [...legacy, ...rows].map((r, i) => ({ r, i, t: Date.parse(r.at ?? '') }))
@@ -95,6 +99,10 @@ export function appendStep(slugDir, row, { now = nowIso() } = {}) {
   }
   const line = { at: now, ...row };
   appendRecord(join(slugDir, STEPS_FILE), `${JSON.stringify(line)}\n`);
+  // A slice completes: when the store is large, the rows of each complete slice move to the history.
+  if (row.event === 'complete') {
+    rotateJsonLines(join(slugDir, STEPS_FILE), (r, all) => Boolean(r.slice) && all.some((x) => x?.event === 'complete' && x.slice === r.slice));
+  }
   return line;
 }
 

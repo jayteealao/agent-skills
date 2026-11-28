@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path';
 import { withFileLock } from './file-lock.mjs';
 import { agentFix, refuse } from './fix.mjs';
 import { appendRecord } from './atomic-write.mjs';
+import { historyOf, readJsonLines, rotateJsonLines } from './history.mjs';
 
 export const TALK_FILE = 'talk.jsonl';
 /** What a message is: news, a request, work handed over (for example fix commits), or an end. */
@@ -47,14 +48,36 @@ export const talkPath = (dir) => join(dir, TALK_FILE);
 
 /** The events of the log, oldest first. A line that does not parse is left out. */
 export function readTalk(dir) {
-  const file = talkPath(dir);
-  if (!existsSync(file)) return [];
   const out = [];
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
-    if (!line.trim()) continue;
-    try { out.push(JSON.parse(line)); } catch { /* a torn line of a crash: the rest still reads */ }
+  // The closed threads that moved to the history come first: they are older than the log.
+  for (const file of [historyOf(talkPath(dir)), talkPath(dir)]) {
+    if (!existsSync(file)) continue;
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      if (!line.trim()) continue;
+      try { out.push(JSON.parse(line)); } catch { /* a torn line of a crash: the rest still reads */ }
+    }
   }
   return out;
+}
+
+/**
+ * The events of the closed threads, when the log is large: they move to talk-history.jsonl. A
+ * receipt goes with them only when every message it names is in a closed thread.
+ */
+function rotateTalk(dir) {
+  let closed = null;
+  rotateJsonLines(talkPath(dir), (e, all) => {
+    if (!closed) {
+      // Every event of the history is closed already; the threads of the log are judged on the log and the history together.
+      const events = [...readJsonLines(historyOf(talkPath(dir))), ...all.filter(Boolean)];
+      const posts = messagesOf(events);
+      closed = new Set([...posts.values()].filter((m) => rootOf(posts, m.id)?.closed).map((m) => m.id));
+    }
+    if (e.ev === 'post') return closed.has(e.id);
+    if (e.ev === 'read') return (e.ids ?? []).length > 0 && e.ids.every((id) => closed.has(id));
+    if (['ping', 'close', 'fallback'].includes(e.ev)) return closed.has(e.of);
+    return false;
+  });
 }
 
 /**
@@ -64,13 +87,16 @@ export function readTalk(dir) {
 function append(dir, make, now = Date.now()) {
   const file = talkPath(dir);
   mkdirSync(dirname(file), { recursive: true });
-  return withFileLock(file, () => {
+  const added = withFileLock(file, () => {
     const events = readTalk(dir);
     let n = events.reduce((m, e) => Math.max(m, num(e.id)), 0);
-    const added = (make(events) ?? []).map((e) => ({ id: `T-${++n}`, at: iso(now), ...e }));
-    if (added.length) appendRecord(file, added.map((e) => `${JSON.stringify(e)}\n`).join(''));
-    return added;
+    const more = (make(events) ?? []).map((e) => ({ id: `T-${++n}`, at: iso(now), ...e }));
+    if (more.length) appendRecord(file, more.map((e) => `${JSON.stringify(e)}\n`).join(''));
+    return more;
   });
+  // A thread that closes: a large log moves its closed threads to the history, out of the lock.
+  if (added.some((e) => e.ev === 'close')) rotateTalk(dir);
+  return added;
 }
 
 /** The actor of a stage agent: `verify:api`. A stage with no slice names the slug-wide scope. */

@@ -266,7 +266,7 @@ export function openWorkflow(root, slug, hooks = {}) {
     }),
     addMany: (entries) => entries.map((e) => decisions.add(e)),
     list: ({ all = false, slice, packet, files, by = null, kind = null } = {}) => read('decisions.list', 'decisions.yaml', [], () => {
-      const list = decisionsOf(dir);
+      const list = decisionsOf(dir, { all });
       return all ? list : liveDecisions(list, { slice, packet, files }, { by, kind });
     }),
     answered: (keys) => read('decisions.answered', 'decisions.yaml', [keys].flat(), () => {

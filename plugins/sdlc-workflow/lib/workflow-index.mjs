@@ -183,7 +183,7 @@ export function activeWorkflowIndexes(workflows) {
 const STALE_EXEMPT_DIRS = new Set([...EVIDENCE_DIRS, ...SOURCE_DIRS, WORK_DIR, DRAFT_DIR, OLD_DIR]);
 // The yolo commentary is appended after every watch event, long after the index
 // was written, so it never marks a workflow stale.
-const STALE_EXEMPT_FILES = new Set(['commentary.md']);
+const STALE_EXEMPT_FILES = new Set(['commentary.md', 'commentary-history.md']);
 
 async function walkWorkflowFiles(root) {
   const out = [];

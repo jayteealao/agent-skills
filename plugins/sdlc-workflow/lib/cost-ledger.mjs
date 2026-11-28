@@ -653,7 +653,7 @@ function endsWithNewline(file) {
 export const MONTH_FILE_RE = /^cost-(\d{4})-(\d{2})(?:\.(\d+))?\.jsonl$/;
 
 /** A part of a month ledger holds at most this many bytes, so it stays under the size cap of a synced file. */
-export const PART_BYTES = 4 * 1024 * 1024;
+export const PART_BYTES = 1024 * 1024;
 
 const partOf = (name) => Number(MONTH_FILE_RE.exec(name)?.[3] ?? 1);
 const monthOf = (name) => MONTH_FILE_RE.exec(name)?.slice(1, 3).join('-') ?? '';

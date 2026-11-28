@@ -10,12 +10,23 @@
 // keeps it. `force` clears any request: the person asked to withdraw it.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 
+import { historyOf } from './history.mjs';
+
 const readJson = (file) => {
   try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
 };
 
-/** The time (ms) of the last `run-end` line of a driver journal, or null. */
+/**
+ * The time (ms) of the last `run-end` line of a driver journal, or null. The journal of a run
+ * that has not ended holds no such line once the earlier runs moved to its history: the history
+ * answers then.
+ */
 export function lastRunEndAt(journalFile) {
+  const own = runEndIn(journalFile);
+  return own !== null ? own : runEndIn(historyOf(journalFile));
+}
+
+function runEndIn(journalFile) {
   let text;
   try { text = readFileSync(journalFile, 'utf8'); } catch { return null; }
   let last = null;

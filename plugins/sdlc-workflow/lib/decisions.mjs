@@ -31,6 +31,7 @@ import { withFileLock } from './file-lock.mjs';
 import { parse, stringify } from './yaml.mjs';
 import { agentFix, refuse } from './fix.mjs';
 import { callerActor, personOnly } from './actor.mjs';
+import { clip, compact } from './output-budget.mjs';
 
 export const DECISIONS_FILE = 'decisions.yaml';
 export const KINDS = ['answer', 'steer', 'approval', 'try-out', 'delegate', 'note', 'settled'];
@@ -47,20 +48,60 @@ const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 const idOf = (n) => `D-${String(n).padStart(3, '0')}`;
 const norm = (p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
 
-/** Read the store. A missing file is an empty store. */
+/**
+ * The entries that are no longer live (superseded or ended) move to this file when the store
+ * passes DECISIONS_ROTATE_BYTES. `decide list --all` reads both.
+ */
+export const DECISIONS_HISTORY_FILE = 'decisions-history.yaml';
+export const DECISIONS_ROTATE_BYTES = 25 * 1024;
+
+const idNum = (id) => Number(String(id ?? '').replace(/^D-/, '')) || 0;
+/** The highest id that the store has minted: its entries, and the `last-id` kept when entries moved to the history. */
+export const maxIdOf = (list) => list.reduce((m, e) => Math.max(m, idNum(e.id)), idNum(list.lastId));
+
+const withLastId = (list, lastId) => {
+  Object.defineProperty(list, 'lastId', { value: lastId ?? null, writable: true, enumerable: false, configurable: true });
+  return list;
+};
+
+/** Read the store. A missing file is an empty store. The list carries `lastId`, the highest id ever minted. */
 export function readDecisions(slugDir) {
   const file = join(slugDir, DECISIONS_FILE);
+  if (!existsSync(file)) return withLastId([], null);
+  const doc = parse(readFileSync(file, 'utf8')) ?? {};
+  return withLastId(Array.isArray(doc.decisions) ? doc.decisions : [], doc['last-id'] ?? null);
+}
+
+/** The entries moved to the history, in the order of writing. */
+export function readDecisionsHistory(slugDir) {
+  const file = join(slugDir, DECISIONS_HISTORY_FILE);
   if (!existsSync(file)) return [];
   const doc = parse(readFileSync(file, 'utf8')) ?? {};
   return Array.isArray(doc.decisions) ? doc.decisions : [];
 }
 
 /** The text of a store that holds a list. */
-export const storeText = (list) => `${stringify({ schema: 'sdlc/v1', type: 'decisions', decisions: list })}\n`;
+export const storeText = (list, lastId = list.lastId ?? null) => `${stringify({ schema: 'sdlc/v1', type: 'decisions', ...(lastId ? { 'last-id': lastId } : {}), decisions: list })}\n`;
 
-/** Write the store whole, through a temp file of this write. */
+/**
+ * Write the store whole, through a temp file of this write. Over DECISIONS_ROTATE_BYTES, the
+ * entries that are no longer live move to the history file first, and `last-id` keeps the
+ * highest id, so no id is minted twice.
+ */
 export function writeDecisions(slugDir, list) {
-  writeFileAtomic(join(slugDir, DECISIONS_FILE), storeText(list));
+  let text = storeText(list);
+  if (Buffer.byteLength(text, 'utf8') > DECISIONS_ROTATE_BYTES && list.some((e) => !isLive(e))) {
+    const last = idOf(maxIdOf(list));
+    const gone = list.filter((e) => !isLive(e));
+    const live = list.filter((e) => isLive(e));
+    const history = readDecisionsHistory(slugDir);
+    const have = new Set(history.map((e) => e.id));
+    writeFileAtomic(join(slugDir, DECISIONS_HISTORY_FILE), storeText([...history, ...gone.filter((e) => !have.has(e.id))], null));
+    list.splice(0, list.length, ...live);
+    withLastId(list, last);
+    text = storeText(list, last);
+  }
+  writeFileAtomic(join(slugDir, DECISIONS_FILE), text);
 }
 
 // A read-modify-write of the store holds the lock of the store file, so two writers lose no
@@ -218,10 +259,11 @@ export function appendEntry(list, input, { now = nowIso(), copied = false } = {}
   const replaces = [...new Set((Array.isArray(input.replaces) ? input.replaces : []).map(String))];
   for (const id of replaces) {
     const old = list.find((e) => e.id === id);
-    if (!old) throw refuse(`no entry ${id} to replace`, agentFix('Run decide list to see the ids, then run the command again with --replaces <an id of the list>.'));
+    // An id at or under last-id that the store lacks moved to the history: it is not live, so it has nothing to supersede.
+    if (!old && !(list.lastId && idNum(id) <= idNum(list.lastId))) throw refuse(`no entry ${id} to replace`, agentFix('Run decide list to see the ids, then run the command again with --replaces <an id of the list>.'));
   }
   if (!['steer', 'note', 'settled'].includes(kind) && !input.key) throw refuse(`a${/^[aeiou]/.test(kind) ? 'n' : ''} ${kind} needs --key <a short stable name of the question>`, agentFix('Run the command again with --key, a short stable name of the question.'));
-  const max = list.reduce((m, e) => Math.max(m, Number(String(e.id).replace(/^D-/, '')) || 0), 0);
+  const max = maxIdOf(list);
   const entry = {
     id: idOf(max + 1),
     at: input.at ?? now,
@@ -280,7 +322,7 @@ export function addDecision(slugDir, input, { now = nowIso() } = {}) {
 export function endDecision(slugDir, id, why, { now = nowIso() } = {}) {
   return withStoreLock(slugDir, () => {
     const list = readDecisions(slugDir);
-    const e = list.find((x) => x.id === id);
+    const e = list.find((x) => x.id === id) ?? readDecisionsHistory(slugDir).find((x) => x.id === id);
     if (!e) throw refuse(`no entry ${id}`, agentFix('Run decide list to see the ids, then run the command again with an id of the list.'));
     if (!isLive(e)) throw refuse(`entry ${id} is not live: ${e['superseded-by'] === ENDED ? 'it was ended' : `${e['superseded-by']} replaced it`}`, agentFix('Nothing to do: the entry is already out of every list.'));
     if (!String(why ?? '').trim()) throw refuse('an end needs its reason', agentFix('Run the command again with --reason "<why the entry no longer holds, or how the note was handled>".'));
@@ -303,7 +345,7 @@ export function rescopeDecisions(slugDir, from, pick, why, { now = nowIso() } = 
     const list = readDecisions(slugDir);
     const moved = [];
     const copied = [];
-    let max = list.reduce((m, e) => Math.max(m, Number(String(e.id).replace(/^D-/, '')) || 0), 0);
+    let max = maxIdOf(list);
     for (const e of [...list]) {
       if (!isLive(e) || cleanScope(e.scope).slice !== from) continue;
       const to = [...new Set((pick(e) ?? []).map(String).filter(Boolean))];
@@ -476,8 +518,14 @@ function importLegacyLocked(slugDir, { now = nowIso() } = {}) {
  * The decisions of a workflow: the store, or, before the first write, the entries that
  * po-answers.md and steer.md hold, read in memory.
  */
-export function decisionsOf(slugDir) {
-  if (existsSync(join(slugDir, DECISIONS_FILE))) return readDecisions(slugDir);
+export function decisionsOf(slugDir, { all = false } = {}) {
+  // `all`: the entries of the history too, in the order of their ids.
+  if (existsSync(join(slugDir, DECISIONS_FILE))) {
+    const live = readDecisions(slugDir);
+    if (!all) return live;
+    const seen = new Set(live.map((e) => e.id));
+    return withLastId([...readDecisionsHistory(slugDir).filter((e) => !seen.has(e.id)), ...live].sort((a, b) => idNum(a.id) - idNum(b.id)), live.lastId);
+  }
   const list = [];
   for (const input of legacyInputs(slugDir)) appendEntry(list, input);
   return list;
@@ -536,6 +584,22 @@ export function runDelegatedIn(slugDir) {
 }
 
 // ---------------------------------------------------------------- text
+
+/** The characters of the answer in a short line or a short entry. */
+export const SHORT_ANSWER = 120;
+
+/** The characters of the question in a short line. */
+export const SHORT_QUESTION = 100;
+
+/** The line of decisionLine with the question cut to 100 characters and the answer to `answer` (120); safe as a map callback. */
+export function decisionShort(e, { answer = SHORT_ANSWER } = {}) {
+  return decisionLine({ ...e, question: e.question ? clip(e.question, SHORT_QUESTION) : e.question, answer: clip(e.answer, answer) });
+}
+
+/** The short JSON of an entry: the id, the time, the kind, the key, the answer cut to 120, the scope and who. */
+export function decisionBrief(e) {
+  return compact({ id: e.id, at: e.at, kind: e.kind, key: e.key, answer: clip(e.answer, SHORT_ANSWER), scope: cleanScope(e.scope), by: e.by, ...(e['superseded-by'] ? { 'superseded-by': e['superseded-by'] } : {}) });
+}
 
 /** One line per entry, for a brief or a list. The key of the entry, when it has one, follows its id as `[key]`. */
 export function decisionLine(e) {

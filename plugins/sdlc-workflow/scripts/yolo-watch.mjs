@@ -92,6 +92,7 @@ import { realPathOf, runDir, workflowDir } from '../lib/records-root.mjs';
 import { listJobs } from '../lib/jobs.mjs';
 import { ensureRunDir, findRunFile, oldRunFile } from '../lib/run-files.mjs';
 import { stringify } from '../lib/yaml.mjs';
+import { HISTORY_ROTATE_BYTES, historyOf, rotateJsonLines } from '../lib/history.mjs';
 import { agentFix, defectFix, fixLines, refuse } from '../lib/fix.mjs';
 import { createDriveActivity, driveRunsDir, newestRun, queueMessage, watchMessage } from '../lib/drive-detach.mjs';
 import { appendRecord, writeFileAtomic } from '../lib/atomic-write.mjs';
@@ -971,8 +972,25 @@ export function appendJournalLine(file, json, flags = {}, nowMs = Date.now()) {
   if (flags['hard-stop-reason']) line.hardStopReason = String(flags['hard-stop-reason']);
   if (flags['route-back']) line.routeBack = String(flags['route-back']);
   mkdirSync(path.dirname(file), { recursive: true });
+  // The first line of a run: a large journal moves the lines of the earlier runs to its history,
+  // and a large commentary moves to commentary-history.md, so a reader reads this run. A watch
+  // of a journal that got shorter reads it from its start.
+  if (line.run && line.seq === 0) {
+    rotateJsonLines(file, (r) => Boolean(r.run) && r.run !== line.run);
+    rotateCommentary(path.join(path.dirname(file), 'commentary.md'));
+  }
   appendRecord(file, `${JSON.stringify(line)}\n`);
   return line;
+}
+
+/** Move a commentary over HISTORY_ROTATE_BYTES to the end of commentary-history.md; the next note starts a new one. */
+export function rotateCommentary(file) {
+  try {
+    if (statSync(file).size <= HISTORY_ROTATE_BYTES) return false;
+    appendRecord(historyOf(file), `${readFileSync(file, 'utf8').replace(/\n?$/, '\n')}`);
+    rmSync(file, { force: true });
+    return true;
+  } catch { return false; }
 }
 
 function parseArgs(argv) {

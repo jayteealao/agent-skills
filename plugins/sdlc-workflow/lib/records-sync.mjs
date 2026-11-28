@@ -22,7 +22,7 @@ import { appendFileSync, closeSync, cpSync, existsSync, fstatSync, mkdirSync, op
 import { randomBytes } from 'node:crypto';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { machineName, readMachineConfig, sdlcHomeDir } from './home.mjs';
+import { machineName, readMachineConfig, rotateIfLarge, sdlcHomeDir } from './home.mjs';
 import { IMAGE_GLOBS, imagesConfig, isImage, uploadImagesSync } from './records-images.mjs';
 import { productRemote } from './records-join.mjs';
 import { agentFix, personFix, refuse } from './fix.mjs';
@@ -221,6 +221,7 @@ export function logRecordsFailure({ project = null, slug = null, step, error }) 
   const entry = { at: nowIso(), project, slug, step, error: String(error ?? '').split('\n')[0] };
   try {
     mkdirSync(sdlcHomeDir(), { recursive: true });
+    rotateIfLarge(recordsLogPath());
     appendFileSync(recordsLogPath(), `${JSON.stringify(entry)}\n`);
     // The state keeps the last failure of each workflow until a later commit or push works.
     if (project && slug) updateState((s) => { s.failures = { ...(s.failures ?? {}), [`${project}/${slug}`]: entry }; });
@@ -237,6 +238,8 @@ export function readRecordsLog() {
 export function logRecordsEvent(entry) {
   try {
     mkdirSync(sdlcHomeDir(), { recursive: true });
+    // At 1 MB the log moves to records-log.jsonl.1 and starts again (lib/home.mjs).
+    rotateIfLarge(recordsLogPath());
     appendFileSync(recordsLogPath(), `${JSON.stringify({ at: nowIso(), ...entry })}\n`);
   } catch { /* a log that cannot be written must not fail the step */ }
 }
