@@ -5,13 +5,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addDecision, decisionsOf } from './decisions.mjs';
+import { addDecision, decisionsOf, liveDecisions } from './decisions.mjs';
+import { limitsOf } from './limits.mjs';
 import { PATH_FORMS, applySet, enumAt, parseSetArg } from './record-path.mjs';
 import { putChecked } from './record-put.mjs';
 import { INDEX_NAME, docText, frontmatterOfDoc, listDocs, markSuperseded, readDoc, replaceOnce, replaceSection, updateFields } from './records.mjs';
 import { agentFix, refuse } from './fix.mjs';
 import { rosterOf } from './roster-edit.mjs';
-import { syncRosterCopies } from './roster.mjs';
+import { rosterLimitProblems, rosterMoveProblems, syncRosterCopies } from './roster.mjs';
 import { verifyResultProblems } from './verify-gate.mjs';
 
 const SCHEMA_FILE = fileURLToPath(new URL('../schemas/frontmatter.schema.json', import.meta.url));
@@ -132,14 +133,25 @@ export function checkDismissDecision(dir, id, what = 'findings set') {
   if (d.by !== 'person' || !['answer', 'steer', 'approval'].includes(d.kind)) throw refuse(`${what}: decision ${d.id} is not an answer, steer or approval of the person`, agentFix('Run the command again with the id of an answer, steer or approval of the person.'));
 }
 
-export function setRecordPaths(dir, name, args, { slug = basename(dir) } = {}) {
+/** A `cleared-by` of a deferral names its evidence: a probe or verify receipt, or a decision that the store holds. */
+const CLEARING = /^(probe|verify|receipt)[-:]\S/;
+
+/**
+ * Apply the path forms of `record set` to one record. A move of a roster status follows
+ * canMove (lib/roster.mjs): `reopen` is the reason of a move of a complete slice back to
+ * in-progress. A change of the roster holds the limits of the project (`root` names it).
+ */
+export function setRecordPaths(dir, name, args, { slug = basename(dir), root = null, reopen = null } = {}) {
   const schema = schemaOf();
   const changes = args.map((a) => (typeof a === 'string'
     ? parseSetArg(a)
     : a));
+  const isRoster = basename(name) === '03-slice.md';
   // The read, the path changes and the write are one step under the lock: a path into a list
   // (`slices[api].status`) changes the list that is on disk now, not a copy read before.
   const written = updateFields(dir, name, (fm) => {
+    const before = isRoster && Array.isArray(fm.slices) ? structuredClone(fm.slices) : null;
+    const deferralsBefore = JSON.stringify(fm['runtime-evidence-deferrals'] ?? null);
     const def = defOfType(schema, fm.type ?? (name === INDEX_NAME ? 'index' : null));
     for (const c of changes) {
       const allowed = def && c.op === '=' && c.value !== null ? enumAt(def, c.path, (n) => resolveRef(schema, n)) : null;
@@ -153,6 +165,29 @@ export function setRecordPaths(dir, name, args, { slug = basename(dir) } = {}) {
     if (/^06-verify(-[^.]+)?\.md$/.test(basename(name))) {
       const bad = verifyResultProblems(fm);
       if (bad.length) throw refuse(`record set: the verify: ${bad.join('; ')}`, agentFix('Run record set again with the result that the evidence supports (result=partial or result=fail), or evidence each AC first.'));
+    }
+    if (before) {
+      const moves = rosterMoveProblems(before, fm.slices, { reopen });
+      if (moves.length) throw refuse(`record set: the roster: ${moves.join('; ')}`, agentFix('Run record set again with a status that the move allows. A complete slice reopens with --reopen "<reason>".'));
+      // A reopen names its reason in the entry.
+      if (reopen) {
+        const was = new Map(before.map((e) => [e?.slug, e?.status]));
+        fm.slices = fm.slices.map((e) => (e && was.get(e.slug) === 'complete' && e.status === 'in-progress' ? { ...e, 'reopen-reason': String(reopen) } : e));
+      }
+      let decisions = [];
+      try { decisions = liveDecisions(decisionsOf(dir)); } catch { decisions = []; }
+      const limits = rosterLimitProblems(dir, fm.slices, limitsOf(root), { stored: before, decisions, override: fm['limit-override'] ?? null });
+      if (limits.length) throw refuse(`record set: the roster: ${limits.join('; ')}`, agentFix('Keep the roster inside the limits: split the slice or the packet. When the person accepts the roster as it is, write the id of that answer as limit-override.'));
+    }
+    // A deferral is cleared by its evidence: a receipt, or a decision that the store holds.
+    if (Array.isArray(fm['runtime-evidence-deferrals']) && JSON.stringify(fm['runtime-evidence-deferrals']) !== deferralsBefore) {
+      const ids = new Set(decisionsOf(dir).filter((e) => !e['superseded-by']).map((e) => e.id));
+      for (const d of fm['runtime-evidence-deferrals']) {
+        const v = d && typeof d === 'object' ? d['cleared-by'] : null;
+        if (v == null || v === '') continue;
+        const s = String(v).trim();
+        if (/^D-\d+$/.test(s) ? !ids.has(s) : !CLEARING.test(s)) throw refuse(`record set: cleared-by ${s} of the deferral of ${d.slice ?? '?'} names no evidence: it takes a probe or verify receipt (probe:<descriptor>) or the id of a live decision`, agentFix('Clear the deferral with the evidence that cleared it: the receipt of the probe or verify run, or the id of the decision of the person that accepts it.'));
+      }
     }
   }, { missing: () => refuse(noRecord(name, slug, dir), agentFix('Run the command again with the name of a record of the workflow.')) });
   // A change of the roster, a slice record or the plan index brings the read-only copies of the roster in step.

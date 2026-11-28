@@ -96,7 +96,7 @@ function fixture() {
   const dir = path.join(root, '.ai', 'workflows', 'demo');
   mkdirSync(dir, { recursive: true });
   writeDoc(dir, INDEX_NAME, { frontmatter: { schema: 'sdlc/v1', type: 'index', slug: 'demo', status: 'active', 'current-stage': 'implement', slices: [{ slug: 'a' }, { slug: 'b' }, { slug: 'c' }] } });
-  writeDoc(dir, '03-slice.md', { frontmatter: { schema: 'sdlc/v1', type: 'slice-index', slug: 'demo', status: 'complete', slices: [{ slug: 'a', status: 'in-progress' }, { slug: 'b', status: 'defined' }, { slug: 'c', status: 'defined' }] } });
+  writeDoc(dir, '03-slice.md', { frontmatter: { schema: 'sdlc/v1', type: 'slice-index', slug: 'demo', status: 'complete', slices: [{ slug: 'a', status: 'in-progress' }, { slug: 'b', status: 'defined', 'estimated-steps': 4 }, { slug: 'c', status: 'defined' }] } });
   for (const s of ['a', 'b', 'c']) writeDoc(dir, `03-slice-${s}.md`, { frontmatter: { schema: 'sdlc/v1', type: 'slice', slug: 'demo', 'slice-slug': s, status: 'defined', 'ux-impact': 'none' }, body: `# Slice: ${s}\n\n## Scope\n\n${s}\n` });
   writeDoc(dir, '04-plan-a.md', { frontmatter: { status: 'complete' } });
   writeDoc(dir, '05-implement-a.md', { frontmatter: { status: 'in-progress' } });

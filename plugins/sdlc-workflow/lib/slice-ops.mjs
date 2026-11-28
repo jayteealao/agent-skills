@@ -6,9 +6,9 @@
 // history stays readable; the drivers and the routes skip it.
 import { INDEX_NAME, frontmatterOfDoc, readDoc, setFields, writeDoc } from './records.mjs';
 import { rescopeDecisions } from './decisions.mjs';
-import { bestFirstOf } from './derive.mjs';
-import { syncRosterCopies } from './roster.mjs';
-import { DEFAULT_MAX_STEPS } from './limits.mjs';
+import { bestFirstOf, complexityOf as deriveComplexity } from './derive.mjs';
+import { planStepCount, rosterLimitProblems, syncRosterCopies } from './roster.mjs';
+import { DEFAULT_MAX_STEPS, limitsOr } from './limits.mjs';
 import { readSteps } from './steps.mjs';
 
 const ROSTER = '03-slice.md';
@@ -78,11 +78,24 @@ export function rosterRevision(dir, trigger, because, changed = null) {
   return entry;
 }
 
-/** Drop a slice from the roster with a reason. Returns `{ slice, status }`. */
-export function dropSlice(dir, slice, { reason } = {}) {
+/** True when a slice has commits: its status is complete or deferred, or a step of it was done with a commit. */
+function sliceHasCommits(dir, slice, entry) {
+  if (['complete', 'deferred'].includes(String(entry.status))) return true;
+  try { return readSteps(dir).some((r) => r.slice === slice && r.event === 'done' && r.sha); } catch { return false; }
+}
+
+/**
+ * Drop a slice from the roster with a reason. A slice with commits needs `decision`, the id of a
+ * live decision of the person (`decisions` is the store): its code stays in the branch.
+ * Returns `{ slice, status }`.
+ */
+export function dropSlice(dir, slice, { reason, decision = null, decisions = [] } = {}) {
   if (!reason || !String(reason).trim()) throw new Error('slice drop: --reason <why the slice leaves> is required');
   const { entry } = entryOf(dir, slice);
   if (entry.status === 'dropped') throw new Error(`${slice} is dropped already`);
+  if (sliceHasCommits(dir, slice, entry)) {
+    try { personGuard(decisions, decision); } catch (e) { throw new Error(`slice drop: ${slice} is ${entry.status} and has commits, and its code stays in the branch: ${e.message}`); }
+  }
   markSlice(dir, slice, { status: 'dropped', 'drop-reason': String(reason).trim() });
   rosterRevision(dir, 'scope-change', `slice drop: ${slice}: ${String(reason).trim()}`, slice);
   return { slice, status: 'dropped' };
@@ -139,15 +152,17 @@ function placementOf(dir, record, rungs, target) {
   return p;
 }
 
-/** The complexity of a slice from its step estimate: s up to 8 steps, m up to 14, l above; s when unknown. */
+/** The complexity of a slice from its step estimate (lib/derive.mjs complexityOf); s when unknown. */
 export function complexityOf(steps) {
-  if (!Number.isInteger(steps)) return 's';
-  return steps <= 3 ? 'xs' : steps <= 8 ? 's' : steps <= 14 ? 'm' : steps <= 20 ? 'l' : 'xl';
+  return deriveComplexity(steps) ?? 's';
 }
 
-/** The guard of a write by the person: a decision id that the store holds. */
-function personGuard(decisions, decision) {
-  if (!decision || !decisions.some((e) => e.id === decision)) throw new Error(`--by person needs --decision <id> of a recorded decision${decision ? `; ${decision} is not in the store` : ''}`);
+/** The guard of a write by the person: the id of a live entry of the decision store, by the person. */
+export function personGuard(decisions, decision) {
+  const e = decision ? decisions.find((x) => x.id === decision) : null;
+  if (!e) throw new Error(`--by person needs --decision <id> of a recorded decision${decision ? `; ${decision} is not in the store` : ''}`);
+  if (e['superseded-by']) throw new Error(`--decision ${decision} is ${e['superseded-by'] === 'ended' ? 'ended' : `superseded by ${e['superseded-by']}`}: name a live decision of the person`);
+  if (e.by !== 'person') throw new Error(`--decision ${decision} is by ${e.by ?? 'nobody'}, not by the person`);
 }
 
 /** The guard of both writes: a placement of the right rung, or a decision of the person. */
@@ -187,6 +202,9 @@ export function addSlice(dir, input, { decisions = [] } = {}) {
   const wfSlug = index.slug ?? null;
   const at = nowIso();
   const estimate = Number.isInteger(Number(input.estimatedSteps)) && Number(input.estimatedSteps) > 0 ? Number(input.estimatedSteps) : null;
+  // The new slice holds the roster to the limits of the project, as a put of the roster does.
+  const limits = rosterLimitProblems(dir, [...roster, { slug: slice, status: 'defined', ...(estimate ? { 'estimated-steps': estimate } : {}) }], limitsOr(input.limits ?? null), { stored: roster, decisions, override: frontmatterOfDoc(dir, ROSTER)?.['limit-override'] ?? null });
+  if (limits.length) throw new Error(`the roster would break its limits: ${limits.join('; ')}`);
   // The size comes from the investigation; with no size given, a step estimate sets it.
   const complexity = ['xs', 's', 'm', 'l', 'xl'].includes(String(input.complexity)) ? String(input.complexity) : complexityOf(estimate);
   // The ux-impact comes from the investigation; one it does not give is unknown and is left out, so
@@ -250,10 +268,13 @@ export function carrySlice(dir, slice, input, { decisions = [] } = {}) {
   if (frontmatterOfDoc(dir, `05-implement-${slice}.md`)) throw new Error(`slice carry: ${slice} has started its implement; place the issue again`);
   // A carry adds its steps to the estimate of the slice; a carry that would pass the step limit is
   // refused, so the ladder never widens a slice past it.
-  const steps = Number.isInteger(Number(input.steps)) && Number(input.steps) > 0 ? Number(input.steps) : null;
+  // A carry of no given size counts as one step; a slice with no estimate counts by its plan, else as full.
+  const steps = Number.isInteger(Number(input.steps)) && Number(input.steps) > 0 ? Number(input.steps) : 1;
   const max = Number(input.maxSteps) > 0 ? Number(input.maxSteps) : DEFAULT_MAX_STEPS;
-  const est = Number.isInteger(Number(entry['estimated-steps'])) && Number(entry['estimated-steps']) > 0 ? Number(entry['estimated-steps']) : null;
-  if (steps && est && est + steps > max) throw new Error(`slice carry: ${slice} has an estimate of ${est} steps; ${steps} more would pass the step limit of ${max} (slices.maxSteps): place the issue again`);
+  const own = Number.isInteger(Number(entry['estimated-steps'])) && Number(entry['estimated-steps']) > 0 ? Number(entry['estimated-steps']) : null;
+  const planned = own ? null : planStepCount(dir, slice);
+  const est = own ?? planned ?? max;
+  if (est + steps > max) throw new Error(`slice carry: ${slice} has ${own ? 'an estimate of' : planned ? 'a plan of' : 'no estimate, so it counts as'} ${est} steps; ${steps} more would pass the step limit of ${max} (slices.maxSteps): place the issue again`);
   const at = nowIso();
   const line = `- ${issue}: ${text}${placement ? ` (${placement})` : ` (decision ${input.decision})`}`;
   const body = String(rec.body ?? '').replace(/\n*$/, '\n');
@@ -264,12 +285,12 @@ export function carrySlice(dir, slice, input, { decisions = [] } = {}) {
     frontmatter: { ...rec.frontmatter, 'carried-issues': [...carried, { issue, text, at, ...(placement ? { placement } : { decision: String(input.decision) }) }], 'carried-at': at, 'updated-at': at },
     body: next,
   });
-  if (steps && est) {
+  if (own && Number(input.steps) > 0) {
     const roster = frontmatterOfDoc(dir, ROSTER)?.slices ?? [];
     setFields(dir, ROSTER, { slices: roster.map((s) => (s && typeof s === 'object' && s.slug === slice ? { ...s, 'estimated-steps': est + steps } : s)) });
   }
   syncRosterCopies(dir);
-  return { slice, carried: true, at, ...(steps && est ? { estimatedSteps: est + steps } : {}) };
+  return { slice, carried: true, at, ...(own && Number(input.steps) > 0 ? { estimatedSteps: est + steps } : {}) };
 }
 
 // ---------------------------------------------------------------- a slice split in parts, or two merged

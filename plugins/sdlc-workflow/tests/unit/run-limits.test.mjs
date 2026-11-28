@@ -54,9 +54,11 @@ test('roster: a decision of the person accepts a roster over its limits', () => 
   const f = workflow();
   try {
     const four = ['a', 'b', 'c', 'd'].map((s) => row(s, { 'estimated-steps': 5 }));
-    assert.deepEqual(rosterLimitProblems(f.dir, four, LIM, { override: 'D-9', decisions: [{ id: 'D-9', by: 'person' }] }), []);
-    const bad = rosterLimitProblems(f.dir, four, LIM, { override: 'D-9', decisions: [{ id: 'D-9', by: 'delegate' }] });
-    assert.match(bad.at(-1), /limit-override D-9 is not a live decision of the person/);
+    assert.deepEqual(rosterLimitProblems(f.dir, four, LIM, { override: 'D-9', decisions: [{ id: 'D-9', by: 'person', key: 'limit-override:demo' }] }), []);
+    const bad = rosterLimitProblems(f.dir, four, LIM, { override: 'D-9', decisions: [{ id: 'D-9', by: 'delegate', key: 'limit-override:demo' }] });
+    assert.match(bad.at(-1), /limit-override D-9 is not a live answer of the person with the key limit-override:demo/);
+    // Any other answer of the person does not accept the limits.
+    assert.equal(rosterLimitProblems(f.dir, four, LIM, { override: 'D-9', decisions: [{ id: 'D-9', by: 'person', key: 'db-choice' }] }).length, 2);
   } finally { f.done(); }
 });
 

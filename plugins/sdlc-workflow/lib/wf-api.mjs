@@ -228,7 +228,7 @@ export function openWorkflow(root, slug, hooks = {}) {
       // placeholder value is replaced, so the value is never read as YAML.
       const change = parseSetArg(`${path}=x`);
       change.value = value === undefined ? null : value;
-      return setRecordPaths(dir, recordName(name), [change], { slug }).frontmatter;
+      return setRecordPaths(dir, recordName(name), [change], { slug, root: projectRoot }).frontmatter;
     }),
     // A put may write a new record, so its name is never matched to another record.
     put: (name, { frontmatter, body = '' }) => write('records.put', plainName(name), Object.keys(frontmatter ?? {}), () => {

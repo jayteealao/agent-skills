@@ -339,9 +339,10 @@
  *             exit 0 when the receipt still names the tree: no code commit after its sha, and the
  *             changes of its dirty list with the same hashes; exit 1 and the reason else
  *             Example: wf.mjs receipt . demo api --check
- *   slice    drop <root> <slug> <slice> --reason r [--json]
+ *   slice    drop <root> <slug> <slice> --reason r [--decision <id>] [--json]
  *             drop a slice from the roster: the roster, the slice record and the index say
- *             dropped, with the reason; its stage records stay
+ *             dropped, with the reason; its stage records stay. A slice with commits (its code
+ *             stays in the branch) needs --decision, a live decision of the person
  *             Example: wf.mjs slice drop . demo docs --reason "the API docs cover it"
  *   slice    move <root> <slug> <slice> --to <slug> --reason r [--json]
  *             move a slice to the roster of another workflow: the slice record goes with it,
@@ -667,17 +668,21 @@
  *             ## heading becomes the text of the file, or one exact text is replaced (refused
  *             when it matches nothing or more than once)
  *             Example: wf.mjs record edit . demo 05-implement-api --replace "- [ ] AC-2" --with "- [x] AC-2"
- *   record   set <root> <slug> <name> <path=value>...
+ *   record   set <root> <slug> <name> <path=value>... [--reopen "<reason>"]
  *             merge fields into one record; a value reads as YAML, null deletes the field.
  *             Paths: field=v, a.b=v, list[<slug>].field=v, list[0].field=v, list+=v, list-=v.
- *             A value outside the enum of the schema is refused with the allowed values.
+ *             A value outside the enum of the schema is refused with the allowed values. A roster
+ *             status moves defined → in-progress → complete, or to dropped; --reopen moves a
+ *             complete slice back to in-progress, with its reason.
  *             A <name> of get, draft, edit and set is the record name with or without .md
  *             and its number, index, or a stage name (implement-api, 05-implement, review);
  *             a name that fits several records lists them, and exit 1
  *             Example: wf.mjs record set . demo 03-slice slices[api].status=in-progress
- *   record   stage-done <root> <slug> <stage> [<slice>] [--next "<invocation>"] [--status s]
+ *   record   stage-done <root> <slug> <stage> [<slice>] [--next "<invocation>"] [--status s] [--reason r] [--decision <id>]
  *             the end of a stage in the index: current-stage, progress.<stage>, next-command,
- *             next-invocation (the default route of the stage, or --next) and workflow-files
+ *             next-invocation (the default route of the stage, or --next) and workflow-files.
+ *             --status is not-started, in-progress, complete or skipped; a skip needs --reason,
+ *             and a skip of design, implement, verify, review or ship a decision of the person
  *             Example: wf.mjs record stage-done . demo implement api
  *   record   list|where|migrate <root> <slug> [<old path>]
  *             the records of a workflow; the new place of an old path; move a workflow of
@@ -813,7 +818,7 @@ import { pruneEvidence } from '../lib/evidence.mjs';
 import { DRAFT_DIR, INDEX_HEADER, INDEX_NAME, clearKept, docText, draftPath, draftsOf, frontmatterOfDoc, keptPath, listDocs, markSuperseded, migrateWorkflow, outlineOf, putDraft, readDoc, redirectOf, sectionText, setFields, updateFields } from '../lib/records.mjs';
 import { parse as parseYaml, stringify as stringifyYaml } from '../lib/yaml.mjs';
 import { PATH_FORMS, getPath } from '../lib/record-path.mjs';
-import { SLICE_STAGES, SMALL_STAGE_FILES, STAGE_FILES, stageDone, stageFileOf } from '../lib/stage-done.mjs';
+import { PROGRESS_VALUES, SLICE_STAGES, SMALL_STAGE_FILES, STAGE_FILES, stageDone, stageFileOf } from '../lib/stage-done.mjs';
 // The stem of the record of each stage that writes one per slice.
 const PREFIX_OF_STAGE = Object.fromEntries(SLICE_STAGES);
 import { addSlice, carrySlice, dropSlice, mergeSlices, moveSlice, splitSlice } from '../lib/slice-ops.mjs';
@@ -1510,13 +1515,22 @@ export function runStep(pos, opt) {
   const step = n == null ? null : Number(n);
   const where = () => whereOf(dir, slice, stepGit(projectRoot, dir));
   const commitThenDone = `git commit -m "<what step ${step} does>" && ${again('done', slice, ` ${step} --sha HEAD`)}`;
+  // A done follows the start of its step (--no-start: a step done before its start was recorded).
+  const needStart = () => {
+    if (opt['no-start']) return;
+    const run = readSteps(dir).filter((r) => r.slice === slice);
+    const from = run.map((r, i) => (r.event === 'complete' ? i + 1 : 0)).reduce((a, b) => Math.max(a, b), 0);
+    if (!run.slice(from).some((r) => r.event === 'start' && r.step === step)) throw refuse(`step done: step ${step} of ${slice} has no start`, agentFix(`Record the start first (step start), or run step done again with --no-start when the step was done before its start was recorded.`, again('start', slice, ` ${step}`)));
+  };
   const done = () => {
     if (opt['no-change']) {
       if (opt.sha) throw refuse('step done: give --sha or --no-change, not both', agentFix('Run step done again with --no-change and no --sha.', again('done', slice, ` ${step} --no-change`)));
+      needStart();
       return { slice, event: 'done', step, noChange: true, head: head(), branch };
     }
     if (!opt.sha) throw refuse('step done: --sha <commit> is required, or --no-change for a step that changed no file', agentFix('Run step done again with --sha HEAD after the step commit, or with --no-change when the step changed no file.', again('done', slice, ` ${step} --sha HEAD`)));
     const s = sha();
+    needStart();
     // A step commit moves HEAD: the sha of the start, or of another done step, is not this step's commit.
     const run = readSteps(dir).filter((r) => r.slice === slice);
     let from = 0;
@@ -1550,14 +1564,9 @@ export function runStep(pos, opt) {
   };
   if (!rows[verb]) throw usage(`step: unknown verb ${verb}`);
   if (verb === 'start' || verb === 'done') {
-    // A step is a step of the plan, and a done follows its start.
+    // A step is a step of the plan.
     const w = where();
     if (!Number.isInteger(step) || (w.steps.length && !w.steps.some((s) => s.n === step))) throw refuse(`step ${verb}: ${n ?? '(no n)'} is not a step of the plan of ${slice}; its steps are ${w.steps.map((s) => s.n).join(', ') || 'none'}`, agentFix('Run the command again with the number of a step of the plan.'));
-    if (verb === 'done' && !opt['no-start']) {
-      const run = readSteps(dir).filter((r) => r.slice === slice);
-      const from = run.map((r, i) => (r.event === 'complete' ? i + 1 : 0)).reduce((a, b) => Math.max(a, b), 0);
-      if (!run.slice(from).some((r) => r.event === 'start' && r.step === step)) throw refuse(`step done: step ${step} of ${slice} has no start`, agentFix(`Record the start first (step start), or run step done again with --no-start when the step was done before its start was recorded.`, again('start', slice, ` ${step}`)));
-    }
     // An implement that hard-stopped SPLIT_AFTER_STOPS times waits for the person: split the slice, or try again.
     if (verb === 'start' && w.splitQuestion) throw refuse(`step start: the implement of ${slice} hard-stopped ${w.hardStops} times: the person decides whether to split the slice`, agentFix('Hold the question for the person with decide hold. On a split, run slice split; when the person says to try again, run step retry, then start the step.', again('retry', slice)));
     refuseFourthRound(verb);
@@ -1942,7 +1951,7 @@ function runRecord(pos, opt) {
         const g = verifyGate(dir, slice, { checkout: stepCheckout(resolve(root)), planBody: planDocOf(dir, slice)?.body ?? '' });
         if (g.blocking.length) throw refuse(`record stage-done: the verify of ${slice} cannot end as it is: ${g.blocking.join('; ')}`, agentFix(g.fix));
       }
-      const changes = stageDone(dir, slug, stage, slice ?? null, { next: opt.next ?? null, status: opt.status ?? null });
+      const changes = stageDone(dir, slug, stage, slice ?? null, { next: opt.next ?? null, status: opt.status ?? null, reason: opt.reason ?? null, decision: opt.decision ?? null });
       // The whole suite runs of the stage go into its record, and the count of the next stage starts at 0.
       const wholeRuns = closeWholeRuns(resolve(root), slug, stage, slice ?? null);
       const stageRecord = PREFIX_OF_STAGE[stage] ? (slice ? stageFileOf(dir, PREFIX_OF_STAGE[stage], slice, frontmatterOfDoc(dir, '00-index.md') ?? {}) : `${PREFIX_OF_STAGE[stage]}.md`) : null;
@@ -1983,7 +1992,7 @@ function runRecord(pos, opt) {
       const [name, ...fields] = rest;
       if (!name || !fields.length) throw usage(`record set: <name> <key=value>... are required. The forms are: ${PATH_FORMS}`);
       const n = resolveRecord(dir, name, 'record set');
-      const r = setRecordPaths(dir, n, fields, { slug });
+      const r = setRecordPaths(dir, n, fields, { slug, root: resolve(root), reopen: opt.reopen ?? null });
       // The values of the paths it set, not the whole frontmatter (--full).
       const after = () => Object.fromEntries(r.keys.map((k) => { try { return [k, getPath(r.frontmatter, k) ?? null]; } catch { return [k, null]; } }));
       out(opt.json ? (opt.full ? r.frontmatter : { name: n, set: after() }) : `set ${r.keys.join(', ')} in ${n}`);
@@ -3178,15 +3187,15 @@ async function runMain(cmd, pos, opt) {
           let r;
           try {
             r = verb === 'add'
-              ? addSlice(dir, { slice, scope: opt.scope, ac: opt['ac-file'] ? JSON.parse(readFileSync(opt['ac-file'], 'utf8')) : opt.ac, title: opt.title, after: opt.after, before: opt.before, files: opt.files, complexity: opt.complexity, uxImpact: opt['ux-impact'], madeFor: opt['made-for'], placement: opt.placement, by: opt.by, decision: opt.decision }, { decisions: decisionsOf(dir) })
-              : carrySlice(dir, slice, { issue: opt.issue, text: opt.text, placement: opt.placement, by: opt.by, decision: opt.decision }, { decisions: decisionsOf(dir) });
+              ? addSlice(dir, { slice, scope: opt.scope, ac: opt['ac-file'] ? JSON.parse(readFileSync(opt['ac-file'], 'utf8')) : opt.ac, title: opt.title, after: opt.after, before: opt.before, files: opt.files, complexity: opt.complexity, uxImpact: opt['ux-impact'], madeFor: opt['made-for'], placement: opt.placement, by: opt.by, decision: opt.decision, limits: limitsOf(projectRoot) }, { decisions: decisionsOf(dir) })
+              : carrySlice(dir, slice, { issue: opt.issue, text: opt.text, placement: opt.placement, by: opt.by, decision: opt.decision, maxSteps: limitsOf(projectRoot).maxSteps }, { decisions: decisionsOf(dir) });
           } catch (e) { throw refuse(`slice ${verb}: ${e.message}`, agentFix(`Place the issue with issue place first; slice ${verb} takes the record that it writes, as --placement.`)); }
           await reconcileIndex(projectRoot);
           out(opt.json ? r : r.already ? `${slice}: done before by the same placement` : verb === 'add' ? `added ${slice} to ${slug}${r.after.length ? `, after ${r.after.join(', ')}` : ''}` : `carried ${opt.issue} into ${slice}`);
           return 0;
         }
         const r = verb === 'drop'
-          ? dropSlice(dir, slice, { reason: opt.reason })
+          ? dropSlice(dir, slice, { reason: opt.reason, decision: opt.decision ?? null, decisions: decisionsOf(dir) })
           : moveSlice(dir, join(wfRoot(projectRoot), String(opt.to ?? '')), slice, { fromSlug: slug, toSlug: opt.to, reason: opt.reason });
         // The target of a move commits as its own change; main() commits the source.
         if (verb === 'move') afterChange(projectRoot, opt.to, { label: `${opt.to}: slice move ${slice} from ${slug}` });
@@ -3253,7 +3262,7 @@ const ENUM_ARGS = {
   'profile timebox': { '<stage>': Object.keys(STAGE_SUITES) },
   'profile budget': { '--preset': Object.keys(BUDGET_PRESETS) },
   'progress set': { '--status': PROGRESS_STATUSES },
-  'record stage-done': { '<stage>': Object.keys(STAGE_FILES) },
+  'record stage-done': { '<stage>': Object.keys(STAGE_FILES), '--status': PROGRESS_VALUES },
   'board add': { '<kind>': BOARD_KINDS },
   'board prose': { '<field>': PROSE_KINDS },
 };

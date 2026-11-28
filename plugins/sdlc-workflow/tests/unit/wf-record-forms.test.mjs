@@ -87,10 +87,10 @@ test('record stage-done writes the stage, the progress, the next route and the s
     assert.deepEqual(idx['workflow-files'], ['00-index.md', '04-plan-api.md']);
 
     // A review of the last open slice routes to ship; one with an open slice after it routes to its plan.
-    run(['record', 'set', f.root, 'demo', '03-slice', 'slices[ui].status=complete', 'slices[docs].status=complete']);
+    setRoster(f.dir, { ui: 'complete', docs: 'complete' });
     assert.equal(run(['record', 'stage-done', f.root, 'demo', 'review', 'api']).status, 0);
     assert.equal(frontmatterOfDoc(f.dir, INDEX_NAME)['next-invocation'], '/wf ship demo');
-    run(['record', 'set', f.root, 'demo', '03-slice', 'slices[docs].status=defined']);
+    setRoster(f.dir, { docs: 'defined' });
     run(['record', 'stage-done', f.root, 'demo', 'review', 'api']);
     assert.equal(frontmatterOfDoc(f.dir, INDEX_NAME)['next-invocation'], '/wf plan demo docs');
     // --next replaces the default route.
@@ -102,6 +102,8 @@ test('record stage-done writes the stage, the progress, the next route and the s
   } finally { f.done(); }
 });
 
+// A roster state for a test, written as the stages leave it (record set holds each move to its rule).
+const setRoster = (dir, statuses) => { const fm = frontmatterOfDoc(dir, '03-slice.md'); writeDoc(dir, '03-slice.md', { frontmatter: { ...fm, slices: fm.slices.map((e) => (statuses[e.slug] ? { ...e, status: statuses[e.slug] } : e)) } }); };
 const rosterOf = (dir) => Object.fromEntries(frontmatterOfDoc(dir, '03-slice.md').slices.map((s) => [s.slug, s.status]));
 const verifyRecord = (dir, slice, fields) => writeDoc(dir, `06-verify-${slice}.md`, { frontmatter: { schema: 'sdlc/v1', type: 'verify', slug: 'demo', 'slice-slug': slice, status: 'complete', ...fields } });
 const setDeferrals = (dir, list) => writeDoc(dir, INDEX_NAME, { frontmatter: { ...frontmatterOfDoc(dir, INDEX_NAME), 'runtime-evidence-deferrals': list } });
@@ -194,7 +196,7 @@ test('record set and stage-done refuse a verify pass that its own acceptance cou
 test('stage-done after verify sets in-progress for any other outcome', () => {
   const f = fixture();
   try {
-    run(['record', 'set', f.root, 'demo', '03-slice', 'slices[api].status=deferred']);
+    setRoster(f.dir, { api: 'deferred' });
     // A cleared deferral does not count; a partial with no open deferral stays in progress.
     verifyRecord(f.dir, 'api', { result: 'partial', convergence: 'converged' });
     setDeferrals(f.dir, [{ slice: 'api', 'cleared-by': 'probe run 2' }]);
@@ -214,7 +216,7 @@ test('stage-done after verify sets in-progress for any other outcome', () => {
 test('stage-done does not change a skipped, dropped or complete roster entry', () => {
   const f = fixture();
   try {
-    run(['record', 'set', f.root, 'demo', '03-slice', 'slices[api].status=complete', 'slices[ui].status=skipped', 'slices[docs].status=dropped']);
+    setRoster(f.dir, { api: 'complete', ui: 'skipped', docs: 'dropped' });
     for (const s of ['api', 'ui', 'docs']) {
       verifyRecord(f.dir, s, { result: 'fail', convergence: 'escalated' });
       const r = run(['record', 'stage-done', f.root, 'demo', 'verify', s, '--json']);

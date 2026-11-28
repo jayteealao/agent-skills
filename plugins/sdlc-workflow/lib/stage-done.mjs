@@ -11,6 +11,7 @@ import { readPlan } from './steps.mjs';
 import { bestFirstOf } from './derive.mjs';
 import { syncRosterCopies } from './roster.mjs';
 import { verifyRosterStatus } from './verify-gate.mjs';
+import { decisionsOf } from './decisions.mjs';
 
 // The nine stages and the files each one writes, in order. Intake writes the brief and the
 // shape; ship writes the PR package, then its runs.
@@ -37,6 +38,10 @@ const DESIGN_IMPACT = new Set(['visual', 'flow', 'new-surface']);
 // A `deferred` slice is built and verified except for the runtime evidence of an open deferral:
 // the walk goes past it, and ship blocks on the deferral.
 const SLICE_DONE = new Set(['complete', 'deferred', 'skipped', 'dropped']);
+/** The values of `progress.<stage>` (the schema enum). */
+export const PROGRESS_VALUES = Object.freeze(['not-started', 'in-progress', 'complete', 'skipped']);
+// The stages whose end code gates: a skip of one needs the word of the person.
+const GATED_STAGES = new Set(['design', 'implement', 'verify', 'review', 'ship']);
 // The roster statuses that stage-done never changes.
 const ROSTER_FIXED = new Set(['complete', 'skipped', 'dropped']);
 
@@ -158,8 +163,17 @@ const invocationOf = (slug, route) => (route ? `/wf ${route.stage} ${slug}${rout
  * stage reads `in-progress` until each open slice of the roster has it). Returns the fields
  * that were written into the index, and `roster-status` when the roster changed.
  */
-export function stageDone(dir, slug, stage, slice = null, { next = null, status = null } = {}) {
+export function stageDone(dir, slug, stage, slice = null, { next = null, status = null, reason = null, decision = null } = {}) {
   if (!Object.hasOwn(STAGE_FILES, stage)) throw new Error(`record stage-done: ${stage} is not a stage; the stages are: ${Object.keys(STAGE_FILES).join(', ')}`);
+  if (status !== null && !PROGRESS_VALUES.includes(String(status))) throw new Error(`record stage-done: --status ${status} is not a progress value; the values are: ${PROGRESS_VALUES.join(', ')}`);
+  // A skip of a stage says why; a stage that code gates is skipped only on the word of the person.
+  if (status === 'skipped') {
+    if (!String(reason ?? '').trim()) throw new Error('record stage-done: --status skipped needs --reason "<why the stage is skipped>"');
+    if (GATED_STAGES.has(stage)) {
+      const e = decision ? decisionsOf(dir).find((x) => x.id === decision) : null;
+      if (!e || e['superseded-by'] || e.by !== 'person') throw new Error(`record stage-done: a skip of ${stage} needs --decision <id>, a live decision of the person${decision ? `; ${decision} is not one` : ''}`);
+    }
+  }
   if ((stage === 'implement' || stage === 'verify') && !slice) throw new Error(`record stage-done: ${stage} needs <slice>`);
   const index = frontmatterOfDoc(dir, INDEX_NAME);
   if (!index) throw new Error(`record stage-done: no index in ${dir}`);

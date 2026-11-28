@@ -88,7 +88,7 @@ test('an added slice turns a complete plan stage back to in-progress', () => {
     const roster = frontmatterOfDoc(f.dir, '03-slice.md');
     assert.equal(roster['total-slices'], 4);
     assert.equal(roster.slices.at(-1)['estimated-steps'], 12);
-    assert.equal(roster.slices.at(-1).complexity, 'm');
+    assert.equal(roster.slices.at(-1).complexity, 'l');
     assert.equal(roster.revisions.at(-1).trigger, 'new-slice');
   } finally { f.done(); }
 });

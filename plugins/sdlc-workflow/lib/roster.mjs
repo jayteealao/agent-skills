@@ -8,11 +8,54 @@ import { INDEX_NAME, frontmatterOfDoc, readDoc, setFields } from './records.mjs'
 import { SLICE_STAGES, stageFileOf } from './stage-done.mjs';
 import { rosterWalkOrder } from './roster-edit.mjs';
 import { limitsOr } from './limits.mjs';
-import { deriveFields } from './derive.mjs';
+import { complexityOf, deriveFields } from './derive.mjs';
+
+export { complexityOf };
 
 export const ROSTER = '03-slice.md';
 /** A slice whose roster status is one of these is done: no stage of it is left to run. */
 export const SLICE_DONE = Object.freeze(new Set(['complete', 'deferred', 'skipped', 'dropped']));
+
+/**
+ * The moves of a roster status that a write of the roster may make (record set, record put and the
+ * slice ops): `defined → in-progress → complete`, an in-progress slice to `deferred` and back, a
+ * defined slice to `skipped`, and any slice to `dropped`. `complete → in-progress` is a reopen: it
+ * needs a reason. stage-done sets the status after implement and verify by its own rule.
+ */
+const MOVES = Object.freeze({
+  defined: ['in-progress', 'skipped', 'dropped'],
+  'in-progress': ['complete', 'deferred', 'dropped'],
+  deferred: ['in-progress', 'complete', 'dropped'],
+  complete: ['dropped'],
+  skipped: ['defined', 'dropped'],
+  dropped: [],
+});
+
+/** Whether a slice may move from status `from` to `to`; `reopen` is the reason of a reopen. */
+export function canMove(from, to, { reopen = null } = {}) {
+  const a = String(from ?? 'defined');
+  const b = String(to ?? 'defined');
+  if (a === b) return true;
+  if (a === 'complete' && b === 'in-progress') return Boolean(String(reopen ?? '').trim());
+  return (MOVES[a] ?? []).includes(b);
+}
+
+/**
+ * The status moves from roster `before` to roster `after` that canMove refuses, each as a line of
+ * a refusal; [] when none. A slice that is new in `after` is not a move.
+ */
+export function rosterMoveProblems(before, after, { reopen = null } = {}) {
+  const was = new Map((Array.isArray(before) ? before : []).map(entryOf).filter((e) => e && e.slug).map((e) => [e.slug, e.status]));
+  const out = [];
+  for (const e of (Array.isArray(after) ? after : []).map(entryOf).filter((x) => x && x.slug)) {
+    if (!was.has(e.slug) || canMove(was.get(e.slug), e.status, { reopen })) continue;
+    const from = was.get(e.slug);
+    out.push(from === 'complete' && e.status === 'in-progress'
+      ? `slice ${e.slug} is complete: a move back to in-progress is a reopen, and needs --reopen "<reason>"`
+      : `slice ${e.slug} cannot move from ${from} to ${e.status}; from ${from} it moves to ${(MOVES[from] ?? []).join(', ') || 'nothing'}`);
+  }
+  return out;
+}
 
 const entryOf = (s) => (typeof s === 'string' ? { slug: s, status: 'defined' } : s && typeof s === 'object' ? { ...s, status: s.status ?? 'defined' } : null);
 
@@ -217,7 +260,16 @@ export function rosterLimitProblems(dir, slices, limits, { stored = null, decisi
   if (open > lim.maxSlices && open > openWas) out.push(`the roster has ${open} open slices; a packet has ${lim.maxSlices} or fewer (slices.maxPerPacket): split the packet (campaign split)`);
   if (now.steps > lim.budgetSteps && (!was || now.steps > was.steps)) out.push(`the packet comes to ${now.steps} steps; its budget is ${lim.budgetSteps} (packets.maxSteps): split the packet (campaign split)`);
   if (!out.length || !override) return out;
+  // The accept is an answer of the person to the limit question of this packet.
+  const key = limitOverrideKey(dir);
   const hit = (decisions ?? []).find((d) => d && d.id === String(override));
-  if (hit && hit.by === 'person') return [];
-  return [...out, `limit-override ${override} is not a live decision of the person`];
+  if (hit && hit.by === 'person' && !hit['superseded-by'] && hit.key === key) return [];
+  return [...out, `limit-override ${override} is not a live answer of the person with the key ${key}`];
+}
+
+/** The key of the answer of the person that accepts a roster over its limits: `limit-override:<packet>` (the slug when no packet). */
+export function limitOverrideKey(dir) {
+  let fm = null;
+  try { fm = dir ? frontmatterOfDoc(dir, INDEX_NAME) : null; } catch { fm = null; }
+  return `limit-override:${fm?.['origin-packet'] ?? fm?.slug ?? 'packet'}`;
 }

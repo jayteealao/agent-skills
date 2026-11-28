@@ -147,7 +147,7 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
     const after = [...new Set([...(Array.isArray(prop.after) ? prop.after : []), ...(owner && states.some((s) => s.slice === owner && s.roster !== 'dropped') ? [owner] : [])])];
     result = addSlice(dir, {
       slice: p.target, title: prop.title, scope: prop.scope, ac: prop.ac, after, before: prop.before ?? [], files: prop.files ?? [],
-      complexity: prop.complexity, uxImpact: prop.uxImpact ?? null, madeFor: key,
+      complexity: prop.complexity, uxImpact: prop.uxImpact ?? null, madeFor: key, limits,
       ...(answer ? { by: 'person', decision: answer.id } : { placement: record }),
     }, { decisions });
   } else if (p.action === 'packet') {

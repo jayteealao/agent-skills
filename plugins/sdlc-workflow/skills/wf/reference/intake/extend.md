@@ -42,7 +42,7 @@ Read every row before you write the stage artifact. [_requires.md](../_requires.
 You expand the scope. You do not solve the problem. Keep the stated order only where a step uses the output of an earlier step or crosses a gate.
 - Do not modify any existing slice file.
 - Do not change a `status: complete` entry in `03-slice.md`.
-- Give each new slice `estimated-steps` by the model of [../slice.md](../slice.md), step 3. `record put` of `03-slice.md` holds the extended roster to the limits of the project: a slice over the step limit, a roster over `slices.maxPerPacket` open slices, or a packet over its step budget is refused. Ask the person then: split, or accept with `limit-override`.
+- Give each new slice `estimated-steps` by the model of [../slice.md](../slice.md), step 3. `record put` and `record set` of `03-slice.md`, and `slice add`, hold the extended roster to the limits of the project: a slice over the step limit, a roster over `slices.maxPerPacket` open slices, or a packet over its step budget is refused. Ask the person then: split, or accept with `limit-override` (their answer has the key `limit-override:<packet>`).
 - Do not write implementation code or plans.
 - The work is: orient, extract the new scope, interview, write the new slice files, update the index.
 

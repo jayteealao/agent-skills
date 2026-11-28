@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { safeParseFrontmatter } from './frontmatter.mjs';
 import { putDraft, readDoc } from './records.mjs';
 import { limitsOf } from './limits.mjs';
-import { rosterLimitProblems, syncRosterCopies } from './roster.mjs';
+import { rosterLimitProblems, rosterMoveProblems, syncRosterCopies } from './roster.mjs';
 import { decisionsOf, liveDecisions } from './decisions.mjs';
 import { planProblems, planRuleProblems, readPlan } from './steps.mjs';
 import { bareSuiteChecks } from './slice-checks.mjs';
@@ -108,7 +108,11 @@ function rosterDraftProblems(path, dir, root) {
   let decisions = [];
   try { stored = dir ? readDoc(dir, '03-slice.md')?.frontmatter?.slices ?? null : null; } catch { stored = null; }
   try { decisions = dir ? liveDecisions(decisionsOf(dir)) : []; } catch { decisions = []; }
-  return rosterLimitProblems(dir, parsed.data.slices, limitsOf(root), { stored, decisions, override: parsed.data['limit-override'] ?? null }).map((p) => `the roster: ${p}`);
+  // A put moves each roster status as record set does; a reopen goes through record set --reopen.
+  return [
+    ...rosterMoveProblems(stored, parsed.data.slices),
+    ...rosterLimitProblems(dir, parsed.data.slices, limitsOf(root), { stored, decisions, override: parsed.data['limit-override'] ?? null }),
+  ].map((p) => `the roster: ${p}`);
 }
 
 /**
