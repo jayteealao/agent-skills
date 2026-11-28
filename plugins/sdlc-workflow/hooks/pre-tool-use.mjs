@@ -43,7 +43,9 @@ function commandOfEvent(event) {
   return null;
 }
 
-const RECORD_YAML = /(?:^|\/)\.ai\/workflows\/(?:[^/]+\/(?:[^/]+\.yaml|steps\.jsonl)|answers\.jsonl)$/;
+// The record files, the old answer logs, the answer log of the question hook (.ai/run/, and the
+// older .ai/workflows/) and the settings of the project: each goes to the check.
+const RECORD_YAML = /(?:^|\/)\.ai\/(?:workflows\/(?:[^/]+\/(?:[^/]+\.yaml|steps\.jsonl|po-answers\.md|steer\.md)|answers\.jsonl)|run\/answers\.jsonl|sdlc-config\.json)$/;
 
 function main() {
   const args = parseHookArgs();

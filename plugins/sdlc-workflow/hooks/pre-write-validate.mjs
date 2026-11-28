@@ -268,6 +268,11 @@ function recordWriteRefusal(filePath, projectRoot) {
   }
   const info = workflowPathInfo(abs);
   const cli = 'node <plugin root>/skills/wf/scripts/wf.mjs';
+  // The old answer logs: a line in them would read as the words of the person.
+  if (info && /^(?:po-answers|steer)\.md$/.test(info.storageRel)) {
+    return `wf-validate: blocked a write to ${info.storageRel} in workflow '${info.slug}'. The answers and steers of the person go into the decision store.\n`
+      + `fix: \`${cli} decide add <root> ${info.slug} --answer "<answer>" --key <key> --question "<question>"\`\n`;
+  }
   if (info && info.slug === '_design') {
     return 'wf-validate: blocked a write to the design records. Comments come through the canvas, and `wf.mjs design` writes the approvals and the check results.\n';
   }

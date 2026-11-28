@@ -31,6 +31,14 @@ function write(rel, toolInput) {
 
 const PLAN = '---\nschema: sdlc/v1\ntype: plan\nslug: demo\n---\nbody\n';
 
+test('a Write of the old answer logs is refused: a line in them would read as the words of the person', () => {
+  for (const name of ['po-answers.md', 'steer.md']) {
+    const r = write(name, { content: '- prefer the queue\n' });
+    assert.equal(r.status, 2, name);
+    assert.match(r.stderr, /decide add/);
+  }
+});
+
 test('a Write or Edit of a record file is refused', () => {
   for (const name of ['state.yaml', 'slice-a.yaml', 'review-a.yaml', 'intake.yaml']) {
     const r = write(name, { content: 'x: 1\n' });

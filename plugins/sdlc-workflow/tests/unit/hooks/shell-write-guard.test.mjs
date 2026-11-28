@@ -99,6 +99,25 @@ test('every way a shell writes the answer log is refused', () => {
   for (const f of forms) assert.match(shellWriteRefusal(f, '/r', '/r') ?? 'passed', /decide add/, f);
 });
 
+test('a shell write to a store of the person is refused: the answer logs, the decision store, the settings, a packet file, a token', () => {
+  const refused = [
+    'echo {} >> .ai/run/answers.jsonl',
+    'Add-Content .ai/workflows/answers.jsonl x',
+    'echo x >> .ai/workflows/w1/steer.md',
+    'cp mine.yaml .ai/workflows/w1/decisions.yaml',
+    "sed -i 's/by: stage/by: person/' .ai/workflows/w1/decisions.yaml",
+    'echo {} > .ai/sdlc-config.json',
+    'Set-Content -Path .ai/workflows/list/work/p1.md -Value x',
+    `echo x > ${path.join(tmpdir(), 'sdlc-person-proof', 'f'.repeat(32)).replace(/\\/g, '/')}`,
+  ];
+  for (const c of refused) assert.match(shellWriteRefusal(c, '/r', '/r') ?? 'passed', /shell-write-guard: blocked/, c);
+  // The records clone holds the same stores.
+  const home = path.join(tmpdir(), 'x', '.sdlc', 'records', 'proj', 'w1');
+  assert.match(shellWriteRefusal(`echo x >> ${home.replace(/\\/g, '/')}/decisions.yaml`, '/r', '/r') ?? 'passed', /decide add/);
+  // A file of the same name outside a workflow folder, and a free-form file of a list, pass.
+  for (const c of ['echo x > docs/decisions.yaml', 'echo x > notes/work/todo.md', 'echo x >> .ai/workflows/list/work/changes.md']) assert.equal(shellWriteRefusal(c, '/r', '/r'), null, c);
+});
+
 test('a Git Bash drive path is read as a Windows path on Windows', { skip: process.platform !== 'win32' }, () => {
   const w = linked();
   try {

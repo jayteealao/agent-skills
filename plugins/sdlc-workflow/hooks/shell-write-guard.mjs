@@ -9,8 +9,9 @@
  * and refuses:
  * - a target that is a local workflow path of a linked project (the file belongs in the wf-dir
  *   in the records repo clone, as the Write check says), and
- * - a target that is the answer log `po-answers.md` or `steer.md` of a workflow: answers go
- *   through `wf.mjs decide add`.
+ * - a target that is a store of the person: the answer log (answers.jsonl), the old logs
+ *   `po-answers.md` and `steer.md`, the decision store, the settings of the project, a packet
+ *   file, or a token of the person. These hold in every checks mode.
  * The command is read as words: a heredoc body and the inside of a quoted string are text, not
  * commands, so a command that only mentions a guarded path passes. A `cd <dir>` earlier in the
  * command moves the folder that later relative targets resolve against.
@@ -24,111 +25,9 @@ import { isAbsolute, resolve } from 'node:path';
 import { checksModeOf } from '../lib/config.mjs';
 import { hookConfig, hookProjectRoot, isEntry, refuseWrite, runStandalone } from '../lib/hook-runner.mjs';
 import { linkedLocalTarget } from '../lib/records-root.mjs';
+import { commandAt, segmentsOf } from '../lib/shell-words.mjs';
 
 const NOT_A_FILE = /^(?:&\d*|\/dev\/null|nul|\$null|NUL)$/i;
-
-/** The command with its heredoc bodies and PowerShell here-string bodies taken out. */
-function withoutHeredocBodies(s) {
-  const text = s.replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, "''");
-  const lines = text.split('\n');
-  const out = [];
-  const waiting = [];
-  for (const line of lines) {
-    if (waiting.length) {
-      if (line.replace(/\r$/, '').trim() === waiting[0]) waiting.shift();
-      continue;
-    }
-    out.push(line);
-    for (const m of line.matchAll(/(?<!<)<<-?(?!<)\s*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][\w.-]*))/g)) waiting.push(m[1] ?? m[2] ?? m[3]);
-  }
-  return out.join('\n');
-}
-
-/**
- * The command as segments of words. Each word is `{ text, quoted, variable }`; a redirect target
- * is a word with `redirect: true`. `;`, `&&`, `||`, `|`, `&` and a newline end a segment.
- */
-function segmentsOf(command) {
-  const s = withoutHeredocBodies(String(command ?? ''));
-  const segments = [[]];
-  let word = null;
-  let pendingRedirect = false;
-  let dropNext = false;
-  const start = () => { if (!word) word = { text: '', quoted: false, variable: false }; };
-  const flush = () => {
-    if (!word) return;
-    const w = word;
-    word = null;
-    if (dropNext) { dropNext = false; return; }
-    if (pendingRedirect) { w.redirect = true; pendingRedirect = false; }
-    segments.at(-1).push(w);
-  };
-  const endSegment = () => { flush(); pendingRedirect = false; dropNext = false; if (segments.at(-1).length) segments.push([]); };
-  let i = 0;
-  while (i < s.length) {
-    const c = s[i];
-    if (c === "'") {
-      start(); word.quoted = true;
-      const j = s.indexOf("'", i + 1);
-      const end = j < 0 ? s.length : j;
-      word.text += s.slice(i + 1, end); i = end + 1; continue;
-    }
-    if (c === '"') {
-      start(); word.quoted = true;
-      let j = i + 1;
-      while (j < s.length && s[j] !== '"') j += s[j] === '\\' && s[j + 1] === '"' ? 2 : 1;
-      const inner = s.slice(i + 1, j);
-      if (/\$[\w{(]/.test(inner)) word.variable = true;
-      word.text += inner.replace(/\\"/g, '"'); i = j + 1; continue;
-    }
-    if (c === ' ' || c === '\t' || c === '\r' || c === '(' || c === ')' || c === ',') { flush(); i += 1; continue; }
-    if (c === '\n' || c === ';') { endSegment(); i += 1; continue; }
-    if (c === '#' && !word) { while (i < s.length && s[i] !== '\n') i += 1; continue; }
-    if (c === '|' && s[i + 1] === '|') { endSegment(); i += 2; continue; }
-    if (c === '&' && s[i + 1] === '>') {
-      flush(); i += s[i + 2] === '>' ? 3 : 2; pendingRedirect = true; continue;
-    }
-    if (c === '&' && s[i + 1] === '&') { endSegment(); i += 2; continue; }
-    if (c === '&') { endSegment(); i += 1; continue; }
-    if (c === '|') { endSegment(); i += 1; continue; }
-    if (c === '>') {
-      // `2>` takes the fd number from the word; `x>f` ends the word x.
-      if (word && /^\d+$/.test(word.text) && !word.quoted) word = null; else flush();
-      i += 1;
-      if (s[i] === '>' || s[i] === '|') i += 1;
-      if (s[i] === '&') { i += 1; while (i < s.length && /[\w-]/.test(s[i])) i += 1; continue; }
-      pendingRedirect = true; continue;
-    }
-    if (c === '<') {
-      flush();
-      while (s[i] === '<') i += 1;
-      if (s[i] === '-') i += 1;
-      // An input redirect, a heredoc delimiter or a here-string: the next word is not a target.
-      if (s[i] !== '(') dropNext = true;
-      continue;
-    }
-    start();
-    if (c === '$' && !word.quoted) word.variable = true;
-    word.text += c; i += 1;
-  }
-  flush();
-  return segments.filter((seg) => seg.length);
-}
-
-const PREFIX = /^(?:sudo|command|builtin|exec|nohup|time|then|do|else|elif|if|while|until|!|\{|\})$/;
-const ASSIGNMENT = /^[A-Za-z_]\w*=/;
-
-/** The index of the command word of a segment, after assignments and prefixes. */
-function commandAt(words) {
-  let i = 0;
-  while (i < words.length) {
-    const t = words[i].text;
-    if (PREFIX.test(t) || (!words[i].quoted && ASSIGNMENT.test(t))) { i += 1; continue; }
-    if (t.startsWith('$') && words[i + 1]?.text === '=') { i += 2; continue; }
-    break;
-  }
-  return i;
-}
 
 const PS_PATH_FLAG = /^-(?:FilePath|Path|LiteralPath)$/i;
 const PS_VALUE_FLAG = /^-(?:Value|Encoding|InputObject|Width|ItemType|Name|Stream)$/i;
@@ -221,28 +120,58 @@ export function shellWriteTargets(command) {
   return out;
 }
 
-const ANSWER_LOG = /(?:^|[\\/])\.ai[\\/]workflows[\\/][^\\/]+[\\/](?:po-answers|steer)\.md$/i;
+const CLI = 'node <plugin root>/skills/wf/scripts/wf.mjs';
+
+// The stores that only a command of wf, or the hook of the question tool, writes. A shell write to
+// one of them would put words in the mouth of the person, or lower a check that the person set.
+// `workflow`: the rule holds for the file in a workflow folder (.ai/workflows/ or the records clone).
+const STORES = [
+  { re: /(?:^|\/)\.ai\/(?:workflows|run)\/(?:[^/]+\/)?answers\.jsonl$/i, why: 'The question hook writes each answer event of the person; no shell writes it.' },
+  { re: /(?:^|\/)(?:po-answers|steer)\.md$/i, workflow: true, why: `The answers of the person go into the decision store: \`${CLI} decide add <root> <slug> --answer "<answer>" --key <key> --question "<question>"\`, or \`decide add <root> <slug> --file <answers.json>\` for several. \`decide list\` reads them.` },
+  { re: /(?:^|\/)decisions\.yaml$/i, workflow: true, why: `The decision store has one writer: \`${CLI} decide add\`, and decide end for an entry that no longer holds.` },
+  { re: /(?:^|\/)\.ai\/sdlc-config\.json$/i, why: 'The settings of the project hold the rules, the standing answers and the check levels of the person: rule add, standing set and the person change them.' },
+  { re: /(?:^|\/)work\/(?!changes\.md$)[^/]+\.md$/i, workflow: true, why: 'A packet file of a list has script writers only: campaign skip, campaign ahead and the campaign walk change it.' },
+  { re: /(?:^|\/)sdlc-person-proof\//i, why: 'A token of the person is written by the wf server for a call that the host confirmed.' },
+];
+
+function inRecordsHome(n) {
+  try {
+    const home = recordsHome().replace(/\\/g, '/').replace(/\/+$/, '');
+    const fold = (x) => (process.platform === 'win32' ? x.toLowerCase() : x);
+    return Boolean(home) && fold(n).startsWith(`${fold(home)}/`);
+  } catch { return false; }
+}
+
+/** Why a file is a store that no shell writes, or null. */
+export function storeReason(abs) {
+  const n = String(abs).replace(/\\/g, '/');
+  const inWorkflow = /(?:^|\/)\.ai\/workflows\//i.test(n) || /(?:^|\/)\.sdlc\/records\//i.test(n) || inRecordsHome(n);
+  const hit = STORES.find((s) => s.re.test(n) && (!s.workflow || inWorkflow));
+  return hit ? hit.why : null;
+}
 
 /** A Git Bash drive path (`/c/x`) as a Windows path (`C:/x`). */
 const nativePath = (t, platform) => (platform === 'win32' ? t.replace(/^\/([a-zA-Z])(?=[\\/]|$)/, (_, d) => `${d.toUpperCase()}:`) : t);
 
-/** The refusal of a shell command, or null when it writes no guarded file. */
-export function shellWriteRefusal(command, cwd, projectRoot, platform = process.platform) {
+/** The refusal of a shell command as `{ text, store }`, or null when it writes no guarded file. */
+function writeRefusal(command, cwd, projectRoot, platform = process.platform) {
   for (const written of shellWriteTargets(command)) {
     const t = nativePath(written, platform);
     const abs = isAbsolute(t) ? t : resolve(cwd, t);
-    if (ANSWER_LOG.test(abs.replace(/\\/g, '/'))) {
-      return `shell-write-guard: blocked a shell write to ${t}. The answers of the person go into the decision store: ` +
-        '`node <plugin root>/skills/wf/scripts/wf.mjs decide add <root> <slug> --answer "<answer>" --key <key> --question "<question>"`, ' +
-        'or `decide add <root> <slug> --file <answers.json>` for several. `decide list` reads them.\n';
-    }
+    const why = storeReason(abs);
+    if (why) return { store: true, text: `shell-write-guard: blocked a shell write to ${t}. ${why}\n` };
     const target = linkedLocalTarget(projectRoot, abs);
     if (target) {
-      return `shell-write-guard: blocked a shell write to ${abs}. This project keeps its workflows in the records repo clone, not in .ai/workflows/. ` +
-        `A draft goes to <wf-dir>/.draft/.\nfix: write the file at ${target}.\n`;
+      return { store: false, text: `shell-write-guard: blocked a shell write to ${abs}. This project keeps its workflows in the records repo clone, not in .ai/workflows/. ` +
+        `A draft goes to <wf-dir>/.draft/.\nfix: write the file at ${target}.\n` };
     }
   }
   return null;
+}
+
+/** The refusal of a shell command, or null when it writes no guarded file. */
+export function shellWriteRefusal(command, cwd, projectRoot, platform = process.platform) {
+  return writeRefusal(command, cwd, projectRoot, platform)?.text ?? null;
 }
 
 export async function run(input) {
@@ -251,10 +180,14 @@ export async function run(input) {
   // A command that writes no file has nothing to guard: no project root, no config.
   if (!shellWriteTargets(command).length) return;
   const projectRoot = hookProjectRoot(input);
+  const refusal = writeRefusal(command, input?.cwd ?? projectRoot, projectRoot);
+  if (!refusal) return;
+  // A write to a store of the person is refused in every checks mode: the checks mode is itself
+  // one of the settings that it guards.
+  if (refusal.store) { refuseWrite('block', refusal.text); return; }
   const mode = checksModeOf(await hookConfig(input));
   if (mode === 'off') return;
-  const refusal = shellWriteRefusal(command, input?.cwd ?? projectRoot, projectRoot);
-  if (refusal) refuseWrite(mode, refusal);
+  refuseWrite(mode, refusal.text);
 }
 
 if (isEntry('shell-write-guard')) runStandalone('shell-write-guard', run);

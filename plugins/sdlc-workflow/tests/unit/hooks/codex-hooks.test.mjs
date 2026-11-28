@@ -231,6 +231,36 @@ test('the Codex PreToolUse hook runs the shell guard on a shell command and the 
   }
 });
 
+test('on Codex the answer log takes no write of an agent, and an empty WF_ACTOR proves no person', () => {
+  const { repo, pluginData, sdlcHome, cleanup } = mkRepo();
+  try {
+    const pre = (tool_name, tool_input) => runHook('pre-tool-use.mjs', { session_id: 's1', cwd: repo, hook_event_name: 'PreToolUse', tool_name, tool_input }, { repo, pluginData, env: { SDLC_HOME: sdlcHome } });
+    for (const command of ['echo {} >> .ai/run/answers.jsonl', 'echo {} >> .ai/workflows/answers.jsonl', 'echo x > .ai/workflows/demo/decisions.yaml']) {
+      const r = pre('Bash', { command });
+      assert.equal(r.status, 2, `${command}: ${r.stdout}${r.stderr}`);
+    }
+    const patch = pre('apply_patch', { input: '*** Begin Patch\n*** Add File: .ai/run/answers.jsonl\n+{"at":"2026-11-28T00:00:00Z","session":"s1","questions":[]}\n*** End Patch\n' });
+    assert.equal(patch.status, 2, patch.stdout + patch.stderr);
+    // A Codex agent with its actor cleared runs a write of the person: the handler finds no proof.
+    const env = { PATH: process.env.PATH, SDLC_HOME: sdlcHome, CODEX_THREAD_ID: 't1', WF_ACTOR: '' };
+    const r = spawnSyncNode([join(PKG_ROOT, 'scripts', 'wf.mjs'), 'decide', 'add', repo, 'demo', '--key', 'k', '--question', 'q', '--answer', 'a', '--by', 'person'], env);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout + r.stderr, /nothing proves that the person/);
+    assert.equal(existsSync(join(repo, '.ai', 'workflows', 'demo', 'decisions.yaml')), false);
+  } finally {
+    cleanup();
+  }
+});
+
+function spawnSyncNode(args, env) {
+  try {
+    const stdout = execFileSync(process.execPath, args, { encoding: 'utf-8', env });
+    return { status: 0, stdout, stderr: '' };
+  } catch (err) {
+    return { status: err.status ?? 1, stdout: err.stdout?.toString() ?? '', stderr: err.stderr?.toString() ?? '' };
+  }
+}
+
 test('stop-verify keeps the ledger when the check does not finish, and notes it once', () => {
   const { repo, pluginData, cleanup } = mkRepo();
   const fakeRoot = mkdtempSync(join(tmpdir(), 'codex-hook-root-'));

@@ -368,27 +368,6 @@ test('pre-write-validate allows valid content and warns on missing registry', ()
   }
 });
 
-test('pre-write-validate allows po-answers.md prose log without frontmatter', () => {
-  const tmp = tempDir();
-  try {
-    // po-answers.md is the cumulative product-owner Q/A log — frontmatter-less
-    // prose by design. It must clear BOTH gates: the NN-stagename filename
-    // convention and the mandatory-frontmatter check.
-    const result = runHook(HOOKS.preWriteValidate, {
-      cwd: tmp,
-      tool_input: {
-        file_path: '.ai/workflows/demo/po-answers.md',
-        content: '# Product Owner Answers\n\n## 2026-05-31 — 01-intake\n\n**Q:** Branch strategy?\n**A:** Shared branch.\n',
-      },
-    }, tmp);
-
-    equal(result.status, 0, result.stderr);
-    equal(result.stderr, '');
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
 test('post-write-verify validates written workflow artifacts with Ajv', () => {
   const tmp = tempDir();
   try {
@@ -663,27 +642,6 @@ test('post-write-verify skips po-answers.md prose log instead of schema-validati
 
     equal(result.status, 0, result.stderr);
     equal(result.stdout, '');
-    equal(result.stderr, '');
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
-test('pre-write-validate allows steer.md standing-steering prose without frontmatter', () => {
-  const tmp = tempDir();
-  try {
-    // steer.md is the user-owned standing-steering file — frontmatter-less free
-    // prose by design. Like po-answers.md it must clear BOTH gates: the
-    // NN-stagename filename convention and the mandatory-frontmatter check.
-    const result = runHook(HOOKS.preWriteValidate, {
-      cwd: tmp,
-      tool_input: {
-        file_path: '.ai/workflows/demo/steer.md',
-        content: '# Steering\n\n- Never touch `config/loader.ts` — being rewritten next week.\n- Prefer the queue approach.\n',
-      },
-    }, tmp);
-
-    equal(result.status, 0, result.stderr);
     equal(result.stderr, '');
   } finally {
     rmSync(tmp, { recursive: true, force: true });
