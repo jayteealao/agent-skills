@@ -112,7 +112,7 @@ function record() {
   };
   try {
     makeFixture(root, { findings: false, suite: false });
-    const forms = JSON.parse(spawnSync(process.execPath, [WF, 'describe', '--json'], { encoding: 'utf8', env }).stdout).cli;
+    const forms = JSON.parse(spawnSync(process.execPath, [WF, 'describe', '--full', '--json'], { encoding: 'utf8', env }).stdout).cli;
     const rows = {};
     for (const f of forms) {
       const args = argsOf(f.example);

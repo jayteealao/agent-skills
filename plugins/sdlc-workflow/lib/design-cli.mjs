@@ -455,15 +455,26 @@ async function run(pos, opt, out) {
     }
     case 'status': {
       needWorkflow(projectRoot, key, 'status');
-      const s = designStatus(projectRoot, key);
+      const full = designStatus(projectRoot, key);
+      // The default names the first items of each list and counts the rest; --full gives every one.
+      const MAX = opt.full ? Infinity : 12;
+      const some = (xs) => xs.slice(0, MAX);
+      const rest = (xs) => (xs.length > MAX ? ` (and ${xs.length - MAX} more: --full)` : '');
+      const s = opt.full ? full : {
+        ...full,
+        screens: some(full.screens), threads: some(full.threads), drift: some(full.drift),
+        counts: { screens: full.screens.length, threads: full.threads.length, drift: full.drift.length },
+        ...(full.check ? { check: { ...full.check, groups: some(full.check.groups) } } : {}),
+      };
+      const failures = full.check ? failureLines((readChecks(projectRoot)?.failures ?? []).filter((f) => full.screens.some((x) => x.key === f.screen))) : [];
       return finish(s, () => [
-        `screens: ${s.screens.map((x) => x.key).join(', ') || 'none'}`,
-        `threads: ${s.threads.length ? s.threads.map((t) => `${t.screen} ${t.id}`).join(', ') : 'none open'}`,
-        `drift: ${s.drift.length ? s.drift.map((d) => `${d.screen} differs from ${d.version}`).join(', ') : 'none'}`,
-        `review: ${s.review.at ? `${s.review.at}: ${s.review.added} thread(s) added` : 'never ran'}; ${s.review.open} open review thread(s)${s.review.changed.length ? `; changed since: ${s.review.changed.join(', ')}` : ''}`,
-        `check: ${!s.check ? 'never ran' : `${s.check.at}${s.check.stale ? ' (stale: a page changed after it)' : ''}: ${s.check.failures ? `${s.check.failures} failure(s) from ${s.check.groups.length} cause(s)` : 'passes'}`}`,
-        ...(s.check ? failureLines((readChecks(projectRoot)?.failures ?? []).filter((f) => s.screens.some((x) => x.key === f.screen))).map((l) => `  ${l}`) : []),
-        `round: ${s.round ? `${s.round.name} (${s.round.at})` : 'none'}${s.unsaved.length ? `; not in a round: ${s.unsaved.join(', ')}` : ''}`,
+        `screens: ${some(full.screens).map((x) => x.key).join(', ') || 'none'}${rest(full.screens)}`,
+        `threads: ${full.threads.length ? `${some(full.threads).map((t) => `${t.screen} ${t.id}`).join(', ')}${rest(full.threads)}` : 'none open'}`,
+        `drift: ${full.drift.length ? `${some(full.drift).map((d) => `${d.screen} differs from ${d.version}`).join(', ')}${rest(full.drift)}` : 'none'}`,
+        `review: ${s.review.at ? `${s.review.at}: ${s.review.added} thread(s) added` : 'never ran'}; ${s.review.open} open review thread(s)${s.review.changed.length ? `; changed since: ${some(s.review.changed).join(', ')}${rest(s.review.changed)}` : ''}`,
+        `check: ${!s.check ? 'never ran' : `${s.check.at}${s.check.stale ? ' (stale: a page changed after it)' : ''}: ${s.check.failures ? `${s.check.failures} failure(s) from ${full.check.groups.length} cause(s)` : 'passes'}`}`,
+        ...some(failures).map((l) => `  ${l}`), ...(failures.length > MAX ? [`  ${failures.length - MAX} more causes: design status --full, or design check`] : []),
+        `round: ${s.round ? `${s.round.name} (${s.round.at})` : 'none'}${s.unsaved.length ? `; not in a round: ${some(s.unsaved).join(', ')}${rest(s.unsaved)}` : ''}`,
         `version: ${s.version ? `${s.version.name} (${s.version.at})` : 'none approved'}`,
         ...nextLines(s.next),
       ].join('\n'));

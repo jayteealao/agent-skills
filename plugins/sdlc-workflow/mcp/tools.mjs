@@ -119,9 +119,10 @@ function schemaOf(tool) {
     slug: { type: 'string', description: 'the workflow' },
     slice: { type: 'string' },
     checkout: { type: 'string', description: 'the folder of the git checkout of the work, when it is not the project folder (a worktree)' },
+    pageFrom: { type: 'integer', description: 'a later page of a large result, as its next call gives it' },
   };
-  if (tool === 'wf_context') return { type: 'object', properties: { argv: { type: 'array', items: { type: 'string' }, description: 'the words after /wf' }, slug: common.slug, stage: { type: 'string' }, slice: common.slice, op: { type: 'string', enum: opsOf(tool) } } };
-  if (tool === 'wf_read') return { type: 'object', required: ['items'], properties: { slug: common.slug, items: { type: 'array', items: { type: 'object', required: ['op'], properties: { op: { type: 'string', enum: opsOf(tool) } } } } } };
+  if (tool === 'wf_context') return { type: 'object', properties: { argv: { type: 'array', items: { type: 'string' }, description: 'the words after /wf' }, slug: common.slug, stage: { type: 'string' }, slice: common.slice, op: { type: 'string', enum: opsOf(tool) }, full: { type: 'boolean', description: 'the whole output, not its summary' }, pageFrom: common.pageFrom } };
+  if (tool === 'wf_read') return { type: 'object', required: ['items'], properties: { slug: common.slug, items: { type: 'array', items: { type: 'object', required: ['op'], properties: { op: { type: 'string', enum: opsOf(tool) } } } }, pageFrom: common.pageFrom } };
   const ops = opsOf(tool);
   const code = tool === 'wf_query' || tool === 'wf_run';
   return {
@@ -244,12 +245,15 @@ export async function callTool(name, args = {}, ctx = {}) {
     if (args.argv) return run('dispatch', { token: args.argv.map(String), host: 'claude' }, read);
     if (args.slug && args.stage) {
       // The brief, with its calls ready to send: the slug, the slice and the stage filled in.
-      const r = await run('brief', { slug: args.slug, stage: args.stage, slice: args.slice }, read);
-      if (!r.ok || typeof r.data !== 'string') return r;
+      const r = await run('brief', { slug: args.slug, stage: args.stage, slice: args.slice, ...(args.full ? { full: true } : {}) }, read);
+      // The brief is its text (the JSON form also carries what is missing).
+      const brief = typeof r.data === 'string' ? r.data : typeof r.data?.text === 'string' ? r.data.text : null;
+      if (!r.ok || brief === null) return r;
       // render.mjs reads INLINE of this module, so it loads here and not at the top.
       const { readyCalls } = await import('../lib/ops/render.mjs');
-      const { text, calls } = readyCalls(r.data, { slug: args.slug, slice: args.slice, stage: args.stage });
-      return { ...r, data: text, calls };
+      const { text, calls } = readyCalls(brief, { slug: args.slug, slice: args.slice, stage: args.stage });
+      const missing = Array.isArray(r.data?.missing) && r.data.missing.length ? { missing: r.data.missing } : {};
+      return { ...r, data: text, calls, ...missing };
     }
     return run('status', { slug: args.slug, brief: Boolean(args.slug) }, read);
   }
@@ -344,8 +348,10 @@ async function afterOf(op, fields, run) {
   }
   if ((op === 'slice drop' || op === 'slice move') && fields.slice) return read('record get', { slug, name: '03-slice', field: `slices[${fields.slice}]` });
   if (op === 'findings set' && fields.id) {
+    // The fields that the write changed, not the whole finding.
     const all = await read('findings list', { slug });
-    return Array.isArray(all) ? all.find((x) => x.id === fields.id) ?? null : null;
+    const f = Array.isArray(all) ? all.find((x) => x.id === fields.id) ?? null : null;
+    return f && { id: f.id, status: f.status, ...(f.commit ? { commit: f.commit } : {}) };
   }
   if ((op === 'step' || op.startsWith('step ')) && op !== 'step where' && fields.slice) {
     const w = await read('step where', { slug, slice: fields.slice });
@@ -409,7 +415,15 @@ async function helpCall(args, run) {
     calls.push({ op, tool: row.tool, required, optional, call });
   }
   if (!calls.length && !r.ok) return r;
-  return { ...r, ok: true, data: typeof r.data === 'string' ? r.data : r.data ?? null, calls, warnings: r.ok ? r.warnings ?? [] : [], next: [] };
+  // The help of one operation keeps the forms of that operation only, not every form of the command.
+  const one = calls.length === 1 && calls[0].op === words;
+  let text = typeof r.data === 'string' ? r.data : r.data ?? null;
+  if (one && typeof text === 'string') {
+    const blocks = text.split(/\r?\n(?=\S)/);
+    const mine = blocks.filter((b) => b.replace(/\s+/g, ' ').startsWith(`${words} `) || b.replace(/\s+/g, ' ') === words);
+    if (mine.length) text = mine.join('\n');
+  }
+  return { ...r, ok: true, data: text, calls, warnings: r.ok ? r.warnings ?? [] : [], next: [] };
 }
 
 /** The longest wait of one call: under the limit of a call of the server (10 minutes). */

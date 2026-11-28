@@ -12,7 +12,7 @@ import { SIBLINGS, allOps, argvOf, callOf, headerBlocks } from '../../lib/ops/fo
 import { fixOf, workerEnv } from '../../lib/ops/invoke.mjs';
 import { coverage, refusal, registry } from '../../lib/ops/registry.mjs';
 import { callOfCommand, fullOp, toolList } from '../../mcp/tools.mjs';
-import { INSTRUCTIONS, handle, toolResult } from '../../mcp/server.mjs';
+import { INSTRUCTIONS, PAGE_ARG, PAGE_LIMIT, handle, toolResult } from '../../mcp/server.mjs';
 
 // Claude Code cuts the instructions of a server and each description of a tool that loads at the
 // start at 4,096 characters, with no warning: the text past the cut is lost.
@@ -116,21 +116,34 @@ test('every caller but the person runs with WF_ACTOR, so the person-only guards 
   assert.equal(workerEnv('person', {}, { WF_ACTOR: 'x' }).WF_ACTOR, undefined);
 });
 
-test('the server speaks both handshakes and returns the same JSON as text and as structured content', async () => {
+test('the server speaks both handshakes and returns its JSON once, as text', async () => {
   const old = await handle({ id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } });
   assert.equal(old.result.protocolVersion, '2025-11-25');
   const modern = await handle({ id: 2, method: 'server/discover', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } } });
   assert.equal(modern.result.resultType, 'complete');
   assert.ok(modern.result.supportedVersions.includes('2026-07-28'));
   const r = toolResult({ ok: true, data: { a: 1 } });
-  assert.deepEqual(JSON.parse(r.content[0].text), r.structuredContent);
-  const big = toolResult({ ok: true, data: 'x'.repeat(50_000) });
-  assert.ok(big.content[0].text.length < 41_000 && big.structuredContent.truncated);
-  // A big object keeps the start of its JSON text, and the cut fits though its quotes are escaped.
-  const obj = toolResult({ ok: true, data: Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`"key${i}"`, { a: '"q"', b: [i] }])) });
-  assert.ok(obj.content[0].text.length <= 40_000, `${obj.content[0].text.length}`);
-  assert.match(obj.structuredContent.data, /^\{\n "\\"key0\\""/);
+  assert.deepEqual(JSON.parse(r.content[0].text), { ok: true, data: { a: 1 } });
+  assert.equal(r.structuredContent, undefined, 'the JSON goes out once');
   assert.equal((await handle({ id: 3, method: 'nosuch' })).error.code, -32601);
+});
+
+test('a result over the page limit comes in pages: a list by items, a text by lines, each with the call of the next page', () => {
+  const call = { name: 'wf_read', args: { slug: 'demo' } };
+  const rows = Array.from({ length: 400 }, (_, i) => ({ id: `F-${i}`, issue: 'y'.repeat(80) }));
+  const first = JSON.parse(toolResult({ ok: true, data: { rows, count: 400 } }, call).content[0].text);
+  assert.ok(JSON.stringify(first).length <= PAGE_LIMIT);
+  assert.deepEqual([first.page.of, first.page.count, first.page.from, first.data.count], ['data.rows', 400, 0, 400]);
+  const to = first.page.to;
+  assert.equal(first.data.rows.length, to);
+  assert.deepEqual(first.next[0].arguments, { slug: 'demo', [PAGE_ARG]: to });
+  const second = JSON.parse(toolResult({ ok: true, data: { rows, count: 400 } }, { ...call, args: first.next[0].arguments }).content[0].text);
+  assert.equal(second.data.rows[0].id, `F-${to}`);
+  const text = Array.from({ length: 2000 }, (_, i) => `line ${i}`).join('\n');
+  const t = JSON.parse(toolResult({ ok: true, data: text }, call).content[0].text);
+  assert.ok(JSON.stringify(t).length <= PAGE_LIMIT);
+  assert.equal(t.page.of, 'characters');
+  assert.ok(t.data.endsWith('\n'), 'a text page ends at a line end');
 });
 
 test('the hook refuses wf_person for a sub-agent, and lets the session call it', () => {

@@ -12,7 +12,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-import { decisionLine, decisionsOf, liveDecisions } from './decisions.mjs';
+import { decisionShort, decisionsOf, liveDecisions } from './decisions.mjs';
+import { fitLines } from './output-budget.mjs';
 import { planDrift, planDriftLines } from './plan-drift.mjs';
 import { readRules, ruleLine } from './project-rules.mjs';
 import { STAGE_SUITES, SUITES, budgetLine, checkLimit, profileLines, readProfile, timeBox } from './test-profile.mjs';
@@ -23,8 +24,14 @@ import { skillDirLine, skillDirOf } from './skill-dir.mjs';
 import { unmetLines } from './slice-checks.mjs';
 import { actorOf, inboxOf, messageLine, readTalk } from './talk.mjs';
 
-/** The notes and answers outside the slice that a brief lists, newest first; the steers and the decisions of the slice are listed in full. */
-export const BRIEF_DECISION_CAP = 40;
+/** The characters of the rules, steers and notes of a brief, and of its decisions. */
+export const BRIEF_RULES_BUDGET = 12_000;
+export const BRIEF_DECISIONS_BUDGET = 10_000;
+/** The characters of the answer in one line of a brief. */
+export const BRIEF_ANSWER = 160;
+
+/** One line of a decision in a brief: the line of a list, with the answer cut to 160 characters. */
+export const briefLine = (e) => decisionShort(e, { answer: BRIEF_ANSWER });
 
 export const CARD_HEADING = 'Card';
 // A section longer than this is cut, and the brief names the file to read for the rest.
@@ -166,18 +173,29 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   // In full: every project rule, every steer, and every decision scoped to this slice. The other
   // notes and answers of the scope are capped, newest first, so a packet with hundreds of decisions
   // does not fill the brief of each stage; the rest are a command away.
+  // Each part has a budget in characters, not in entries: the newest lines that fit come first,
+  // and a last line names the read of the rest. Each line is the id, the key and the answer cut
+  // to BRIEF_ANSWER characters.
   const bind = (e) => e.kind === 'steer' || e.kind === 'note';
   const own = (e) => Boolean(slice) && e?.scope?.slice === slice;
-  const full = (e) => e.kind === 'steer' || own(e);
-  const rest = live.filter((e) => !full(e)).map((e, i) => ({ e, i })).sort((a, b) => (Date.parse(b.e.at ?? '') || 0) - (Date.parse(a.e.at ?? '') || 0) || b.i - a.i);
-  const kept = new Set(rest.slice(0, BRIEF_DECISION_CAP).map((x) => x.e));
-  const more = rest.length - kept.size;
-  const shown = live.filter((e) => full(e) || kept.has(e));
+  const newest = (xs) => xs.map((e, i) => ({ e, i })).sort((a, b) => (Date.parse(b.e.at ?? '') || 0) - (Date.parse(a.e.at ?? '') || 0) || b.i - a.i).map((x) => x.e);
+  const line = (e) => `- ${briefLine(e)}`;
+  // The entries that fit, chosen in the order of priority and printed in the order of their ids.
+  const fit = (entries, budget) => {
+    const f = fitLines(entries.map(line), budget);
+    return { lines: entries.slice(0, f.lines.length).sort((a, b) => String(a.id).localeCompare(String(b.id))).map(line), more: f.more };
+  };
+  const listRead = (kind) => `decide list${slice ? ` --slice ${slice}` : ''}${kind ? ` --kind ${kind}` : ''}`;
   const projectRules = readRules(projectRoot);
-  const rulesText = [...projectRules.map((r) => `- RULE ${ruleLine(r)} (project rule)`), ...shown.filter(bind).map((e) => `- ${decisionLine(e)}`)].join('\n') || null;
-  const answers = shown.filter((e) => !bind(e));
-  const moreLine = more > 0 ? `- ${more} more: \`decide list${slice ? ` --slice ${slice}` : ''}\`` : null;
-  const decisionsText = answers.length || moreLine ? [...answers.map((e) => `- ${decisionLine(e)}`), ...(moreLine ? [moreLine] : [])].join('\n') : null;
+  const ruleLines = projectRules.map((r) => `- RULE ${ruleLine(r)} (project rule)`);
+  // The slice's own entries and the steers first, then the newest of the rest.
+  const binding = [...newest(live.filter((e) => bind(e) && (e.kind === 'steer' || own(e)))), ...newest(live.filter((e) => bind(e) && !(e.kind === 'steer' || own(e))))];
+  const boundFit = fit(binding,Math.max(0, BRIEF_RULES_BUDGET - ruleLines.join('\n').length));
+  const rulesText = [...ruleLines, ...boundFit.lines, ...(boundFit.more ? [`- ${boundFit.more} more steers and notes: \`${listRead('steer,note')}\``] : [])].join('\n') || null;
+  const answersAll = [...newest(live.filter((e) => !bind(e) && own(e))), ...newest(live.filter((e) => !bind(e) && !own(e)))];
+  const answerFit = fit(answersAll, BRIEF_DECISIONS_BUDGET);
+  const moreLine = answerFit.more ? `- ${answerFit.more} more: \`${listRead(null)}\`` : null;
+  const decisionsText = answerFit.lines.length || moreLine ? [...answerFit.lines, ...(moreLine ? [moreLine] : [])].join('\n') : null;
   // The rule of lib/decisions.mjs answeredBy: the key itself, or a standing answer of its kind.
   const answeredRule = 'A question whose key is listed here is answered: use that answer. A question `<kind>:<case>` ' +
     'is also answered when a `[standing:<kind>]` entry is listed under ## Rules, steers and notes: use its answer, and record the case with `--by standing:<id>` of that entry.';

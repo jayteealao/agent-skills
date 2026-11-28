@@ -190,7 +190,7 @@ test('a client with Tasks gets a job as a Task, read from disk; a cancel ends th
     const end = Date.now() + 30_000;
     do { g = await rpc('tasks/get', { taskId: t.taskId }); if (g.status === 'completed') break; await new Promise((r) => setTimeout(r, 300)); } while (Date.now() < end);
     assert.equal(g.status, 'completed');
-    assert.equal(g.result.structuredContent.data.op, 'goal check');
+    assert.equal(JSON.parse(g.result.content[0].text).data.op, 'goal check');
 
     // A cancel ends the Task; the job runs on until wf_job stop.
     const long = await rpc('tools/call', { name: 'wf_job', arguments: { op: 'optimize metric-check', slug: 'demo', cmd: 'node -e "setTimeout(() => {}, 60000)"' } });
@@ -199,7 +199,7 @@ test('a client with Tasks gets a job as a Task, read from disk; a cancel ends th
     const job = long.taskId.split('~')[2];
     assert.equal(jobState(p.root, 'demo', job).state, 'running');
     const stop = await rpc('tools/call', { name: 'wf_job', arguments: { op: 'stop', slug: 'demo', job } });
-    assert.equal(stop.structuredContent.data.stopped, true);
+    assert.equal(JSON.parse(stop.content[0].text).data.stopped, true);
     assert.ok(await until(() => { const r = readJob(jobFile(p.root, 'demo', job)); return Number.isInteger(r.runnerPid) && !pidAlive(r.runnerPid); }, 20_000));
 
     // A run wait as a Task: working until an event, then completed with the next call.
@@ -209,7 +209,7 @@ test('a client with Tasks gets a job as a Task, read from disk; a cancel ends th
     appendFileSync(join(p.root, '.ai', 'workflows', 'demo', '.driver-journal.jsonl'), `${JSON.stringify({ run: 'r', seq: 1, event: 'run-end' })}\n`);
     const w2 = await rpc('tasks/get', { taskId: w.taskId });
     assert.equal(w2.status, 'completed');
-    assert.equal(w2.result.structuredContent.data.events[0].event, 'run-end');
+    assert.equal(JSON.parse(w2.result.content[0].text).data.events[0].event, 'run-end');
 
     // A client with no Tasks gets the answer of the call.
     const plain = await rpc('tools/call', { name: 'wf_job', arguments: { op: 'goal check', slug: 'demo', wait: true } }, false);

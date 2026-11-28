@@ -22,7 +22,23 @@ import { parseRequires, stageKeyOf } from './requires-tables.mjs';
 import { agentFix, personFix } from './fix.mjs';
 
 /** The total size of the content that one call returns whole, in bytes. */
-export const REQUIRES_MAX_BYTES = 60 * 1024;
+export const REQUIRES_MAX_BYTES = 16 * 1024;
+
+/**
+ * The stores of a workflow that a call never returns whole: each grows with the run, and each
+ * has a wf read that gives the part a stage needs. The value builds that read.
+ */
+export const STORE_READS = {
+  'decisions.yaml': (r, s, slice) => `wf.mjs decide list ${r} ${s}${slice ? ` --slice ${slice}` : ''}`,
+  'decisions-history.yaml': (r, s) => `wf.mjs decide list ${r} ${s} --all --limit 50`,
+  'findings.yaml': (r, s, slice) => `wf.mjs findings list ${r} ${s} --open${slice ? ` --slice ${slice}` : ''}`,
+  'talk.jsonl': (r, s) => `wf.mjs talk list ${r} ${s} --open`,
+  'steps.jsonl': (r, s, slice) => `wf.mjs step where ${r} ${s} ${slice ?? '<slice>'}`,
+  'brainstorm-board.json': (r, s) => `wf.mjs board digest ${r} ${s}`,
+  'commentary.md': (r, s) => `wf.mjs progress show ${r} ${s}`,
+  '.driver-journal.jsonl': (r, s) => `wf.mjs progress show ${r} ${s}`,
+};
+export const storeRead = (name) => STORE_READS[posix.basename(String(name).replace(/\\/g, '/'))] ?? null;
 
 const bytes = (s) => Buffer.byteLength(String(s ?? ''), 'utf8');
 const RECORD_NAME = /^\d{2}[a-z]?-[^/]+\.md$/;
@@ -194,6 +210,15 @@ export function resolveRequires({ projectRoot, referenceDir, slug, stage, modes 
       continue;
     }
     for (const name of names) {
+      // A store comes back as the wf read of the part that the stage needs, never as its content.
+      const store = storeRead(name);
+      if (store) {
+        const path = join(place.base, name);
+        let size = 0;
+        try { size = statSync(path).size; } catch { /* the read names it all the same */ }
+        artifacts.push({ input: filled.input, name, when: row.when, path, bytes: size, store: true, read: store(quote(projectRoot), slug, sliceName) });
+        continue;
+      }
       const r = readArtifact(place, dir, name, row.sections);
       const entry = { input: filled.input, name, record: place.record, when: row.when, ...(row.sections.length ? { sections: row.sections } : {}), path: r.path, bytes: bytes(r.content), content: r.content };
       if (r.absent?.length) {
@@ -206,16 +231,16 @@ export function resolveRequires({ projectRoot, referenceDir, slug, stage, modes 
   }
 
   // The size guard: the largest artifacts become their outline until the rest fits.
-  const total = artifacts.reduce((n, a) => n + a.bytes, 0);
+  const total = artifacts.reduce((n, a) => n + (a.store ? 0 : a.bytes), 0);
   const outlined = [];
   let kept = total;
-  for (const a of [...artifacts].sort((x, y) => y.bytes - x.bytes)) {
+  for (const a of artifacts.filter((x) => !x.store).sort((x, y) => y.bytes - x.bytes)) {
     if (kept <= maxBytes) break;
     kept -= a.bytes;
     a.outline = a.outlineOf();
     a.read = a.record
       ? `wf.mjs record get ${quote(projectRoot)} ${slug} ${a.name} --section "<heading>"${a.sections?.length ? '' : ' (or --full)'}`
-      : `read ${a.path} with the file-read tool`;
+      : `read the sections you need of ${a.path} by the outline, with the offset and limit of the file-read tool`;
     delete a.content;
     outlined.push(a.name);
   }

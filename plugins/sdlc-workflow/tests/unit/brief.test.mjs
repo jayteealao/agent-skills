@@ -130,7 +130,7 @@ test('absoluteLinks makes a relative link absolute and leaves a URL, an anchor a
 test('wf.mjs brief prints the brief of a real stage reference', () => {
   const f = fixture();
   try {
-    const r = spawnSync(process.execPath, [path.join(pluginRoot, 'scripts', 'wf.mjs'), 'brief', f.root, 'demo', 'implement', 'api', '--json'], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [path.join(pluginRoot, 'scripts', 'wf.mjs'), 'brief', f.root, 'demo', 'implement', 'api', '--full', '--json'], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     const b = JSON.parse(r.stdout);
     assert.match(b.text, /^# Brief: implement demo api\n\nThe decision commands are `node "[^"]+\/skills\/wf\/scripts\/wf\.mjs" decide <verb> /);

@@ -68,7 +68,7 @@ test('an order changed during a slice takes effect at the next slice', async () 
   assert.ok(r.labels.includes('roster:a'), 'the roster is read after the first slice');
   assert.ok(r.logs.some((m) => /roster changed during 'a': .*'b' now runs after c.*the walk is now c → b/.test(m)), r.logs.join('\n'));
   const prompt = r.calls.find((c) => c.label === 'roster:a').prompt;
-  assert.match(prompt, /wf\.mjs" status "\/repo" demo --json/);
+  assert.match(prompt, /wf\.mjs" status "\/repo" demo --full --json/);
 });
 
 test('a slice skipped during the run is not driven', async () => {

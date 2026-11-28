@@ -70,7 +70,7 @@ test('decide add --file records each answer, settles each open question, and dro
       { key: 'db', question: 'Which store?', answer: 'sqlite', by: 'person', stage: 'review', slice: 'slug-wide' },
       { key: 'auth', question: 'Which sign-in?', answer: 'device code', by: 'person', stage: 'review' },
     ]));
-    const r = run(['decide', 'add', f.root, 'demo', '--file', file]);
+    const r = run(['decide', 'add', f.root, 'demo', '--file', file, '--full']);
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /^D-001 \[db\] Which store\? → sqlite \(answer\)/m);
     assert.match(r.stdout, /settled db\nD-002 \[auth\] Which sign-in\? → device code \(answer\)\nsettled auth/);
@@ -98,6 +98,16 @@ test('record get takes a name without .md, names the records when one is missing
     assert.equal(d.status, 0, d.stderr);
     assert.match(d.stdout, /draft 04-plan-api\.md → .*04-plan-api\.md; edit it, then run record put/);
     assert.match(readFileSync(draft, 'utf8'), /^---\n[\s\S]*slug: demo[\s\S]*---\n[\s\S]*Step one\./);
+  } finally { f.done(); }
+});
+
+test('record put refuses a record body given where a draft name goes, and its fix names record draft', () => {
+  const f = fixture();
+  try {
+    const body = run(['record', 'put', f.root, 'demo', '---\nschema: sdlc/v1\n---\n\n# Plan\n\nStep one.\n']);
+    assert.equal(body.status, 1);
+    assert.match(body.stderr, /record draft/);
+    assert.equal(existsSync(path.join(f.dir, '.draft')), false, 'nothing was written');
   } finally { f.done(); }
 });
 

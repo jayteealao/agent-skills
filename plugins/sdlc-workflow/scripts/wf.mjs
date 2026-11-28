@@ -12,8 +12,8 @@
  *   help     [<command>]
  *             the commands, or the forms and the flags of one command (also <command> --help)
  *             Example: wf.mjs help record
- *   describe [--json]
- *             every CLI form, each with one example
+ *   describe [--full] [--json]
+ *             every command form in a line each (--full: every form with its about and one example)
  *             Example: wf.mjs describe
  *   skill-dir
  *             the absolute folder of the wf skill, the `<skill-dir>` of every reference. An agent
@@ -88,8 +88,9 @@
  *   design   next <root> <slug>
  *             the one next action of the design stage of a workflow, from disk
  *             Example: wf.mjs design next . demo --json
- *   design   status <root> <slug>
- *             the open threads, the drift, the last check, the newest round and version, and the next action
+ *   design   status <root> <slug> [--full]
+ *             the open threads, the drift, the last check, the newest round and version, and the next action;
+ *             the first 12 of each list and the count of the rest (--full: every one)
  *             Example: wf.mjs design status . demo
  *   design   doctor <root>
  *             which browser a check uses, whether the server runs, whether the records are linked, the viewports
@@ -244,17 +245,19 @@
  *             the checks of a project: a warn: line for each pre-push command that is in no suite
  *             of the test profile; exit 0
  *             Example: wf.mjs doctor .
- *   setup    <root> [--about "<one line>"] [--ignore] [--json]
+ *   setup    <root> [--about "<one line>"] [--ignore] [--full] [--json]
  *             the first-run setup: the .ai/ tree, the project line, the merge method and the gaps
- *             of ship (--ignore: add .ai/ to .gitignore, after the person said yes)
+ *             of ship (--ignore: add .ai/ to .gitignore, after the person said yes); one line and
+ *             the gaps to close next (--full: every fact)
  *             Example: wf.mjs setup . --about "a CLI for photo backups"
  *   close    <root> <slug> [--reason r] [--note n] [--decline]
  *             close a workflow: the close record and the index fields (--decline: record the
  *             person's no to the close question, so it is not asked again)
  *             Example: wf.mjs close . demo --reason merged
- *   status   <root> [<slug>] [--json]
+ *   status   <root> [<slug>] [--full] [--json]
  *             every workflow with its group and next command; with a slug, its stage files,
- *             slices (with the verify result and the convergence), cost and next routes
+ *             slices (with the verify result and the convergence), cost and next routes; --json
+ *             lists the open slices and counts the closed ones (--full: every slice)
  *             Example: wf.mjs status . demo
  *   status   <root> <slug> --brief [--json]
  *             where the workflow stands, in one block under 2 KB: the stage and the slice, step
@@ -404,15 +407,17 @@
  *             the commit that built a group the person chose to build
  *             Example: wf.mjs report built R-20261127-a1b2c3 --commit HEAD
  *   decide   add <root> <slug> --answer a [--key k] [--question q] [--kind k] [--by b] [--class c] [--replaces D-1,D-2]
- *                [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [--source s] [--json]
+ *                [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [--source s] [--full] [--json]
  *             Example: wf.mjs decide add . demo --key db --question "Which database?" --answer postgres
- *   decide   add <root> <slug> --file <answers.json> [--by b] [--stage s] [--json]
+ *   decide   add <root> <slug> --file <answers.json> [--by b] [--stage s] [--full] [--json]
  *             record a decision; a live entry with the same key and scope is superseded, and
- *             each record that names it gets superseded-decisions.<old id>: <new id>
+ *             each record that names it gets superseded-decisions.<old id>: <new id>. A file
+ *             prints the ids it added, superseded and settled (--full: each entry)
  *             Example: wf.mjs decide add . demo --file .ai/workflows/demo/.draft/answers.json
- *   decide   list <root> <slug> [--packet p] [--slice s] [--files f,g] [--by b] [--kind k[,k2]] [--rules] [--since D-012] [--all] [--json]
- *             the live entries in a scope (--all: every entry; --by standing: the cases that a
- *             standing answer settled). Use it to read what is decided;
+ *   decide   list <root> <slug> [--packet p] [--slice s] [--files f,g] [--by b] [--kind k[,k2]] [--rules] [--since D-012] [--limit n] [--all] [--full] [--json]
+ *             the live entries in a scope (--all: every entry, the history too; --by standing: the
+ *             cases that a standing answer settled), one short line each, the newest that fit
+ *             12,000 characters (--limit n: the newest n; --full: every field). Use it to read what is decided;
  *             use decide answered to test one key before a question is asked
  *             Example: wf.mjs decide list . demo --slice api
  *   decide   end <root> <slug> <id> --reason r [--json]
@@ -521,7 +526,8 @@
  *             the jobs that this actor started)
  *             Example: wf.mjs talk jobs . demo
  *   talk     list <root> <slug> [--thread id] [--after id] [--open] [--full] [--json]
- *             every thread of the run and who holds each resource: the audit of the talk
+ *             every thread of the run and who holds each resource: the audit of the talk, one
+ *             row per thread (--thread id: the messages of that thread; --full: of every thread)
  *             Example: wf.mjs talk list . demo --open
  *   control  stop <root> <slug> [--after current|step|plan|implement|verify|review] [--json]
  *             ask the run of <slug> to stop: after the agent that runs now (current, the
@@ -617,17 +623,20 @@
  *             run the clearing-probe of each open deferral; exit 1 when the next slice needs
  *             an open deferral now (a person task)
  *             Example: wf.mjs defer check . demo --next ui
- *   brief    <root> <slug> <stage> [<slice>] [--json]
+ *   brief    <root> <slug> <stage> [<slice>] [--full] [--json]
  *             the brief of a stage agent: the stage card, the slice and its acceptance criteria,
- *             the plan sections of the stage, and the live decisions in scope
+ *             the plan sections of the stage, and the live decisions in scope: the rules, steers and
+ *             notes within 12,000 characters, the decisions within 10,000, each the newest first
+ *             (--json: the text and what is missing; --full adds each part)
  *             Example: wf.mjs brief . demo implement api
  *   findings add <root> <slug> <found.json> [--source review|audit|pr-bot] [--slice x]
  *                [--dimensions a,b] [--files a,b] [--run id] [--json]
  *             merge the findings of one run into findings.yaml by the merge law; --files (or
  *             affectedFiles of found.json) is the scope: a finding in another file is dropped
  *             Example: wf.mjs findings add . demo .ai/workflows/demo/.draft/found.json --source review --slice api
- *   findings list <root> <slug> [--source s] [--slice x] [--open] [--json]
- *             the entries of the ledger (--open: open, deferred and could-not-fix only)
+ *   findings list <root> <slug> [--source s] [--slice x] [--open] [--full] [--json]
+ *             the entries of the ledger (--open: open, deferred and could-not-fix only), one
+ *             row each: id, severity, status, place, the issue cut to 120 characters (--full: every field)
  *             Example: wf.mjs findings list . demo --open
  *   findings set <root> <slug> <id> <status> [--reason r] [--commit sha] [--decision D-n]
  *             the triage status of one entry; --commit names the commit of a fix step;
@@ -647,7 +656,7 @@
  *             records as Markdown with frontmatter; several names in one call. --section prints
  *             the text under one ## heading, --field one value by a path of record set,
  *             --outline the fields and the ## headings with their sizes, --fields only those
- *             fields. A record over 20 KB prints its outline; --full prints all of it
+ *             fields. A record over 20 KB prints its outline, in --json too; --full prints all of it
  *             Example: wf.mjs record get . demo 04-plan-api --section "Steps"
  *   record   draft <root> <slug> <name> [--json]
  *             write one record as its draft (.draft/<old name>.md) to change its body: edit the
@@ -768,6 +777,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buildBrief } from '../lib/brief.mjs';
+import { clip, compact, fitLines, jsonText } from '../lib/output-budget.mjs';
 import { BOOLEAN_FLAGS } from '../lib/cli-flags.mjs';
 import { SKILL_DIR } from '../lib/skill-dir.mjs';
 import { putChecked } from '../lib/record-put.mjs';
@@ -791,7 +801,7 @@ import { runDesign } from '../lib/design-cli.mjs';
 import { baseCheck, defaultRun, finishShip, mergeCommand, readyGaps, shipFacts } from '../lib/last-mile.mjs';
 import { addScratchWorktree, removeScratchWorktrees, leftoverBranches } from '../lib/scratch-worktree.mjs';
 import { orderReport, orderText, pairOf } from '../lib/slice-files.mjs';
-import { addDecision, answeredBy, applyTidy, decisionLine, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
+import { addDecision, answeredBy, applyTidy, decisionBrief, decisionLine, decisionShort, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
 import { rosterOf } from '../lib/roster-edit.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
 import { addRule, adoptRule, endRule, readRules, ruleCandidates, ruleLine } from '../lib/project-rules.mjs';
@@ -850,7 +860,8 @@ const REFERENCE_ROOT = join(PLUGIN_ROOT, 'skills', 'wf', 'reference');
 
 const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 const wfRoot = workflowsRoot;
-const out = (v) => process.stdout.write(`${typeof v === 'string' ? v : JSON.stringify(v, null, 2)}\n`);
+// JSON goes out lean (no null or empty-string field) and on one line.
+const out = (v) => process.stdout.write(`${typeof v === 'string' ? v : jsonText(v)}\n`);
 
 // A refusal names its fix (lib/fix.mjs), and hintOf prints it as the last lines: `fix.who:`,
 // `fix.do:`, then `fix: <command>` when a command makes the repair.
@@ -1195,6 +1206,38 @@ export function stampOf(type, { slug = '<slug>', slice = null, now = nowIso() } 
 // `--slice slug-wide` is no slice: the entry is scoped to the whole workflow, as in the file form.
 const scopeOf = (opt) => ({ packet: opt.packet, slice: opt.slice && opt.slice !== 'slug-wide' ? opt.slice : undefined, files: opt.files });
 
+/** The roster states of a slice that is no longer worked on. */
+const CLOSED_SLICES = new Set(['complete', 'completed', 'skipped', 'dropped', 'done']);
+
+/**
+ * The default JSON of `status <slug>`: the count of the slices by roster state, and the rows of
+ * the open slices only. `--full` gives the row of every slice.
+ */
+function statusSummary(s) {
+  if (!Array.isArray(s?.slices)) return s;
+  const counts = {};
+  for (const r of s.slices) { const k = r.roster ?? 'none'; counts[k] = (counts[k] ?? 0) + 1; }
+  const open = s.slices.filter((r) => !CLOSED_SLICES.has(String(r.roster ?? '')));
+  return { ...s, sliceCounts: counts, slices: open, ...(open.length < s.slices.length ? { slicesNote: `${s.slices.length - open.length} closed slices are counted, not listed: status --full lists every slice` } : {}) };
+}
+
+/** The characters of a default `decide list`: the newest entries that fit. */
+export const DECIDE_LIST_BUDGET = 12_000;
+
+/** The ids that a `decide add --file` added, superseded and settled. */
+function addedSummary(rows) {
+  return { added: rows.map((r) => r.entry.id), superseded: rows.flatMap((r) => r.superseded), settled: rows.filter((r) => r.settled).map((r) => r.entry.key) };
+}
+
+/** Ids that follow each other as `D-012..D-056 (45)`, else the list. */
+function idRun(ids) {
+  const n = (id) => Number(String(id).replace(/\D/g, ''));
+  if (ids.length > 2 && ids.every((id, i) => !i || n(id) === n(ids[i - 1]) + 1)) return `${ids[0]}..${ids.at(-1)} (${ids.length})`;
+  return ids.length > 2 ? `${ids.join(', ')} (${ids.length})` : ids.join(', ');
+}
+
+const addedText = (sum) => [`added ${idRun(sum.added)}`, ...(sum.superseded.length ? [`superseded ${idRun(sum.superseded)}`] : []), ...(sum.settled.length ? [`settled ${sum.settled.join(', ')}`] : [])].join('; ');
+
 
 // The running agent that waits: the newest agent-start of the journal for the stage and the
 // slice. The waiting line takes its run and its seq, so a watch that emits from a seq sends it.
@@ -1225,7 +1268,9 @@ export function runDecide(pos, opt) {
         const list = Array.isArray(doc) ? doc : doc.answers ?? doc.decisions ?? [];
         if (!list.length) throw redo(`decide add: ${opt.file} holds no answers`, 'Write the answers into the file as a JSON array, or give one answer with --answer, then run decide add again.');
         const rows = list.map((a) => decideAdd(dir, a, { by: opt.by ?? null, stage: opt.stage ?? null, kind: opt.kind ?? null, cls: opt.class ?? null }));
-        out(opt.json ? rows : rows.flatMap((r) => [decisionLine(r.entry), ...r.superseded.map((id) => `supersedes ${id}`), ...(r.settled ? [`settled ${r.entry.key}`] : [])]).join('\n'));
+        // What changed, not the store: the ids added, superseded and settled (--full: each entry).
+        if (opt.full) out(opt.json ? rows : rows.flatMap((r) => [decisionLine(r.entry), ...r.superseded.map((id) => `supersedes ${id}`), ...(r.settled ? [`settled ${r.entry.key}`] : [])]).join('\n'));
+        else { const sum = addedSummary(rows); out(opt.json ? compact(sum) : addedText(sum)); }
         return 0;
       }
       refuseNoteToDoneSlice(dir, { kind: opt.kind, slice: opt.slice });
@@ -1238,11 +1283,11 @@ export function runDecide(pos, opt) {
       // Each record that names a superseded entry gets a marker that names the new one.
       const marked = markSuperseded(dir, r.superseded, r.entry.id);
       const settled = !['steer', 'note', 'settled'].includes(r.entry.kind) && settleQuestion(dir, r.entry.key);
-      out(opt.json ? { ...r, marked, settled } : [decisionLine(r.entry), ...r.superseded.map((id) => `supersedes ${id}`), ...marked.map((n) => `marked ${n}`), ...(settled ? [`settled ${r.entry.key}`] : [])].join('\n'));
+      out(opt.json ? (opt.full ? { ...r, marked, settled } : compact({ id: r.entry.id, key: r.entry.key, superseded: r.superseded, marked, settled: Boolean(settled) })) : [decisionLine(r.entry), ...r.superseded.map((id) => `supersedes ${id}`), ...marked.map((n) => `marked ${n}`), ...(settled ? [`settled ${r.entry.key}`] : [])].join('\n'));
       return 0;
     }
     case 'list': {
-      const all = decisionsOf(dir);
+      const all = decisionsOf(dir, { all: Boolean(opt.all) });
       let rows = opt.all ? all : liveDecisions(all, scopeOf(opt), { by: opt.by, kind: opt.kind });
       // --rules: the standing rules of the project come first, so one command gives an agent
       // every rule that binds it.
@@ -1254,8 +1299,25 @@ export function runDecide(pos, opt) {
         rows = rows.filter((e) => num(e.id) > num(opt.since));
         rules = mark ? rules.filter((r) => String(r.at ?? '') > String(mark)) : [];
       }
-      if (opt.json) { out(opt.rules ? { rules, decisions: rows } : rows); return 0; }
-      const lines = [...rules.map((r) => `RULE ${ruleLine(r)} (project rule)`), ...rows.map(decisionLine)];
+      // --limit n: the newest n entries.
+      let dropped = 0;
+      const limit = opt.limit !== undefined ? Math.max(0, Number(opt.limit) || 0) : null;
+      if (limit !== null && rows.length > limit) { dropped = rows.length - limit; rows = rows.slice(rows.length - limit); }
+      // The default is a short line (or a short entry) each, the newest that fit the budget;
+      // --full gives every field of every entry.
+      if (!opt.full) {
+        const fit = fitLines(rows.map((e) => (opt.json ? JSON.stringify(decisionBrief(e)) : decisionShort(e))), DECIDE_LIST_BUDGET, { fromEnd: true });
+        dropped += fit.more;
+        rows = rows.slice(fit.more);
+      }
+      const tell = `${dropped} older entries not shown: narrow with --slice, --kind or --since <id>, page with --limit n, or read every field with --full`;
+      if (opt.json) {
+        if (dropped) process.stderr.write(`wf.mjs: ${tell}\n`);
+        const list = opt.full ? rows : rows.map(decisionBrief);
+        out(opt.rules ? { rules, decisions: list } : list);
+        return 0;
+      }
+      const lines = [...rules.map((r) => `RULE ${ruleLine(r)} (project rule)`), ...(dropped ? [tell] : []), ...rows.map(opt.full ? decisionLine : decisionShort)];
       out(lines.length ? lines.join('\n') : opt.since ? `no entries after ${opt.since}` : 'no decisions');
       return 0;
     }
@@ -1676,7 +1738,9 @@ export function runFindings(pos, opt) {
     }
     case 'list': {
       const rows = ledger.findings.filter((f) => (!source || f.source === source) && (opt.slice == null || f.slice === opt.slice) && (!opt.open || OPEN_STATUSES.has(f.status)));
-      out(opt.json ? rows : rows.length ? rows.map((f) => `${f.id} ${f.severity} ${f.status}${f.file ? ` ${f.file}${f.line ? `:${f.line}` : ''}` : ''}: ${f.issue}`).join('\n') : 'no findings');
+      // A compact row each: the evidence, the fix and the history only with --full.
+      const short = (f) => compact({ id: f.id, severity: f.severity, status: f.status, at: f.file ? `${f.file}${f.line ? `:${f.line}` : ''}` : null, issue: clip(f.issue, 120), slice: f.slice, source: f.source, commit: f.commit });
+      out(opt.json ? (opt.full ? rows : rows.map(short)) : rows.length ? rows.map((f) => `${f.id} ${f.severity} ${f.status}${f.file ? ` ${f.file}${f.line ? `:${f.line}` : ''}` : ''}: ${opt.full ? f.issue : clip(f.issue, 120)}`).join('\n') : 'no findings');
       return 0;
     }
     case 'set': {
@@ -1696,7 +1760,7 @@ export function runFindings(pos, opt) {
         writeLedger(dir, now);
         return entry;
       });
-      out(opt.json ? e : `${e.id} ${e.status}`);
+      out(opt.json ? (opt.full ? e : compact({ id: e.id, status: e.status, commit: e.commit })) : `${e.id} ${e.status}`);
       return 0;
     }
     case 'table': {
@@ -1757,6 +1821,13 @@ function runRecord(pos, opt) {
       const local = join(localWorkflowsRoot(resolve(root)), slug);
       const homes = local === dir ? [dir] : [dir, local];
       const named = (p) => basename(p);
+      // A positional names a draft (04-plan-api.md) or the path of one, never the content itself.
+      const notName = rest.find((p) => /[\r\n]/.test(p) || p.length > 240 || (/\s|^---/.test(basename(p)) && !existsSync(resolve(p))));
+      if (notName !== undefined) {
+        throw redo(`record put: ${JSON.stringify(notName.length > 60 ? `${notName.slice(0, 60)}…` : notName)} is no record name: put takes the names of drafts, not their content`,
+          'Write the content to the draft with record draft (or the file-write tool, at the path that record draft prints), then run record put with the record name. A tool call takes the content inline: wf_run { "op": "record put", "records": { "<name>.md": "<the whole record>" } }.',
+          `wf.mjs record draft ${word(root)} ${word(slug)} <name>`);
+      }
       const drafts = rest.length
         // A named draft that was put already is in .draft/.put/ until the stage ends: put it again.
         ? rest.map((p) => (existsSync(resolve(p)) ? resolve(p) : homes.map((h) => draftPath(h, p)).find(existsSync) ?? homes.map((h) => keptPath(h, p)).find(existsSync) ?? draftPath(dir, p)))
@@ -1777,7 +1848,7 @@ function runRecord(pos, opt) {
       if (!rest.length) throw usage('record get: <name> is required');
       // Several names read in one call; --fields a,b prints only those frontmatter fields.
       // --section, --field and --outline read one part; a record over 20 KB prints its outline
-      // unless --full (or --json) asks for all of it.
+      // unless --full asks for all of it.
       const keys = opt.fields ? String(opt.fields).split(',').map((k) => k.trim()).filter(Boolean) : null;
       const docs = rest.map((name) => {
         const n = resolveRecord(dir, name, 'record get');
@@ -1794,7 +1865,13 @@ function runRecord(pos, opt) {
         return keys ? pick(d.doc.frontmatter ?? {}, keys) : d.doc;
       };
       const many = rest.length > 1;
-      if (opt.json) process.stdout.write(`${JSON.stringify(many ? Object.fromEntries(found.map((d) => [d.n, part(d)])) : found[0] ? part(found[0]) : null, null, 2)}\n`);
+      // A whole record over 20 KB comes back as its outline in JSON too, with the read of each part.
+      const whole = (d) => !opt.outline && opt.section === undefined && opt.field === undefined && !keys;
+      const jsonPart = (d) => (whole(d) && !opt.full && Buffer.byteLength(docText(d.doc), 'utf8') > BIG_RECORD
+        ? { outline: outlineOf(d.doc), truncated: true, read: `record get ${word(root)} ${word(slug)} ${d.n} --section "<heading>" (or --field <path>, or --full)` }
+        : part(d));
+      // A record comes back as it is, its null and empty fields too: a reader writes it back with record put.
+      if (opt.json) process.stdout.write(`${JSON.stringify(many ? Object.fromEntries(found.map((d) => [d.n, jsonPart(d)])) : found[0] ? jsonPart(found[0]) : null)}\n`);
       else {
         for (const d of found) {
           if (many) process.stdout.write(`==> ${d.n} <==\n`);
@@ -1887,7 +1964,9 @@ function runRecord(pos, opt) {
       if (!name || !fields.length) throw usage(`record set: <name> <key=value>... are required. The forms are: ${PATH_FORMS}`);
       const n = resolveRecord(dir, name, 'record set');
       const r = setRecordPaths(dir, n, fields, { slug });
-      out(opt.json ? r.frontmatter : `set ${r.keys.join(', ')} in ${n}`);
+      // The values of the paths it set, not the whole frontmatter (--full).
+      const after = () => Object.fromEntries(r.keys.map((k) => { try { return [k, getPath(r.frontmatter, k) ?? null]; } catch { return [k, null]; } }));
+      out(opt.json ? (opt.full ? r.frontmatter : { name: n, set: after() }) : `set ${r.keys.join(', ')} in ${n}`);
       return 0;
     }
     case 'edit': {
@@ -2572,6 +2651,28 @@ export function describeAll() {
   return { cli: headerBlocks(fileURLToPath(import.meta.url)).map(entry) };
 }
 
+/** The default describe: each command form as its words and a one-line about; help <command> gives the form. */
+export function describeShort(d = describeAll()) {
+  // The verbs of a form: the plain words after the command, up to the first argument.
+  const verbsOf = (form) => {
+    const out = [];
+    for (const t of form.trim().split(/\s+/).slice(1)) {
+      const m = /^<?([a-z][a-z-]*(\|[a-z][a-z-]*)*)>?$/.exec(t);
+      if (!m || (t.startsWith('<') && !t.includes('|'))) break;
+      out.push(...m[1].split('|'));
+      break;
+    }
+    return out;
+  };
+  const rows = new Map();
+  for (const e of d.cli) {
+    const row = rows.get(e.name) ?? { command: e.name, verbs: [], about: clip(String(e.about).split(/(?<=[.;])\s/)[0], 70) };
+    for (const v of verbsOf(e.form)) if (!row.verbs.includes(v)) row.verbs.push(v);
+    rows.set(e.name, row);
+  }
+  return [...rows.values()];
+}
+
 function describeText(d) {
   const block = (e) => [e.form, `    ${e.about}`, ...(e.example ? [`    Example: ${e.example}`] : [])].join('\n');
   return [
@@ -2717,7 +2818,12 @@ async function runMain(cmd, pos, opt) {
       case 'skill-dir': out(SKILL_DIR); return 0;
       case 'describe': {
         const d = describeAll();
-        out(opt.json ? d : describeText(d));
+        // The default is the commands and a line each; --full gives every form with its example.
+        if (opt.full) out(opt.json ? d : describeText(d));
+        else {
+          const rows = describeShort(d);
+          out(opt.json ? { commands: rows, help: 'wf.mjs help <command> gives the forms and flags of one command' } : ['wf.mjs <command> ...: help <command> gives the forms and flags of one; describe --full gives every form', ...rows.map((r) => `${r.command}${r.verbs.length ? ` <${r.verbs.join("|")}>` : ""}: ${r.about}`)].join('\n'));
+        }
         return 0;
       }
       case 'gh': return runGh(pos, opt);
@@ -2757,7 +2863,15 @@ async function runMain(cmd, pos, opt) {
         const [root] = pos;
         if (!root) throw usage('setup: <root> is required');
         const r = setupProject(resolve(root), { about: opt.about ?? null, ignore: Boolean(opt.ignore) });
-        if (opt.json) { out(r); return 0; }
+        const suiteNames = Object.keys(r.profile).filter((k) => r.profile[k]?.command);
+        // The default is one line and the gaps to close next; --full gives every fact.
+        const next = r.gaps.map((g) => g.task);
+        const inGit = r.ignored === true ? `ignored${r.ignoreAdded ? ' (added to .gitignore)' : ''}` : r.ignored === false ? 'tracked' : 'not a git repo';
+        if (opt.json) { out(opt.full ? r : { ok: true, created: Boolean(r.created), config: r.config, suites: suiteNames, budget: Boolean(budgetLine(r.profile)), merge: r.facts.method ?? null, ignored: r.ignored, gaps: next }); return 0; }
+        if (!opt.full) {
+          out([`${r.created ? 'created' : 'kept'} .ai/ and ${r.config}; test profile: ${suiteNames.join(', ') || 'none'}; budget: ${budgetLine(r.profile) ? 'chosen' : 'not chosen'}; merge: ${r.facts.method ?? 'none'}; .ai/ in git: ${inGit}`, ...next.map((t) => `gap: ${t}`)].join('\n'));
+          return 0;
+        }
         const lines = [`${r.created ? 'created' : 'kept'} .ai/ and ${r.config}`];
         lines.push(`about: ${r.project.about ?? '(no line yet)'}`);
         const suites = Object.keys(r.profile).filter((k) => r.profile[k]?.command);
@@ -2788,7 +2902,7 @@ async function runMain(cmd, pos, opt) {
           return b.error ? 1 : 0;
         }
         const s = await statusOf(resolve(root), slug ?? null);
-        out(opt.json ? s : statusText(s));
+        out(opt.json ? (opt.full ? s : statusSummary(s)) : statusText(s));
         return s.error ? 1 : 0;
       }
       case 'target': {
@@ -3064,7 +3178,8 @@ async function runMain(cmd, pos, opt) {
         const [root, slug, stage, slice] = pos;
         if (!root || !slug || !stage) throw usage('brief: <root> <slug> <stage> are required');
         const b = buildBrief({ projectRoot: resolve(root), referenceRoot: REFERENCE_ROOT, slug, stage, slice: slice ?? null, wfCli: join(PLUGIN_ROOT, 'skills', 'wf', 'scripts', 'wf.mjs') });
-        if (opt.json) out(b); else process.stdout.write(b.text);
+        // The JSON is the text and what is missing; --full adds each part on its own.
+        if (opt.json) out(opt.full ? b : { text: b.text, missing: b.missing }); else process.stdout.write(b.text);
         return 0;
       }
       case 'inbox': {

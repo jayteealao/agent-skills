@@ -1,6 +1,7 @@
 // The forms of `wf.mjs talk`: the talk of a run (lib/talk.mjs) and its long commands (lib/jobs.mjs).
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { clip, compact } from './output-budget.mjs';
 import { answeredBy, decisionLine, decisionsOf } from './decisions.mjs';
 import { heldQuestions } from './decide-wait.mjs';
 import { agentFix, refuse } from './fix.mjs';
@@ -248,12 +249,21 @@ export function runTalk(pos, opt, { out, journal = () => {}, command = [] } = {}
     case 'list': {
       const events = readTalk(dir);
       const held = resourcesOf(readTalk(claimDir));
-      if (opt.json) { out({ threads: threadsOf(events, { open: Boolean(opt.open) }), resources: held, cursor: cursorOf(events) }); return 0; }
       let threads = threadsOf(events, { open: Boolean(opt.open) });
       if (opt.thread) threads = threads.filter((t) => t.some((m) => m.id === opt.thread));
       if (opt.after) threads = threads.filter((t) => t.some((m) => num(m.id) > num(opt.after)));
+      // The default is one row per thread; --thread gives the messages of that thread, --full of every thread.
+      const whole = Boolean(opt.full || opt.thread);
+      const row = (t) => ({ id: t[0].id, by: t[0].by, to: t[0].to ?? [], kind: t[0].kind, open: !t[0].closed, replies: t.length - 1, text: clip(t[0].text, 120) });
+      if (opt.json) {
+        const busy = held.filter((r) => r.holder || r.waiting.length);
+        out(compact({ threads: whole ? threads : threads.map(row), resources: whole ? held : busy, cursor: cursorOf(events) }));
+        return 0;
+      }
       const posts = messagesOf(events);
-      const lines = threads.flatMap((t) => t.map((m) => `${'  '.repeat(m.depth)}${messageLine(m, { full: Boolean(opt.full) })}${m.depth === 0 && posts.get(m.id).readBy.length ? ` (read by ${posts.get(m.id).readBy.join(', ')})` : ''}`));
+      const lines = whole
+        ? threads.flatMap((t) => t.map((m) => `${'  '.repeat(m.depth)}${messageLine(m, { full: Boolean(opt.full) })}${m.depth === 0 && posts.get(m.id).readBy.length ? ` (read by ${posts.get(m.id).readBy.join(', ')})` : ''}`))
+        : threads.map((t) => { const r = row(t); return `${r.id} ${r.by} → ${r.to.join(', ')}${r.kind && r.kind !== 'info' ? ` [${r.kind}]` : ''} ${r.open ? 'open' : 'closed'}${r.replies ? `, ${r.replies} repl${r.replies === 1 ? 'y' : 'ies'}` : ''}: ${r.text}`; });
       const res = held.filter((r) => r.holder || r.waiting.length).map(resourceLine);
       out([...(lines.length ? lines : ['no messages']), ...(res.length ? ['resources:', ...res.map((l) => `  ${l}`)] : [])].join('\n'));
       return 0;

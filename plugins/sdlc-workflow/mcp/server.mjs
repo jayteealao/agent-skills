@@ -17,12 +17,11 @@ const VERSION = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'package.json'), 'utf8
 const MODERN = '2026-07-28';
 export const TASKS = 'io.modelcontextprotocol/tasks';
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'];
-const TEXT_LIMIT = 40_000;
 // The call sheet: which tool fits which job, and the calls that agents make most, in their exact
 // form. Claude Code loads it at the start of every session, also when the tools are deferred, and
 // cuts it at 4,096 characters (tests/unit/mcp-ops.test.mjs). wf_query help holds the rest.
 export const INSTRUCTIONS = [
-  'The wf tools run /wf: use them, not a shell call of wf.mjs. An op is the words of the CLI ("step done"); a tool also takes its last words ("done"). Each result has `next`: the calls to make after it. A write of records or steps returns `after`, the state it changed: it needs no read back.',
+  'The wf tools run /wf: use them, not a shell call of wf.mjs. An op is the words of the CLI ("step done"); a tool also takes its last words ("done"). Each result has `next`: the calls to make after it. A write of records or steps returns `after`, the state it changed: it needs no read back. A read gives a summary; `full: true` gives all of it. A result over 12,000 characters comes in pages: its `next` reads the next one.',
   'Start: wf_context { "slug", "stage" } gives the brief and its ready calls; wf_context { "argv": ["<word>", …] } runs the /wf words.',
   'Read, several in one call: wf_read { "slug", "items": [{ "op": "record get", "name": ["index", "03-slice"] }, { "op": "decide list" }, { "op": "findings list", "open": true }] }. Read with code: wf_query { "slug", "code": "return wf.findings.list().filter((f) => f.severity === \'HIGH\')" }; wf.help(\'findings\') lists the functions.',
   'Write records: wf_run { "op": "record set", "slug", "name": "03-slice", "path": ["slices[s4].status=in-progress", "slices[s5].status=in-progress"] } (several paths, one call); wf_run { "op": "slice drop", "slug", "slice", "reason" }; wf_run { "op": "findings set", "slug", "id", "status", "commit" }; wf_run { "slug", "code": "…" } makes several writes with code.',
@@ -38,22 +37,61 @@ const root = () => resolveProjectRoot(process.env.CLAUDE_PROJECT_DIR || process.
 const log = (...a) => process.stderr.write(`wf-mcp: ${a.join(' ')}\n`);
 const send = (o) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...o })}\n`);
 
-/** The tool result: the same JSON as text and as structured content, cut at the text limit. */
-export function toolResult(r) {
-  let text = JSON.stringify(r);
-  let structured = r;
-  if (text.length > TEXT_LIMIT) {
-    // The start of the data stays: text as it is, an object as the start of its JSON text.
-    // Quotes in the cut text are escaped again in the result, so the cut shrinks until it fits.
-    const body = typeof r.data === 'string' ? r.data : JSON.stringify(r.data, null, 1);
-    const said = `the result had ${text.length} characters, so data is the start of it as text; ask for less (a section, a field, a filter, or help of one command)`;
-    for (let n = TEXT_LIMIT - 2000; ; n = Math.floor(n * 0.8)) {
-      structured = { ...r, data: `${body.slice(0, n)}\n…`, truncated: true, warnings: [...(r.warnings ?? []), said] };
-      text = JSON.stringify(structured);
-      if (text.length <= TEXT_LIMIT || n < 1000) break;
-    }
+/** The most characters of one result; a larger one comes in pages. */
+export const PAGE_LIMIT = 12_000;
+/** The argument of a call that asks for a later page: the index of the first item, or of the first character. */
+export const PAGE_ARG = 'pageFrom';
+
+/**
+ * One page of a result over PAGE_LIMIT characters. A list (the data, or the largest list of the
+ * data) gives the items that fit from `pageFrom`; anything else gives its text from that
+ * character, cut at a line end. `page` says how many there are, and `next` is the same call for
+ * the next page. `call` is `{ name, args }` of the tool call, or null for a Task.
+ */
+export function pageOf(r, call = null) {
+  if (JSON.stringify(r).length <= PAGE_LIMIT) return r;
+  const from = Math.max(0, Math.floor(Number(call?.args?.[PAGE_ARG]) || 0));
+  const again = (to) => (call ? [{ tool: call.name, arguments: { ...call.args, [PAGE_ARG]: to }, why: 'the next page of this result' }] : []);
+  const said = (what) => `the result is larger than ${PAGE_LIMIT} characters, so it comes in pages: this is ${what}; ask for less (a filter, a section, --limit) or call next for the next page`;
+  // The list to page: the data itself, or its largest list field.
+  let key = null;
+  let list = Array.isArray(r.data) ? r.data : null;
+  if (!list && r.data && typeof r.data === 'object') {
+    const big = Object.entries(r.data).filter(([, v]) => Array.isArray(v) && v.length).sort((a, b) => JSON.stringify(b[1]).length - JSON.stringify(a[1]).length)[0];
+    if (big) [key, list] = big;
   }
-  return { content: [{ type: 'text', text }], structuredContent: structured, isError: !r.ok };
+  const withData = (data, page, to, count, what) => ({ ...r, data, page, warnings: [...(r.warnings ?? []), said(what)], next: to < count ? again(to) : r.next ?? [] });
+  if (list && from < list.length) {
+    const build = (items) => (key === null ? items : { ...r.data, [key]: items });
+    const pageTo = (to) => withData(build(list.slice(from, to)), { of: key ? `data.${key}` : 'data', count: list.length, from, to }, to, list.length,
+      `items ${from + 1} to ${to} of ${list.length}${key ? ` of data.${key}` : ''}`);
+    let to = from;
+    while (to < list.length && JSON.stringify(pageTo(to + 1)).length <= PAGE_LIMIT) to += 1;
+    if (to > from) return pageTo(to);
+  }
+  // Text: the data as it is, or its JSON text, from the character `from`, cut at a line end.
+  const body = typeof r.data === 'string' ? r.data : JSON.stringify(r.data, null, 1);
+  let n = PAGE_LIMIT - 1500;
+  let to;
+  let out;
+  for (;; n = Math.floor(n * 0.8)) {
+    to = Math.min(body.length, from + n);
+    const nl = body.lastIndexOf('\n', to);
+    if (to < body.length && nl > from) to = nl + 1;
+    out = withData(body.slice(from, to), { of: 'characters', count: body.length, from, to }, to, body.length, `characters ${from} to ${to} of ${body.length}`);
+    if (JSON.stringify(out).length <= PAGE_LIMIT || n < 1000) break;
+  }
+  return out;
+}
+
+/**
+ * The tool result: the JSON as text, in pages over PAGE_LIMIT. The tools declare no output
+ * schema, so the spec asks for no structured content (MCP 2025-06-18, "Structured Content":
+ * a server SHOULD send the same JSON as text too). A client that shows both to the model would
+ * read each result twice, so only the text goes out.
+ */
+export function toolResult(r, call = null) {
+  return { content: [{ type: 'text', text: JSON.stringify(pageOf(r, call)) }], isError: !r.ok };
 }
 
 /** The view of a Task: its state now, and the result of the call at its end. */
@@ -89,9 +127,12 @@ export async function handle(m) {
         const tasks = modern && meta['io.modelcontextprotocol/clientCapabilities']?.extensions?.[TASKS] !== undefined;
         // Who calls, from the row that the PreToolUse hook wrote for this call (lib/mcp-callers.mjs).
         const identity = takeCaller(meta['claudecode/toolUseId']);
-        const r = await callTool(name, m.params?.arguments ?? {}, { root: root(), tasks, caller: callerOf(identity), identity });
+        // A later page runs the same call: the page argument is the server's, not the operation's.
+        const args = m.params?.arguments ?? {};
+        const { [PAGE_ARG]: _page, ...opArgs } = args;
+        const r = await callTool(name, opArgs, { root: root(), tasks, caller: callerOf(identity), identity });
         if (r.task) return ok({ ...taskView(r.task, root()), ...(modern ? { resultType: 'task' } : {}) });
-        return ok(toolResult(r));
+        return ok(toolResult(r, { name, args }));
       } catch (e) {
         log('call failed', name, e.stack ?? e.message);
         return ok(toolResult({ ok: false, error: { message: e.message, who: 'person', fix: 'Report this error: it is a defect of the wf server.' } }));

@@ -1861,7 +1861,7 @@ async function orient() {
     `0a. Run ${wf(`${WF_CMD} worktree leftovers "${projectRoot}" ${slug} --json`)} and return its \`branches\` list as ` +
     `leftoverBranches, exactly as printed (an empty list when it is empty).\n` +
     `0. Run ${wf(`${WF_CMD} status "${projectRoot}" ${slug} --json`)} first. It reads the records in code: the stage ` +
-    `files of each slice, the roster status, the verify result and the convergence of each slice (slices[]), the ` +
+    `files of each slice, the roster status, the verify result and the convergence of each open slice (slices[]; sliceCounts counts the closed ones), the ` +
     `run record and the next command. Use its values where a step below names the same ` +
     `fact, and read a record only for a fact that the output lacks. Read a record with ${wf(`${REC('get')} <name>`)} ` +
     `(exit 1 = the record is absent), and list the records with ${wf(`${REC('list')}`)}. A record name such as ` +
@@ -3053,7 +3053,7 @@ const ROSTER_NOW = {
 async function rosterNow(afterSlice) {
   return await spawnAgent(
     `ROSTER RE-READ for slug '${slug}', after slice '${afterSlice}'. READ-ONLY — write, edit and commit nothing.\n\n` +
-    `1. Run ${wf(`${WF_CMD} status "${projectRoot}" ${slug} --json`)} once. Return its slices[] in the order of the ` +
+    `1. Run ${wf(`${WF_CMD} status "${projectRoot}" ${slug} --full --json`)} once. Return its slices[] in the order of the ` +
     `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt } with the values ` +
     `copied as they are. Do not reorder, add or leave out an entry. When the command fails, return { slices: [] }.\n` +
     `2. Run ${wf(`${WF_CMD} talk read "${projectRoot}" ${slug} --as driver --issues --open --json`)} once. Return its ` +

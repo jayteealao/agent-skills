@@ -89,7 +89,7 @@ test('a record over 20 KB prints its outline and the read forms, and --full prin
     assert.doesNotMatch(plain.stdout, /x{200}/);
     const full = run(['record', 'get', f.root, 'demo', '04-plan-api', '--full']);
     assert.match(full.stdout, /^---\n[\s\S]*x{200}[\s\S]*## End\n\ndone\n$/);
-    assert.match(JSON.parse(run(['record', 'get', f.root, 'demo', '04-plan-api', '--json']).stdout).body, /x{200}/);
+    assert.match(JSON.parse(run(['record', 'get', f.root, 'demo', '04-plan-api', '--full', '--json']).stdout).body, /x{200}/);
     assert.equal(run(['record', 'get', f.root, 'demo', '04-plan-api', '--section', 'End']).stdout, 'done\n');
   } finally { f.done(); }
 });

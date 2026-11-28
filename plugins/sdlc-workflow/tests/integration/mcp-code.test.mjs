@@ -35,7 +35,7 @@ function server(root, home) {
   });
   let id = 0;
   const rpc = (method, params = {}) => new Promise((ok) => { id += 1; waiting.set(id, ok); p.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`); });
-  const call = async (name, args) => (await rpc('tools/call', { name, arguments: args })).result.structuredContent;
+  const call = async (name, args) => JSON.parse((await rpc('tools/call', { name, arguments: args })).result.content[0].text);
   return { rpc, call, stop: () => p.kill() };
 }
 

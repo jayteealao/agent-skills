@@ -200,7 +200,7 @@ test('a gate stop and a question stop are not failures; two fail stops ask for a
     ok(f.cli(['stop', f.root, 'demo', 'api', '--kind', 'question', '--reason', 'ask the person']));
     let w = f.where();
     assert.deepEqual([w.hardStops, w.splitQuestion, w.stops.gate, w.stops.question], [0, false, 1, 1]);
-    assert.equal(w.current, null);
+    assert.equal(w.current, undefined, 'no running step: the JSON drops the null field');
     assert.deepEqual([w.stopped.n, w.stopped.kind], [1, 'question']);
     assert.match(f.cli(['where', f.root, 'demo', 'api']).stdout, /step 1 stopped \(question\): ask the person/);
     ok(f.cli(['stop', f.root, 'demo', 'api', '--reason', 'tests fail']));

@@ -79,7 +79,9 @@ export function commandOf(op, fields = {}, root = null) {
     if (f[k] !== undefined && !known.has(k)) { warnings.push(`${op} takes no ${k}: it ran without it`); delete f[k]; }
   }
   if (o.positionals.some((p) => p.name === 'root') && f.root === undefined) f.root = root;
-  // A sibling script prints JSON with no flag; wf.mjs does with --json.
+  // A sibling script prints JSON with no flag; wf.mjs does with --json. The JSON of a read is its
+  // summary, as the text is (`full: true` asks for the whole), so the call gets data, not text,
+  // at the size of the text.
   const sibling = SIBLINGS.includes(o.words[0]);
   const json = sibling || o.flags.some((x) => x.name === 'json');
   if (!sibling && json && f.json === undefined) f.json = true;
@@ -89,7 +91,7 @@ export function commandOf(op, fields = {}, root = null) {
 }
 
 /** The fields that a call may carry as context: an op without them runs without them. */
-const HARMLESS = ['slug', 'json'];
+const HARMLESS = ['slug', 'json', 'full'];
 
 /** The distance of two names, for the closest field (a typo or a near name). */
 function distance(a, b) {
