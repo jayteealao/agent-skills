@@ -5,7 +5,7 @@ A `/wf orchestrate` run uses agents of more than one vendor. [../orchestrate.md]
 ## Who chooses
 
 - **The person chooses the lead.** The model of the lead is the model of the session. The plugin never changes it.
-- **The person says which agents the run may use.** The lead asks once, with the roster, and records the answer with `wf_person { "op": "orchestrate agents" }` (CLI: `orchestrate.mjs agents allow`).
+- **The person says which agents the run may use.** The lead asks once, with the roster, and the main session records the answer with `wf_person { "op": "orchestrate agents" }` (CLI: `orchestrate.mjs agents allow`).
 - **The lead chooses among them.** For each role, pick an allowed agent that meets the tier of the role. Record the pick and its reason with `decide add --by delegate`.
 - **The script refuses** a Fable-class or Mythos-class model for any agent, a model below the tier of the role, a model that has no tier, and a model that only judges in a role that builds.
 

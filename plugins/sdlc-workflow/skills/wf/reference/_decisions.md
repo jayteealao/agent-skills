@@ -51,7 +51,7 @@ The kind of a common word:
 | Wait for the answer to a held question | `<wf> decide wait "<projectRoot>" <slug> --key k[,k2] --stage <stage> [--slice s]`: one call blocks for 4 minutes at most, so give the shell call a timeout of 5 minutes. It prints the answer, or `still waiting` (run it again at once). The wait has no limit |
 | Record an answer | `<wf> decide add "<projectRoot>" <slug> --key k --question "<q>" --answer "<a>" --stage <stage> [--slice s] [--files f,g] [--rewrote f,g]` |
 | Record several answers in one call | `<wf> decide add "<projectRoot>" <slug> --file <answers.json>`: a JSON list of `{ key, question, answer, by, stage, slice }` |
-| Record standing steer | `<wf> decide add "<projectRoot>" <slug> --kind steer --answer "<exact words>" [--slice s] [--replaces D-012]` |
+| Record standing steer | `wf_person { "op": "decide add", "slug": "<slug>", "kind": "steer", "by": "person", "answer": "<exact words>" }` (CLI: `<wf> decide add "<projectRoot>" <slug> --kind steer --by person --answer "<exact words>" [--slice s] [--replaces D-012]`) |
 | The rules, steers and notes of one slice | `<wf> decide list "<projectRoot>" <slug> --kind steer,note --slice <slice> --rules` |
 | Only the entries after one that you read | `<wf> decide list "<projectRoot>" <slug> --kind steer,note --slice <slice> --rules --since D-012` |
 | Leave a hand-off for another slice | `<wf> talk post "<projectRoot>" <slug> --as <stage>:<slice> --to <the slice it is for> --text "<the hand-off>"` ([_talk.md](_talk.md)). The older form, `decide add --kind note`, still works. |
@@ -59,10 +59,12 @@ The kind of a common word:
 | End a steer that no longer holds, or a note that was handled | `<wf> decide end "<projectRoot>" <slug> <id> --reason "<why>"` |
 | Tidy the steers and notes against the roster | `<wf> decide tidy "<projectRoot>" <slug> [--apply] [--full]` |
 | A rule of the whole project | `<wf> rule add "<projectRoot>" --key k --text "<exact words>"`, `rule list`, `rule end`, `rule candidates`, `rule adopt --from <slug>:<id>` |
-| Record an approval | `<wf> decide add "<projectRoot>" <slug> --kind approval --key <decision key> --answer approved` |
+| Record an approval | `wf_person { "op": "decide add", "slug": "<slug>", "kind": "approval", "by": "person", "key": "<decision key>", "answer": "approved" }` (CLI: `<wf> decide add "<projectRoot>" <slug> --kind approval --by person --key <decision key> --answer approved`) |
 | Record a try-out | `<wf> decide add "<projectRoot>" <slug> --kind try-out --key try-out --answer works\|fails` |
 
 Pass `--json` to read the result as data.
+
+**Proof of the person.** An entry by the person, a steer, an approval, a `--replaces` and a `decide end` of an entry by the person need proof, checked for each entry: a `wf_person` call that the host confirmed, or an answer that this session picked in the question tool (`by: person` and the question as asked). With neither, the write is refused, and an entry with no `by` is by `stage`. In the main session, an answer that the person typed in the chat, a steer and an approval go to `wf_person`; a sub-agent never calls it.
 
 ## The contract every stage honors
 

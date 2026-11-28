@@ -11,7 +11,7 @@ You are running `/wf design`. It has four jobs: the design stage of a workflow, 
 - Only the person approves a design. A script takes the approval from the answer event of the person.
 - Draw each screen that changes on the design surface. Check the screens, get the approval, and write the visual contract `02c-craft.md`.
 - Do not decide a visual question for the person.
-- Done when every changed screen is approved and `wf_person { "op": "design approve" }` (CLI: `wf.mjs design approve`) recorded the approval.
+- Done when every changed screen is approved and the main session's `wf_person { "op": "design approve" }` (CLI: `wf.mjs design approve`) recorded the approval.
 
 ## Requires
 

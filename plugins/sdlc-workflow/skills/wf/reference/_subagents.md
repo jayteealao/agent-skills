@@ -37,6 +37,10 @@ pass** is one wave of them.
   gate-question ladder ([_gate-question.md](_gate-question.md)) — it will fail
   or stall. Gates belong to the coordinator; give children everything they
   need up front.
+- **A child never writes in the name of the person.** It never calls
+  `wf_person`, and a child host (`claude -p`, `codex exec`, `hc`) proves
+  nothing: an entry by the person, a steer or an approval from it is refused.
+  It returns the words, and the main session records them.
 - **Depth 1.** Children never spawn grandchildren. The coordinator is always
   the session-level agent.
 - **Effort tiering, not model pinning.** Prose names a tier; this file maps

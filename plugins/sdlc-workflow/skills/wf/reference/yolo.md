@@ -167,10 +167,10 @@ A reversible, run-scoped change to state that the run owns is taken and recorded
 5. **Ask how the run settles the person's decisions.** The question follows "Standing answers" of [_gate-question.md](_gate-question.md). Ask only when the store of the workflow holds no `run-decisions` steer. When another workflow of this project holds a `run-decisions` steer, put that answer first. Ask one question with the host question tool ([_gate-question.md](_gate-question.md)): "When the run reaches a decision of yours, should it stop and wait, or take the recommended option and show you each one at the end?" The options are "Stop and wait for me" and "Take the recommended option and show me each one at the end". Record the answer as a standing steer:
 
    ```
-   node "<pluginRoot>/scripts/wf.mjs" decide add "<projectRoot>" <slug> --kind steer --key run-decisions --question "<the question>" --answer "<the answer>"
+   node "<pluginRoot>/scripts/wf.mjs" decide add "<projectRoot>" <slug> --kind steer --key run-decisions --by person --question "<the question>" --answer "<the answer>"
    ```
 
-   The newest entry supersedes the answer of an earlier launch. When the answer is "Take the recommended option and show me each one at the end", pass `delegate: true` in Step 1 ([Delegate mode](#delegate-mode)). On Codex, `wf_job { "op": "drive" }` (CLI: `wf.mjs drive`) reads the recorded answer itself.
+   Give the question as it was asked: the answer log of this session proves the answer. The newest entry supersedes the answer of an earlier launch. When the answer is "Take the recommended option and show me each one at the end", pass `delegate: true` in Step 1 ([Delegate mode](#delegate-mode)). On Codex, `wf_job { "op": "drive" }` (CLI: `wf.mjs drive`) reads the recorded answer itself.
 
 # Step 1 — Start the driver
 
@@ -279,7 +279,7 @@ The end digest is one list and one question, per "A list of items" of [_gate-que
 
 1. Write the delegate decisions in chat as a numbered list, one line each: the key, what the run chose, and its effect.
 2. Ask one question with the host question tool: "Reverse any of these?". The options are "None, keep them all (Recommended)" and, for up to 3 of the decisions with the largest effect, "Reverse <n>". The free-text answer can name other numbers.
-3. For each reversal, run `decide add --by person` with the same key and the same `--slice` as the entry it reverses (`decide list` shows both): it supersedes the delegate entry. Then relaunch with the reversals in `answered`.
+3. For each reversal, the main session runs `wf_person { "op": "decide add", "kind": "answer", "by": "person" }` with the same key and the same `--slice` as the entry it reverses (`decide list` shows both): it supersedes the delegate entry. Then relaunch with the reversals in `answered`.
 
 # Hot-patching the driver mid-run
 
