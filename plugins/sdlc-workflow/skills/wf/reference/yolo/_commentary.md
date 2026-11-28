@@ -89,11 +89,11 @@ The agents of a run talk in one log ([../_talk.md](../_talk.md)). The watch send
   NOTE
   ```
 
-  The script adds the time. After a compaction, read the last notes in `commentary.md` before the next note, so the story continues.
+  The script adds the time. After a compaction, run `wf_query { "op": "progress show", "slug": "<slug>" }` (CLI: `wf.mjs progress show <root> <slug>`) for where the run stands, and read the last 40 lines of `commentary.md` (the offset and limit of the file-read tool, never the whole file) before the next note, so the story continues. The notes of earlier runs are in `commentary-history.md`.
 - **R1.** The watch appends one line per `stage-start` and per `commit` event, for example `- 2026-10-08 10:01 UTC · stage start · plan · slice auth`. It writes the line where the drive writes its records: in the worktree when the drive has one. Do not append a note for these two events. In a run that decides for the person, the watch also appends one line per stage of a look-in, for example `- 2026-10-08 11:02 UTC · look-in · implement · slice auth · 45 min, expected 30 min`, and the session hears nothing of it.
 - **R2.** The chat reply for each event stays as the table says. The record in `commentary.md` does not depend on the chat reply.
 - **C5.** Send a push notification (the `PushNotification` tool) only for the events that the table marks. Lead with what the person acts on, for example "yolo engine-modules: plan stopped on decision D6".
-- **C6.** Answer the person's questions between events from the records: the artifacts, the journal, `commentary.md`, and git. Do not answer from memory. A watch event does not block the conversation.
+- **C6.** Answer the person's questions between events from the records: the artifacts, `progress show`, the last lines of `commentary.md`, and git. Do not answer from memory. A watch event does not block the conversation.
 - **C7.** A look-in is the work of one sub-agent. The main session never reads the driver journal, the agent transcripts, the git log or the changed files itself for a look-in: the reading fills the session's context. Dispatch one research sub-agent at the summary tier ([../_subagents.md](../_subagents.md)), and wait for its answer. Give it:
   1. the `look-in` event, as JSON;
   2. the newest note in `commentary.md`, so it knows what the person heard last;

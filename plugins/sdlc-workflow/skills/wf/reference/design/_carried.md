@@ -9,8 +9,8 @@ The design stage loads this file only when one of the sources below exists ([sta
 Look in these places, in this order. Read every source that exists.
 
 1. **The origin work packet.** When `00-index.md` records `origin-packet` (a path that ends in `<source-slug>/work/<packet-slug>.md`), read the `sketches:` of the work packet file `<wf-dir>/../<source-slug>/work/<packet-slug>.md`: each key with its file, its link, and its caption.
-2. **The origin board.** When `00-index.md` records `origin-packet`, read the board of the source folder, with `<source-slug>` from that path: `<wf-dir>/../<source-slug>/brainstorm-board.json`, or `ideate-work.json` for an ideate source. When it records `origin-brainstorm: <board-slug>`, read `<wf-dir>/../<board-slug>/brainstorm-board.json`. Take the board work packet in `work[]` whose `slug` is this slug. The work packet file records the same value as `packet-slug`.
-3. **This workflow's own board.** When `<wf-dir>/brainstorm-board-design.json` exists, take its work packet with `shape: design`.
+2. **The origin board.** When `00-index.md` records `origin-packet`, read the board of the source folder, with `<source-slug>` from that path. When it records `origin-brainstorm: <board-slug>`, read the board of `<board-slug>`. Read a board with `wf_query { "op": "board digest", "slug": "<source-slug>" }` (CLI: `wf.mjs board digest <root> <source-slug>`) for its work packets and areas, then `--area <key>` for the items of one area; an ideate source adds `--board ideate-work.json`. Never read the board file (`brainstorm-board.json`, `ideate-work.json`) whole: it can hold megabytes. Take the board work packet in `work[]` whose `slug` is this slug. The work packet file records the same value as `packet-slug`.
+3. **This workflow's own board.** When `<wf-dir>/brainstorm-board-design.json` exists, take its work packet with `shape: design`, read the same way with `--board brainstorm-board-design.json`.
 4. **Explore picks.** When `decisions.yaml` holds a pick of an explore run (`stage: design`, recorded before the stage drew a screen), the pick and its sketch are carried.
 
 From each work packet, the carried set is:

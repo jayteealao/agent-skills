@@ -23,6 +23,8 @@
 //             and file names of the tests, name no internal plan or review id (AGENTS.md "Public text")
 //   wfdir     the cards and the drivers name the folder of a workflow `<wf-dir>/`, never
 //             `.ai/workflows/<slug>/` (only _records.md defines the local folder)
+//   reads     no card or driver tells an agent to read a store that grows with a run
+//             (decisions.yaml, findings.yaml, talk.jsonl, ...) whole; it names the wf read
 //
 //   node scripts/lint-drift.mjs [--json]     exit 1 when it finds any drift
 import { isMainModule } from '../lib/proc.mjs';
@@ -613,6 +615,36 @@ export function lintWfDir(root = PLUGIN_ROOT) {
   return out;
 }
 
+// ---------------------------------------------------------------- whole reads
+
+/** The stores that grow with a run: each has a wf read, and none is read whole. */
+export const GROWING_STORES = ['decisions.yaml', 'decisions-history.yaml', 'findings.yaml', 'talk.jsonl', 'steps.jsonl',
+  'brainstorm-board.json', 'ideate-work.json', '.driver-journal.jsonl', 'commentary.md', 'records-log.jsonl'];
+
+const STORE_RE = new RegExp(`(${GROWING_STORES.map((s) => s.replace(/[.]/g, '\\.')).join('|')})`);
+const READ_RE = /\b(?:[Rr]ead|[Ll]oad|cat)\b/;
+// A sentence that bounds the read, or says not to read the file whole, is not a whole read.
+const BOUNDED_RE = /\b(?:never|not|no|without|last|offset|limit|lines|section|outline|wf_read|wf_query|digest|decide|findings list|talk read|talk list|step where|progress show|watch)\b/i;
+
+/**
+ * No card or driver tells an agent to read a growing store whole: each sentence that reads one
+ * names its wf read, or bounds the read (the last lines, an offset), or says never.
+ */
+export function lintWholeReads(root = PLUGIN_ROOT) {
+  const out = [];
+  for (const rel of walk(root, 'skills', ['.md', '.js'])) {
+    readFileSync(join(root, rel), 'utf8').split('\n').forEach((line, n) => {
+      for (const sentence of line.split(/(?<=[.!?;])\s+/)) {
+        const store = STORE_RE.exec(sentence);
+        if (!store || !READ_RE.test(sentence.slice(0, store.index + store[0].length))) continue;
+        if (BOUNDED_RE.test(sentence)) continue;
+        out.push({ check: 'reads', file: rel, line: n + 1, message: `tells the agent to read \`${store[1]}\` whole; name its wf read, or bound the read (the last lines, a section)` });
+      }
+    });
+  }
+  return out;
+}
+
 export function lintDrift(root = PLUGIN_ROOT) {
   const reg = loadRegistry(root);
   const findings = [
@@ -630,6 +662,7 @@ export function lintDrift(root = PLUGIN_ROOT) {
     ...lintCards(root, reg),
     ...lintPublic(root),
     ...lintWfDir(root),
+    ...lintWholeReads(root),
   ];
   return findings;
 }

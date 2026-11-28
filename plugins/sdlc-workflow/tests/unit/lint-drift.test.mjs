@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-import { PUBLIC_SKIP, WFDIR_SKIP, checkForm, commentsOf, formsIn, hasStep, headingSlugs, lintDrift, lintWfDir, planIdsIn, publicFiles, testTitlesOf } from '../../scripts/lint-drift.mjs';
+import { PUBLIC_SKIP, WFDIR_SKIP, checkForm, commentsOf, formsIn, hasStep, headingSlugs, lintDrift, lintWfDir, lintWholeReads, planIdsIn, publicFiles, testTitlesOf } from '../../scripts/lint-drift.mjs';
 import { loadRegistry } from '../../lib/registry.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -87,6 +87,23 @@ test('wfdir: a card or a driver that names the old workflow path is refused, and
     const found = lintWfDir(root).map((f) => `${f.file}:${f.line}`).sort();
     assert.deepEqual(found, ['skills/wf/reference/a.md:1', 'skills/wf/workflows/d.js:1']);
     assert.ok(WFDIR_SKIP.has('skills/wf/reference/_records.md'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('reads: a card that reads a growing store whole is refused; a bounded read or its wf read is not', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'lint-reads-'));
+  try {
+    const ref = path.join(root, 'skills', 'wf', 'reference');
+    mkdirSync(ref, { recursive: true });
+    writeFileSync(path.join(ref, 'a.md'), [
+      'Read `decisions.yaml` and keep the answers.',
+      'Read the open findings with `findings list --open`, not `findings.yaml`.',
+      'Read the last 40 lines of `commentary.md`.',
+      'Write `talk.jsonl` by hand.',
+    ].join('\n'));
+    assert.deepEqual(lintWholeReads(root).map((f) => `${f.file}:${f.line}`), ['skills/wf/reference/a.md:1']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

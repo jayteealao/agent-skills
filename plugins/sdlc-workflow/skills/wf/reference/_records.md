@@ -36,6 +36,8 @@ A `<name>` of `get`, `set`, `edit` and `draft` can leave out `.md`, the number o
 
 You may also read a record file with the file-read tool. Each section has `name`, `frontmatter` and `body`.
 
+Read the outline first, then the section you need. A wf read gives a summary by default and all of it with `--full`, so it fits your context. Never write the output of a wf read to a file to read it back: run the summary, or the `--section`, `--field`, `--slice`, `--since` or `--limit` form that gives the part you need.
+
 ## Write a record
 
 1. Get the frontmatter template of the record type: `<wf> stamp <type> --slug <slug> [--slice <slice>]`.

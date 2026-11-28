@@ -2,7 +2,7 @@
 
 Triggered when the last argument to `/wf implement` is literally `reviews`. It is the second argument without a slice, and the third argument after a slice. Examples: `/wf implement my-slug reviews` and `/wf implement my-slug auth-flow reviews`.
 
-Reads the open review findings from the ledger `findings.yaml` ([../_findings-ledger.md](../_findings-ledger.md)), extracts all BLOCKER and HIGH findings (and MED if the user requests), then fixes them **in parallel** using write-isolated sub-agents (per [../_subagents.md](../_subagents.md)). The findings are independent by construction; only a patch-overlap conflict forces the conflicting pair back to serial.
+Reads the open review findings of the ledger ([../_findings-ledger.md](../_findings-ledger.md)) with `findings list --open`, never the file `findings.yaml` whole, extracts all BLOCKER and HIGH findings (and MED if the user requests), then fixes them **in parallel** using write-isolated sub-agents (per [../_subagents.md](../_subagents.md)). The findings are independent by construction; only a patch-overlap conflict forces the conflicting pair back to serial.
 
 Do this in order for reviews mode:
 1. **Resolve the scope.** When `review-scope` in `00-index.md` is `per-slice`, resolve the slice-slug: a slice-slug passed as a third argument (for example `/wf implement my-slug auth-flow reviews`), else `selected-slice` from `00-index.md`, else ask the user. Otherwise the scope is the whole work packet.
