@@ -3911,8 +3911,9 @@ if (idx.workflowType === 'update-deps') {
       startOne(i, false)
     }
   }
+  // Each run counts against issues.maxPerRun, the second run for the facts left out too.
   function startOne(issue, final) {
-    if (!final) issuesStarted++
+    issuesStarted++
     const run = { done: false, final, issue }
     run.promise = investigateIssue(issue, final).catch(() => null).then(r => { run.done = true; run.result = r; return r })
     issueRuns.set(issue.id, run)
@@ -3960,7 +3961,7 @@ if (idx.workflowType === 'update-deps') {
         if (r.error) { log(`issue ${r.id} is not placed: ${r.error}`); continue }
         if (r.already && !r.waiting) continue
         if (r.status === 'incomplete') {
-          if (run && !run.final && issuesStarted <= ISSUE_MAX_PER_RUN) { startOne(run.issue, true); continue }
+          if (run && !run.final && issuesStarted < ISSUE_MAX_PER_RUN && activeInvestigations() < ISSUE_MAX_PARALLEL) { startOne(run.issue, true); continue }
           log(`issue ${r.id}: the investigation left facts out — ${r.why || 'no detail'}`)
           continue
         }

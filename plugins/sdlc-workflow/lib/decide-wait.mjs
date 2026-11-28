@@ -58,7 +58,8 @@ function waitForAnswersHere(dir, { keys, scope = {}, callMs = WAIT_CALL_MS, poll
   if (!want.length) throw refuse('decide wait: --key is required', agentFix('Run decide wait again with --key, the key of each question that you hold, with commas between the keys.'));
   const read = () => {
     // A note of a stage is not an answer: a wait for the person does not end on it.
-    const list = decisionsOf(dir).filter((e) => e.kind !== 'note');
+    // A held question ends on an answer of the person, a delegate or a standing rule, never on a stage answer.
+    const list = decisionsOf(dir).filter((e) => e.kind !== 'note' && (e.by === 'person' || e.by === 'delegate' || String(e.by ?? '').startsWith('standing')));
     const answered = [];
     const open = [];
     for (const key of want) {

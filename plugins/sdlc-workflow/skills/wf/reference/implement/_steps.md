@@ -62,7 +62,7 @@ node "<skill-dir>/scripts/wf.mjs" step check "<root>" <slug> <slice-slug> --name
 |---|---|---|
 | `met` | The check ran and passed. | None. |
 | `not-met` | The check ran and did not pass, and the fix loop did not make it pass. | The stage can end. Verify must rule on the check. A delegate decision never waives it. |
-| `not-run` | The check did not run. | `record stage-done implement` refuses, unless the plan marks the check as optional and you give `--optional`. |
+| `not-run` | The check did not run. | `record stage-done implement` refuses, unless the line of the check in the plan says `(optional)` and you give `--optional`. It also refuses while a check of the plan has no result under its name. |
 
 - A check must run on the last code of the slice. A check that ran before a later code commit is stale, and counts as `not-run`. A commit that changes only prose or the records does not make a check stale.
 - A measured run is a check. Take it again after the last commit that changes behaviour, or record it as `not-met` with its figures in `--note`.

@@ -383,7 +383,8 @@ export function openIssues(root, slug) {
 // A try-out counts for the build that the person tried: one that is older than the last run of the driver tried older code.
 const tryOutRecorded = (root, slug) => {
   const ended = lastRunEndAt(join(wfDir(root, slug), '.driver-journal.jsonl')) ?? 0;
-  return decisionsOf(wfDir(root, slug)).some((e) => !e['superseded-by'] && e.kind === 'try-out' && e.answer === 'works' && (Date.parse(e.at ?? '') || Infinity) >= ended);
+  // The try-out is the word of the person, at a time that the record names.
+  return decisionsOf(wfDir(root, slug)).some((e) => !e['superseded-by'] && e.kind === 'try-out' && e.answer === 'works' && e.by === 'person' && Number.isFinite(Date.parse(e.at ?? '')) && Date.parse(e.at) >= ended);
 };
 
 /** The next step of the walk for a packet (6.1). */

@@ -278,7 +278,7 @@
         },
         "runtime-evidence-deferrals": {
           "type": "array",
-          "description": "Open/cleared runtime-evidence deferrals. /wf ship HARD-BLOCKS while any entry has cleared-by: null. cleared-by must be an EVIDENCE descriptor (a probe/re-verify run that produced matching runtime evidence), never a prose risk-acceptance string — PO risk-acceptance uses ship-override-authorization instead.",
+          "description": "Open/cleared runtime-evidence deferrals. ship merge and ship finish refuse while any entry has cleared-by: null. cleared-by names evidence (a probe or verify receipt) or a live decision, never a prose risk acceptance: the risk acceptance of the person is their answer under the key ship-override:<slug>, passed as --override <id>.",
           "items": {
             "type": "object",
             "required": ["slice"],
@@ -309,7 +309,7 @@
               "ship-override-authorization": {
                 "type": "object",
                 "required": ["by", "at", "reason"],
-                "description": "Explicit PO risk-acceptance that lets ship proceed past an un-evidenced deferral (e.g. deploy-time-circular config). Distinct from cleared-by: it is an OVERRIDE surfaced in the ship summary, not evidence.",
+                "description": "Read only, for entries written before ship took --override: ship merge and ship finish never read it. A risk acceptance now is the answer of the person under the key ship-override:<slug>.",
                 "properties": {
                   "by": { "type": "string" },
                   "at": { "$ref": "#/$defs/iso8601" },

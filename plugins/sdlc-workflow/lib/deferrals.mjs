@@ -12,14 +12,45 @@
 import { runShell } from './proc.mjs';
 import { frontmatterOfDoc } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
+import { readLedger, verdictOf } from './findings.mjs';
+import { decisionsOf, liveDecisions } from './decisions.mjs';
 
 export const PROBE_TIMEOUT_MS = 30000;
+
+/** A deferral entry is open while its cleared-by names nothing (absent, null or blank). */
+export const isOpenDeferral = (d) => Boolean(d && typeof d === 'object' && String(d['cleared-by'] ?? '').trim() === '');
 
 /** The open deferrals of a workflow (cleared-by is empty). */
 export function openDeferrals(slugDir) {
   const fm = frontmatterOfDoc(slugDir, '00-index.md') ?? {};
   const list = Array.isArray(fm['runtime-evidence-deferrals']) ? fm['runtime-evidence-deferrals'] : [];
-  return list.filter((d) => d && typeof d === 'object' && (d['cleared-by'] == null || d['cleared-by'] === ''));
+  return list.filter(isOpenDeferral);
+}
+
+/** The key of the answer of the person that ships a workflow with open deferrals. */
+export const shipOverrideKey = (slug) => `ship-override:${slug}`;
+
+/**
+ * What stops a workflow from shipping, one line each: a dont-ship ledger, a handoff that is not
+ * ready, and open deferrals. `override` is the id of a live answer of the person with the key
+ * ship-override:<slug>: it ships the open deferrals, and nothing else. `ship merge` and
+ * `ship finish` both refuse on these.
+ */
+export function shipStops(slugDir, slug, { override = null } = {}) {
+  const stops = [];
+  if (verdictOf(readLedger(slugDir)) === 'dont-ship') stops.push('the findings ledger says dont-ship: a BLOCKER finding is open');
+  const ready = frontmatterOfDoc(slugDir, '08-handoff.md')?.['pr-readiness-verdict'];
+  if (ready && !['ready', 'not-applicable'].includes(String(ready))) stops.push(`the handoff record says pr-readiness-verdict: ${ready}`);
+  const open = openDeferrals(slugDir);
+  if (open.length) {
+    const over = override ? liveDecisions(decisionsOf(slugDir)).find((e) => e.id === override) : null;
+    const held = over && over.by === 'person' && over.key === shipOverrideKey(slug);
+    if (!held) {
+      stops.push(`${open.length} runtime-evidence deferral${open.length === 1 ? ' is' : 's are'} open (${open.map((d) => d.ac ?? d.id ?? d.slice ?? '?').slice(0, 4).join(', ')})`
+        + (override ? `; ${override} is not a live answer of the person with the key ${shipOverrideKey(slug)}` : ''));
+    }
+  }
+  return stops;
 }
 
 // The exit codes of a command that the shell did not find: 127 in a POSIX shell, 9009 in cmd.exe.

@@ -20,6 +20,7 @@ import { INDEX_NAME, docText, listDocs, outlineOf, readDoc, sectionText, section
 import { workflowDir, workflowsRoot } from './records-root.mjs';
 import { parseRequires, stageKeyOf } from './requires-tables.mjs';
 import { agentFix, personFix } from './fix.mjs';
+import { isOpenDeferral } from './deferrals.mjs';
 
 /** The total size of the content that one call returns whole, in bytes. */
 export const REQUIRES_MAX_BYTES = 16 * 1024;
@@ -68,7 +69,7 @@ function textOf(dir, name) {
 export function diskModes(dir, { index = {}, slice = null, writes = [] } = {}) {
   const modes = new Set();
   const deferrals = Array.isArray(index['runtime-evidence-deferrals']) ? index['runtime-evidence-deferrals'] : [];
-  if (deferrals.some((d) => d && typeof d === 'object' && d['cleared-by'] == null)) modes.add('deferral');
+  if (deferrals.some(isOpenDeferral)) modes.add('deferral');
   const observable = /observable:\s*true|kind:\s*user-observable/;
   if ([slice ? `03-slice-${slice}.md` : null, ...writes].filter(Boolean).some((n) => observable.test(textOf(dir, n)))) modes.add('user-observable');
   const design = readDoc(dir, '02b-design.md') !== null;

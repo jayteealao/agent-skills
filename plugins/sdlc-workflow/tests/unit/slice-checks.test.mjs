@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { addCheck, checkLine, checkState, checksOf, checksSection, countChecks, isProse, unmetLines } from '../../lib/slice-checks.mjs';
+import { addCheck, checkLine, checkState, checksOf, checksSection, countChecks, isProse, planChecks, unmetLines } from '../../lib/slice-checks.mjs';
 import { delegatesDecisions } from '../../lib/decisions.mjs';
 import { addRule, endRule, readRules } from '../../lib/project-rules.mjs';
 import { judgeSilence } from '../../lib/live-events.mjs';
@@ -68,6 +68,18 @@ test('the plan says how many checks there are and which one is optional', () => 
   assert.deepEqual(checkState([met('tests'), met('guards'), { name: 'device', result: 'not-run', required: false }], { ...at, count: 3, optionalOk: true }).blocking, []);
   // An agent cannot make a check optional that the plan does not mark.
   assert.deepEqual(checkState([met('tests'), met('guards'), { name: 'device', result: 'not-run', required: false }], { ...at, count: 3, optionalOk: false }).blocking, ['the check "device" did not run']);
+});
+
+test('each check of the plan needs its own result by name, and only the line marked optional may stay unrun', () => {
+  const plan = planChecks(checksSection('# Plan\n\n## Slice Checks\n\n- the tests of the slice: `npm test`\n- the guard set: `npm run guards`\n- the device check (optional): `npm run device`\n'));
+  assert.deepEqual(plan.map((c) => [c.name, c.command, c.optional]), [['the tests of the slice', 'npm test', false], ['the guard set', 'npm run guards', false], ['the device check', 'npm run device', true]]);
+  const at = { planned: true, head: B, changedSince: () => [], plan };
+  const met = (name) => ({ name, result: 'met', required: true, sha: B });
+  // Three rows of one check are not three checks.
+  assert.equal(checkState([met('tests'), met('tests'), met('tests')], at).blocking.length, 2);
+  assert.deepEqual(checkState([met('tests'), met('guard set'), { name: 'device check', result: 'not-run', required: false }], at).blocking, []);
+  // A required check of the plan does not become optional because another line says optional.
+  assert.equal(checkState([met('tests'), { name: 'guard set', result: 'not-run', required: false }, met('device check')], at).blocking.length, 1);
 });
 
 test('the end of an implement: a required check that did not run on the last code blocks, a check that is not met goes to verify', () => {

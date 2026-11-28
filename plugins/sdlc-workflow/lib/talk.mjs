@@ -219,11 +219,13 @@ export function post(dir, m, { now = Date.now(), statusOf = () => null, pingMs =
 }
 
 const sameRefs = (a, b) => { const x = [...new Set(a ?? [])].sort(); const y = [...new Set(b ?? [])].sort(); return x.length > 0 && x.join('|') === y.join('|'); };
+// The actors that place an issue: a `placed:` reply of anyone else is not a placement.
+const PLACERS = new Set(['driver', 'session']);
 
 /**
  * The issues of the run: each root post with `issue: true`, with its replies, and its state.
- * `placedBy` is the last placement note of the thread (a reply of the placer whose text starts with
- * `placed:`), and `refused` the replies whose text starts with `cannot:`.
+ * `placedBy` is the last placement note of the thread (a reply of the driver or the session whose
+ * text starts with `placed:`), and `refused` the replies whose text starts with `cannot:`.
  */
 export function issuesOf(events, { open = false } = {}) {
   const posts = messagesOf(events);
@@ -232,7 +234,8 @@ export function issuesOf(events, { open = false } = {}) {
     if (!m.issue || m.re) continue;
     if (open && m.closed) continue;
     const replies = m.replies.map((id) => posts.get(id)).filter(Boolean);
-    const placed = replies.filter((r) => /^placed:/i.test(String(r.text))).at(-1) ?? null;
+    // A placement is a reply of the placer: the driver or the session.
+    const placed = replies.filter((r) => PLACERS.has(r.by) && /^placed:/i.test(String(r.text))).at(-1) ?? null;
     out.push({
       id: m.id, at: m.at, by: m.by, to: m.to, text: m.text, refs: m.refs ?? [], closed: m.closed,
       reports: 1 + replies.filter((r) => r.by !== 'driver' && r.by !== 'session' && !/^(placed|cannot):/i.test(String(r.text))).length,
@@ -299,6 +302,10 @@ export function close(dir, actor, id, why, { now = Date.now() } = {}) {
     const m = posts.get(id);
     if (!m) throw redo(`talk close: no message ${id}`, 'Run talk read to see the ids of the messages for you.');
     if (m.closed) return [];
+    // An issue leaves the run only placed: its reporter does not close it before the placer has.
+    if (m.issue && !m.re && !PLACERS.has(by) && !m.replies.map((r) => posts.get(r)).some((r) => r && PLACERS.has(r.by) && /^placed:/i.test(String(r.text)))) {
+      throw redo(`talk close: ${id} is an issue that is not placed yet`, 'Leave the issue open: the driver or the session places it, then closes it.');
+    }
     if (!(by === 'session' || by === 'driver' || m.by === by || isFor(by, m.to, m.by))) {
       throw redo(`talk close: ${id} is not a message of ${by}`, 'Close only a message that you sent or that is for you.');
     }

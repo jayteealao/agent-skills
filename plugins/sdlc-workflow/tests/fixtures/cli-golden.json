@@ -1590,7 +1590,7 @@
   ],
   "exit": 1,
   "out": "",
-  "err": "wf.mjs: report built: no report R-<id>\nfix.who: agent\nfix.do: Name the commit that built it with --commit <sha>.\n",
+  "err": "wf.mjs: report built: no report R-<id>\nfix.who: agent\nfix.do: Name the commit that built it with --commit <sha>, a commit of this repo, for a report that the person decided to build.\n",
   "changed": []
  },
  "decide   add <root> <slug> --answer a [--key k] [--question q] [--kind k] [--by b] [--class c] [--replaces D-1,D-2]": {
@@ -1826,7 +1826,7 @@
   ],
   "bare": {
    "exit": 0,
-   "out": "decide   hold <root> <slug> --key k --question q --stage s [--slice s]\n             [--options \"a|b\"] [--recommended a] [--json]\n          publish a question that a running stage holds while it continues: the entry goes\n          into open-questions of the index, so a look-in can ask it by its exact key; a\n          second hold of the key replaces it, and decide add with the key settles it\n          Example: wf.mjs decide hold . demo --key db --question \"Which database?\" --stage implement\n",
+   "out": "decide   hold <root> <slug> --key k --question q --stage s [--slice s]\n             [--options \"a|b\"] [--recommended a] [--json]\n          publish a question that a running stage holds while it continues: the entry goes\n          into open-questions of the index, so a look-in can ask it by its exact key; a\n          second hold of the key replaces it; an answer of the person, a delegate or a\n          standing rule settles it, and decide add refuses a stage answer under the key\n          Example: wf.mjs decide hold . demo --key db --question \"Which database?\" --stage implement\n",
    "err": ""
   }
  },
@@ -2505,7 +2505,7 @@
   "changed": [],
   "bare": {
    "exit": 0,
-   "out": "findings set <root> <slug> <id> <status> [--reason r] [--commit sha] [--decision D-n]\n          the triage status of one entry; --commit names the commit of a fix step;\n          --decision dismisses a finding that goes against a live decision of the person\n          Example: wf.mjs findings set . demo F-3 fixed --commit 1a2b3c\nvalues: <status> open|resolved|refuted|fixed|deferred|dismissed|could-not-fix|kept-by-person\n",
+   "out": "findings set <root> <slug> <id> <status> [--reason r] [--commit sha] [--decision D-n]\n          the triage status of one entry; --commit names the commit of a fix step;\n          --decision names the live answer of the person that dismisses or keeps a finding\n          (dismissed and kept-by-person need it); resolved and refuted come only from a review\n          Example: wf.mjs findings set . demo F-3 fixed --commit 1a2b3c\nvalues: <status> open|resolved|refuted|fixed|deferred|dismissed|could-not-fix|kept-by-person\n",
    "err": ""
   }
  },
@@ -2524,7 +2524,7 @@
   "changed": [],
   "bare": {
    "exit": 0,
-   "out": "findings add <root> <slug> <found.json> [--source review|audit|pr-bot] [--slice x]\n             [--dimensions a,b] [--files a,b] [--run id] [--json]\n          merge the findings of one run into findings.yaml by the merge law; --files (or\n          affectedFiles of found.json) is the scope: a finding in another file is dropped\n          Example: wf.mjs findings add . demo .ai/workflows/demo/.draft/found.json --source review --slice api\nfindings list <root> <slug> [--source s] [--slice x] [--open] [--full] [--json]\n          the entries of the ledger (--open: open, deferred and could-not-fix only), one\n          row each: id, severity, status, place, the issue cut to 120 characters (--full: every field)\n          Example: wf.mjs findings list . demo --open\nfindings set <root> <slug> <id> <status> [--reason r] [--commit sha] [--decision D-n]\n          the triage status of one entry; --commit names the commit of a fix step;\n          --decision dismisses a finding that goes against a live decision of the person\n          Example: wf.mjs findings set . demo F-3 fixed --commit 1a2b3c\nfindings table|metrics <root> <slug> [--source s] [--slice x] [--json]\n          the verdict and the findings table, or the metric fields, of a review file\n          (the source defaults to review, the scope to the whole packet)\n          Example: wf.mjs findings table . demo --slice api\n",
+   "out": "findings add <root> <slug> <found.json> [--source review|audit|pr-bot] [--slice x]\n             [--dimensions a,b] [--files a,b] [--run id] [--json]\n          merge the findings of one run into findings.yaml by the merge law; --files (or\n          affectedFiles of found.json) is the scope: a finding in another file is dropped\n          Example: wf.mjs findings add . demo .ai/workflows/demo/.draft/found.json --source review --slice api\nfindings list <root> <slug> [--source s] [--slice x] [--open] [--full] [--json]\n          the entries of the ledger (--open: open, deferred and could-not-fix only), one\n          row each: id, severity, status, place, the issue cut to 120 characters (--full: every field)\n          Example: wf.mjs findings list . demo --open\nfindings set <root> <slug> <id> <status> [--reason r] [--commit sha] [--decision D-n]\n          the triage status of one entry; --commit names the commit of a fix step;\n          --decision names the live answer of the person that dismisses or keeps a finding\n          (dismissed and kept-by-person need it); resolved and refuted come only from a review\n          Example: wf.mjs findings set . demo F-3 fixed --commit 1a2b3c\nfindings table|metrics <root> <slug> [--source s] [--slice x] [--json]\n          the verdict and the findings table, or the metric fields, of a review file\n          (the source defaults to review, the scope to the whole packet)\n          Example: wf.mjs findings table . demo --slice api\n",
    "err": ""
   }
  },
@@ -2774,8 +2774,8 @@
  },
  "ship     facts <root> [--base b] [--json]": "left out",
  "ship     ready <root> [<slug>] [--allow-no-plan] [--json]": "left out",
- "ship     merge <root> <slug> [--pr N] [--method merge|rebase|squash] [--print]": "left out",
- "ship     finish <root> <slug> [--keep-branch]": "left out",
+ "ship     merge <root> <slug> [--pr N] [--method merge|rebase|squash] [--print] [--override <id>]": "left out",
+ "ship     finish <root> <slug> [--keep-branch] [--override <id>]": "left out",
  "drive    <root> <slug> [<slice>] [--answered <file.json>] [--delegate] [--resume <run>]": "left out",
  "inbox    <root> [--json]": {
   "args": [

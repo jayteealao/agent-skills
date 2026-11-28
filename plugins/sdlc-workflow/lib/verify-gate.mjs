@@ -2,6 +2,7 @@
 // (lib/stage-gates.mjs) runs them for a hand-run verify, and the yolo driver runs the same
 // functions for a driven one. The driver is a Workflow script that cannot import, so it keeps
 // copies of these functions: `npm run lint:drift` checks that each copy has the same body.
+import { isOpenDeferral } from './deferrals.mjs';
 
 /** The functions that skills/wf/workflows/yolo.js copies; lint:drift compares their bodies. */
 export const DRIVER_COPIES = Object.freeze(['isRuntimeEvidenceClass', 'acKey', 'stageResults', 'classificationIndex', 'reconcileDeferrals', 'notRuntimeAcs', 'runtimeDeferralCount', 'probeGaps', 'verifyClean']);
@@ -153,7 +154,7 @@ export function verifyClean(t, residual) {
 export function sliceDeferrals(index, slice) {
   const list = Array.isArray(index?.['runtime-evidence-deferrals']) ? index['runtime-evidence-deferrals'] : [];
   return list.map((d, at) => ({ d, at }))
-    .filter(({ d }) => d && typeof d === 'object' && (d['cleared-by'] == null || d['cleared-by'] === ''))
+    .filter(({ d }) => isOpenDeferral(d))
     .filter(({ d }) => d.slice === slice || (Array.isArray(d['absorbed-by']) && d['absorbed-by'].includes(slice)));
 }
 

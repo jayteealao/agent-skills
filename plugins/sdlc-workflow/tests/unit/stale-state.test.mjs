@@ -50,7 +50,7 @@ test('a finding of another dimension at the same place is a new finding, and a s
   const T2 = '2026-11-25T11:00:00Z';
   const style = { dimension: 'style', severity: 'LOW', file: 'src/a.js', line: '10', issue: 'A long line.' };
   let ledger = mergeRun({ findings: [], runs: [] }, [style], { now: T1 }).ledger;
-  setStatus(ledger, 'STY-1', 'dismissed', 'the person keeps the long line', { now: T1 });
+  setStatus(ledger, 'STY-1', 'dismissed', 'the person keeps the long line', { now: T1, decision: 'D-1' });
   const sql = { dimension: 'security', severity: 'BLOCKER', file: 'src/a.js', line: '12', issue: 'SQL injection.' };
   const r = mergeRun(ledger, [style, sql], { now: T2 });
   assert.deepEqual(r.added, ['SEC-1'], 'the security finding takes no id and no dismissal of the style finding');
@@ -58,7 +58,7 @@ test('a finding of another dimension at the same place is a new finding, and a s
   assert.equal(verdictOf(r.ledger), 'dont-ship');
   // The same finding comes back as a graver one: its dismissal was for the lesser one.
   ledger = mergeRun({ findings: [], runs: [] }, [style], { now: T1 }).ledger;
-  setStatus(ledger, 'STY-1', 'dismissed', 'small', { now: T1 });
+  setStatus(ledger, 'STY-1', 'dismissed', 'small', { now: T1, decision: 'D-1' });
   const back = mergeRun(ledger, [{ ...style, severity: 'HIGH' }], { now: T2 }).ledger.findings[0];
   assert.deepEqual([back.status, back.severity, back['set-aside-before'][0].status], ['open', 'HIGH', 'dismissed']);
 });

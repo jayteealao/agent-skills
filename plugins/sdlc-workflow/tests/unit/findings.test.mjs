@@ -66,7 +66,7 @@ test('a triage status survives a re-run, and a retired id is never reused', () =
   assert.equal(two.ledger.findings[0].status, 'deferred');
   const three = mergeRun(two.ledger, [{ ...sqlInjection, file: 'src/other.js' }], { now: T2 });
   assert.deepEqual(three.added, ['SEC-2']);
-  assert.throws(() => setStatus(three.ledger, 'SEC-2', 'dismissed'), /needs a reason/);
+  assert.throws(() => setStatus(three.ledger, 'SEC-2', 'deferred'), /needs a reason/);
   assert.throws(() => setStatus(three.ledger, 'SEC-9', 'fixed'), /no finding SEC-9/);
 });
 
@@ -94,7 +94,7 @@ test('setStatus: a fix keeps its commit, and a dismissal by a decision names the
   assert.equal(setStatus(one, 'SEC-1', 'fixed', null, { commit: '1a2b3c', now: T2 }).commit, '1a2b3c');
   const per = setStatus(one, 'PER-1', 'dismissed', null, { decision: 'D-012', now: T2 });
   assert.deepEqual([per.status, per.reason, per.decision], ['dismissed', 'decision D-012', 'D-012']);
-  assert.throws(() => setStatus(one, 'PER-1', 'fixed', null, { decision: 'D-012' }), /only a dismissed finding/);
+  assert.throws(() => setStatus(one, 'PER-1', 'fixed', null, { decision: 'D-012' }));
 });
 
 test('a fixed finding that a later run finds again opens, counts in the verdict, and keeps the fix it had', () => {
@@ -112,7 +112,7 @@ test('a fixed finding that a later run finds again opens, counts in the verdict,
   const refuted = mergeRun(one, [{ ...sqlInjection, refuted: 'the input is escaped now' }], { now: T3 });
   assert.equal(refuted.ledger.findings[0].status, 'fixed');
   const deferred = mergeRun(EMPTY, [sqlInjection], { now: T1 }).ledger;
-  setStatus(deferred, 'SEC-1', 'dismissed', 'out of scope', { now: T2 });
+  setStatus(deferred, 'SEC-1', 'dismissed', 'out of scope', { now: T2, decision: 'D-1' });
   assert.equal(mergeRun(deferred, [sqlInjection], { now: T3 }).ledger.findings[0].status, 'dismissed');
 });
 

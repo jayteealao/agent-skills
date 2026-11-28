@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addDecision, decisionsOf, liveDecisions } from './decisions.mjs';
+import { callerActor } from './actor.mjs';
 import { limitsOf } from './limits.mjs';
 import { PATH_FORMS, applySet, enumAt, parseSetArg } from './record-path.mjs';
 import { putChecked } from './record-put.mjs';
@@ -40,6 +41,20 @@ export function defOfType(schema, type) {
 // An answer settles its question at once: its key leaves `open-questions` of the index.
 // Only a stage rewrites the rest of the index, so without this the status shows the
 // workflow as blocked until that stage runs again.
+/**
+ * A question held for the person ends on an answer of the person, a delegate or a standing rule
+ * (lib/decide-wait.mjs). A stage answer under the key of a held question is refused. `by` is the
+ * by of the entry as given; with none, an agent of a run records as the stage.
+ */
+export function refuseStageAnswerToHeld(dir, { key, kind, by } = {}) {
+  if (!key || ['note', 'steer', 'settled'].includes(String(kind ?? 'answer'))) return;
+  const as = by ?? (callerActor() ? 'stage' : 'person');
+  if (as !== 'stage') return;
+  const held = frontmatterOfDoc(dir, INDEX_NAME)?.['open-questions'];
+  if (!Array.isArray(held) || !held.some((q) => (q && typeof q === 'object' ? q.key ?? q.id : q) === key)) return;
+  throw refuse(`decide add: ${key} is a question held for the person, and a stage answer does not settle it`, agentFix('Hold the question and wait for its answer with decide wait, or record your own choice under another key.'));
+}
+
 export function settleQuestion(dir, key) {
   if (!key) return false;
   if (!Array.isArray(frontmatterOfDoc(dir, INDEX_NAME)?.['open-questions'])) return false;
@@ -241,6 +256,7 @@ export function decideAdd(dir, a, { by = null, stage = null, kind = null, cls = 
   // that names its own wins.
   a = { ...a, kind: a.kind ?? kind ?? undefined, class: a.class ?? cls ?? undefined };
   refuseNoteToDoneSlice(dir, a);
+  refuseStageAnswerToHeld(dir, { key: a.key, kind: a.kind, by: a.by ?? by });
   const r = addDecision(dir, {
     kind: a.kind, key: a.key, question: a.question, answer: a.answer, by: a.by ?? by,
     scope: { packet: a.packet, slice: a.slice && a.slice !== 'slug-wide' ? a.slice : undefined, files: a.files },

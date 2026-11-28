@@ -51,13 +51,25 @@ test('the person decides on a group, a session records the build, and a new sigh
     const d = decideReport(two.report.id, 'build', { home: h, note: 'next release' });
     assert.equal(d.id, one.report.id, 'a sighting decides its group');
     assert.throws(() => decideReport(one.report.id, 'maybe', { home: h }), /build, later, reject/);
-    builtReport(one.report.id, { home: h, commit: 'abc12345' });
+    assert.throws(() => builtReport(one.report.id, { home: h, commit: 'abc12345', commitExists: () => false }));
+    builtReport(one.report.id, { home: h, commit: 'abc12345', commitExists: () => true });
     const g = groups(readAll(h))[0];
     assert.equal(g.state, 'built');
     assert.equal(g.decision.note, 'next release');
     const three = addReport({ kind: 'docs', title: 'campaign.md tells the slice step to read a file that open moved away', body: 'x' }, { home: h });
     assert.equal(three.group.built.commit, 'abc12345');
     assert.ok(existsSync(path.join(reportsDir(h), 'decisions', `${one.report.id}.json`)));
+  } finally { rmSync(h, { recursive: true, force: true }); }
+});
+
+test('only a report that the person decided to build is built', () => {
+  const h = home();
+  try {
+    const r = addReport({ kind: 'bug', title: 'the watch prints a stale slice name', body: 'it shows the one before' }, { home: h });
+    assert.throws(() => builtReport(r.report.id, { home: h, commit: 'abc12345', commitExists: () => true }));
+    decideReport(r.report.id, 'later', { home: h });
+    assert.throws(() => builtReport(r.report.id, { home: h, commit: 'abc12345', commitExists: () => true }));
+    assert.equal(groups(readAll(h))[0].state, 'later');
   } finally { rmSync(h, { recursive: true, force: true }); }
 });
 

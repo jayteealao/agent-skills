@@ -54,7 +54,9 @@ dimension that is not named clears nothing.
 5. **Triage decisions persist.** A run never changes `deferred`, `dismissed`, `could-not-fix`
    or `kept-by-person`. `fixed` is a claim, not a decision: it holds until a run finds the
    finding again (rule 2). Only `wf_run { "op": "findings set" }` (CLI: `wf.mjs findings set`) sets a triage status. A
-   `deferred`, `dismissed`, `could-not-fix` or `kept-by-person` status needs a reason.
+   `deferred`, `dismissed`, `could-not-fix` or `kept-by-person` status needs a reason;
+   `findings set` refuses `dismissed` and `kept-by-person` without `--decision`, a live answer of
+   the person, and refuses `resolved` and `refuted`, which only a review run writes.
 6. **One `runs` entry per run**, with the dimensions, the raw count and the verdict.
 7. **No row is deleted.** A refuted finding stays with the refuter's reason.
 

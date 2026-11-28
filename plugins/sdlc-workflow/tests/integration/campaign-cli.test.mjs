@@ -178,7 +178,10 @@ test('6.1: a built packet that can be tried waits for the try-out record', () =>
     review(root, 'demo-screen', [['d-two', 'honored', 'app.txt:1', '—']]);
     assert.equal(run(['status', root, SRC]).current.step, 'try-out');
     assert.match(run(['done', root, SRC, 'screen']).error, /try-out of screen is not recorded/);
-    addDecision(wf(root, 'demo-screen'), { kind: 'try-out', key: 'try-out', answer: 'works', question: 'the screen shows the engine' });
+    // A try-out that a stage recorded is not the try-out of the person.
+    addDecision(wf(root, 'demo-screen'), { kind: 'try-out', key: 'try-out', answer: 'works', question: 'the screen shows the engine', by: 'stage' });
+    assert.equal(run(['done', root, SRC, 'screen']).ok, false);
+    addDecision(wf(root, 'demo-screen'), { kind: 'try-out', key: 'try-out', answer: 'works', question: 'the screen shows the engine', by: 'person' });
     assert.equal(run(['done', root, SRC, 'screen']).ok, true);
     assert.equal(run(['status', root, SRC]).finished, true);
   } finally { rmSync(root, { recursive: true, force: true }); }

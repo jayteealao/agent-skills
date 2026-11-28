@@ -11,6 +11,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 
 import { sdlcHomeDir } from './home.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
@@ -144,11 +145,21 @@ export function decideReport(id, decision, { note = '', home = sdlcHomeDir(), no
   return entry;
 }
 
-/** Record that a group was built, by the commit that built it. */
-export function builtReport(id, { commit, release = null, note = '', home = sdlcHomeDir(), now = nowIso() } = {}) {
+/** True when git in `cwd` holds `sha` as a commit. */
+export function commitInRepo(sha, cwd = process.cwd()) {
+  return spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd, encoding: 'utf8', windowsHide: true }).status === 0;
+}
+
+/**
+ * Record that a group was built, by the commit that built it. Only a group that the person
+ * decided to build is built, and only by a commit that git finds (`commitExists`).
+ */
+export function builtReport(id, { commit, release = null, note = '', home = sdlcHomeDir(), now = nowIso(), commitExists = commitInRepo } = {}) {
   if (!commit) throw new Error('--commit <sha> is required: the commit that built the report');
   const g = groups(readAll(home)).find((x) => x.id === id || x.sightings.some((s) => s.id === id));
   if (!g) throw new Error(`no report ${id}`);
+  if (g.decision?.decision !== 'build') throw new Error(`${g.id} is ${g.decision ? `decided ${g.decision.decision}` : 'not decided'}: only a report that the person decided to build is built`);
+  if (!commitExists(String(commit))) throw new Error(`git finds no commit ${commit}`);
   const entry = { id: g.id, commit: String(commit), ...(release ? { release: String(release) } : {}), note: String(note ?? ''), at: now };
   writeFileAtomic(join(reportsDir(home), 'built', `${g.id}.json`), `${JSON.stringify(entry, null, 2)}\n`);
   return entry;

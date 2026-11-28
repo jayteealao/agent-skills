@@ -457,7 +457,8 @@
  *                [--options "a|b"] [--recommended a] [--json]
  *             publish a question that a running stage holds while it continues: the entry goes
  *             into open-questions of the index, so a look-in can ask it by its exact key; a
- *             second hold of the key replaces it, and decide add with the key settles it
+ *             second hold of the key replaces it; an answer of the person, a delegate or a
+ *             standing rule settles it, and decide add refuses a stage answer under the key
  *             Example: wf.mjs decide hold . demo --key db --question "Which database?" --stage implement
  *   decide   wait <root> <slug> --key k[,k2] [--stage s] [--slice s] [--packet p] [--files f,g]
  *                [--seconds n] [--json]
@@ -641,7 +642,8 @@
  *             Example: wf.mjs findings list . demo --open
  *   findings set <root> <slug> <id> <status> [--reason r] [--commit sha] [--decision D-n]
  *             the triage status of one entry; --commit names the commit of a fix step;
- *             --decision dismisses a finding that goes against a live decision of the person
+ *             --decision names the live answer of the person that dismisses or keeps a finding
+ *             (dismissed and kept-by-person need it); resolved and refuted come only from a review
  *             Example: wf.mjs findings set . demo F-3 fixed --commit 1a2b3c
  *   findings table|metrics <root> <slug> [--source s] [--slice x] [--json]
  *             the verdict and the findings table, or the metric fields, of a review file
@@ -723,14 +725,16 @@
  *             the gaps before ship that a script sees; with a slug, each gap is a person task of
  *             the workflow; exit 1 when there is a gap; --allow-no-plan leaves out the no-plan gap
  *             Example: wf.mjs ship ready . demo
- *   ship     merge <root> <slug> [--pr N] [--method merge|rebase|squash] [--print]
+ *   ship     merge <root> <slug> [--pr N] [--method merge|rebase|squash] [--print] [--override <id>]
  *             merge the PR by --method or else the method of the facts, or print the one
  *             command when a review or a merge queue is in the way (exit 3); never deletes
- *             the branch
+ *             the branch; refuses a dont-ship ledger, a handoff not ready, and an open deferral
+ *             unless --override names a live answer of the person with the key ship-override:<slug>
  *             Example: wf.mjs ship merge . demo --method rebase
- *   ship     finish <root> <slug> [--keep-branch]
+ *   ship     finish <root> <slug> [--keep-branch] [--override <id>]
  *             after the merge: fast-forward and switch to the base, delete the branch here and
- *             on the remote (unless --keep-branch), and mark the workflow shipped
+ *             on the remote (unless --keep-branch), and mark the workflow shipped; refuses on
+ *             the same stops as ship merge
  *             Example: wf.mjs ship finish . demo --keep-branch
  *   drive    <root> <slug> [<slice>] [--answered <file.json>] [--delegate] [--resume <run>]
  *            [--review-findings] [--time-box <minutes>] [--detach] [--no-watch] [--json]
@@ -811,7 +815,7 @@ import { rosterOf } from '../lib/roster-edit.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
 import { addRule, adoptRule, endRule, readRules, ruleCandidates, ruleLine } from '../lib/project-rules.mjs';
 import { SAFE_TOKEN, UNSAFE, diskFacts, dispatch, dispatchLine } from '../lib/dispatch.mjs';
-import { checkDeferrals, deferralLine, openDeferrals } from '../lib/deferrals.mjs';
+import { checkDeferrals, deferralLine, shipStops } from '../lib/deferrals.mjs';
 import { OPEN_STATUSES, findingsTable, mergeRun, metricsOf, readLedger, setStatus, updateLedger, verdictOf, writeLedger } from '../lib/findings.mjs';
 import { markBusy, progressLine, progressOf, readProgress, writeDriverOutcome, writeProgress } from '../lib/progress.mjs';
 import { pruneEvidence } from '../lib/evidence.mjs';
@@ -849,7 +853,7 @@ import { stageYoloDriver } from './stage-yolo-driver.mjs';
 import { linkedProject, localWorkflowsRoot, recordsHome, runRoot, workflowDir, workflowsRoot } from '../lib/records-root.mjs';
 import { briefText, costSummary, count, statusBrief, statusOf, stepGit } from '../lib/wf-status.mjs';
 import { resolveTarget, targetText } from '../lib/wf-target.mjs';
-import { refuseNoteToDoneSlice, checkDismissDecision, decideAdd, defOfType, editRecord, holdQuestion, noRecord, pick, recordName, resolveRecord, resolveRef, schemaOf, setRecordPaths, settleQuestion } from '../lib/wf-ops.mjs';
+import { refuseNoteToDoneSlice, refuseStageAnswerToHeld, checkDismissDecision, decideAdd, defOfType, editRecord, holdQuestion, noRecord, pick, recordName, resolveRecord, resolveRef, schemaOf, setRecordPaths, settleQuestion } from '../lib/wf-ops.mjs';
 import { inboxOf, inboxText } from '../lib/inbox.mjs';
 import { REQUIRES_MAX_BYTES, resolveRequires } from '../lib/requires-resolve.mjs';
 import { runStanding } from '../lib/standing.mjs';
@@ -1279,6 +1283,7 @@ export function runDecide(pos, opt) {
         return 0;
       }
       refuseNoteToDoneSlice(dir, { kind: opt.kind, slice: opt.slice });
+      refuseStageAnswerToHeld(dir, { key: opt.key, kind: opt.kind, by: opt.by });
       const r = addDecision(dir, {
         kind: opt.kind, key: opt.key, question: opt.question, answer: opt.answer, by: opt.by,
         scope: scopeOf(opt), stage: opt.stage, source: opt.source, class: opt.class,
@@ -1945,6 +1950,8 @@ function runRecord(pos, opt) {
       if (stage === 'review' && (opt.status ?? 'complete') === 'complete') {
         const open = readLedger(dir).findings.filter((f) => f.source === 'review' && f.severity === 'BLOCKER' && f.status === 'open' && (!slice || (f.slice ?? null) === null || f.slice === slice));
         if (open.length) throw refuse(`record stage-done: the review has ${open.length} BLOCKER finding${open.length === 1 ? '' : 's'} with no outcome: ${open.map((f) => f.id).join(', ')}`, agentFix('Fix each one and record it with findings set <id> fixed --commit <sha>. When a fix cannot be made, record findings set <id> could-not-fix --reason "<why>" and return it in couldNotFixBlockers.'));
+        // A deferred or could-not-fix BLOCKER keeps the verdict dont-ship: the review stops, and does not end complete.
+        if (verdictOf(readLedger(dir), { source: 'review', slice: slice ?? undefined }) === 'dont-ship') throw refuse('record stage-done: the review verdict of the findings ledger is dont-ship: a BLOCKER finding is still open (deferred or could-not-fix)', agentFix('Fix the BLOCKER and record it with findings set <id> fixed --commit <sha>. When it cannot be fixed, the review is a hard stop: end it with record stage-done review --status in-progress, and return the finding in couldNotFixBlockers.'));
       }
       // A verify passes only on the code that its checks ran on, and an accept names who accepted.
       if (stage === 'verify' && slice) {
@@ -2196,17 +2203,8 @@ function runShip(pos, opt) {
     if (method && !f.allowed.includes(method)) throw redo(`ship merge: ${f.base} does not allow --method ${method}; allowed: ${f.allowed.join(', ') || 'none'}`, 'Run ship merge again with --method set to an allowed method, or with no --method.');
     // The merge checks the facts of the workflow in code: the stage does not certify them by its word.
     const wfDirOf = join(wfRoot(projectRoot), slug);
-    const stops = [];
-    if (verdictOf(readLedger(wfDirOf)) === 'dont-ship') stops.push('the findings ledger says dont-ship: a BLOCKER finding is open');
-    const ready = frontmatterOfDoc(wfDirOf, '08-handoff.md')?.['pr-readiness-verdict'];
-    if (ready && !['ready', 'not-applicable'].includes(String(ready))) stops.push(`the handoff record says pr-readiness-verdict: ${ready}`);
-    const openDef = openDeferrals(wfDirOf);
-    if (openDef.length) {
-      // An open deferral ships only with the word of the person: --override names that answer in the decision store.
-      const over = opt.override ? liveDecisions(decisionsOf(wfDirOf)).find((e) => e.id === opt.override && e.by === 'person') : null;
-      if (!over) stops.push(`${openDef.length} runtime-evidence deferral${openDef.length === 1 ? ' is' : 's are'} open (${openDef.map((d) => d.ac ?? d.id ?? d.slice ?? '?').slice(0, 4).join(', ')})`);
-    }
-    if (stops.length) throw refuse(`ship merge: ${slug} is not ready to merge: ${stops.join('; ')}`, agentFix('Clear each one: fix the BLOCKER findings, run the handoff again, and clear each deferral with its probe (wf.mjs deferrals check). When the person decides to ship with an open deferral, record that answer with decide add --by person and run ship merge again with --override <its id>.'));
+    const stops = shipStops(wfDirOf, slug, { override: opt.override ?? null });
+    if (stops.length) throw refuse(`ship merge: ${slug} is not ready to merge: ${stops.join('; ')}`, agentFix(`Clear each one: fix the BLOCKER findings, run the handoff again, and clear each deferral with its probe (wf.mjs deferrals check). When the person decides to ship with an open deferral, the answer of the person has the key ship-override:${slug}: run ship merge again with --override <its id>.`));
     const cmd = mergeCommand(f, pr, { method });
     if (!cmd) throw ask(`ship merge: the repo allows no merge method for ${f.base}`, 'The repo allows no merge method for this base: allow one in the settings of the repo on GitHub, or merge the pull request by hand.');
     if (opt.print || !f.direct) {
@@ -2218,6 +2216,9 @@ function runShip(pos, opt) {
     if (r.status !== 0 && !opt.json) printFix(personFix('The merge of the pull request failed: read the reason above (checks, reviews or a conflict), then merge it by hand or ask for what it waits on.'));
     return r.status === 0 ? 0 : 1;
   }
+  // A finish marks the workflow shipped: it holds the same stops as the merge.
+  const finishStops = shipStops(join(wfRoot(projectRoot), slug), slug, { override: opt.override ?? null });
+  if (finishStops.length) throw refuse(`ship finish: ${slug} cannot be marked shipped: ${finishStops.join('; ')}`, agentFix(`Clear each one as for ship merge. When the person decides to ship with an open deferral, the answer of the person has the key ship-override:${slug}: run ship finish again with --override <its id>.`));
   const r = finishShip(projectRoot, { branch: index.branch, base: base ?? 'main', pr, keepBranch: Boolean(opt['keep-branch']) });
   if (r.ok) {
     // A batch ship marks every slug of the roster of the handoff that is on the same branch.
@@ -2772,7 +2773,7 @@ async function reportCmd(pos, opt) {
   let sha = opt.commit;
   if (sha === 'HEAD' || sha === true) sha = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).stdout?.trim() || null;
   let d;
-  try { d = builtReport(a, { commit: sha, release: opt.release, note: opt.note }); } catch (e) { throw refuse(`report built: ${e.message}`, agentFix('Name the commit that built it with --commit <sha>.')); }
+  try { d = builtReport(a, { commit: sha, release: opt.release, note: opt.note }); } catch (e) { throw refuse(`report built: ${e.message}`, agentFix('Name the commit that built it with --commit <sha>, a commit of this repo, for a report that the person decided to build.')); }
   out(opt.json ? d : `${d.id}: built in ${d.commit.slice(0, 8)}`);
   return 0;
 }

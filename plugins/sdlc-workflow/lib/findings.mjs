@@ -31,6 +31,8 @@ export const STATUSES = ['open', 'resolved', 'refuted', 'fixed', 'deferred', 'di
 // a fixed finding again opens it (rule 1 above), since the fix did not hold.
 const TRIAGED = new Set(['fixed', 'deferred', 'dismissed', 'could-not-fix', 'kept-by-person']);
 export const OPEN_STATUSES = new Set(['open', 'deferred', 'could-not-fix']);
+// The statuses that only a decision of the person sets.
+const PERSON_STATUSES = new Set(['dismissed', 'kept-by-person']);
 
 const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 const norm = (p) => String(p ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
@@ -219,7 +221,11 @@ export function setStatus(ledger, id, status, reason = null, { now = nowIso(), c
   if (!STATUSES.includes(status)) throw refuse(`status must be one of ${STATUSES.join(', ')}`, agentFix('Run findings set again with a status that the error lists.'));
   const e = ledger.findings.find((f) => f.id === id);
   if (!e) throw refuse(`no finding ${id}`, agentFix('List the findings with findings list, then run the command again with an id that it lists.'));
-  if (decision && status !== 'dismissed') throw refuse('only a dismissed finding names a decision', agentFix('Run the command again with no decision, or with the status dismissed.'));
+  // A review run resolves or refutes a finding when it reads the code again (mergeRun); a set never does.
+  if (status === 'resolved' || status === 'refuted') throw refuse(`a finding is ${status} only by a review run`, agentFix('Record a fix with findings set <id> fixed --commit <sha>, or run the review again: it resolves a finding that it no longer finds.'));
+  // A finding that the change keeps goes against the review: the person decides it.
+  if (PERSON_STATUSES.has(status) && !decision) throw refuse(`a ${status} finding needs --decision <id>, a live answer of the person that keeps it`, agentFix('Hold the question for the person with decide hold, wait for the answer, then run findings set again with --decision <its id>.'));
+  if (decision && !PERSON_STATUSES.has(status)) throw refuse('only a dismissed or kept-by-person finding names a decision', agentFix('Run the command again with no decision, or with the status dismissed or kept-by-person.'));
   if (decision) reason = reason ? `decision ${decision}: ${reason}` : `decision ${decision}`;
   // A fix is a commit. With no commit there is no fix to find.
   if (status === 'fixed' && !String(commit ?? '').trim()) throw refuse('a fixed finding needs the commit of the fix', agentFix('Run findings set again with --commit <the sha of the fix commit>. When no commit fixed it, the finding is not fixed: leave it open, or set could-not-fix with --reason.'));
