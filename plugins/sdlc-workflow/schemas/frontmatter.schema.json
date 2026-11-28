@@ -786,6 +786,21 @@
         "files-modified": {"$ref":"#/$defs/stringArray","description":"Files this slice changed; a sibling implement compares its plan against it."},
         "type": { "const": "implement" },
         "slice-slug": { "type": "string" },
+        "whole-runs": { "type": "integer", "minimum": 0, "description": "The whole suite runs of the stage; record stage-done writes it." },
+        "red-tests": {
+          "type": "array",
+          "description": "Each red test of a red suite at HEAD that the implement leaves: removed or ignored with a reason, or deferred to the slice or event in fixed-by. record stage-done implement refuses a red test that no entry settles.",
+          "items": {
+            "type": "object",
+            "required": ["test", "outcome"],
+            "properties": {
+              "test": { "type": "string", "description": "The test as the suite receipt names it, or suite:<suite> when the log names none." },
+              "outcome": { "enum": ["removed", "ignored", "deferred"] },
+              "reason": { "type": "string" },
+              "fixed-by": { "type": "string", "description": "The slice or the event that fixes a deferred test." }
+            }
+          }
+        },
         "status": { "enum": ["complete", "awaiting-input"] },
         "stage-number": { "const": 5 },
         "metric-files-changed":         { "type": "integer", "minimum": 0 },
@@ -845,6 +860,7 @@
         "debt-markers-malformed": {"type":"integer","minimum":0},
         "debt-markers-unrecorded": {"type":"integer","minimum":0},
         "type": { "const": "verify" },
+        "whole-runs": { "type": "integer", "minimum": 0, "description": "The whole suite runs of the stage; record stage-done writes it." },
         "slice-slug": { "type": "string" },
         "status": { "enum": ["complete", "awaiting-input"] },
         "stage-number": { "const": 6 },
@@ -924,6 +940,7 @@
         "reviewed-head": {"type":"string","description":"The commit that a slug-wide review cleared; record stage-done writes it."},
         "fix-steps": {"type":"integer","minimum":0,"description":"The fix steps that the review committed. A count for the person, beside the step limit; no gate."},
         "type": { "const": "review" },
+        "whole-runs": { "type": "integer", "minimum": 0, "description": "The whole suite runs of the stage; record stage-done writes it." },
         "review-scope": { "enum": ["per-slice", "slug-wide"] },
         "slice-slug": { "type": "string" },
         "status": { "enum": ["complete", "awaiting-input"] },

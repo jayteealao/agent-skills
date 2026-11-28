@@ -10,7 +10,9 @@ import { writeFileAtomic } from './atomic-write.mjs';
 import { withFileLock } from './file-lock.mjs';
 import { agentFix } from './fix.mjs';
 
-export const SUITES = ['fast', 'affected', 'full', 'heavy'];
+// golden: the command that makes the golden files again (UPDATE_GOLDEN, --bless, insta accept). It
+// runs only in review, or in a slice whose plan has a step that regenerates them.
+export const SUITES = ['fast', 'affected', 'full', 'heavy', 'golden'];
 export const SLICE_SUITES = ['fast', 'affected'];
 export const PACKET_SUITES = ['full', 'heavy'];
 // The time box is this many times the expected suite time, and never less than the floor.
@@ -103,7 +105,8 @@ export function recordRun(root, suite, seconds, { now = nowIso(), passedAt = nul
 }
 
 // The suites that each stage runs. Verify reuses the implement results at the same commit.
-export const STAGE_SUITES = { implement: SLICE_SUITES, verify: SLICE_SUITES, review: PACKET_SUITES, 'update-deps': ['full'] };
+// update-deps runs fast and affected per batch, and full once at the end; its verify reads that receipt.
+export const STAGE_SUITES = { implement: SLICE_SUITES, verify: SLICE_SUITES, review: PACKET_SUITES, 'update-deps': [...SLICE_SUITES, 'full'] };
 
 // The check budget of a project: `testProfile.budget`. The person chooses it once per repo.
 //   slice     the longest check that a slice stage may run, in seconds; a longer command is a

@@ -39,6 +39,31 @@ export function checksSection(planBody) {
   return next ? rest.slice(0, next.index) : rest;
 }
 
+// A filter on a test command: a test path, a name filter, a package, or the changed files of wf.
+const FILTER = /(?:^|\s)(?:-t|-p|-E|-k|--tests|--package|--filter|--grep|--test-name-pattern|--testNamePattern)(?:[\s=]|$)|\$\{?SDLC_(?:CHANGED_FILES|BASE)\b|\s--\s+\S|\s\S+\.(?:test|spec)\.[cm]?[jt]sx?\b|\s\S*tests?\/\S+|profile affected/;
+
+/**
+ * The checks of the `## Slice Checks` section whose command is a bare suite command of the test
+ * profile, with no filter: a slice check runs the tests of the slice, never a whole suite.
+ * Returns one problem text per such line.
+ */
+export function bareSuiteChecks(planBody, profile) {
+  const section = checksSection(planBody);
+  if (!section || !profile) return [];
+  const norm = (c) => String(c ?? '').replace(/\s+/g, ' ').trim();
+  const suites = Object.entries(profile).filter(([k, v]) => k !== 'budget' && v && typeof v === 'object' && v.command).map(([k, v]) => [k, norm(v.command)]);
+  const out = [];
+  for (const line of section.split(/\r?\n/)) {
+    if (!/^\s*(?:[-*]|\d+\.)\s+\S/.test(line)) continue;
+    for (const m of line.matchAll(/`([^`]+)`/g)) {
+      const cmd = norm(m[1]);
+      const hit = suites.find(([, c]) => cmd === c || (cmd.startsWith(`${c} `) && !FILTER.test(cmd.slice(c.length))));
+      if (hit && !FILTER.test(cmd)) out.push(`the slice check "${line.trim().slice(0, 80)}" runs the whole ${hit[0]} suite (\`${cmd}\`). A slice check runs the tests of the slice: give the command a filter (a test path, -p <crate>, --tests <class>), or use the command that profile affected prints`);
+    }
+  }
+  return out;
+}
+
 /** The number of checks that the section lists: its top-level list items. */
 export const countChecks = (section) => (String(section ?? '').match(/^(?:[-*]|\d+\.)\s+\S/gm) ?? []).length;
 

@@ -573,9 +573,21 @@
  *   profile  record <root> <suite> <seconds>
  *             a real run of a suite: its time replaces the estimate
  *             Example: wf.mjs profile record . fast 42
- *   profile  run <root> <suite> [--json]
- *             run the command of a suite in the root and record its time; exit 1 when it fails
+ *   profile  run <root> <suite> [--reason r] [--json]
+ *             run the command of a suite in the root, record its time and a suite receipt; exit 1
+ *             when it fails. A suite that profile covered reports covered does not run again, and
+ *             a fourth whole run in one stage is refused, unless --reason says why
  *             Example: wf.mjs profile run . fast
+ *   profile  covered <root> <suite> [--sha s] [--json]
+ *             what the suite receipts cover at the code as it is (or at --sha): covered (do not run
+ *             it again), partly (rerun the failed tests and the tests of the changed files, with
+ *             the affected command it prints) or not covered; exit 0 only when covered
+ *             Example: wf.mjs profile covered . full
+ *   profile  affected <root> [--files a,b] [--slug s --slice x] [--json]
+ *             the command that runs only the tests of the changed files, for the runner of the
+ *             profile (cargo and nextest by crate, gradle by module and class, node --test by
+ *             import); with no --files, the files changed since the first step of the slice
+ *             Example: wf.mjs profile affected . --files src/a.rs,src/b.rs
  *   profile  timebox <root> <stage> [--work seconds] [--json]
  *             the time box of a stage agent, from the suites that the stage runs
  *             Example: wf.mjs profile timebox . verify
@@ -791,7 +803,9 @@ import { pruneEvidence } from '../lib/evidence.mjs';
 import { DRAFT_DIR, INDEX_HEADER, INDEX_NAME, clearKept, docText, draftPath, draftsOf, frontmatterOfDoc, keptPath, listDocs, markSuperseded, migrateWorkflow, outlineOf, putDraft, readDoc, redirectOf, sectionText, setFields, updateFields } from '../lib/records.mjs';
 import { parse as parseYaml, stringify as stringifyYaml } from '../lib/yaml.mjs';
 import { PATH_FORMS, getPath } from '../lib/record-path.mjs';
-import { SLICE_STAGES, SMALL_STAGE_FILES, STAGE_FILES, stageDone } from '../lib/stage-done.mjs';
+import { SLICE_STAGES, SMALL_STAGE_FILES, STAGE_FILES, stageDone, stageFileOf } from '../lib/stage-done.mjs';
+// The stem of the record of each stage that writes one per slice.
+const PREFIX_OF_STAGE = Object.fromEntries(SLICE_STAGES);
 import { addSlice, carrySlice, dropSlice, mergeSlices, moveSlice, splitSlice } from '../lib/slice-ops.mjs';
 import { limitsOf } from '../lib/limits.mjs';
 import { placeAndApply } from '../lib/issue-apply.mjs';
@@ -804,13 +818,15 @@ import { hostProcess, isMainModule } from '../lib/proc.mjs';
 import { writeFileAtomic } from '../lib/atomic-write.mjs';
 import { withFileLock } from '../lib/file-lock.mjs';
 import { runTalk } from '../lib/talk-cli.mjs';
-import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, fixRounds, isProse, sliceCheckState } from '../lib/slice-checks.mjs';
+import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, fixRounds, isProse, readChecks, sliceCheckState } from '../lib/slice-checks.mjs';
 import { jobState } from '../lib/jobs.mjs';
-import { verifyGate } from '../lib/stage-gates.mjs';
+import { redTestGate, verifyGate } from '../lib/stage-gates.mjs';
 import { actorOf, markRead, markSeen, messageLine, readTalk, unreadFor } from '../lib/talk.mjs';
 import { STAGE_SUITES, SUITES, BUDGET_PRESETS, budgetLine, noCommand, overLongBudget, profileLines, readBudget, readProfile, recordRun, setBudget, setSuite, timeBox } from '../lib/test-profile.mjs';
 import { hookSuites } from '../lib/repo-hooks.mjs';
 import { SUITE_LOG_DIR, runSuiteLogged } from '../lib/run-files.mjs';
+import { WHOLE_SUITES, closeWholeRuns, coverageLine, coveredAt, dirtyOf, failedTestsOfLog, noteWholeRun, readWholeRuns, runningStage, wholeRunVerdict, wholeRunsOf, writeSuiteReceipt } from '../lib/suite-runs.mjs';
+import { affectedTests, suiteEnv } from '../lib/test-select.mjs';
 import { NO_SUITE, implementSuites, noSuiteReceipt, receiptState, treeChanges } from '../lib/test-receipt.mjs';
 import { loadRegistry, reservedWords } from '../lib/registry.mjs';
 import { scanWorkflowIndexes } from '../lib/workflow-index.mjs';
@@ -1400,7 +1416,7 @@ export function runStep(pos, opt) {
       const logDir = join(runRoot(projectRoot), SUITE_LOG_DIR);
       mkdirSync(logDir, { recursive: true });
       const log = join(logDir, `check-${String(opt.name).replace(/[^A-Za-z0-9_.-]+/g, '-').slice(0, 40)}-${Date.now()}.log`);
-      const r = spawnSync(String(opt.run), { cwd: checkout, shell: true, encoding: 'utf8', windowsHide: true, timeout: 8 * 60_000, maxBuffer: 64 * 1024 * 1024 });
+      const r = spawnSync(String(opt.run), { cwd: checkout, shell: true, encoding: 'utf8', windowsHide: true, timeout: 8 * 60_000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...suiteEnv(checkout, { slug, slice, dir }) } });
       writeFileAtomic(log, `${r.stdout ?? ''}${r.stderr ?? ''}`);
       if (r.error?.code === 'ETIMEDOUT' || r.status == null) throw refuse('step check: the command did not end in 8 minutes', agentFix('A longer check is a job: start it with talk job, wait with talk wait --job, then run step check again with --job <its id>.'));
       proof = { by: 'run', exit: r.status, log, command: String(opt.run) };
@@ -1482,7 +1498,19 @@ export function runStep(pos, opt) {
     try { const c = stopCheck(projectRoot, slug); if (c.stop && c.request?.after === 'step') stop = c.reason; } catch { stop = null; }
   }
   const stopNext = stop ? `stop requested (${stop}): end the stage now. Record where it stands, do not start step ${Number(line.step) + 1}, and return.` : null;
-  out(opt.json ? { ...line, ...(stopNext ? { next: stopNext } : {}) } : [`${line.event} ${slice}${line.step ? ` step ${line.step}` : ''}${line.sha ? ` ${line.sha.slice(0, 8)}` : ''}${line.noChange ? ' (no change)' : ''}${line.kind && line.kind !== 'fail' ? ` (${line.kind})` : ''}`, ...(stopNext ? [`next: ${stopNext}`] : [])].join('\n'));
+  // A step only writes: a whole suite run inside the step, outside a fix round, is named.
+  let warning = null;
+  if (verb === 'done') {
+    try {
+      const startAt = [...readSteps(dir)].reverse().find((r) => r.slice === slice && r.event === 'start' && r.step === step)?.at ?? null;
+      const from = Date.parse(startAt ?? '');
+      const fixAt = readChecks(dir).filter((c) => c.slice === slice && c.result === 'not-met').map((c) => Date.parse(c.at ?? '')).filter(Number.isFinite);
+      const inStep = readWholeRuns(projectRoot, slug).filter((r) => r.event === 'run' && r.stage === 'implement' && r.slice === slice && r.step === step && !r.reason
+        && Number.isFinite(from) && Date.parse(r.at) >= from && !fixAt.some((t) => t >= from && t <= Date.parse(r.at)));
+      if (inStep.length) warning = `step ${step} ran ${inStep.length} whole suite run(s) (${[...new Set(inStep.map((r) => r.suite))].join(', ')}): a step only writes (format, lint and type checks); the tests run once after the last step`;
+    } catch { warning = null; }
+  }
+  out(opt.json ? { ...line, ...(stopNext ? { next: stopNext } : {}), ...(warning ? { warning } : {}) } : [`${line.event} ${slice}${line.step ? ` step ${line.step}` : ''}${line.sha ? ` ${line.sha.slice(0, 8)}` : ''}${line.noChange ? ' (no change)' : ''}${line.kind && line.kind !== 'fail' ? ` (${line.kind})` : ''}`, ...(warning ? [`warning: ${warning}`] : []), ...(stopNext ? [`next: ${stopNext}`] : [])].join('\n'));
   return 0;
 }
 
@@ -1491,9 +1519,17 @@ export function runStep(pos, opt) {
 // The lines that name the log of a suite run, and the end of the log when the suite failed.
 const suiteLogLines = (r) => [`log: ${r.log}`, ...(r.tail ? ['the end of the log:', r.tail] : [])];
 
+// The golden files are made again in review, or in a slice whose plan has a step for it.
+function goldenAllowed(projectRoot, stage) {
+  if (stage.stage === 'review') return true;
+  if (stage.stage !== 'implement' || !stage.slice) return false;
+  const plan = readPlan(planDocOf(join(wfRoot(projectRoot), stage.slug), stage.slice)?.body ?? '');
+  return plan.steps.some((s) => /\bgolden\b/i.test(`${s.title ?? ''} ${(plan.texts.get(s.n) ?? []).join(' ')}`));
+}
+
 export function runProfile(pos, opt) {
   const [verb, root, a, b] = pos;
-  if (!verb || !root) throw usage('profile: <show|set|record|run|timebox|budget|hooks> <root> are required');
+  if (!verb || !root) throw usage('profile: <show|set|record|run|covered|affected|timebox|budget|hooks> <root> are required');
   const projectRoot = resolve(root);
   if (verb === 'show') {
     const p = readProfile(projectRoot);
@@ -1513,6 +1549,23 @@ export function runProfile(pos, opt) {
     out(opt.json ? s : `${a}: ${s.measuredSeconds}s measured`);
     return 0;
   }
+  if (verb === 'covered') {
+    // What the suite receipts cover: a covered suite does not run again.
+    if (!a) throw usage('profile covered: <suite> is required');
+    const c = coveredAt(projectRoot, a, opt.sha ?? null, { command: readProfile(projectRoot)[a]?.command ?? null });
+    const sel = c.state === 'partly' && c.changed.length ? affectedTests(projectRoot, c.changed, { profile: readProfile(projectRoot) }) : null;
+    const { receipt, ...rest } = c;
+    out(opt.json ? { ...rest, at: receipt?.sha ?? null, ...(sel ? { affected: sel.command } : {}) } : [coverageLine(c), ...(sel?.command ? [`affected: ${sel.command}`] : [])].join('\n'));
+    return c.state === 'covered' ? 0 : 1;
+  }
+  if (verb === 'affected') {
+    // The command that runs the tests of the changed files only.
+    const env = suiteEnv(projectRoot, { slug: opt.slug ?? null, slice: opt.slice ?? null });
+    const files = opt.files ? String(opt.files).split(',').map((f) => f.trim()).filter(Boolean) : env.SDLC_CHANGED_FILES.split('\n').filter(Boolean);
+    const sel = affectedTests(projectRoot, files, { profile: readProfile(projectRoot) });
+    out(opt.json ? { ...sel, files, base: opt.files ? null : env.SDLC_BASE } : sel.command ? `${sel.command}\n(${sel.why})` : `no command: ${sel.why}`);
+    return 0;
+  }
   if (verb === 'run') {
     // Run the command of a suite in the project root, and record its time: no timer by hand.
     if (!a) throw usage('profile run: <suite> is required');
@@ -1520,14 +1573,34 @@ export function runProfile(pos, opt) {
     const profile = readProfile(projectRoot);
     const suite = profile[a];
     if (!suite?.command) throw noCommand(a, 'profile run: ');
+    const reason = opt.reason ? String(opt.reason) : null;
+    // A whole run never repeats on code that a green run of the suite covered.
+    const cov = coveredAt(projectRoot, a, null, { command: suite.command });
+    if (cov.state === 'covered' && !reason) {
+      out(opt.json ? { suite: a, command: suite.command, pass: true, covered: true, passedAt: cov.receipt.sha, reason: cov.reason } : `${a}: covered, not run again (${cov.reason})`);
+      return 0;
+    }
+    const stage = runningStage(projectRoot);
+    if (stage && WHOLE_SUITES.includes(a)) {
+      // The golden files are made again only by a planned step or by the review.
+      if (a === 'golden' && !goldenAllowed(projectRoot, stage)) throw refuse(`profile run: the golden suite runs only in review, or in a slice whose plan has a step that regenerates the golden files (now: ${stage.stage}${stage.slice ? ` ${stage.slice}` : ''})`, agentFix('Leave the golden files to the review, or plan a step "regenerate the golden files" in the slice that changes them.'));
+      const v = wholeRunVerdict(wholeRunsOf(projectRoot, stage.slug, stage.stage, stage.slice).length, { reason, suite: a });
+      if (!v.allow) throw refuse(`profile run: ${v.message.replace(/^wf: /, '')}`, agentFix('Run the failed tests and the tests of the changed files with profile affected. When the whole run is needed, run profile run again with --reason "<why>".', `wf.mjs profile affected ${word(root)}`));
+      if (v.warn) process.stderr.write(`${v.message}\n`);
+      noteWholeRun(projectRoot, { suite: a, command: suite.command, via: 'profile run', reason, stage });
+    }
     const t0 = Date.now();
     // The output of the suite goes to a log file, not to the terminal of the agent.
     markBusy(projectRoot, `the ${a} suite`);
     let r;
-    try { r = runSuiteLogged(projectRoot, a, suite.command); } finally { markBusy(projectRoot, null); }
+    const dirty = dirtyOf(projectRoot);
+    const headNow = spawnSync('git', ['-C', projectRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).stdout?.trim() || null;
+    try { r = runSuiteLogged(projectRoot, a, suite.command, { env: suiteEnv(projectRoot, stage ? { slug: stage.slug, slice: stage.slice } : {}) }); } finally { markBusy(projectRoot, null); }
     const seconds = Math.round((Date.now() - t0) / 100) / 10;
     const pass = r.status === 0;
-    const head = pass ? spawnSync('git', ['-C', projectRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).stdout?.trim() || null : null;
+    const head = pass ? headNow : null;
+    const failed = pass ? [] : failedTestsOfLog(r.log);
+    if (headNow && !r.error) writeSuiteReceipt(projectRoot, { suite: a, command: suite.command, sha: headNow, result: pass ? 'pass' : 'fail', exit: r.status, failed, dirty, seconds, log: r.log, ...(stage ? { slug: stage.slug, stage: stage.stage, slice: stage.slice } : {}) });
     // A time that cannot be recorded is a warning: the suite ran, and its result stands.
     // What went into the profile, so a reader needs no profile show after the run.
     let recorded = null;
@@ -1539,8 +1612,8 @@ export function runProfile(pos, opt) {
       process.stderr.write(`WARNING: the ${a} suite took ${seconds}s, over the long-run budget of ${budget.long}s. Before the next run, offer the faster paths of _long-runs.md: run the touched part, a pilot, a sample, a split, or the packet end.\n`);
     }
     out(opt.json
-      ? { suite: a, command: suite.command, seconds, pass, exit: r.status, log: r.log, ...(r.tail ? { tail: r.tail } : {}), ...(head ? { passedAt: head } : {}), recorded }
-      : [`${a}: ${pass ? `pass at ${head ? head.slice(0, 8) : 'an unknown commit'}` : `fail (exit ${r.status ?? r.error?.code})`} in ${seconds}s, recorded`, ...suiteLogLines(r)].join('\n'));
+      ? { suite: a, command: suite.command, seconds, pass, exit: r.status, log: r.log, ...(r.tail ? { tail: r.tail } : {}), ...(head ? { passedAt: head } : {}), ...(failed.length ? { failed } : {}), recorded }
+      : [`${a}: ${pass ? `pass at ${head ? head.slice(0, 8) : 'an unknown commit'}` : `fail (exit ${r.status ?? r.error?.code})`} in ${seconds}s, recorded`, ...(failed.length ? [`failed: ${failed.join('; ')}`] : []), ...suiteLogLines(r)].join('\n'));
     return pass ? 0 : 1;
   }
   if (verb === 'timebox') {
@@ -1755,6 +1828,12 @@ function runRecord(pos, opt) {
             agentFix('Run each check that is named on the code as it is now, and record its result with step check --sha HEAD. A check that cannot run here is recorded with --result not-run only when the plan marks it optional (--optional). Then run record stage-done again.', `wf.mjs step check ${word(root)} ${word(slug)} ${word(slice)}`));
         }
         unmet = st.unmet;
+        // Implement leaves no red test behind: each one is removed, ignored or deferred, with its reason.
+        const red = redTestGate(resolve(root), dir, slice, { suites: [...new Set([...STAGE_SUITES.implement, ...WHOLE_SUITES])] });
+        if (red.blocking.length) {
+          throw refuse(`record stage-done: the implement of ${slice} leaves red tests: ${red.blocking.join('; ')}`,
+            agentFix('Fix each red test and run the suite again, or settle it in red-tests of the implement record: { test, outcome: removed|ignored, reason } or { test, outcome: deferred, fixed-by: <the slice or the event that fixes it> }. Then run record stage-done again.', `wf.mjs record set ${word(root)} ${word(slug)} ${stageFileOf(dir, '05-implement', slice, frontmatterOfDoc(dir, '00-index.md') ?? {})} "red-tests+={test: <name>, outcome: deferred, fixed-by: <slice>}"`));
+        }
       }
       // A review ends only when each BLOCKER finding has an outcome in the ledger.
       if (stage === 'review' && (opt.status ?? 'complete') === 'complete') {
@@ -1767,6 +1846,14 @@ function runRecord(pos, opt) {
         if (g.blocking.length) throw refuse(`record stage-done: the verify of ${slice} cannot end as it is: ${g.blocking.join('; ')}`, agentFix(g.fix));
       }
       const changes = stageDone(dir, slug, stage, slice ?? null, { next: opt.next ?? null, status: opt.status ?? null });
+      // The whole suite runs of the stage go into its record, and the count of the next stage starts at 0.
+      const wholeRuns = closeWholeRuns(resolve(root), slug, stage, slice ?? null);
+      const stageRecord = PREFIX_OF_STAGE[stage] ? (slice ? stageFileOf(dir, PREFIX_OF_STAGE[stage], slice, frontmatterOfDoc(dir, '00-index.md') ?? {}) : `${PREFIX_OF_STAGE[stage]}.md`) : null;
+      if (stageRecord && frontmatterOfDoc(dir, stageRecord)) {
+        const fm = frontmatterOfDoc(dir, stageRecord);
+        // A stage with no whole run keeps its record as it is.
+        if ((wholeRuns || Object.hasOwn(fm, 'whole-runs')) && fm['whole-runs'] !== wholeRuns) setFields(dir, stageRecord, { 'whole-runs': wholeRuns, ...(fm['updated-at'] ? { 'updated-at': fm['updated-at'] } : {}) });
+      }
       // A slug-wide review names the commit it cleared, so a later run that built nothing does not review it again.
       if (stage === 'review' && !slice && (opt.status ?? 'complete') === 'complete' && frontmatterOfDoc(dir, '07-review.md')) {
         const head = gitRevParse(stepCheckout(resolve(root)), 'HEAD');
@@ -2879,18 +2966,26 @@ async function runMain(cmd, pos, opt) {
         const missing = names.find((name) => !profile[name]?.command);
         if (missing) throw noCommand(missing, 'receipt: ');
         const runs = [];
+        const env = suiteEnv(projectRoot, { slug, slice, dir });
+        const stage = runningStage(projectRoot);
         for (const name of names) {
           const suite = profile[name];
+          // A suite that a green run covers at this code is not run again: its receipt stands.
+          const cov = coveredAt(projectRoot, name, null, { command: suite.command });
+          if (cov.state === 'covered') { runs.push({ suite: name, command: suite.command, pass: true, seconds: 0, covered: cov.receipt.sha }); continue; }
+          if (stage && WHOLE_SUITES.includes(name)) noteWholeRun(projectRoot, { suite: name, command: suite.command, via: 'receipt', stage });
           const t0 = Date.now();
           // The output of the suite goes to a log file, not to the terminal of the agent.
           markBusy(projectRoot, `the ${name} suite`);
           let r;
-          try { r = runSuiteLogged(projectRoot, name, suite.command); } finally { markBusy(projectRoot, null); }
+          try { r = runSuiteLogged(projectRoot, name, suite.command, { env }); } finally { markBusy(projectRoot, null); }
           const seconds = Math.round((Date.now() - t0) / 100) / 10;
+          const failed = r.status === 0 ? [] : failedTestsOfLog(r.log);
           if (!r.error) {
             try { recordRun(projectRoot, name, seconds); } catch (e) { process.stderr.write(`wf.mjs: the time of the ${name} suite was not recorded: ${e.message}\n`); }
+            writeSuiteReceipt(projectRoot, { suite: name, command: suite.command, sha: head.stdout.trim(), result: r.status === 0 ? 'pass' : 'fail', exit: r.status, failed, dirty, seconds, log: r.log, slug, slice, stage: 'implement' });
           }
-          runs.push({ suite: name, command: suite.command, pass: r.status === 0, seconds, log: r.log, ...(r.tail ? { tail: r.tail } : {}) });
+          runs.push({ suite: name, command: suite.command, pass: r.status === 0, seconds, log: r.log, ...(failed.length ? { failed } : {}), ...(r.tail ? { tail: r.tail } : {}) });
           if (r.status !== 0) break;
         }
         const pass = runs.length === names.length && runs.every((r) => r.pass);
@@ -2899,7 +2994,7 @@ async function runMain(cmd, pos, opt) {
         // A change that HEAD lacks is in no commit of the slice: the receipt records it in dirty.
         const named = dirty.length ? `; recorded ${dirty.length} change(s) that are in no commit of the slice: ${dirty.map((d) => d.path).join(', ')}` : '';
         const failed = runs.find((r) => !r.pass);
-        out(opt.json ? { pass, runs, receipt: pass ? file : null, dirty } : pass ? `receipt ${file}: ${runs.map((r) => r.suite).join(', ')} passed at ${receipt.sha.slice(0, 8)}${named}` : [`no receipt: ${failed?.suite} failed`, ...(failed ? suiteLogLines(failed) : [])].join('\n'));
+        out(opt.json ? { pass, runs, receipt: pass ? file : null, dirty } : pass ? `receipt ${file}: ${runs.map((r) => r.suite).join(', ')} passed at ${receipt.sha.slice(0, 8)}${named}` : [`no receipt: ${failed?.suite} failed`, ...(failed?.failed ? [`failed: ${failed.failed.join('; ')}`] : []), ...(failed ? suiteLogLines(failed) : [])].join('\n'));
         return pass ? 0 : 1;
       }
       case 'report': return await reportCmd(pos, opt);
@@ -3019,6 +3114,7 @@ const ENUM_ARGS = {
   'profile set': { '<suite>': SUITES },
   'profile record': { '<suite>': SUITES },
   'profile run': { '<suite>': SUITES },
+  'profile covered': { '<suite>': SUITES },
   'profile timebox': { '<stage>': Object.keys(STAGE_SUITES) },
   'profile budget': { '--preset': Object.keys(BUDGET_PRESETS) },
   'progress set': { '--status': PROGRESS_STATUSES },

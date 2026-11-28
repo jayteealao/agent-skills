@@ -37,7 +37,7 @@ test('wf_query help: the tool, the fields and the call of each operation that th
   try {
     const one = await callTool('wf_query', { op: 'help', command: 'profile run' }, { root: p.root });
     assert.equal(one.ok, true, JSON.stringify(one.error));
-    assert.deepEqual(one.calls, [{ op: 'profile run', tool: 'wf_job', required: ['suite'], optional: [], call: 'wf_job { "op": "profile run", "suite": "<suite>" }' }]);
+    assert.deepEqual(one.calls, [{ op: 'profile run', tool: 'wf_job', required: ['suite'], optional: ['reason'], call: 'wf_job { "op": "profile run", "suite": "<suite>" }' }]);
     const step = await callTool('wf_query', { op: 'help', command: 'step' }, { root: p.root });
     const done = step.calls.find((c) => c.op === 'step done');
     assert.equal(done.tool, 'wf_step');

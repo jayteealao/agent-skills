@@ -8,6 +8,7 @@ import { decisionsOf, liveDecisions } from './decisions.mjs';
 import { INDEX_NAME, frontmatterOfDoc } from './records.mjs';
 import { isProse, sliceCheckState } from './slice-checks.mjs';
 import { stageFileOf } from './stage-done.mjs';
+import { coveredAt } from './suite-runs.mjs';
 
 const git = (root, args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', windowsHide: true });
 const list = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
@@ -61,4 +62,39 @@ export function verifyGate(dir, slice, { checkout, planBody = '' }) {
     if (!by || !held) fixes.push('An accept of the person is an answer that the session recorded with decide add --by person: when there is none, hold the question with decide hold. An accept of a delegate is one decide add --by delegate --key verify-accept:<slice>:<item> for each item.');
   }
   return { blocking, fix: fixes.join(' ') };
+}
+
+/** The ways that a red test leaves an implement, in `red-tests` of the implement record. */
+export const RED_OUTCOMES = ['removed', 'ignored', 'deferred'];
+
+/**
+ * What blocks the end of an implement: a red suite receipt at the code that the slice ends with
+ * (lib/suite-runs.mjs), with a red test that `red-tests` of the implement record does not settle.
+ * Each entry is `{ test, outcome: removed|ignored|deferred, reason, fixed-by }`: a removed or
+ * ignored test has a reason, and a deferred one names in `fixed-by` the slice or the event that
+ * fixes it. A red receipt that names no test is settled by an entry whose test is `suite:<suite>`.
+ *
+ * @returns {{ blocking: string[], red: { suite: string, tests: string[] }[] }}
+ */
+export function redTestGate(projectRoot, dir, slice, { suites }) {
+  const index = frontmatterOfDoc(dir, INDEX_NAME) ?? {};
+  const record = frontmatterOfDoc(dir, stageFileOf(dir, '05-implement', slice, index)) ?? {};
+  const entries = list(record['red-tests']).filter((e) => e && typeof e === 'object');
+  const blocking = [];
+  const red = [];
+  for (const suite of suites) {
+    const c = coveredAt(projectRoot, suite, null);
+    if (!c.receipt || c.receipt.result !== 'fail' || c.changed.length) continue;
+    const tests = c.failed.length ? c.failed : [`suite:${suite}`];
+    red.push({ suite, tests });
+    for (const t of tests) {
+      const e = entries.find((x) => String(x.test ?? '').trim() === t);
+      if (!e) { blocking.push(`the ${suite} suite is red at HEAD, and red-tests does not settle ${t}`); continue; }
+      const outcome = String(e.outcome ?? '');
+      if (!RED_OUTCOMES.includes(outcome)) blocking.push(`red-tests: ${t} has outcome "${outcome}", not one of ${RED_OUTCOMES.join(', ')}`);
+      else if (outcome === 'deferred' && !String(e['fixed-by'] ?? '').trim()) blocking.push(`red-tests: ${t} is deferred and names no fixed-by (the slice or the event that fixes it)`);
+      else if (outcome !== 'deferred' && !String(e.reason ?? '').trim()) blocking.push(`red-tests: ${t} is ${outcome} with no reason`);
+    }
+  }
+  return { blocking, red };
 }

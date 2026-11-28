@@ -15,7 +15,8 @@ import { basename, join } from 'node:path';
 import { decisionLine, decisionsOf, liveDecisions } from './decisions.mjs';
 import { planDrift, planDriftLines } from './plan-drift.mjs';
 import { readRules, ruleLine } from './project-rules.mjs';
-import { STAGE_SUITES, budgetLine, checkLimit, profileLines, readProfile, timeBox } from './test-profile.mjs';
+import { STAGE_SUITES, SUITES, budgetLine, checkLimit, profileLines, readProfile, timeBox } from './test-profile.mjs';
+import { coverageLine, coveredAt } from './suite-runs.mjs';
 import { readDoc, redirectOf } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
 import { skillDirLine, skillDirOf } from './skill-dir.mjs';
@@ -144,8 +145,14 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
       const box = timeBox(profile, suites);
       const budget = budgetLine(profile);
       const limit = checkLimit(profile, stage);
+      // What the suite receipts cover: a covered suite does not run again, in any stage.
+      let coverage = [];
+      try {
+        coverage = SUITES.filter((s) => profile[s]?.command && s !== 'affected').map((s) => coveredAt(projectRoot, s, null, { command: profile[s].command })).filter((c) => c.state !== 'not').map((c) => `- ${coverageLine(c)}`);
+      } catch { coverage = []; }
       testsText = [
         ...profileLines(mine).map((l) => `- ${l}`),
+        ...coverage,
         `- ${budget ?? 'budget: not chosen; the person chooses it once for the repo (_check-budget.md)'}`,
         '',
         `Time box: ${Math.round(box.seconds / 60)} minutes. Longest check of this stage: ${limit.seconds}s (from the ${limit.from}). A longer command is a long run: follow _long-runs.md.`,

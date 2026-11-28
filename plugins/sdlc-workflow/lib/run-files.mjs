@@ -71,9 +71,10 @@ export const SUITE_LOG_TAIL = 40;
  * Run the command of a test suite with its output in a log file of this machine,
  * <root>/.ai/run/logs/<suite>-<time>.log, never on the terminal. An agent that ran a suite reads
  * the result line and, on a failure, the end of the log; it opens the log only to look for more.
+ * `env` adds variables to the run (SDLC_BASE, SDLC_CHANGED_FILES of lib/test-select.mjs).
  * Returns { status, error, log, tail }: tail is the end of the log when the suite failed, else ''.
  */
-export function runSuiteLogged(projectRoot, suite, command, { now = new Date(), tailLines = SUITE_LOG_TAIL } = {}) {
+export function runSuiteLogged(projectRoot, suite, command, { now = new Date(), tailLines = SUITE_LOG_TAIL, env = null } = {}) {
   // A project whose .ai/ cannot be written keeps its logs in the temp folder of the machine.
   let dir;
   try { dir = ensureLocalFolder(runRoot(projectRoot), join(runRoot(projectRoot), SUITE_LOG_DIR)); } catch {
@@ -85,7 +86,7 @@ export function runSuiteLogged(projectRoot, suite, command, { now = new Date(), 
   const fd = openSync(log, 'w');
   let r;
   try {
-    r = spawnSync(command, { cwd: projectRoot, shell: true, stdio: ['ignore', fd, fd], windowsHide: true });
+    r = spawnSync(command, { cwd: projectRoot, shell: true, stdio: ['ignore', fd, fd], windowsHide: true, ...(env ? { env: { ...process.env, ...env } } : {}) });
   } finally { closeSync(fd); }
   // Keep the newest logs of the suite; a log that cannot be removed stays.
   const mine = readdirSync(dir).filter((n) => n.startsWith(`${safe}-`) && n.endsWith('.log')).sort();

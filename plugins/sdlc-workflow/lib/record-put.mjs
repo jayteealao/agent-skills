@@ -9,6 +9,8 @@ import { limitsOf } from './limits.mjs';
 import { rosterLimitProblems, syncRosterCopies } from './roster.mjs';
 import { decisionsOf, liveDecisions } from './decisions.mjs';
 import { planProblems, planRuleProblems, readPlan } from './steps.mjs';
+import { bareSuiteChecks } from './slice-checks.mjs';
+import { readProfile } from './test-profile.mjs';
 
 const PLAN_DRAFT = /^04-plan(-[^.]+)?\.md$/;
 const ROSTER_COPIES = /^(03-slice(-[^.]+)?|04-plan|00-index)\.md$/;
@@ -36,7 +38,16 @@ export function draftProblems(path, dir = null, { root = null } = {}) {
   // The step limit holds for every write: a plan over it goes back to slice, even when the stored one was over too.
   const had = new Set(planRuleProblems(stored, { maxSteps }).map((p) => p.kind).filter((k) => k !== 'limit'));
   const rules = planRuleProblems(text, { maxSteps }).filter((p) => !had.has(p.kind)).map((p) => p.text);
-  return [...planProblems(text), ...rules].map((p) => `the plan: ${p}`);
+  // A slice check that runs a whole suite: refused when the stored plan did not have it already.
+  let bare = [];
+  if (root) {
+    try {
+      const profile = readProfile(root);
+      const old = new Set(bareSuiteChecks(stored, profile));
+      bare = bareSuiteChecks(safeParseFrontmatter(text, { filePath: path }).content ?? '', profile).filter((p) => !old.has(p));
+    } catch { bare = []; }
+  }
+  return [...planProblems(text), ...rules, ...bare].map((p) => `the plan: ${p}`);
 }
 
 /** The size of a fix or a task: past it, the plan is still written, and the person sees the breach. */

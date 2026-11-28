@@ -164,6 +164,10 @@
         "heavy": {
           "$ref": "#/$defs/suite"
         },
+        "golden": {
+          "$ref": "#/$defs/suite",
+          "description": "The command that makes the golden files again. It runs only in review, once per packet, or in a slice whose plan has a step that regenerates them."
+        },
         "budget": {
           "type": "object",
           "additionalProperties": false,

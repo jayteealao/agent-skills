@@ -1756,7 +1756,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
       ["models.review", "\"opus\"", "The model of the review writer."],
       ["models.update-deps", "\"opus\"", "The model of the update-deps execution agent."]
     ] },
-    { id: "cfg-tests", title: "Per repo · test profile and devices", em: "testProfile.<fast|affected|full|heavy>", rows: [
+    { id: "cfg-tests", title: "Per repo · test profile and devices", em: "testProfile.<fast|affected|full|heavy|golden>", rows: [
       ["testProfile.<suite>.command", "unset", "The command that runs the suite. The affected suite finds the changed files itself, for example from git diff --name-only HEAD. A slice runs fast and affected; full and heavy run once per packet, after the review fixes."],
       ["testProfile.<suite>.estimateSeconds", "unset", "The time that intake estimates without a run."],
       ["testProfile.<suite>.measuredSeconds", "null", "The time of the last real run. It replaces the estimate. wf.mjs profile record writes it. The time box of a stage agent comes from these times."],
