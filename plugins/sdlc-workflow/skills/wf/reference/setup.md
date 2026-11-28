@@ -19,7 +19,7 @@ Then list the known long runs of the repo, per "The known long runs" of [_check-
 Ask in one question round, per [_gate-question.md](_gate-question.md):
 
 1. "This repo is <your line>. Is that right?" The answers are your line and a field for the person's own line.
-2. "These commands test the repo: <fast>, <affected>, <full>, <heavy>. Are they right?" The answers are the commands and a field for corrections. Omit a suite that the repo does not have. This is the one place that asks for the suites: no stage asks again. A repo with no suite for implement gets `receipt: none (no suite in the profile)` at the end of implement.
+2. "These commands test the repo: <fast>, <affected>, <full>, <heavy>, <golden>. Are they right?" The answers are the commands and a field for corrections. Omit a suite that the repo does not have. The `affected` command reads the changed files from the base of the slice, for example `vitest related --run $(git diff --name-only "$SDLC_BASE")`: every suite run gets `SDLC_BASE` and `SDLC_CHANGED_FILES`. `golden` is the command that makes the golden files again, when the repo has one. This is the one place that asks for the suites: no stage asks again. A repo with no suite for implement gets `receipt: none (no suite in the profile)` at the end of implement.
 3. The budget question, when "When to ask" of [_check-budget.md](_check-budget.md) says to ask it. Put the suite estimates and the known long runs of Step 1 in its text.
 4. Only when Step 1 found a pre-push command in no suite: "The push hook runs <command> (<file>, about <estimate>). Add it to the `heavy` suite, so that the review runs it once per packet before the push?" Name each such command with its estimate. The answers are yes, no, and a field for corrections.
 

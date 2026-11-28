@@ -269,7 +269,7 @@ test('a merge conflict of the side branch stops the run and names the branch', a
   assert.equal(r.count('verify:b'), 0);
 });
 
-test('the verify at the tip after a verify that failed behind starts from its evidence, and every verify caps its whole runs', async () => {
+test('the verify at the tip after a verify that failed behind starts from its evidence, and every verify reads the suite coverage', async () => {
   const r = await run([slice('a'), slice('b')], {
     answer: (c) => (c.label === 'verify:a' && c.n === 1 ? { stage: 'verify', slice: 'a', status: 'hard-stop', artifactPath: '/repo/06-verify-a.md', terminal: FAIL, residual: [{ ac: 'AC-2', reason: 'the total is off by one' }], hardStopReason: 'AC-2 fails' } : undefined),
   });
@@ -277,7 +277,7 @@ test('the verify at the tip after a verify that failed behind starts from its ev
   const second = r.prompt('verify:a', 2);
   assert.match(second, /[0-9a-f]{8} and wrote \/repo\/06-verify-a\.md \(result fail\)/);
   assert.match(second, /AC-2: the total is off by one/);
-  assert.match(second, /git diff --name-only [0-9a-f]{8}\.\.HEAD/);
+  assert.match(second, /profile affected/);
   assert.doesNotMatch(r.prompt('verify:a', 1), /CARRIED EVIDENCE/);
 });
 

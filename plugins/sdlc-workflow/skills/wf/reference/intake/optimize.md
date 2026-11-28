@@ -50,7 +50,7 @@ Ask per [_gate-question.md](../_gate-question.md), in one round:
 1. **The objective.** What number moves, and why does it matter?
 2. **The metric command.** Which command prints the number? The last line of its standard output is one number, or a JSON object with the number under one key. A command that does the measured work several times after one start prints a JSON array of numbers there: the loop uses their median as the value of the run.
 3. **The direction.** Is lower better, or higher?
-4. **The guard.** Which command must exit 0 after every change? It is usually the test suite.
+4. **The guard.** Which command must exit 0 after every change? It is the narrowest command that proves the metric still holds (the tests of the code that the metric exercises), not the whole suite: the guard runs after every trial. Run the `full` suite once, before `optimize finish`, with `profile run`.
 5. **The stack confirm**, from Step 0.
 
 Write the draft `<wf-dir>/.draft/01-optimize.md` with this frontmatter, and the body sections `## Objective`, `## Metric`, and `## Guard`, then run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`):

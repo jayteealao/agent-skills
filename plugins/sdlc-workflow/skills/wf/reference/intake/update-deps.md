@@ -31,7 +31,7 @@ The rules of Steps 6 to 9 when a driver runs them (`/wf yolo`), with nobody to a
 - Never mix a security update and a major migration in one commit. Never edit a lockfile by hand: use the commands of the package manager (`npm update`, `pip install --upgrade`, `go get`, `cargo update`, …).
 - When the tests or the build of a package fail, record the package as blocked in `05-implement.md`, with the reason, and continue. Do not change app code to make the tests pass. A run that updates some packages and blocks others is `result: partial`, not a stop.
 - Skip no stage. Keep the step order where a step uses the output of an earlier step or crosses a gate.
-- Write `06-verify.md` from the full suite and the build. Defer an acceptance criterion only by the law of `verify/_deferrals.md`, once, with the probe of this run.
+- Test each batch with the `fast` and `affected` suites. Run the `full` suite once, after the last batch, with `profile run`; write `06-verify.md` from that receipt and the build, and run no whole suite that `profile covered` reports covered. Defer an acceptance criterion only by the law of `verify/_deferrals.md`, once, with the probe of this run.
 - Stop after `06-verify.md`. Do not run the review or the handoff.
 
 ## Requires
@@ -152,7 +152,7 @@ When `mode: audit-only`, or the person picks Audit-only, the run ends lawfully, 
 Run the plan in tier order. Never mix tiers in one commit.
 - **P0 (one at a time):** per package, update, run the migration steps, and run the test command. On a pass, commit `fix(deps): update <pkg> to <version> (CVE-<id>)`. On a fail, mark it `blocked`, document it, and continue.
 - **P1 (one at a time):** per package, migrate, apply only the app-code changes that the API forces, and test. On a pass, commit `fix(deps): update <pkg> to <version> (major, migration applied)`. On a fail, mark it `blocked`.
-- **P2 (one batch):** update the batch, and run the full suite. On a pass, commit `fix(deps): batch update <N> safe dependencies`. On a fail, bisect or roll back the culprit, and mark it `blocked`.
+- **P2 (one batch):** update the batch, and run the `fast` suite and the command that `profile affected` prints. On a pass, commit `fix(deps): batch update <N> safe dependencies`. On a fail, bisect or roll back the culprit, and mark it `blocked`.
 
 Write the draft of `05-implement.md` (un-suffixed) per [intake/update-deps/_exec-artifacts.md](update-deps/_exec-artifacts.md). It satisfies the required set of **implement** (`next: 06-verify.md`, `next-command: wf-review`). Put it.
 Body: `## Updated` (package@version per tier, with the commit SHA), `## Blocked` (package, reason **and revisit condition**), `## Held`.
@@ -160,7 +160,7 @@ Body: `## Updated` (package@version per tier, with the commit SHA), `## Blocked`
 **Then report to `00-index.md`.** The stage is complete, so the index says so: run `record set "<root>" <slug> index current-stage=implement stage-number=5 progress.implement=complete "workflow-files=[<current entries>, 05-implement.md]"`. It refreshes the registry row. A self-authored stage that skips this leaves the dashboard at "unimplemented" for good.
 
 # Step 8 — Self-author `06-verify.md`
-Run the full checks against the updated state: the complete test suite (not only the targeted tests), the build (`npm run build` / `go build ./...` / `cargo build`), and the integration and E2E tests when present. Confirm that no blocked package left an inconsistent lockfile. Write the draft of `06-verify.md` (un-suffixed) per [intake/update-deps/_exec-artifacts.md](update-deps/_exec-artifacts.md), and put it. It satisfies the required set of **verify** (`next: 07-review.md`).
+Run the full checks against the updated state: the `full` suite once with `profile run` (a suite that `profile covered` reports covered does not run again), the build (`npm run build` / `go build ./...` / `cargo build`), and the integration and E2E tests when present. Confirm that no blocked package left an inconsistent lockfile. Write the draft of `06-verify.md` (un-suffixed) per [intake/update-deps/_exec-artifacts.md](update-deps/_exec-artifacts.md), and put it. It satisfies the required set of **verify** (`next: 07-review.md`).
 Body: `## Test Result` (pass/fail/skip), `## Build`, `## Blocked packages` (still at the old version, with the reason **and the revisit condition**), `## Caveats` (the unconfirmed stack). Write the raw test and build output to `verify-evidence/<slug>/checks.md`. `result: partial` is valid when some packages updated and some are blocked.
 
 **Then report to the index** again, in one call: `record set "<root>" <slug> index current-stage=verify stage-number=6 progress.verify=complete "workflow-files=[<current entries>, 06-verify.md]" next-command=wf-review "next-invocation=/wf review <slug>"`. It refreshes the registry row. In the same call, add each blocked package to the `open-questions` of the index as `"revisit <package>: <condition>"`, so the provenance seed of the next run finds them without reading the stage bodies again.

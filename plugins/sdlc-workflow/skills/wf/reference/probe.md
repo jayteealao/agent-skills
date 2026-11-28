@@ -31,6 +31,7 @@ Read every row that applies before you write the stage artifact. [_requires.md](
 
 - You observe and report; later commands fix. Do not edit source files, propose a patch, or run a command that changes state beyond what the bootstrap section of an adapter authorizes. Starting a dev server, booting an emulator, and a build and install are authorized.
 - You may drive the running artifact: clicks, taps, HTTP requests, CLI calls.
+- A probe runs no test suite: it runs only the command that it probes.
 - A "Suggested fix shape" in the slice body is a direction, not a plan: 1 to 3 lines that name the area and the approach.
 - With a slug, write one artifact in the workflow that exists. [_compressed-slice.md](_compressed-slice.md) gives the slice frontmatter and the index bookkeeping. Write the draft `<wf-dir>/.draft/03-slice-probe-<descriptor>.md` (with the suffix `-2`, `-3` on a collision), then run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`) per [_records.md](_records.md).
 - Create no new workflow, no new branch, no `01-probe.md` and no new top-level `00-index.md`. The slug already owns them.

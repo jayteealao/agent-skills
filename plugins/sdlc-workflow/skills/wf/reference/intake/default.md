@@ -89,7 +89,7 @@ Do the rest of this step only when it prints `no test profile` and `.ai/sdlc-con
 | Suite | What it runs |
 |---|---|
 | `fast` | the unit tests and the type check, in seconds to a few minutes |
-| `affected` | the tests of the changed files. The command finds them itself, for example `vitest related --run $(git diff --name-only HEAD)`; no placeholder is filled in |
+| `affected` | the tests of the changed files. The command finds them itself from the base of the slice, for example `vitest related --run $(git diff --name-only "$SDLC_BASE")`; every suite run gets `SDLC_BASE` and `SDLC_CHANGED_FILES`. For cargo, gradle and `node --test`, `profile affected` selects the tests itself |
 | `full` | every automated suite of the repo |
 | `heavy` | the device, browser or end-to-end suites, when the repo has them |
 

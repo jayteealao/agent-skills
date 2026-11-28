@@ -2,6 +2,11 @@
 
 A **long run** is a command that is expected to take longer than `budget.slice` of the check budget ([_check-budget.md](_check-budget.md)). With no budget, it is a command longer than the time box of the stage. A fit, a proof, a calibration, a coverage pass and a `full` or `heavy` suite are long runs when they take that long. The rules below apply in every stage.
 
+## Terms
+
+- **End run:** a whole run of a suite of the test profile (`fast`, `full`, `heavy`, `golden`) on the code that a slice or packet ends with. No stage owns it: the product decides which stage runs it. A whole run never runs again on code that a green run covered, in any stage: ask `profile covered <suite>` first. Between whole runs, rerun only what failed and the tests of what changed (`profile affected`). A step never runs one.
+- **Packet end:** the review of the work packet, after its fix steps. It runs the `full`, `heavy` and `golden` suites and the `## Packet Checks` once, each one only when `profile covered` does not report it covered.
+
 ## L1 — Measure first
 
 Before a long run, write one line in chat or in the hand-back: what the run proves, the expected time from a measurement, and the machine.

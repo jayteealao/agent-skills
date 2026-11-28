@@ -2121,12 +2121,11 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
         `stands, produce the evidence INSTEAD of the deferral. A deferral still carrying no probe after this ` +
         `round will hard-stop the run.`
       : ''
-  // The whole suite runs at most twice in one verify: once before the fixes, once after the last.
+  // The receipts cover code: a whole run never repeats on code that a green run covered.
   const runsClause = stage === 'verify'
-    ? ` TEST RUNS: run the whole test suite of the project at most twice in this verify: once before your ` +
-      `fixes, and once after your last fix. Between them, rerun only the tests that failed and the tests of the ` +
-      `files a fix changed, all the fixes of a round in one rerun. A third whole run needs a reason that you ` +
-      `write in the verify record.`
+    ? ` TEST RUNS: the ## Tests section of your brief says what the suite receipts cover. Run no whole suite ` +
+      `that \`${WF_CMD} profile covered "${projectRoot}" <suite>\` reports covered; rerun only what failed and ` +
+      `what changed, with the command that \`${WF_CMD} profile affected "${projectRoot}"\` prints.`
     : ''
   // A verify at the tip after an earlier verify of the slice failed: it starts from that verify's evidence.
   const c = stage === 'verify' && extra.carry && extra.carry.sha ? extra.carry : null
@@ -2135,8 +2134,8 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
       `${c.artifact ? ` and wrote ${c.artifact}` : ''}${c.result ? ` (result ${c.result})` : ''}` +
       `${(c.failed || []).length ? `; what did not pass there: ${c.failed.join('; ')}` : ''}. Read that record first. ` +
       `Its passing checks stand for the code that did not change since ${c.sha}. Run the checks that failed there, ` +
-      `and the tests of the files that changed since (\`git diff --name-only ${c.sha}..HEAD\`), not the whole ` +
-      `suite from scratch. The one whole run after your last fix covers the rest.`
+      `and the tests of the files that changed since (\`${WF_CMD} profile affected "${projectRoot}"\`), not the whole ` +
+      `suite from scratch.`
     : ''
   // Open prior deferrals: `defer check` first, then a fresh probe only where the check found a change.
   const deferCmd = `${WF_CMD} defer check "${projectRoot}" ${slug}${sliceArg ? ` --next ${sliceArg}` : ''}`

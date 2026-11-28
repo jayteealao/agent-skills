@@ -37,7 +37,7 @@ Prompt the agent with all of the following.
 
 **Test receipt.** Run `wf_job { "op": "receipt", "slug": "<slug>", "slice": "<slice-slug>", "check": true }` (CLI: `node "<skill-dir>/scripts/wf.mjs" receipt "<root>" <slug> <slice-slug> --check`). When it prints `receipt reusable:` (the receipt passed, no code changed in a commit after its `sha`, and each change of its `dirty` list keeps its hash), the commands it names count as run green: report them with `source: receipt <sha>`, and run only the checks below that the receipt does not cover. When it prints `receipt stale:` or `no receipt`, ignore the receipt.
 
-**Unit tests.** Identify the test files covering the slice's affected modules (grep imports); run them with verbose output. Do not run the whole unit suite: the receipt and the fast and affected suites cover regressions, and the `full` suite runs once at the packet end. Report total/passed/failed/skipped, failures with full error output, and duration.
+**Unit tests.** Run the command that `profile affected` prints for the files of the slice, with verbose output. Run no whole suite that `profile covered` reports covered; the `full` suite runs at the packet end ([../_long-runs.md](../_long-runs.md), Terms). Report total/passed/failed/skipped, failures with full error output, and duration.
 
 **Integration tests.** Run an integration suite only when the `affected` suite of the test profile names it (`wf_query { "op": "profile show" }` (CLI: `wf.mjs profile show`)). Run it with verbose output; report the same counts; note flaky tests (recent skip/unskip patterns in git log).
 
@@ -45,7 +45,7 @@ Prompt the agent with all of the following.
 
 **Skipped-gating-spec mapping (a skip is a missing-evidence event, not a green).** A spec that did not execute (guard exit, `.skip`/`.todo`, missing env or secret, filtered out) produced no evidence for the AC it gates and cannot inherit the suite's green. Map every skipped spec to its AC and record `skipped-gating-specs: [{spec, ac, precondition}]` (`precondition` = the unmet reason, such as `E2E_ADMIN_USER_EMAIL` unset). The AC gate (Step 7.5) routes each such AC through another rung, a deferral with a probe receipt, or `blocked-runtime-evidence-missing`.
 
-**Other slices.** Do not run the suites of other slices again. The `full` suite runs once at the packet end and finds a regression in an earlier slice. Record `cross-slice-regressions-found: 0`.
+**Other slices.** Do not run the suites of other slices again. The `full` suite of the packet end ([../_long-runs.md](../_long-runs.md), Terms) finds a regression in an earlier slice. Record `cross-slice-regressions-found: 0`.
 
 ### Web research sub-agent 5 — Freshness: Dependencies, AC Staleness, and Standards Drift
 
