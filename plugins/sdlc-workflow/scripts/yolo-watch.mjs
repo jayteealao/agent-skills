@@ -973,6 +973,9 @@ export function appendJournalLine(file, json, flags = {}, nowMs = Date.now()) {
   if (flags.reason) line.reason = String(flags.reason);
   if (flags['hard-stop-reason']) line.hardStopReason = String(flags['hard-stop-reason']);
   if (flags['route-back']) line.routeBack = String(flags['route-back']);
+  // The end of a merge stage: whether it made a merge commit, and the files it could not merge.
+  if (flags.merged !== undefined) line.merged = String(flags.merged) === 'true';
+  if (flags.conflicts !== undefined) line.conflicts = String(flags.conflicts).split(',').map((s) => s.trim()).filter((s) => s && s !== 'none');
   mkdirSync(path.dirname(file), { recursive: true });
   // The first line of a run: a large journal moves the lines of the earlier runs to its history,
   // and a large commentary moves to commentary-history.md, so a reader reads this run. A watch

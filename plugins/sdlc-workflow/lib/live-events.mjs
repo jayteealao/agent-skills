@@ -6,8 +6,9 @@
  * lines it read and, for a stage end, what the stage's artifact says.
  */
 
-export const STAGE_KINDS = Object.freeze(['plan', 'implement', 'verify', 'review', 'update-deps-exec']);
-/** The artifact prefix of each stage kind. */
+// The merge stage of a yolo run writes no record of its own: its end is news, with what it merged.
+export const STAGE_KINDS = Object.freeze(['plan', 'implement', 'verify', 'review', 'update-deps-exec', 'merge']);
+/** The artifact prefix of each stage kind that writes a record. */
 export const STAGE_FILE = Object.freeze({ plan: '04-plan', implement: '05-implement', verify: '06-verify', review: '07-review', 'update-deps-exec': '06-verify' });
 /** The liveness floor: a silence under 20 minutes is never stale (_liveness.md). */
 export const STALE_FLOOR_MS = 20 * 60 * 1000;
@@ -221,6 +222,7 @@ export function applyLines(slug, st, lines, { emitFrom = null, artifactOf = () =
       event: 'stage-end', slug, run: line.run || st.run, stage, slice, agent: line.agent, parallel: 1,
       status: line.status || null, errors: Number.isFinite(Number(line.errors)) ? Number(line.errors) : null,
       startedAt, at: line.at || null, artifact: artifact ? artifact.rel : null, artifactStatus: artifact ? artifact.status : null,
+      ...(stage === 'merge' ? mergeFields(line) : {}),
     });
     if (line.status === 'hard-stop' || line.status === 'stopped') {
       events.push({
@@ -238,6 +240,17 @@ export function applyLines(slug, st, lines, { emitFrom = null, artifactOf = () =
     }
   }
   return events;
+}
+
+/**
+ * What a merge stage did, from its end line: whether it made a merge commit, the files of a
+ * conflict it could not resolve, and whether its scratch copy is gone (a merge removes it).
+ */
+function mergeFields(line) {
+  const merged = line.merged === true || line.merged === 'true' ? true : line.merged === false || line.merged === 'false' ? false : null;
+  const conflicts = Array.isArray(line.conflicts) ? line.conflicts.map(String) : String(line.conflicts ?? '').split(',').map((s) => s.trim()).filter((s) => s && s !== 'none');
+  const ok = line.status === 'complete' || (line.status == null && !conflicts.length);
+  return { merged, conflicts, worktreeRemoved: ok && !conflicts.length };
 }
 
 /**
@@ -272,14 +285,18 @@ export function judgeSilence(slug, st, nowMs, watchStartMs, activityMs = null, {
   // A stage agent that waits for an answer in `decide wait` is silent by design, until the end
   // of that call. Past the end, with no wait-end line, the command died: the silence counts.
   if (st.newest && st.newest.event === 'waiting' && !(Number.isFinite(st.newest.until) && nowMs > st.newest.until + WAIT_END_GRACE_MS)) return [];
-  const byTranscript = Number.isFinite(activityMs) && st.newest && st.newest.event === 'agent-start';
+  // An agent that started and has not ended still runs, whatever the newest line is: the end of a
+  // verify beside a running implement is not the end of the run.
+  const open = openAgents(st).length > 0;
+  const running = open || Boolean(st.newest && st.newest.event === 'agent-start');
+  const byTranscript = Number.isFinite(activityMs) && running;
   // The start of the watch bounds both signals: a watch never calls a run stale for silence before it started.
   const life = Number.isFinite(lifeMs) ? lifeMs : 0;
   const since = byTranscript ? Math.max(st.lastLineAt, activityMs, watchStartMs, life) : Math.max(st.lastLineAt, watchStartMs, life);
   const silentMs = nowMs - since;
   const limit = byTranscript ? AGENT_SILENT_MS : liveLimitMs(st);
   if (silentMs <= limit) return [];
-  if (st.newest && ENDS.includes(st.newest.event)) {
+  if (!open && st.newest && ENDS.includes(st.newest.event)) {
     // Every agent returned and the driver wrote no end: the driver may be between two agents, or
     // gone. Say it once for this silence; the end line of the driver, or the gone driver process
     // (--driver-pid), ends the watch.
@@ -306,12 +323,15 @@ export function judgeSilence(slug, st, nowMs, watchStartMs, activityMs = null, {
 // The lines after which silence is the end of the run, not a hung agent.
 const ENDS = ['agent-end', 'stop-honoured'];
 
+/** The agents of the run that started and have not ended, by label. */
+export const openAgents = (st) => Object.keys((st && st.openStages) || {});
+
 export function livenessOf(st, nowMs) {
   if (st.lastLineAt === null) return { state: 'none', silentMs: null, limitMs: liveLimitMs(st) };
   const silentMs = Math.max(0, nowMs - st.lastLineAt);
   const limitMs = liveLimitMs(st);
   if (st.ended || (st.newest && st.newest.event === 'run-end')) return { state: 'ended', silentMs, limitMs };
-  if (silentMs > limitMs) return { state: st.newest && ENDS.includes(st.newest.event) ? 'ended' : 'stale', silentMs, limitMs };
+  if (silentMs > limitMs) return { state: !openAgents(st).length && st.newest && ENDS.includes(st.newest.event) ? 'ended' : 'stale', silentMs, limitMs };
   if (silentMs > limitMs / 2) return { state: 'quiet', silentMs, limitMs };
   return { state: 'live', silentMs, limitMs };
 }

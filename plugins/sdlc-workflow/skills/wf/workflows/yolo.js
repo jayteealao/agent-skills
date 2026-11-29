@@ -3544,7 +3544,8 @@ async function mergeSide(sliceArg, side, withSlice = null) {
     `4. When you cannot write a file so that both changes hold, or the static check still fails after your ` +
     `resolution, run \`${GIT} merge --abort\` and return { ok: false, conflicts: [<the files>], note: '<why>' }.\n` +
     `5. When the merge commit is made, or there was nothing to merge, run ${wf(`${WF_CMD} worktree remove "${projectRoot}" ${slug} ${side.name}`)}, then \`${GIT} branch -d ${side.branch}\`, and return { ok: true, ` +
-    `merged: <true when you made a merge commit> }. A copy or a branch that stays goes in note.` +
+    `merged: <true when you made a merge commit> }. A copy or a branch that stays goes in note. In your agent-end ` +
+    `line, add --merged <true|false> --conflicts <the files of step 4, with commas, or none>: the watch tells the person what the merge did.` +
     WORK_RULES + talkClause('merge', sliceArg) + heartbeatClause(`merge:${sliceArg}`, 'Drive', 'merge', sliceArg),
     { schema: MERGE_RESULT, label: `merge:${sliceArg}`, phase: 'Drive', ...OPUS }
   )

@@ -3049,7 +3049,7 @@ async function runMain(cmd, pos, opt) {
         if (verb === 'watch') {
           const frame = () => {
             const p = progressOf(dir, slug);
-            const v = runView(resolve(root), slug, { commentaryFile: join(dir, 'commentary.md') });
+            const v = runView(resolve(root), slug, { commentaryFile: join(dir, 'commentary.md'), journalFile: journalPath(resolve(root), slug) });
             return { p, v, over: !p || p.state !== 'running' || v.ended || Boolean(v.driver && !v.driver.alive) };
           };
           // Each frame after the first prints only what changed since the frame before (--full: all

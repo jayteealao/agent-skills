@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { codexEntry } from './drive.mjs';
 import { pidAlive } from './proc.mjs';
+import { applyLines, freshRunState, parseJsonLines } from './live-events.mjs';
 
 /** The folder that holds one folder per driver run of a project. */
 export const driveRunsDir = (root) => path.join(root, '.scratch', 'wf', 'drive');
@@ -235,12 +236,33 @@ export function runAgents(runDir, { now = Date.now() } = {}) {
   return rows.sort((a, b) => a.n - b.n);
 }
 
+/**
+ * The agents of the newest run of a driver journal: each stage agent that started and has not
+ * ended is running. A host that runs the driver itself (the Workflow tool of Claude, pi) writes no
+ * drive folder, and two agents can run at once (a verify behind beside an implement).
+ */
+export function journalAgents(journalFile, { now = Date.now() } = {}) {
+  let text = '';
+  try { text = readFileSync(journalFile, 'utf8'); } catch { return { run: null, agents: [], ended: false }; }
+  const st = freshRunState();
+  applyLines('', st, parseJsonLines(text.endsWith('\n') ? text : `${text}\n`).lines);
+  const agents = Object.entries(st.openStages).map(([label, at], i) => {
+    const startedMs = Date.parse(at || '');
+    return { n: i + 1, label, state: 'running', minutes: Number.isFinite(startedMs) ? Math.round((now - startedMs) / 60000) : null, quietMinutes: null, waitsOn: null };
+  });
+  return { run: st.run, agents, ended: st.ended };
+}
+
 /** The view of the newest run of a slug: its processes, its agents and its last commentary lines. */
-export function runView(projectRoot, slug, { commentaryFile = null, now = Date.now(), alive = pidAlive, tail = 8 } = {}) {
+export function runView(projectRoot, slug, { commentaryFile = null, journalFile = null, now = Date.now(), alive = pidAlive, tail = 8 } = {}) {
   const run = newestRun(projectRoot, slug);
   let notes = [];
   if (commentaryFile) {
     try { notes = readFileSync(commentaryFile, 'utf8').split(/\r?\n/).filter((l) => /^\s*- /.test(l)).map((l) => l.trim()).slice(-tail); } catch { /* no commentary yet */ }
+  }
+  if (!run && journalFile) {
+    const j = journalAgents(journalFile, { now });
+    if (j.run) return { run: j.run, runDir: null, driver: null, watch: null, ended: j.ended, agents: j.agents, notes, fromJournal: true };
   }
   if (!run) return { run: null, agents: [], notes };
   const runDir = path.join(driveRunsDir(projectRoot), run);
