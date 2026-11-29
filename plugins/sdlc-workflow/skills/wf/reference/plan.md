@@ -89,7 +89,7 @@ Apply [_workflow-rules.md](_workflow-rules.md), [_records.md](_records.md), [_de
    - One of its `edges` touches such a file.
    - This slice lists it in `depends-on`.
 
-   Repeat the check after the research, against the files of the draft plan. When this slice needs another slice built first, add the order: `wf_run { "op": "campaign slice-order", "slug": "<slug>", "slice": "<this slice>", "after": "<the other slice>", "why": "<the reason>", "checkout": "<root>", "word-add": "add" }` (CLI: `node "<skill-dir>/scripts/campaign.mjs" slice-order "<root>" <slug> add --slice <this slice> --after <the other slice> --why "<the reason>"`).
+   Repeat the check after the research, against the files of the draft plan. When this slice needs another slice built first, add the order: `wf_run { "op": "campaign slice-order", "slug": "<slug>", "slice": "<this slice>", "after": "<the other slice>", "why": "<the reason>", "word-add": "add" }` (CLI: `node "<skill-dir>/scripts/campaign.mjs" slice-order "<root>" <slug> add --slice <this slice> --after <the other slice> --why "<the reason>"`).
 8. Carry `open-questions` forward from the index.
 
 # The run, in order

@@ -226,8 +226,12 @@ export function openWorkflow(root, slug, hooks = {}) {
     set: (name, path, value) => write('records.set', recordName(name), [String(path)], () => {
       // `list+` and `list-` are the append and the remove of `list+=v` and `list-=v`; the
       // placeholder value is replaced, so the value is never read as YAML.
-      const change = parseSetArg(`${path}=x`);
-      change.value = value === undefined ? null : value;
+      // With no value, the path is a whole CLI form (`list+=v`, `a.b=v`): its value is parsed as
+      // the CLI parses it. A form with no value is refused, never written as null.
+      let change;
+      if (value === undefined && /^[^=+-][^=]*?(\+=|-=|=)/.test(String(path))) change = parseSetArg(String(path));
+      else if (value === undefined && /[+-]$/.test(String(path))) throw new Error(`wf.records.set: ${path} needs a value: wf.records.set(name, '${path}', <value>), or one string '${path}=<value>'`);
+      else { change = parseSetArg(`${path}=x`); change.value = value === undefined ? null : value; }
       return setRecordPaths(dir, recordName(name), [change], { slug, root: projectRoot }).frontmatter;
     }),
     // A put may write a new record, so its name is never matched to another record.

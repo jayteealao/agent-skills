@@ -34,7 +34,7 @@
  *   reshape <root> <source> landed [--dry-run] [--trunk t]  move a single list to the landed shape: one PR per done packet
  *   propose <root> <source> --title t --goal g [--ac "a|b"] [--from slug] [--issue id]  propose a packet; the walk never builds it
  *   confirm <root> <source> <n> (--ux none|visual|flow|new-surface [--try-out yes|no] | --drop)  the person adds proposal n to the list, or drops it
- *   slice-order <checkout> <slug> add --slice s --after t [--why w]   a plan's order as a depends-on edge
+ *   slice-order <root> <slug> add --slice s --after t [--why w]       a plan's order as a depends-on edge
  *   migrate <root> <source> report|apply|regroup|finish [--trunk t] [--dry-run]  the migration of an old campaign (section 12);
  *                                                   regroup gives each shared kept decision one home
  *   remove-worktree <root> <source> <path> [--allow-ignored] [--unit <key>]  the guarded remove of an old campaign worktree (12.7)
@@ -85,7 +85,7 @@ import { importPacketIssues, packetIssuesFile, readPacketIssues } from '../lib/i
 /** The sub-commands of this script: a fix names only these. */
 export const COMMANDS = Object.freeze(['check', 'write', 'archive', 'status', 'next', 'plan', 'skip', 'unskip', 'ahead', 'digest', 'open', 'split', 'land', 'start', 'built', 'reopen', 'done', 'close', 'accept', 'merge', 'ci-findings', 'fidelity-fix', 'reshape', 'propose', 'confirm', 'slice-order', 'migrate', 'remove-worktree']);
 
-const USAGE ='Usage: campaign.mjs <check|write|archive> <source-dir|board-file> | <status|next|plan|digest|open|split|land|start|built|reopen|done|close|accept|merge|ci-findings|fidelity-fix|reshape|propose|confirm|skip|unskip|ahead|migrate|remove-worktree> <projectRoot> <source> ... | slice-order <checkout> <slug> add ...';
+const USAGE ='Usage: campaign.mjs <check|write|archive> <source-dir|board-file> | <status|next|plan|digest|open|split|land|start|built|reopen|done|close|accept|merge|ci-findings|fidelity-fix|reshape|propose|confirm|skip|unskip|ahead|migrate|remove-worktree> <projectRoot> <source> ... | slice-order <root> <slug> add ...';
 // A usage error names its repair like every other failure.
 const USAGE_FIX = fixLines(agentFix('Run the command again with a sub-command and the arguments that the usage line names.')).join('\n');
 
@@ -3358,7 +3358,7 @@ function dispatchCmd(cmd, pos, f) {
     case 'reshape': return reshapeCmd(root, second, rest, f);
     case 'propose': return proposeCmd(root, second, rest, f);
     case 'confirm': return confirmCmd(root, second, rest, f);
-    // `slice-order <checkout> <slug> add`: the second argument is the slug.
+    // `slice-order <root> <slug> add`: the second argument is the slug.
     case 'slice-order': return sliceOrder(root, second, rest, f);
     case 'migrate': return migrateCmd(root, second, rest, f);
     case 'remove-worktree': return removeWorktreeCmd(root, second, rest, f);

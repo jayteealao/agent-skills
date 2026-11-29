@@ -129,7 +129,15 @@ export function allOps() {
   return cached;
 }
 
-const asList = (v) => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]).map(String);
+/**
+ * A list that a tool client sent as its JSON text (`'["a=1", "b=2"]'`) is the list. A schema with
+ * no type for a field lets a client send either, so a list field takes both.
+ */
+function jsonList(v) {
+  if (typeof v !== 'string' || !/^\s*\[[\s\S]*\]\s*$/.test(v)) return v;
+  try { const a = JSON.parse(v); return Array.isArray(a) && a.every((x) => x === null || typeof x !== 'object') ? a : v; } catch { return v; }
+}
+const asList = (v) => { const l = jsonList(v); return (Array.isArray(l) ? l : l === undefined || l === null ? [] : [l]).map(String); };
 
 /**
  * The command line of a call: `{ root, <positional>: value, <flag>: value }`. A list fills a
@@ -156,7 +164,7 @@ export function argvOf(opName, fields = {}) {
   }
   const flags = [];
   for (const f of o.flags) {
-    const v = fields[f.name];
+    const v = f.boolean ? fields[f.name] : jsonList(fields[f.name]);
     if (v === undefined || v === null || v === false) continue;
     if (f.boolean) { flags.push(`--${f.name}`); continue; }
     if (f.name === 'mode' && Array.isArray(v)) for (const x of v) flags.push('--mode', String(x));

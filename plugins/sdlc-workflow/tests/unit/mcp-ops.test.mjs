@@ -3,6 +3,8 @@
 // and the guards hold (a read tool does not write, a sub-agent does not call wf_person, an agent
 // does not write in the name of the person).
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +13,7 @@ import { BOOLEAN_FLAGS } from '../../lib/cli-flags.mjs';
 import { SIBLINGS, allOps, argvOf, callOf, headerBlocks } from '../../lib/ops/forms.mjs';
 import { fixOf, workerEnv } from '../../lib/ops/invoke.mjs';
 import { coverage, refusal, registry } from '../../lib/ops/registry.mjs';
-import { callOfCommand, fullOp, toolList } from '../../mcp/tools.mjs';
+import { callOfCommand, fullOp, inlineFields, toolList } from '../../mcp/tools.mjs';
 import { INSTRUCTIONS, PAGE_ARG, PAGE_LIMIT, handle, toolResult } from '../../mcp/server.mjs';
 
 // Claude Code cuts the instructions of a server and each description of a tool that loads at the
@@ -79,6 +81,13 @@ test('a call with a field that its form lacks, or without a needed positional, i
   assert.throws(() => argvOf('record set', { root: '.', slug: 'x', name: 'index', value: 'y' }), /has no field value; its fields are: root, slug, name, path/);
   assert.throws(() => argvOf('step done', { root: '.', slug: 'x', slice: 'a' }), /needs n/);
   assert.throws(() => argvOf('board add', { root: '.', slug: 'x', type: 'nope' }), /type is one of item, thread/);
+});
+
+test('a list that a client sent as its JSON text is the list; a value with brackets stays one value', () => {
+  const sent = argvOf('record set', { root: 'R', slug: 'x', name: 'index', path: '["evidence-quality.live=4", "workflow-files+=a.md"]' });
+  assert.deepEqual(sent.slice(-2), ['evidence-quality.live=4', 'workflow-files+=a.md']);
+  assert.deepEqual(argvOf('record set', { root: 'R', slug: 'x', name: 'index', path: 'title=[draft] notes' }).at(-1), 'title=[draft] notes');
+  assert.deepEqual(argvOf('campaign slice-order', { root: 'R', slug: 'x', slice: 'a', after: 'b', 'word-add': 'add' }).slice(0, 5), ['campaign', 'slice-order', 'R', 'x', 'add'], 'the root of slice-order is filled like every other root');
 });
 
 test('the read tools run a writing operation only with its read flag', () => {
@@ -166,4 +175,15 @@ test('the hook refuses wf_person for a sub-agent, and lets the session call it',
   assert.equal(call({ agent_id: 'a1', tool_name: person, tool_input: {} }).status, 2);
   assert.equal(call({ tool_name: person, tool_input: {} }).status, 0);
   assert.equal(call({ agent_id: 'a1', tool_name: 'mcp__plugin_sdlc-workflow_wf__wf_step', tool_input: {} }).status, 0);
+});
+
+test('record put takes its records map as JSON text too, and still refuses text that is no map', () => {
+  const root = mkdtempSync(join(tmpdir(), 'mcp-inline-'));
+  try {
+    const r = inlineFields(root, 'record put', { slug: 'demo', records: JSON.stringify({ '04-plan-api.md': ['---', 'type: plan', '---', '# Plan', ''].join('\n') }) });
+    assert.equal(r.error, undefined, r.error);
+    assert.deepEqual(r.fields.draft, ['04-plan-api.md']);
+    assert.match(readFileSync(join(root, '.ai', 'workflows', 'demo', '.draft', '04-plan-api.md'), 'utf8'), /# Plan/);
+    assert.match(inlineFields(root, 'record put', { slug: 'demo', records: 'not a map' }).error, /records is a map/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -60,6 +60,8 @@ export function inlineFields(root, op, fields) {
   if (!out.slug) return { error: `${op} with inline content needs slug` };
   const dir = join(workflowDir(root, String(out.slug)), '.draft');
   if (op === 'record put' && has('records')) {
+    // A client can send the map as its JSON text: the text of a map is the map.
+    if (typeof out.records === 'string' && /^\s*\{/.test(out.records)) { try { out.records = JSON.parse(out.records); } catch { /* refused below */ } }
     if (typeof out.records !== 'object' || Array.isArray(out.records)) return { error: 'records is a map: { "<record name>": "<the whole record, frontmatter and body>" }' };
     const names = [];
     for (const [raw, text] of Object.entries(out.records)) {

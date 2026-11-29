@@ -58,6 +58,13 @@ test('records: get, getMany, fields, list, set, put and draft', () => {
     wf.records.set('index', 'workflow-files+', '03-slice.md');
     assert.deepEqual(frontmatterOfDoc(f.dir, '03-slice.md').slices.map((s) => s.status), ['defined', 'in-progress']);
     assert.deepEqual(f.index()['workflow-files'], ['03-slice.md']);
+    // One string in the CLI form is the path and its value; a form with no value is refused, never null.
+    wf.records.set('index', 'workflow-files+=06-verify-api.md');
+    wf.records.set('index', 'evidence-quality.live=4');
+    assert.deepEqual(f.index()['workflow-files'], ['03-slice.md', '06-verify-api.md']);
+    assert.equal(f.index()['evidence-quality'].live, 4);
+    assert.throws(() => wf.records.set('index', 'workflow-files+'), /needs a value/);
+    assert.ok(!f.index()['workflow-files'].includes(null));
     const fm = { ...wf.records.get('06-verify-api').frontmatter, result: 'fail' };
     wf.records.put('06-verify-api', { frontmatter: fm, body: '# Verify\n' });
     assert.equal(frontmatterOfDoc(f.dir, '06-verify-api.md').result, 'fail');
