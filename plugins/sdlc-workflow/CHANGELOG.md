@@ -5,6 +5,13 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.45] - 2026-11-29
+
+- fix(sdlc-workflow): answers from a nested clone reach the project log; slug mode starts the slice roster; step check runs beside unrelated changes
+- fix(sdlc-workflow): jobs and step checks run in a login Git Bash on Windows; a check whose shell did not find a command is not met
+- fix(sdlc-workflow): tool calls take a list or a map sent as JSON text; code-mode set reads a CLI form; slice-order takes the root
+- feat(sdlc-workflow): orchestrate runs converge: standing rules judged at the end, frozen validators, script-written tasks, limits
+
 ## [10.0.0-next.44] - 2026-11-29
 
 - fix(sdlc-workflow): a short op name that can mean an effect asks the person, and reshape runs only in wf_person
