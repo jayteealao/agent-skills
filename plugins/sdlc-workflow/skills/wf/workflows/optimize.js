@@ -37,9 +37,11 @@ const OPUS = { model: 'claude-opus-5-5', effort: 'medium' }
 // load the skill, so every prompt names the folder (call() puts SKILL_DIR_LINE first). The text is
 // skillDirLine of lib/skill-dir.mjs; tests/unit/skill-dir.test.mjs holds them together.
 const SKILL_DIR = String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '').replace(/\/reference$/, '')
+// The rules of the environment: ENV_RULES of lib/skill-dir.mjs (lint:drift compares the copies).
+const ENV_RULES = 'ENV: search with `fd` and `rg`, never `find` or `grep` (a hook blocks them). Never `sleep`: wait with `wf_wait`, or run a long command as a job (`talk job`). Make each wf call with the wf tools; the shell form is the fallback. `update_plan` and `TodoWrite` belong to the main session. Start no more sub-agents at a time than your brief allows (6 when it names no number).'
 const SKILL_DIR_LINE = `skill-dir: ${SKILL_DIR}\n` +
   `Each \`<skill-dir>\` in a file you read is this folder, and each \`wf.mjs\` command runs as \`node "${SKILL_DIR}/scripts/wf.mjs" …\`. ` +
-  'Never search the disk for wf.mjs, a script or the plugin folder.'
+  'Never search the disk for wf.mjs, a script or the plugin folder.' + `\n${ENV_RULES}`
 const SCRIPT = `${SKILL_DIR}/scripts/optimize.mjs`
 const DECIDE = `node "${SKILL_DIR}/scripts/wf.mjs" decide`
 const TALK = `node "${SKILL_DIR}/scripts/wf.mjs" talk`

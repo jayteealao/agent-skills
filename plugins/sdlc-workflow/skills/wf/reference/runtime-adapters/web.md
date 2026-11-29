@@ -9,7 +9,7 @@ The registry ([../runtime-adapters.md](../runtime-adapters.md)) selects this ada
 
 ## Enumerate
 1. **Recipe rung** — read the router manifest: Next.js `app/`/`pages/` tree, React Router route config, Vue/Nuxt routes, Rails `routes.rb`, Django `urls.py`, or a generated `sitemap.xml`.
-2. **Static rung** — no central manifest: grep for route-registration calls and collect their path literals.
+2. **Static rung** — no central manifest: search with `rg` for route-registration calls and collect their path literals.
 3. **Traversal rung** — bounded breadth-first crawl from the entry URL, same-origin only, recording distinct rendered routes.
 Record dynamic segments once per template (`/post/:id`), not once per instance.
 

@@ -39,7 +39,7 @@ Group E — **Release history**:
 - Latest 5 GitHub releases via `gh release list --limit 5` (if `gh auth status` succeeds)
 
 Group F — **Inbound code-quality tooling** (the contributor-facing gate layer — read configs, don't run them):
-- **Commit / PR-title convention:** `.commitlintrc*`, `commitlint.config.{js,cjs,mjs,ts}`, `.czrc`, `.versionrc`; grep `.github/workflows/*` for any PR-title / semantic-PR linter — `amannn/action-semantic-pull-request`, `semantic-pull-request`, `release-drafter` (with title check), or a `commitlint`-on-PR-title job.
+- **Commit / PR-title convention:** `.commitlintrc*`, `commitlint.config.{js,cjs,mjs,ts}`, `.czrc`, `.versionrc`; search `.github/workflows/*` with `rg` for any PR-title / semantic-PR linter — `amannn/action-semantic-pull-request`, `semantic-pull-request`, `release-drafter` (with title check), or a `commitlint`-on-PR-title job.
 - **Formatters:** `.prettierrc*` / `prettier` key in `package.json`, `.editorconfig`, `rustfmt.toml` / `.rustfmt.toml`, `.ktlint` / `.editorconfig` ktlint section, `[tool.black]` / `[tool.ruff.format]` in `pyproject.toml`, `gofmt`/`gofumpt` usage, `biome.json` (formatter).
 - **Linters:** `.eslintrc*` / `eslint.config.*`, `biome.json` (linter), `[tool.ruff]` / `ruff.toml`, `.flake8` / `setup.cfg [flake8]`, `.golangci.yml`, `detekt.yml`, `.rubocop.yml`, `clippy` in CI.
 - **Pre-commit staging:** `lint-staged` config (in `package.json`, `.lintstagedrc*`), `nano-staged`.

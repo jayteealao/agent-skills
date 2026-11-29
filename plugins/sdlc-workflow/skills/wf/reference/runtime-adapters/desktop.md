@@ -10,7 +10,7 @@ The registry ([../runtime-adapters.md](../runtime-adapters.md)) selects this ada
 
 ## Enumerate
 1. **Recipe rung** — read the menu template (Electron `Menu.buildFromTemplate`, Tauri menu builder) and the window/route registry.
-2. **Static rung** — grep for window-creation calls and renderer route literals.
+2. **Static rung** — search with `rg` for window-creation calls and renderer route literals.
 3. **Traversal rung** — walk the menu tree in the running app, recording each reachable window and dialog.
 
 ## Drive

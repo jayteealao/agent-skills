@@ -76,8 +76,8 @@ Per scope:
 
 Independent of the three agents, scan the scope for `sdlc-debt:` markers and fold them into the findings as **pre-classified** debt. These shortcuts were flagged with a ceiling + upgrade path (written by `/wf implement`), needing *routing* not *discovery* — agents find new issues; this step collects the ones already declared.
 
-- **branch / commit:** grep `INPUT_DIFF` for `sdlc-debt:` — only markers added in the diff.
-- **codebase:** grep the path subtree (`grep -rnE 'sdlc-debt:' <path>`, excluding `.git/`, `node_modules/`, `dist/`, `build/`) — the **repo-wide sweep** of the full debt backlog.
+- **branch / commit:** search `INPUT_DIFF` with `rg` for `sdlc-debt:` — only markers added in the diff.
+- **codebase:** search the path subtree (`rg -n 'sdlc-debt:' <path>`, excluding `.git/`, `node_modules/`, `dist/`, `build/`) — the **repo-wide sweep** of the full debt backlog.
 - **plan:** skip — plans carry no code markers.
 
 For each marker, emit one finding in the **same `findings:` schema the agents use** (output contract in [simplify/_research.md](simplify/_research.md)):

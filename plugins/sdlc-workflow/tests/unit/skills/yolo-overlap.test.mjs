@@ -331,3 +331,27 @@ test('a question that a standing answer settled is listed at the end of the run 
   assert.match(r.outcome.standingSettled[0].revoke, /standing decline "\/repo" next-step$/);
   assert.match(r.prompt('plan:a'), /--class intent/);
 });
+
+test('the agents that run at once never exceed the slots of the host, and every agent still runs', async () => {
+  for (const slots of [1, 2]) {
+    let running = 0;
+    let most = 0;
+    const r = await run([slice('a'), slice('b'), slice('c')], {
+      args: { agentSlots: slots },
+      answer: (c) => {
+        running += 1;
+        most = Math.max(most, running);
+        // The agent works for a few turns of the event loop, so that work started together overlaps.
+        return new Promise((done) => setTimeout(() => { running -= 1; done(answerOf(c.label)); }, 2));
+      },
+    });
+    assert.equal(r.outcome.ok, true, r.outcome.reason);
+    assert.ok(most <= slots, `at most ${slots} at once, saw ${most}`);
+    assert.equal(r.count('implement:c'), 1);
+  }
+  // The default lets the plan ahead and the verify behind run beside an implement.
+  let running = 0;
+  let most = 0;
+  await run([slice('a'), slice('b'), slice('c')], { answer: (c) => { running += 1; most = Math.max(most, running); return new Promise((done) => setTimeout(() => { running -= 1; done(answerOf(c.label)); }, 2)); } });
+  assert.ok(most >= 2, `work overlaps by default, saw ${most}`);
+});

@@ -671,6 +671,8 @@ export const DRIVER_COPY_TABLE = [
   { lib: 'lib/lifecycle-done.mjs', driver: YOLO, spelled: ['REVIEW_CLEAN_VERDICTS'] },
   { lib: 'lib/enums.mjs', driver: YOLO, spelled: ['SLICE_DONE'] },
   { lib: 'lib/issue-place.mjs', driver: YOLO, arrows: ['issueKeyOf', 'issueRecordOf'] },
+  { lib: 'lib/skill-dir.mjs', driver: YOLO, constants: { ENV_RULES: 'ENV_RULES' } },
+  { lib: 'lib/skill-dir.mjs', driver: 'skills/wf/workflows/optimize.js', constants: { ENV_RULES: 'ENV_RULES' } },
   {
     lib: 'lib/optimize.mjs', driver: 'skills/wf/workflows/optimize.js',
     constants: {

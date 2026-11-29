@@ -84,13 +84,13 @@ The baseline captures the ground truth before any code change. It is the shape. 
 ### research sub-agent 1 — Code State Snapshot
 Give it all of these:
 - Read every target file: the line count, the exported names, the implicit contracts (events emitted, global state, files written).
-- Read every caller: grep the imports across the repo.
+- Read every caller: search the imports across the repo with `rg`.
 - Document the current **public API surface**: the exported signatures with their parameter and return types, the class methods, the REST routes, the component props.
 - Note the code that does not change on purpose.
 
 ### research sub-agent 2 — Test Coverage Snapshot
 Give it all of these:
-- Find every test file that covers the target: grep the target imports in the test directories.
+- Find every test file that covers the target: search the target imports in the test directories with `rg`.
 - Per test file: what behavior it covers, its key assertions, its inputs and outputs.
 - Find the **coverage gaps**: the exported functions and paths with no coverage.
 - Run the existing tests of the area, and capture the pass, fail and skip counts and any flakiness.

@@ -31,7 +31,7 @@ Then do what the citing page says next, for example ask before you go on, or end
 - **`<skill-dir>`** is `${CLAUDE_PLUGIN_ROOT}/skills/<skill>`. Claude Code fills `${CLAUDE_PLUGIN_ROOT}` in SKILL.md only.
 - **Managed artifacts.** A pre-write hook blocks an invalid full-content write; a post-write hook verifies every write (schema) and returns feedback.
 - **Leak guards** (internal vocabulary in public docs and commit messages): pre-write and shell hooks scan when `semantic.enabled` is on.
-- **Sub-agent context:** not wired; no SubagentStart hook runs. The coordinator's prompt carries everything ([_subagents.md](_subagents.md)).
+- **Sub-agent context:** while a workflow is active, the SubagentStart hook injects the skill-dir line and the rules of the environment; the coordinator's prompt carries the rest ([_subagents.md](_subagents.md)).
 - **Progress surface:** none required. **Repo guidance:** `CLAUDE.md` and `AGENTS.md`.
 - **Compaction.** No hook re-reads the control files. Re-read the index and the stage records with `record get` before you continue.
 
@@ -41,7 +41,7 @@ Then do what the citing page says next, for example ask before you go on, or end
 - **`<skill-dir>`** is the directory of the loaded SKILL.md inside the installed plugin snapshot.
 - **Managed artifacts.** A pre-write hook denies an invalid full-content write; a post-write hook verifies every write; the Stop hook blocks the turn until the artifact is repaired, bounded by a repair ceiling.
 - **Leak guards:** not wired.
-- **Sub-agent context.** The SubagentStart adapter injects the active slugs and stages, the child write discipline, and the External Output Boundary reminder.
+- **Sub-agent context.** The SubagentStart adapter injects the active slugs and stages, the child write discipline, the External Output Boundary reminder, and the rules of the environment.
 - **Progress surface:** the built-in plan tool, for nontrivial work, when available. **Repo guidance:** `AGENTS.md`.
 - **Compaction.** No hook re-reads the control files: the SessionStart adapter returns at once on a compaction. Re-read them yourself.
 
@@ -50,7 +50,7 @@ Then do what the citing page says next, for example ask before you go on, or end
 - **Invocation.** The user types `/skill:<skill> …`: `/skill:wf status`, `/skill:consult plan`. pi does not substitute `$ARGUMENTS` or `$1`: read them as the user's text after `/skill:<skill>`.
 - **`<skill-dir>`** is `${CLAUDE_PLUGIN_ROOT}/skills/<skill>`: pi-code substitutes the same variable.
 - **Managed artifacts and leak guards:** the same as Claude Code.
-- **Sub-agent context:** the same as Claude Code: the pi package runs the SubagentStart entries of `hooks/hooks.json`, and there are none.
+- **Sub-agent context:** the `Agent` bridge of the pi package runs `hooks/subagent-start.mjs` in its Codex form.
 - **Progress surface:** none required. **Repo guidance:** `CLAUDE.md` and `AGENTS.md`.
 - **Compaction:** the same as Claude Code.
 

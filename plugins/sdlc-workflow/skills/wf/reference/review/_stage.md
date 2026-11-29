@@ -99,7 +99,7 @@ Mark each item done as its outcome is recorded. A `could-not-fix` item carries `
 
 From the relevant implement record(s), extract files changed and nature of changes. **Diff scope depends on `review-scope`:** per-slice mode diffs the commits of the slice. Run `wf_read { "slug": "<slug>", "items": [{ "op": "step where", "slice": "<slice-slug>" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" step where "<root>" <slug> <slice-slug> --json`): the step commits are the `sha` of each entry of `done` (of `lastRun.done` when `complete` is true), in step order, leaving out an entry with `noChange`. Diff from the parent of the first step commit to the last (`git diff --name-only <first-sha>^ <last-sha>`, `git diff --stat <first-sha>^ <last-sha>`, `git diff <first-sha>^ <last-sha>`). When the step record has no commit for the slice, take the `commit-sha` of `05-implement-<slice-slug>.md` (`git diff <commit-sha>^ <commit-sha>`); when that is empty too, diff the working tree (`git diff HEAD`) and say in the review file that the scope is the uncommitted change; slug-wide mode diffs the entire branch since divergence (`git diff --name-only <base-branch>...HEAD`, `git diff --stat <base-branch>...HEAD`, `git diff <base-branch>...HEAD`). Substitute `<base-branch>` from `00-index.md` frontmatter (typically `main` or `master`).
 
-**The work packet files.** List every changed file, and each file that calls, imports or tests code that the diff changes (find them with `git grep` on the changed exports and names). Give each path relative to the project root. The scouts look for issues only in these files, and Step 4 drops a finding in any other file. So the review makes no finding about debt that the change did not cause.
+**The work packet files.** List every changed file, and each file that calls, imports or tests code that the diff changes (find them with `rg` on the changed exports and names). Give each path relative to the project root. The scouts look for issues only in these files, and Step 4 drops a finding in any other file. So the review makes no finding about debt that the change did not cause.
 
 Extract:
 - **File types changed** — extensions and directory patterns
@@ -142,7 +142,7 @@ Wait for all scouts to complete before proceeding.
 
 # Step 3b: Refute every finding
 
-Every finding gets a refuter before it enters the ledger. Group the findings of all scouts, up to 4 to a group, and dispatch one refuter per group at **low** effort with the Step 3b prompt of [_dispatch.md](_dispatch.md). All refuters run in parallel. A refuted finding keeps the refuter's reason as `refuted`. A refuter that returns no verdict for a finding leaves the finding standing. When the run prompt passes findings that a driver already refuted, skip this step.
+Every finding gets a refuter before it enters the ledger. Group the findings of all scouts, up to 4 to a group, and dispatch one refuter per group at **low** effort with the Step 3b prompt of [_dispatch.md](_dispatch.md). All refuters run in parallel, at most N at a time (the N of your brief, 6 when it names none). A refuted finding keeps the refuter's reason as `refuted`. A refuter that returns no verdict for a finding leaves the finding standing. When the run prompt passes findings that a driver already refuted, skip this step.
 
 # Step 4: Merge into the ledger
 

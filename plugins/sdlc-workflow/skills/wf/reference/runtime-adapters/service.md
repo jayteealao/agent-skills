@@ -10,7 +10,7 @@ The registry ([../runtime-adapters.md](../runtime-adapters.md)) selects this ada
 
 ## Enumerate
 1. **Recipe rung** — read `openapi.yaml` / `openapi.json` paths, or the framework route table (`app.get(...)`, FastAPI decorators, Spring mappings, Rails routes).
-2. **Static rung** — grep for handler registrations and collect method+path literals.
+2. **Static rung** — search with `rg` for handler registrations and collect method+path literals.
 3. **Traversal rung** — a documented discovery endpoint if one exists (`/__routes`, a gateway listing).
 Record method+path pairs, not paths alone — `GET /x` and `DELETE /x` are separate surfaces.
 

@@ -143,7 +143,7 @@ Each check has its own `status`: `pass`, `fail`, `skip` or `pending`. Resume fro
    - A check that did not run records `skip`, never `pass`, whatever its exit code: a smoke script that exits 0 and prints "…not set — skipping" is a skip, and so is a check that does not apply to this ship, with the reason in `evidence`.
    - `pass` needs positive evidence of the checked behaviour. The ship summary lists the skips on their own.
 
-9.2 Loop with `plan.poll-interval-seconds` between the passes, bounded by `plan.propagation-window-max-minutes`.
+9.2 Loop with `plan.poll-interval-seconds` between the passes (each wait a `talk job` that `wf_wait` waits on, never a `sleep`), bounded by `plan.propagation-window-max-minutes`.
 
 9.3 When every check is `pass`, the step is done. When the bound runs out, set `status: awaiting-input`, list the pending checks, and stop; the next invocation resumes the polling.
 

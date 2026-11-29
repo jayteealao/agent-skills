@@ -18,6 +18,7 @@ import { pageFingerprint } from './design-state.mjs';
 import { COMPONENTS_FILE, LAYOUT_SHEET, TOKENS_JSON, listScreens, readManifest, screenFile, surfaceDir, undrawnScreen } from './design-surface.mjs';
 import { agentFix, refuse } from './fix.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
+import { ENV_RULES } from './skill-dir.mjs';
 
 export const REVIEW_SCHEMA = 'sdlc/design-review/v1';
 export const REVIEW_SIZE = 3;
@@ -49,7 +50,8 @@ How to post: one thread for each finding, with the command of "post".
 - --state and --viewport: where the finding shows (a state of "states", a viewport of "viewports").
 - --text: one or two sentences that name the rule, the element and the fix, for example "Token role: the total uses --text as its background; use --surface-raised and keep --text for the figures."
 - --author: review:<your model>, the same on every thread.
-At most ${MAX_REVIEW_THREADS} threads per screen, the most important first. Post nothing when a screen is right. Change no file: you report, the design session repairs.`;
+At most ${MAX_REVIEW_THREADS} threads per screen, the most important first. Post nothing when a screen is right. Change no file: you report, the design session repairs.
+${ENV_RULES}`;
 
 /** The fingerprint of each drawn screen of a workflow: `{ key: fingerprint }`. A screen that holds the template is not drawn. */
 export function screenFingerprints(root, slug, screens = listScreens(root, { workflow: slug, withHtml: true })) {

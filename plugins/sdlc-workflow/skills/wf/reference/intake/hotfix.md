@@ -91,7 +91,7 @@ It reports `file:line`, a root-cause hypothesis (2 to 4 sentences), a confidence
 
 ### research sub-agent 2 — Impact & Scope
 Give it all of these:
-- Find every caller, consumer and dependent of the broken path (grep the imports and references).
+- Find every caller, consumer and dependent of the broken path (search the imports and references with `rg`).
 - Check whether related components share the bug through shared code.
 - Find any data that may have been corrupted during the active period.
 - Check whether the bug is on the production branch, or only in unreleased code.

@@ -80,9 +80,10 @@ test('claudeAnswers gives the AskUserQuestion answers map; a cancelled questionn
 });
 
 test('the SubagentStart bridge puts the context of the plugin SubagentStart hook in front of the Agent prompt', () => {
-  // hooks.json registers no SubagentStart entry: the bridge runs hooks/subagent-start.mjs itself.
+  // The SubagentStart entry of hooks.json is the Claude Code form; pi-code never runs it, so the
+  // bridge runs hooks/subagent-start.mjs itself, in its Codex form.
   const real = JSON.parse(readFileSync(path.join(pluginRoot, 'hooks', 'hooks.json'), 'utf8')).hooks;
-  assert.equal(real.SubagentStart, undefined);
+  for (const h of (real.SubagentStart ?? []).flatMap((e) => e.hooks)) assert.ok(h.command.endsWith('--host claude'));
   const root = tempPlugin({});
   writeFileSync(path.join(root, 'hooks', 'subagent-start.mjs'), `process.stdin.resume(); let s=''; process.stdin.on('data', d => s += d); process.stdin.on('end', () => { const e = JSON.parse(s); console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: 'CONTEXT for ' + e.agent_type } })) });`);
   const out = runTs(`

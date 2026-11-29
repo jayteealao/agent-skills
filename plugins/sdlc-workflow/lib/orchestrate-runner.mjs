@@ -10,7 +10,7 @@
 import { spawnSync } from 'node:child_process';
 
 import { agentFix, personFix, refuse } from './fix.mjs';
-import { SKILL_DIR } from './skill-dir.mjs';
+import { ENV_RULES, SKILL_DIR } from './skill-dir.mjs';
 
 const str = (v) => String(v ?? '').trim();
 
@@ -79,7 +79,7 @@ export function terminalName(slug, role, n) {
 export const firstMessage = (taskFile, skillDir = SKILL_DIR) =>
   `Read the file ${taskFile} now and do exactly what it says. It is your whole task. Start no other work. ` +
   `skill-dir: ${skillDir} — each \`<skill-dir>\` in a file you read is this folder, and each \`wf.mjs\` command runs as \`node "${skillDir}/scripts/wf.mjs" …\`. ` +
-  'Never search the disk for wf.mjs, a script or the plugin folder.';
+  `Never search the disk for wf.mjs, a script or the plugin folder. ${ENV_RULES}`;
 
 /**
  * The command line of an agent program, as a list of arguments.

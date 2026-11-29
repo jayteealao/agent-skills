@@ -16,7 +16,7 @@ In PowerShell use `.\gradlew.bat`, `Start-Process` for the emulator, and `adb sh
 
 ## Enumerate
 1. **Recipe rung** — read the navigation model: `NavHost` composable destinations, the route enum / sealed class, the bottom-nav or drawer roster, and `AndroidManifest.xml` exported activities plus deep-link intent filters.
-2. **Static rung** — no central graph: grep for `composable(` / `startActivity(` targets and collect destination literals.
+2. **Static rung** — no central graph: search with `rg` for `composable(` / `startActivity(` targets and collect destination literals.
 3. **Traversal rung** — drive from launcher, `adb shell uiautomator dump` at each state, and record distinct screens reached.
 Note whether a destination is a tab root or a detail route — a tab that maps to another tab's root is a product observation, not a defect.
 

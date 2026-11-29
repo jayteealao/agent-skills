@@ -33,7 +33,7 @@ You orchestrate the workflow. You do not solve the problem.
 1. **New slug.** Derive the slug, and run the reserved check, per "New slug" of [_intake-context.md](_intake-context.md). When `$ARGUMENTS` looks like an existing slug, use it. Sub-step 2 is the collision rule of the default class.
 2. **Registry collision check.** Before you touch the disk, read `.ai/workflows/INDEX.md` when it exists.
    - **When `INDEX.md` does not exist**, this step cannot detect a collision. The disk check of sub-step 3 still decides between a fresh start and a resume. Do not stop: the put of `00-index.md` writes `.ai/workflows/INDEX.md` with the row of this workflow, so the next intake gets the full collision check.
-   - **When `INDEX.md` exists**, search for an exact slug match: `grep -P "^<derived-slug>\t" .ai/workflows/INDEX.md`. The result has three branches:
+   - **When `INDEX.md` exists**, search for an exact slug match: `rg "^<derived-slug>\t" .ai/workflows/INDEX.md`. The result has three branches:
      - **The row exists, and its status column is not `closed`.** The slug is in active use. Stop, and ask the gate question per [_gate-question.md](../_gate-question.md):
        ```
        question: "Slug `<slug>` is already an open workflow (status: <status>). What do you want to do?"

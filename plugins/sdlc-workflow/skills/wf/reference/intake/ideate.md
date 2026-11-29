@@ -75,7 +75,7 @@ You find opportunities and you challenge them. You do not solve them.
    - the retro action items: the action-item section of the `10-retro.md` record of each workflow, read with `record get`;
    - the `.ai/solutions/` entries;
    - the deferred review findings: the review ledger entries marked deferred;
-   - the `sdlc-debt:` markers: `grep -rn 'sdlc-debt:' --include='*.{js,ts,py,go,rs,java,kt,md}'`, or the repo's equivalent.
+   - the `sdlc-debt:` markers: `rg -n 'sdlc-debt:' -g '*.{js,ts,py,go,rs,java,kt,md}'`, or the repo's equivalent.
 
    Give the harvest to every lens prompt as prior context, tagged `recorded-history`. A candidate that matches a recorded item cites it as evidence, and skips Challenge 1.
 6. **Remember the earlier runs.** Read the `01-ideate.md` record of every earlier ideate workflow with `record get`, open and closed. Give their `ideas:` and `culled:` rosters to Step 3. A new candidate matches an earlier one by title or by evidence:

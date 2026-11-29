@@ -13,9 +13,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { SKILL_DIR, SKILL_DIR_FALLBACK, skillDirLine, skillDirOf } from '../../lib/skill-dir.mjs';
+import { ENV_RULES, SKILL_DIR, SKILL_DIR_FALLBACK, skillDirLine, skillDirOf } from '../../lib/skill-dir.mjs';
 import { buildBrief } from '../../lib/brief.mjs';
 import { firstMessage } from '../../lib/orchestrate-runner.mjs';
+import { REVIEW_RULES } from '../../lib/design-review.mjs';
 import { writeShim } from '../../lib/wf-shim.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -36,6 +37,7 @@ test('the line names the folder and the wf.mjs command, and forbids a search', (
   assert.match(line, /^skill-dir: \/p\/skills\/wf\n/);
   assert.ok(line.includes('node "/p/skills/wf/scripts/wf.mjs"'));
   assert.match(line, /Never search the disk for wf\.mjs/);
+  assert.ok(line.endsWith(`\n${ENV_RULES}`), 'the rules of the environment follow');
 });
 
 // ---- the workflow scripts: every agent() call carries the line ----------------------------
@@ -43,9 +45,11 @@ test('the line names the folder and the wf.mjs command, and forbids a search', (
 for (const rel of SCRIPTS) {
   test(`${path.basename(rel)} builds the same line as lib/skill-dir.mjs`, () => {
     const src = read(rel);
-    const m = /^const SKILL_DIR_LINE = ([\s\S]*?'Never search the disk for wf\.mjs, a script or the plugin folder\.')$/m.exec(src);
+    const m = /^const SKILL_DIR_LINE = ([\s\S]*?'Never search the disk for wf\.mjs, a script or the plugin folder\.' \+ `\\n\$\{ENV_RULES\}`)$/m.exec(src);
     assert.ok(m, `${rel} defines SKILL_DIR_LINE`);
-    const built = new Function('SKILL_DIR', `return ${m[1]}`)('/p/skills/wf');
+    const env = /^const ENV_RULES = ('[^\n]*')$/m.exec(src);
+    assert.ok(env, `${rel} defines ENV_RULES`);
+    const built = new Function('SKILL_DIR', `const ENV_RULES = ${env[1]}; return ${m[1]}`)('/p/skills/wf');
     assert.equal(built, skillDirLine('/p/skills/wf'));
   });
 
@@ -130,6 +134,28 @@ test('the first message of an orchestrate agent names the folder on one line', (
   assert.ok(m.includes(`skill-dir: ${SKILL_DIR} `));
   assert.ok(m.includes(`node "${SKILL_DIR}/scripts/wf.mjs"`));
   assert.match(m, /Never search the disk for wf\.mjs/);
+});
+
+test('every prompt that code builds for another agent carries the rules of the environment', () => {
+  assert.ok(firstMessage('C:/r/task-1.md').includes(ENV_RULES), 'an orchestrate agent');
+  assert.ok(REVIEW_RULES.includes(ENV_RULES), 'a design reviewer');
+  assert.ok(skillDirLine().includes(ENV_RULES), 'a stage agent: the brief and the drivers put the line first');
+  // A sub-agent that no brief built gets them from the SubagentStart hook, on Claude Code and on Codex.
+  const hook = (cwd, args) => spawnSync(process.execPath, [path.join(pluginRoot, 'hooks', 'subagent-start.mjs'), ...args], { input: JSON.stringify({ cwd }), encoding: 'utf8' });
+  const active = mkdtempSync(path.join(tmpdir(), 'wf-sub-'));
+  mkdirSync(path.join(active, '.git'));
+  mkdirSync(path.join(active, '.ai', 'workflows', 'demo'), { recursive: true });
+  writeFileSync(path.join(active, '.ai', 'workflows', 'INDEX.md'), 'demo\tactive\tfeature\tmain\t2026-11-29T00:00:00Z\n');
+  const idle = mkdtempSync(path.join(tmpdir(), 'wf-sub-'));
+  mkdirSync(path.join(idle, '.git'));
+  for (const args of [['--host', 'claude'], []]) {
+    const r = hook(active, args);
+    assert.equal(r.status, 0);
+    assert.ok(JSON.parse(r.stdout).hookSpecificOutput.additionalContext.includes(ENV_RULES), `the hook with ${args.join(' ') || 'no host'}`);
+    assert.equal(hook(idle, args).stdout.trim(), '', 'a project with no active workflow gets nothing');
+  }
+  const wiring = JSON.parse(readFileSync(path.join(pluginRoot, 'hooks', 'hooks.json'), 'utf8'));
+  assert.match(wiring.hooks.SubagentStart[0].hooks[0].command, /subagent-start\.mjs" --host claude$/);
 });
 
 // ---- the prose ------------------------------------------------------------------------------

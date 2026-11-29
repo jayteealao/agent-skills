@@ -3,13 +3,13 @@
 The registry ([../runtime-adapters.md](../runtime-adapters.md)) selects this adapter. [_protocols.md](_protocols.md) owns the enumeration and perturbation rules; this file gives only the steps of this platform.
 
 ## Bootstrap
-1. **Probe for a booted simulator** — `xcrun simctl list devices | grep Booted`. If one is booted, skip to step 3.
+1. **Probe for a booted simulator** — `xcrun simctl list devices | rg Booted`. If one is booted, skip to step 3.
 2. **Boot a simulator (runtime boots without a window)** — list available with `xcrun simctl list devices available`. Boot the first iPhone device: `xcrun simctl boot "<device-name>"`. This boots the simulator runtime, which needs no display. Run `open -a Simulator` only when a display is attached and you want a visible window. [_ladder.md](_ladder.md) → Headless boot names the real wall.
 3. **Build and install** — `xcodebuild` or `flutter run --debug` or `react-native run-ios`. Resolution attempt before failing: if `xcodebuild` fails on missing pods, try `cd ios && pod install && cd ..` once.
 
 ## Enumerate
 1. **Recipe rung** — read the navigation model: SwiftUI `navigationDestination` / `NavigationLink` targets, `UITabBarController` items, storyboard segues, and `Info.plist` URL schemes.
-2. **Static rung** — grep for pushed/presented view-controller types and collect them.
+2. **Static rung** — search with `rg` for pushed/presented view-controller types and collect them.
 3. **Traversal rung** — drive from launch via XCUITest or Maestro, screenshot each state, record distinct screens.
 `ios` ships no recipe-rung automation beyond reading source; rungs 2-3 are the normal path and are fully supported.
 

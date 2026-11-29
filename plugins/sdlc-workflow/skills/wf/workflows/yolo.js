@@ -59,6 +59,7 @@ export const meta = {
 //                 with --by delegate, and the run asks nothing
 //   host          (optional, default 'claude') the host that runs this script: 'claude' (the
 //                 Workflow tool), 'pi' (pi-subagents' workflow runner) or 'codex' (wf.mjs drive)
+//   agentSlots    (optional, default 6) the agents that may run at once: the limit of the host
 //   runId         (optional) the run id of this run, from a caller that has a clock (wf.mjs
 //                 drive); absent, the orient agent mints one
 //   reviewFindings (optional, default false) the walk put defects of a fidelity row or a
@@ -1187,9 +1188,11 @@ const JOURNAL_PATH = `${WF_DIR}/.driver-journal.jsonl`
 // through spawnAgent, which puts SKILL_DIR_LINE first in the prompt. The text is skillDirLine of
 // lib/skill-dir.mjs (this script cannot import it); tests/unit/skill-dir.test.mjs holds them together.
 const SKILL_DIR = String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '').replace(/\/reference$/, '')
+// The rules of the environment: ENV_RULES of lib/skill-dir.mjs (lint:drift compares the copies).
+const ENV_RULES = 'ENV: search with `fd` and `rg`, never `find` or `grep` (a hook blocks them). Never `sleep`: wait with `wf_wait`, or run a long command as a job (`talk job`). Make each wf call with the wf tools; the shell form is the fallback. `update_plan` and `TodoWrite` belong to the main session. Start no more sub-agents at a time than your brief allows (6 when it names no number).'
 const SKILL_DIR_LINE = `skill-dir: ${SKILL_DIR}\n` +
   `Each \`<skill-dir>\` in a file you read is this folder, and each \`wf.mjs\` command runs as \`node "${SKILL_DIR}/scripts/wf.mjs" …\`. ` +
-  'Never search the disk for wf.mjs, a script or the plugin folder.'
+  'Never search the disk for wf.mjs, a script or the plugin folder.' + `\n${ENV_RULES}`
 // The deterministic workflow commands: brief, decide, step, progress, defer, findings.
 const WF_CMD = `node "${SKILL_DIR}/scripts/wf.mjs"`
 // --- wf calls: the same text in yolo.js and optimize.js (tests/unit/driver-wf-calls.test.mjs) ---
@@ -1249,7 +1252,19 @@ function wfCall(cli) {
 /** A call of wf in a prompt: `<tool call>` (CLI: `<line>`) on Claude, else `<line>`. */
 const wf = (cli) => { const c = wfCall(cli); return c ? `\`${c}\` (CLI: \`${cli}\`)` : `\`${cli}\`` }
 // --- end of wf calls ---
-const spawnAgent = (prompt, opts) => agent(`${SKILL_DIR_LINE}${HOST === 'claude' && WF_OPS ? `\n${WF_TOOLS_LINE}` : ''}\n\n${prompt}`, opts)
+// The agents that run at once: the plan ahead, the verify behind, the review scouts and refuters
+// and the issue investigations overlap, and the host refuses agents past its limit. Each agent
+// takes a slot; a call with no free slot waits for one. args.agentSlots gives the limit of the host.
+const AGENT_SLOTS = Number.isInteger(OPT.agentSlots) && OPT.agentSlots > 0 ? OPT.agentSlots : 6
+let agentsRunning = 0
+const slotWaiters = []
+const takeSlot = () => (agentsRunning < AGENT_SLOTS ? (agentsRunning++, Promise.resolve()) : new Promise(r => slotWaiters.push(r)))
+// A freed slot goes to the next call that waits, so the count stays the same.
+const freeSlot = () => { const next = slotWaiters.shift(); if (next) next(); else agentsRunning-- }
+const spawnAgent = async (prompt, opts) => {
+  await takeSlot()
+  try { return await agent(`${SKILL_DIR_LINE}${HOST === 'claude' && WF_OPS ? `\n${WF_TOOLS_LINE}` : ''}\n\n${prompt}`, opts) } finally { freeSlot() }
+}
 // Every git command of a prompt names the project root in quotes: a root may hold a space.
 const GIT = `git -C "${projectRoot}"`
 // The records of the workflow (_records.md): an agent reads them with `record get`, changes a field with
@@ -2785,7 +2800,7 @@ async function driveReview(sliceArg, idx, extra = {}) {
     `${idx.reviewDimension ? ` Always include '${idx.reviewDimension}' (the forwarded RCA's recommended rubric).` : ''}` +
     `\n\n` +
     `Return affectedFiles: every file that \`${GIT} diff --name-only ${diffRange}\` prints, and each ` +
-    `file that calls, imports or tests code that the diff changes (find them with \`${GIT} grep\` ` +
+    `file that calls, imports or tests code that the diff changes (find them with \`rg -n <name> "${projectRoot}"\` ` +
     `on the changed exports and names). Give each path relative to the project root, with forward slashes. ` +
     `Return rubrics: one entry per selected rubric as { rubric, file, focus, reason }, where file is the rubric's ` +
     `path relative to ${referenceRoot} (review/<name>.md, or design/audit.md / design/critique.md for the two ` +

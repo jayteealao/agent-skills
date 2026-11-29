@@ -147,5 +147,5 @@ Body:
 - `## What Landed` — the change as it exists in the tree, synthesized from the diff (files, key functions/behaviors added or altered).
 - `## Deviations from Plan` — "n/a — adopted (the plan is a reconstruction of this code, not a spec it was built against)."
 - `## Verification Seams Built` — the concrete seams verify can drive: test commands that exercise the adopted paths, fixtures or repro scripts present in the diff, observable endpoints/log signatures. When the adopted change built no seam for an AC, say so explicitly — that absence is the top risk the hand-off narrative names.
-- `## Anything Deferred` / `## Known Risks / Caveats` — harvest `sdlc-debt:` markers from the diff (`git diff <base>..HEAD | grep -nE 'sdlc-debt:'`) and any TODO/FIXME the change introduced; record them so verify/retro see them.
+- `## Anything Deferred` / `## Known Risks / Caveats` — harvest `sdlc-debt:` markers from the diff (`git diff <base>..HEAD | rg -n 'sdlc-debt:'`) and any TODO/FIXME the change introduced; record them so verify/retro see them.
 - If the adopted change is **uncommitted**, note it: `commit-sha` is empty and verify will observe a dirty tree — that is expected for adoption.

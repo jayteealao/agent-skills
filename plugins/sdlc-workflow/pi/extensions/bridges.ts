@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 // question tool, and it has no runner for SubagentStart. These bridges serve the bundled tools:
 // rpiv's ask_user_question gets the PostToolUse entries of hooks.json for AskUserQuestion, and
 // pi-subagents' Agent gets the context of hooks/subagent-start.mjs, the SubagentStart hook of
-// the plugin (hooks.json has no SubagentStart entry). There is no SubagentStop bridge: the
+// the plugin (the SubagentStart entry of hooks.json is for Claude Code: pi-code never runs it). There is no SubagentStop bridge: the
 // plugin's Stop re-check reads a ledger that only its Codex PostToolUse hook writes, and pi runs
 // the PostToolUse checks of hooks.json, which verify each write as it lands.
 

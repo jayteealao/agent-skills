@@ -14,33 +14,33 @@ Use `extract` to:
 
 Choose the search roots first: the UI source directories that the `stack:` block of a workflow names, or the directories that hold the page and component files of the repo. When you find none, search the repo root. Always exclude `node_modules/`, `dist/`, `build/` and `.ai/`.
 
-Search with the search tool of the host. The patterns below are written as `grep` lines to show what to match: `<roots>` is the chosen roots and `<excludes>` is the four excluded folders.
+Search with the search tool of the host. The patterns below are written as `rg` lines to show what to match: `<roots>` is the chosen roots and `<excludes>` is the four excluded folders.
 
 Search the codebase for:
 
 **Colors** (Grep for hex, rgb, hsl, oklch, named colors):
 ```
-grep -r <excludes> "#[0-9a-fA-F]\{3,8\}\|rgb(\|hsl(\|oklch(" <roots> --include="*.css" --include="*.tsx" --include="*.jsx"
+rg <excludes> "#[0-9a-fA-F]{3,8}|rgb\(|hsl\(|oklch\(" <roots> -g "*.css" -g "*.tsx" -g "*.jsx"
 ```
 
 **Spacing values** (px, rem, em in CSS):
 ```
-grep -r <excludes> "padding:\|margin:\|gap:\|space-[xy]" <roots> --include="*.css"
+rg <excludes> "padding:|margin:|gap:|space-[xy]" <roots> -g "*.css"
 ```
 
 **Typography** (font families, font sizes, font weights):
 ```
-grep -r <excludes> "font-family:\|font-size:\|font-weight:\|fontSize\|fontWeight" <roots>
+rg <excludes> "font-family:|font-size:|font-weight:|fontSize|fontWeight" <roots>
 ```
 
 **Border radii**:
 ```
-grep -r <excludes> "border-radius:\|rounded-" <roots>
+rg <excludes> "border-radius:|rounded-" <roots>
 ```
 
 **Shadows**:
 ```
-grep -r <excludes> "box-shadow:\|drop-shadow\|shadow-" <roots>
+rg <excludes> "box-shadow:|drop-shadow|shadow-" <roots>
 ```
 
 ## Step 2: Identify the implicit system
