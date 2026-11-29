@@ -82,7 +82,7 @@ const PLAN_A = { slices: [slice('a', { plan: 'todo', implement: 'done', verify: 
 test('a stage agent records its progress, reads its brief, and returns an intent-bearing decision as a question', async () => {
   const { calls } = await run({}, (label) => (label === 'orient' ? orientResult(PLAN_A) : stageAnswer(label) || common(label)));
   const plan = calls.find((c) => c.label === 'plan:a').prompt;
-  assert.match(plan, /1\. Run `node "\/plugin\/skills\/wf\/scripts\/wf\.mjs" progress set "\/repo" demo --run 20260928T100000Z-demo --driver yolo --stage plan --slice a --status running`/);
+  assert.match(plan, /1\. Run `node "\/plugin\/skills\/wf\/scripts\/wf\.mjs" progress set "\/repo" demo --run 20260928T100000Z-demo --driver yolo --stage plan --slice a --status running --walk all`/);
   assert.match(plan, /2\. Run `node "\/plugin\/skills\/wf\/scripts\/wf\.mjs" brief "\/repo" demo plan a`/);
   // The stage waits for the answer in its own context, with no limit, and returns the question only when the wait fails.
   assert.doesNotMatch(plan, /DELEGATE MODE/);

@@ -613,8 +613,9 @@
  *             .husky/, .pre-commit-config.yaml, .git/hooks), its file and the suite that runs it
  *             Example: wf.mjs profile hooks .
  *   progress set <root> <slug> [--stage s] [--slice x] [--status running|waiting|stopped|done]
- *                [--run id] [--driver d] [--reason r] [--resume cmd]
- *             write progress.json: where a run stands
+ *                [--run id] [--driver d] [--reason r] [--resume cmd] [--walk all|slice:<slice>]
+ *             write progress.json: where a run stands. --walk: what the run drives (every slice, or
+ *             one slice), which the staging of a relaunch gives back
  *             Example: wf.mjs progress set . demo --stage implement --slice api --status running
  *   progress show <root> <slug> [--json]
  *             where the driver run stands, a dead run as stopped, with the ETA of the slice. Only
@@ -3056,7 +3057,8 @@ async function runMain(cmd, pos, opt) {
         const dir = join(wfRoot(resolve(root)), slug);
         if (!existsSync(dir)) throw noFolder(`progress: no workflow folder ${dir}`, root);
         if (verb === 'set') {
-          const change = Object.fromEntries(['stage', 'slice', 'status', 'run', 'driver', 'reason', 'resume'].filter((k) => opt[k] != null).map((k) => [k, opt[k]]));
+          const change = Object.fromEntries(['stage', 'slice', 'status', 'run', 'driver', 'reason', 'resume', 'walk'].filter((k) => opt[k] != null).map((k) => [k, opt[k]]));
+          if (change.walk !== undefined && !/^(all|slice:[a-z0-9][a-z0-9-]*)$/.test(String(change.walk))) throw redo(`progress set: --walk is all or slice:<slice>, not ${change.walk}`, 'Give --walk all for a run of every slice, or --walk slice:<slice> for one slice.');
           // A driver run names the agent host that runs it, so its life is asked of the process, not guessed from silence.
           if (change.driver && change.status === 'running') {
             // A driver that is its own process (the Codex launch) names itself; else the agent host is looked up.

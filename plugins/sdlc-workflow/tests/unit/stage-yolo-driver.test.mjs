@@ -133,6 +133,22 @@ test('CLI --driver: the wave driver is gone, so campaign-wave is refused', () =>
   }
 });
 
+test('--slug: the walk that the last run recorded comes back to the relaunch', () => {
+  const root = scratchRepo();
+  mkdirSync(join(root, '.ai', 'workflows', 'demo'), { recursive: true });
+  const wfCli = join(PLUGIN_ROOT, 'scripts', 'wf.mjs');
+  const set = (walk) => spawnSync(process.execPath, [wfCli, 'progress', 'set', root, 'demo', '--run', 'r1', '--stage', 'plan', '--walk', walk], { encoding: 'utf8' });
+  try {
+    assert.equal(stageYoloDriver(root, { slug: 'demo', log: () => {} }).walk, undefined, 'no run yet: no walk');
+    assert.equal(set('slice:api').status, 0);
+    assert.equal(stageYoloDriver(root, { slug: 'demo', log: () => {} }).walk, 'slice:api');
+    assert.notEqual(set('until tomorrow').status, 0, 'a walk of another shape is refused');
+    assert.equal(stageYoloDriver(root, { slug: 'demo', log: () => {} }).walk, 'slice:api');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('--slug: the run-decisions answer of the launch sets delegate', async () => {
   const { addDecision, RUN_DECISIONS_KEY, RUN_DECISIONS_OPTIONS, RUN_DECISIONS_QUESTION } = await import('../../lib/decisions.mjs');
   const root = scratchRepo();

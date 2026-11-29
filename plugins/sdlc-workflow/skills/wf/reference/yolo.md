@@ -118,6 +118,7 @@ node "<skill-dir>/scripts/wf.mjs" drive "<projectRoot>" <slug> [<slice>] --detac
 # Resuming
 
 - A person who types `/wf yolo <slug>`, or a consent granted per SKILL.md Step 0 item 4, opts in to an unattended run.
+- On a relaunch, the staging result's `walk` is what the last run drove: `slice:<slice>` passes that `slice`, `all` passes none.
 - A relaunch of the script is not a new opt-in: it continues the run that the person authorized. After a hand-back is answered, repeat Step 0.4, then the Step 1 call of your host with the same args. Orientation skips each stage that is already terminal-clean.
 - Say what you do: *"resuming the driver from `<slice>`"*. Do not tell the person to run `/wf yolo <slug>` themselves.
 

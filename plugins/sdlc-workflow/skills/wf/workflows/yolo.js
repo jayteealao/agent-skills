@@ -76,6 +76,8 @@ if (!OPT || typeof OPT !== 'object') {
 }
 const { projectRoot, referenceRoot, slug } = OPT
 const slice = OPT.slice && String(OPT.slice).trim() ? String(OPT.slice).trim() : null
+// What this run drives, in progress.json: the staging of a relaunch gives it back, so the relaunch drives the same.
+const WALK = slice ? `slice:${slice}` : 'all'
 const DELEGATE = OPT.delegate === true
 // Overlapping work in slug mode. Each one keeps the order of the slices; none changes a gate.
 const PLAN_AHEAD = OPT.planAhead !== false
@@ -2370,7 +2372,7 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
   return await spawnAgent(
     `Execute the SDLC '${stage}' stage for slug '${slug}'${sliceClause}, FULLY AUTONOMOUSLY (no human in the loop).\n\n` +
     `${clauseIn('boundary', stage) ? EOB : ''}${workRulesFor(stage)}\n\n` +
-    `1. Run ${wf(`${WF_CMD} progress set "${projectRoot}" ${slug} --run ${RUN_ID} --driver yolo --stage ${stage}${sliceArg ? ` --slice ${sliceArg}` : ''} --status running`)}. It records where the run stands.\n` +
+    `1. Run ${wf(`${WF_CMD} progress set "${projectRoot}" ${slug} --run ${RUN_ID} --driver yolo --stage ${stage}${sliceArg ? ` --slice ${sliceArg}` : ''} --status running --walk ${WALK}`)}. It records where the run stands.\n` +
     `2. Run ${wf(`${briefCmd}`)} and read its output in full. It is your brief, built by code from the records: the ` +
     `## Card of the stage (its rules), the slice and its acceptance criteria, the plan sections of the stage, ` +
     `the test suites with the time box, and the live decisions in scope. A live decision in the brief is an ` +

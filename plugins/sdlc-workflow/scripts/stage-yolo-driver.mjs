@@ -49,7 +49,7 @@ import { fileURLToPath } from 'node:url';
 import { modelsOf } from '../lib/campaign.mjs';
 import { runDelegatedIn } from '../lib/decisions.mjs';
 import { limitsOfConfig } from '../lib/limits.mjs';
-import { progressOf } from '../lib/progress.mjs';
+import { progressOf, readProgress } from '../lib/progress.mjs';
 import { workflowDir, workflowsRoot } from '../lib/records-root.mjs';
 import { agentFix, defectFix, fixLines, refuse } from '../lib/fix.mjs';
 import { opsTable } from '../lib/ops/render.mjs';
@@ -162,6 +162,9 @@ export function stageYoloDriver(projectRoot, opts = {}) {
   const staged = { scriptPath, version, sha256: digest, overwroteHotPatch, models, recordsRoot: workflowsRoot(projectRoot), limits, ...(issues ? { issues } : {}) };
   // The launch asks how the run settles the decisions of the person; the answer sets `delegate`.
   if (opts.slug) staged.delegate = runDelegatedIn(workflowDir(projectRoot, opts.slug));
+  // The walk of the last run of the slug (progress.json): a relaunch drives the same slices.
+  const walk = opts.slug ? readProgress(workflowDir(projectRoot, opts.slug))?.walk : null;
+  if (typeof walk === 'string' && walk) staged.walk = walk;
   // The watch of the run, as the calls to make right after the Workflow call: the session starts
   // it from this result, not from a reading of the commentary card.
   if (opts.slug) {
