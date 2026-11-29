@@ -109,9 +109,18 @@ function record() {
   const places = [[root, '<root>'], [home, '<home>'], [top, '<top>'], [PLUGIN_ROOT, '<plugin>'], [hostname(), '<host>'], [hostname().toLowerCase(), '<host>']];
   const version = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'package.json'), 'utf8')).version;
   places.push([version, '<version>']);
+  // A short sha made of digits alone looks like any number, so normal() leaves it. The shas that the
+  // repos of the fixture hold are masked by name instead.
+  const repos = () => [root, ...[home, join(home, 'records')].flatMap((d) => existsSync(d) ? readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => join(d, e.name)) : [])]
+    .filter((d) => existsSync(join(d, '.git')));
+  const digitShas = (text) => {
+    const shas = repos().flatMap((d) => spawnSync('git', ['-C', d, 'rev-list', '--all', '--reflog'], { encoding: 'utf8', windowsHide: true }).stdout?.split('\n') ?? []);
+    for (const sha of shas) for (let n = 12; n >= 7; n--) if (/^\d+$/.test(sha.slice(0, n))) text = text.replace(new RegExp(`\\b${sha.slice(0, n)}\\b`, 'g'), '<sha>');
+    return text;
+  };
   const call = (args) => {
     const r = spawnSync(process.execPath, [WF, ...args], { cwd: root, env, encoding: 'utf8', input: '', windowsHide: true, timeout: 60_000 });
-    return { exit: r.status, out: normal(r.stdout, places), err: normal(r.stderr, places) };
+    return { exit: r.status, out: normal(digitShas(r.stdout ?? ''), places), err: normal(digitShas(r.stderr ?? ''), places) };
   };
   try {
     makeFixture(root, { findings: false, suite: false });
