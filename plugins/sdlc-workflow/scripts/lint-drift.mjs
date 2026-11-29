@@ -27,6 +27,8 @@
 //             (decisions.yaml, findings.yaml, talk.jsonl, ...) whole; it names the wf read
 //   copies    each function and constant that a driver (a Workflow script, which cannot import)
 //             copies from lib/ has the same body or value as the lib export
+//   load      the words that each /wf call loads stay within scripts/load-budget.json
+//             (scripts/lint-load.mjs measures them)
 //
 //   node scripts/lint-drift.mjs [--json]     exit 1 when it finds any drift
 import { isMainModule } from '../lib/proc.mjs';
@@ -40,6 +42,7 @@ import { cardOf } from '../lib/brief.mjs';
 import { PLUGIN_ROOT, loadRegistry, registryErrors, reservedWords } from '../lib/registry.mjs';
 import { allOps } from '../lib/ops/forms.mjs';
 import { generate } from './generate.mjs';
+import { BUDGET_PATH, budgetErrors, measureAll, readBudget } from './lint-load.mjs';
 
 const toPosix = (p) => p.split(sep).join('/');
 const PROSE_DIRS = ['skills', 'reference'];
@@ -797,6 +800,12 @@ export async function lintEnums(root = PLUGIN_ROOT) {
   return out;
 }
 
+/** The load of each /wf call against its budget; only the plugin tree has a budget. */
+function lintLoad(root) {
+  if (resolve(root) !== resolve(PLUGIN_ROOT) || !existsSync(BUDGET_PATH)) return [];
+  return budgetErrors(measureAll(), readBudget()).map((message) => ({ check: 'load', file: 'scripts/load-budget.json', line: 1, message }));
+}
+
 export async function lintDrift(root = PLUGIN_ROOT) {
   const reg = loadRegistry(root);
   const findings = [
@@ -817,6 +826,7 @@ export async function lintDrift(root = PLUGIN_ROOT) {
     ...lintWholeReads(root),
     ...(await lintCopies(root)),
     ...(await lintEnums(root)),
+    ...lintLoad(root),
   ];
   return findings;
 }

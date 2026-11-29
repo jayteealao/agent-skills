@@ -1,0 +1,32 @@
+{
+  "comment": "The words that each /wf call loads (scripts/lint-load.mjs). A target is the most words of a row. A ceiling is the measure of a row with no target when it was set, plus 10%. alwaysRows is the count of the always procedure rows of the row's ## Requires tables: a new always row names its reason under reasons, and raises the count.",
+  "targets": {
+    "base": 6000,
+    "intake": 16000,
+    "plan": 14000,
+    "implement": 12000,
+    "verify": 15000,
+    "ship + handoff": 18000,
+    "yolo driver": 16000
+  },
+  "ceilings": {
+    "design": 10400,
+    "slice": 13500,
+    "review": 18300,
+    "retro": 12900
+  },
+  "alwaysRows": {
+    "base": 0,
+    "intake": 6,
+    "design": 1,
+    "slice": 1,
+    "plan": 1,
+    "implement": 1,
+    "verify": 2,
+    "review": 3,
+    "ship + handoff": 4,
+    "retro": 1,
+    "yolo driver": 0
+  },
+  "reasons": {}
+}
