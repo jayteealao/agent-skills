@@ -300,7 +300,7 @@ function holdCmd(root, slug, [id], f) {
     return { ok: true, id, state: 'held', next: `Publish the question for the person: ${heldCommand(root, slug, id, f.question)}. Go on with each outcome that does not depend on this one.` };
   });
 }
-const heldCommand = (root, slug, id, question) => `node "${WF_WRAPPER}" decide hold "${root}" ${slug} --key ${id} --question "${str(question).replace(/"/g, '\\"')}" --stage orchestrate`;
+const heldCommand = (root, slug, id, question) => `node "${WF_WRAPPER}" decide hold "${root}" ${slug} --key ${id} --question "${str(question).replace(/"/g, '\\"')}" --stage orchestrate --class intent`;
 
 function answerCmd(root, slug, [id], f) {
   personOnly('record an entry by the person');

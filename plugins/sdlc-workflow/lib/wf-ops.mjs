@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { KINDS, addDecision, appendEntry, decisionsOf, liveDecisions, personHere, readDecisions } from './decisions.mjs';
+import { KINDS, addDecision, appendEntry, decisionsOf, liveDecisions, personHere, projectRootOf, readDecisions } from './decisions.mjs';
 import { SLICE_CLOSED } from './enums.mjs';
 import { limitsOf } from './limits.mjs';
 import { PATH_FORMS, applySet, enumAt, parseSetArg } from './record-path.mjs';
@@ -16,6 +16,7 @@ import { agentFix, refuse } from './fix.mjs';
 import { rosterOf } from './roster-edit.mjs';
 import { rosterLimitProblems, rosterMoveProblems, syncRosterCopies } from './roster.mjs';
 import { verifyResultProblems } from './verify-gate.mjs';
+import { STANDING_RULE_BY, refuseUncoveredStanding } from './standing.mjs';
 
 const SCHEMA_FILE = fileURLToPath(new URL('../schemas/frontmatter.schema.json', import.meta.url));
 
@@ -274,6 +275,15 @@ function decideInput(a, { by = null, stage = null, kind = null, cls = null } = {
  * that the proof of the person or a rule refuses refuses the whole call, so a call never writes
  * half of its entries.
  */
+/**
+ * An entry `by: standing rule` needs no proof of the person, so a standing answer of the project
+ * must cover its key and its answer (lib/standing.mjs standingCover): a question of intent never is.
+ */
+export function refuseUncoveredStandingEntry(dir, { key, answer, by, questionClass = null } = {}, root = null) {
+  if (by !== STANDING_RULE_BY) return null;
+  return refuseUncoveredStanding(root ?? projectRootOf(dir), { key, answer, cls: questionClass });
+}
+
 export function checkDecideAll(dir, list, defaults = {}, { root = null } = {}) {
   const store = readDecisions(dir);
   const copy = structuredClone(store);
@@ -281,6 +291,7 @@ export function checkDecideAll(dir, list, defaults = {}, { root = null } = {}) {
   for (const a of list) {
     refuseNoteToDoneSlice(dir, { ...a, kind: a.kind ?? defaults.kind ?? undefined });
     refuseStageAnswerToHeld(dir, { key: a.key, kind: a.kind ?? defaults.kind, by: a.by ?? defaults.by });
+    refuseUncoveredStandingEntry(dir, { key: a.key, answer: a.answer, by: a.by ?? defaults.by }, root);
     appendEntry(copy, decideInput(a, defaults), { root });
   }
 }
@@ -288,6 +299,7 @@ export function checkDecideAll(dir, list, defaults = {}, { root = null } = {}) {
 export function decideAdd(dir, a, { by = null, stage = null, kind = null, cls = null, root = null } = {}) {
   refuseNoteToDoneSlice(dir, { ...a, kind: a.kind ?? kind ?? undefined });
   refuseStageAnswerToHeld(dir, { key: a.key, kind: a.kind ?? kind, by: a.by ?? by });
+  refuseUncoveredStandingEntry(dir, { key: a.key, answer: a.answer, by: a.by ?? by, questionClass: a.questionClass }, root);
   const r = addDecision(dir, decideInput(a, { by, stage, kind, cls }), { root });
   const marked = markSuperseded(dir, r.superseded, r.entry.id);
   return { ...r, marked, settled: !['steer', 'note', 'settled'].includes(r.entry.kind) && settleQuestion(dir, r.entry.key) };

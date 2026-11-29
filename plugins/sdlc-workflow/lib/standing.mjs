@@ -5,7 +5,10 @@
 // STANDING_KEYS qualify: each one has a closed set of options, and its answer is a preference
 // of the person, not a judgement of one case. The person sets each standing answer; an agent
 // never does. The workflow offers a standing answer once, after the person gave the same
-// answer to the same key the last three times. A declined offer is not made again.
+// answer to the same key the last three times. A declined offer is not made again. A held
+// question that a standing answer covers, or whose recommended option the person chose the last
+// three times, is recorded `by: standing rule` with no ask (standingCover); a question of intent
+// is always asked.
 //
 //   standing: {
 //     rules:    { <key>: { answer, question, by: person, at } },
@@ -34,7 +37,42 @@ export const STANDING_KEYS = Object.freeze({
   'run-decisions': { kind: 'steer', about: 'how a yolo or campaign run settles your decisions: stop and wait, or take the recommended option' },
   'ship-merge': { kind: 'answer', about: 'how ship merges the branch, and whether the branch is kept after the merge' },
   'pr-wanted': { kind: 'answer', about: 'whether a change of the small path gets a PR' },
+  'next-step': { kind: 'answer', about: 'what runs after a stage ends: the next stage, the next slice, or a stop' },
+  'probe-branch': { kind: 'answer', about: 'where a probe runs: on its own branch or on the branch of the work' },
+  'ship-plan-gate': { kind: 'answer', about: 'how a gate of the ship plan settles a check that is not ready: wait, waive or go on' },
+  'pre-push-checks': { kind: 'answer', about: 'whether handoff runs the pre-push checks before the push' },
+  'check-budget': { kind: 'answer', about: 'what a check does when it runs over its time budget: go on, or stop and ask' },
+  'small-commit': { kind: 'answer', about: 'how a change of the small path is committed' },
+  'intake-dedicated': { kind: 'answer', about: 'whether a new workflow gets a dedicated branch' },
+  'digest-keep': { kind: 'answer', about: 'which items of the run digest are kept' },
 });
+
+/**
+ * The class of a question that a stage holds (`decide hold --class`):
+ *   intent          always asked: a standing answer never settles it
+ *   default:<key>   a standing answer of <key> (STANDING_KEYS) may settle it
+ * With no class, a question whose key is a standing key (or `<key>:<case>`) is of `default:<key>`;
+ * every other question is asked.
+ */
+export const QUESTION_CLASSES = Object.freeze(['intent', 'default']);
+
+/** The standing key that may settle a held question, or null when it is always asked. Refuses a class that is not one. */
+export function standingKeyOf(questionKey, cls = null) {
+  if (cls != null && String(cls).trim() !== '') {
+    const c = String(cls).trim();
+    if (c === 'intent') return null;
+    const m = /^default:(.+)$/.exec(c);
+    if (!m || !Object.hasOwn(STANDING_KEYS, m[1])) {
+      throw refuse(`decide hold: --class ${c} is not a class; give intent, or default:<key> with a key of ${Object.keys(STANDING_KEYS).join(', ')}`, agentFix('Run decide hold again with --class intent for a question of intent, or --class default:<key> with a standing key that the error lists.'));
+    }
+    return m[1];
+  }
+  const k = String(questionKey ?? '').split(':')[0];
+  return Object.hasOwn(STANDING_KEYS, k) ? k : null;
+}
+
+/** The command that the person runs to be asked a standing key again. */
+export const revokeCommand = (root, key) => `wf.mjs standing decline ${/\s/.test(root) ? `"${root}"` : root} ${key}`;
 
 /** The `by` of a decision entry that a standing answer settled. */
 export const STANDING_RULE_BY = 'standing rule';
@@ -145,6 +183,39 @@ export function suggestStanding(root) {
   return out;
 }
 
+/**
+ * The answer that settles a held question with no ask, or null. A standing answer of the key
+ * settles it when the recommended option is that answer. With no standing answer, the last three
+ * answers of the person to the key settle it when they are the recommended option, unless the
+ * person declined the key. Returns `{ key, answer, source: 'rule' | 'repeat', from, revoke }`.
+ */
+export function standingCover(root, key, recommended) {
+  if (!root || !Object.hasOwn(STANDING_KEYS, String(key ?? ''))) return null;
+  const want = sameAnswerKey(recommended);
+  if (!want) return null;
+  const { rules, declined } = readStanding(root);
+  const revoke = revokeCommand(root, key);
+  const rule = rules[key];
+  if (rule) return sameAnswerKey(rule.answer) === want ? { key, answer: rule.answer, source: 'rule', from: [], revoke } : null;
+  if (declined[key]) return null;
+  const last = personAnswers(root, key).slice(-SUGGEST_AFTER);
+  if (last.length < SUGGEST_AFTER || last.some((r) => sameAnswerKey(r.answer) !== want)) return null;
+  return { key, answer: last.at(-1).answer, source: 'repeat', from: last.map((r) => `${r.slug}#${r.id}`), revoke };
+}
+
+/**
+ * Refuse an entry `by: standing rule` that no standing answer covers: a question of intent, a key
+ * that is no standing key, or an answer that is not the standing one. Such an entry needs no proof
+ * of the person, so it may hold only what the person already chose. Returns the cover.
+ */
+export function refuseUncoveredStanding(root, { key, answer, cls = null } = {}) {
+  let sk = null;
+  try { sk = standingKeyOf(key, cls); } catch { sk = null; }
+  const cover = sk ? standingCover(root, sk, answer) : null;
+  if (cover) return cover;
+  throw refuse(`decide add: no standing answer of the project covers ${key ?? 'this question'} with that answer, so it is not recorded by standing rule`, agentFix('Hold the question for the person with decide hold, or record your own choice with --by stage.'));
+}
+
 /** Set a standing answer. Only the person sets one: `by` must be `person`, with the person's answer and the question. */
 export function setStanding(root, key, { answer, question, by } = {}) {
   knownKey(key, 'set');
@@ -157,12 +228,15 @@ export function setStanding(root, key, { answer, question, by } = {}) {
   return { key, rule };
 }
 
-/** Remember that the person declined the offer for a key: it is not offered again. */
+/**
+ * Remember that the person declined the offer for a key: it is not offered again, and neither a
+ * standing answer nor three equal answers settle the key until the person sets one.
+ */
 export function declineStanding(root, key) {
   knownKey(key, 'decline');
   personOnly('decline a standing answer');
   const at = nowIso();
-  writeStanding(root, (s) => { s.declined[key] = { at }; });
+  writeStanding(root, (s) => { delete s.rules[key]; s.declined[key] = { at }; });
   return { key, declined: { at } };
 }
 

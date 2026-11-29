@@ -456,11 +456,14 @@
  *             Use it before a question is asked; use decide list to read every decision
  *             Example: wf.mjs decide answered . demo --key db
  *   decide   hold <root> <slug> --key k --question q --stage s [--slice s]
- *                [--options "a|b"] [--recommended a] [--json]
+ *                [--options "a|b"] [--recommended a] [--class intent|default:<key>] [--json]
  *             publish a question that a running stage holds while it continues: the entry goes
  *             into open-questions of the index, so a look-in can ask it by its exact key; a
  *             second hold of the key replaces it; an answer of the person, a delegate or a
- *             standing rule settles it, and decide add refuses a stage answer under the key
+ *             standing rule settles it, and decide add refuses a stage answer under the key.
+ *             --class default:<key> (or a key of the standing keys): when a standing answer of
+ *             the key is the recommended option, or the person chose it the last three times,
+ *             the question is recorded by standing rule and not held; --class intent is always held
  *             Example: wf.mjs decide hold . demo --key db --question "Which database?" --stage implement
  *   decide   wait <root> <slug> --key k[,k2] [--stage s] [--slice s] [--packet p] [--files f,g]
  *                [--seconds n] [--json]
@@ -860,10 +863,10 @@ import { stageYoloDriver } from './stage-yolo-driver.mjs';
 import { linkedProject, localWorkflowsRoot, recordsHome, runRoot, workflowDir, workflowsRoot } from '../lib/records-root.mjs';
 import { briefText, costSummary, count, statusBrief, statusOf, stepGit } from '../lib/wf-status.mjs';
 import { resolveTarget, targetText } from '../lib/wf-target.mjs';
-import { refuseNoteToDoneSlice, refuseStageAnswerToHeld, checkDecideAll, checkDismissDecision, decideAdd, defOfType, editRecord, holdQuestion, noRecord, pick, recordName, resolveRecord, resolveRef, schemaOf, setRecordPaths, settleQuestion } from '../lib/wf-ops.mjs';
+import { refuseNoteToDoneSlice, refuseStageAnswerToHeld, checkDecideAll, checkDismissDecision, decideAdd, refuseUncoveredStandingEntry, defOfType, editRecord, holdQuestion, noRecord, pick, recordName, resolveRecord, resolveRef, schemaOf, setRecordPaths, settleQuestion } from '../lib/wf-ops.mjs';
 import { inboxOf, inboxText } from '../lib/inbox.mjs';
 import { REQUIRES_MAX_BYTES, resolveRequires } from '../lib/requires-resolve.mjs';
-import { runStanding } from '../lib/standing.mjs';
+import { STANDING_RULE_BY, runStanding, standingCover, standingKeyOf } from '../lib/standing.mjs';
 import { agentFix, asFix, defectFix, fixLines, personFix, refuse } from '../lib/fix.mjs';
 
 // The status and record bodies live in lib/, so the library calls the same functions.
@@ -1299,6 +1302,7 @@ export function runDecide(pos, opt) {
       }
       refuseNoteToDoneSlice(dir, { kind: opt.kind, slice: opt.slice });
       refuseStageAnswerToHeld(dir, { key: opt.key, kind: opt.kind, by: opt.by });
+      refuseUncoveredStandingEntry(dir, { key: opt.key, answer: opt.answer, by: opt.by }, resolve(root));
       const r = addDecision(dir, {
         kind: opt.kind, key: opt.key, question: opt.question, answer: opt.answer, by: opt.by,
         scope: scopeOf(opt), stage: opt.stage, source: opt.source, class: opt.class,
@@ -1377,6 +1381,17 @@ export function runDecide(pos, opt) {
       return hit ? 0 : 1;
     }
     case 'hold': {
+      // A question that a standing answer of the project covers, or whose recommended option the
+      // person chose the last three times, is recorded by standing rule and not asked. A question
+      // of intent is always asked.
+      const standingKey = standingKeyOf(opt.key, opt.class);
+      const cover = standingKey ? standingCover(resolve(root), standingKey, opt.recommended) : null;
+      if (cover) {
+        const d = decideAdd(dir, { key: opt.key, question: opt.question, answer: cover.answer, by: STANDING_RULE_BY, kind: 'answer', stage: opt.stage ?? null, slice: opt.slice, questionClass: opt.class ?? null }, { root: resolve(root) });
+        const v = { settled: true, by: STANDING_RULE_BY, id: d.entry.id, key: opt.key, answer: cover.answer, source: cover.source, revoke: cover.revoke };
+        out(opt.json ? v : `settled ${opt.key} by standing rule (${d.entry.id}): ${cover.answer}. Go on with this answer; do not wait. The person asks again with: ${cover.revoke}`);
+        return 0;
+      }
       const r = holdQuestion(dir, {
         key: opt.key, question: opt.question, stage: opt.stage, slice: opt.slice,
         options: opt.options ? String(opt.options).split('|').map((s) => s.trim()).filter(Boolean) : [],

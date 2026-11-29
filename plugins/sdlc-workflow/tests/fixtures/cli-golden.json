@@ -1826,7 +1826,7 @@
   ],
   "bare": {
    "exit": 0,
-   "out": "decide   hold <root> <slug> --key k --question q --stage s [--slice s]\n             [--options \"a|b\"] [--recommended a] [--json]\n          publish a question that a running stage holds while it continues: the entry goes\n          into open-questions of the index, so a look-in can ask it by its exact key; a\n          second hold of the key replaces it; an answer of the person, a delegate or a\n          standing rule settles it, and decide add refuses a stage answer under the key\n          Example: wf.mjs decide hold . demo --key db --question \"Which database?\" --stage implement\n",
+   "out": "decide   hold <root> <slug> --key k --question q --stage s [--slice s]\n             [--options \"a|b\"] [--recommended a] [--class intent|default:<key>] [--json]\n          publish a question that a running stage holds while it continues: the entry goes\n          into open-questions of the index, so a look-in can ask it by its exact key; a\n          second hold of the key replaces it; an answer of the person, a delegate or a\n          standing rule settles it, and decide add refuses a stage answer under the key.\n          --class default:<key> (or a key of the standing keys): when a standing answer of\n          the key is the recommended option, or the person chose it the last three times,\n          the question is recorded by standing rule and not held; --class intent is always held\n          Example: wf.mjs decide hold . demo --key db --question \"Which database?\" --stage implement\n",
    "err": ""
   }
  },
