@@ -72,7 +72,7 @@ export const PRODUCERS = [
   // A `01-*` / `01-<mode>` citation means "the lead of whichever intake mode ran": every lead template.
   { match: /^01-\*\.md$/, templates: ['intake/default/_artifact.md', 'intake/rca/_artifact.md', 'intake/rca.md', 'intake/fix.md', 'intake/hotfix.md', 'intake/refactor.md', 'intake/update-deps.md', 'intake/_change-mode-tail.md', 'intake/adopt/_artifacts.md', 'intake/task.md', 'intake/small.md'] },
   // Shape: the standard template, then each producer that synthesizes a shape.
-  { match: /^02-shape\.md$/, templates: ['shape.md', 'intake/rca/_artifact.md', 'intake/fix.md', 'intake/hotfix.md', 'intake/refactor.md', 'intake/update-deps.md', 'intake/_change-mode-tail.md', 'intake/adopt/_artifacts.md'] },
+  { match: /^02-shape\.md$/, templates: ['shape.md', 'shape/_artifact.md','intake/rca/_artifact.md', 'intake/fix.md', 'intake/hotfix.md', 'intake/refactor.md', 'intake/update-deps.md', 'intake/_change-mode-tail.md', 'intake/adopt/_artifacts.md'] },
   { match: /^02b-design\.md$/, templates: ['design/brief.md'] },
   // The visual contract: the template, and the extra fields that the design stage adds at Step 6.
   { match: /^02c-craft\.md$/, templates: ['design/contract.md', 'design/stage.md'] },

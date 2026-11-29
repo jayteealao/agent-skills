@@ -4,9 +4,6 @@ or on its own via `/wf ship <slug> announce` to regenerate comms without re-ship
 `announce.md` and stamps `announcements-sent` on the ship-run; it never ships, advances the workflow,
 or edits code.
 
-# Pipeline
-1·intake → 2·design → 3·slice → 4·plan → 5·implement → 6·verify → 7·review → `8·ship` → 9·retro
-
 | | Detail |
 |---|---|
 | Requires | Latest `09-ship-run-<run-id>.md` with `go-nogo: go` or `conditional-go` (recommended), or at minimum `08-handoff.md`. Also reads `.ai/ship-plan.md` for Block G channel config when present. |

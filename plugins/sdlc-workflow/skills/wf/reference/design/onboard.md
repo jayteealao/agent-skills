@@ -134,7 +134,3 @@ The pass changes nothing. Answer the Validate list, then these questions. Write 
 - Complete a checklist step automatically when the person does it in the product.
 - Give a guided tour sample data, so that each step works on real controls.
 - Record these measures, and name in the design note the place in the product that records each one: the skip rate, the completion rate, the step where people drop off, and the time to first value.
-
----
-
-> *Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.*

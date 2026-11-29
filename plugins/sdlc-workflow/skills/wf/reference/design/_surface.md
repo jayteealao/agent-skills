@@ -105,77 +105,16 @@ The canvas shows each area as a column and each flow as a row. Place every scree
 
 ## Versions
 
-The records keep the pages, the token sheet and the component sheet of each workflow as they stood, in two kinds of version. A version survives a squash of the product repo, because it holds copies of the pages and not a commit id.
-
-| | Round | Approved version |
-|---|---|---|
-| Id | `v3-r2`: a draft toward v3 | `v3` |
-| Made by | `<wf> design round`, after each decision round | `<wf> design approve`, from the answer event |
-| Reason | the design decisions since the last draft | `--reason`, else the design decisions since the last version |
-| Authority | none: nothing builds against a round | implement reads it, and the contract names it |
-| Kept | until the workflow closes | always |
-
-- A round that changes no page saves nothing. After a `Stop`, the rounds stay and no version is made.
-- Run `<wf> design versions <root> <slug>` to see the versions and the rounds, each with its reason.
-- Run `<wf> design approved <root> <slug>` to print the file of each page of the newest approved version, and the file of its approval picture. When another workflow approved a screen later, for example a pass over the whole board, that later approval stands: the command prints its page and its picture, and names the workflow and the version.
-- Run `<wf> design restore <root> <slug> <version>` to put the pages of a version or a round back. The command saves the current pages in a round, copies the old pages, and saves them as a new round with the reason `Restored from <version>`. A restore is never an approval: ask the approval question again. The token sheet and the component sheet stay, because every workflow shares them. When a sheet differs, the command says so.
-- A hand edit makes no version. `<wf> design check` fails a page that differs from its approved version when no round holds the change.
-
-On the canvas, the screen view lists the approved versions with their reasons and their rounds, and each entry compares and restores. The Version control of the board shows every screen as one version holds it. A draft carries the label Draft.
+Read [_surface-versions.md](_surface-versions.md) when a run saves a round, approves, lists or restores a version of the pages, or amends an approved design.
 
 ## The canvas and the design server
 
-The canvas is one page per repo that shows every screen of the repo on one board. The person reviews the screens there: in each viewport and state, with the check failures, the comment threads, the flows and the history. The canvas is the index of all design work:
-
-- **The board** shows the screens by area, by flow, or by slice. A slice row names its approval, its checks and its open comments. With the areas, lanes stand around the screens: the sketches and the references before them, the components and the tokens after them. A component or a token shows the screens that use it.
-- **The screen view** shows why a screen looks as it does: the design decisions of its workflows and the rules of the visual contract for its slices. It also lists the components and the tokens of the screen.
-- **The Library tab** shows each component as its spec says: a controls panel (each variant dimension, the state, the theme) drives one live instance at full size, and the variant grid shows every case. `#component=<key>` opens it on one component.
-- **The Tokens tab** shows the tokens as a table per kind, with a sample, a column per theme, the alias chain and the screens and components that use each. `#token=<name>` opens it on one token.
-- **Inspect** (beside Comment in the screen view): tap an element to see its component and variant, and the token behind each of its properties, with each raw value flagged and the nearest token named.
-- **The mode control** of the bar shows every screen and component in one theme of the tokens, or as the system sets it.
-- **The Review view** lists the screens that wait for the person: new or changed, with a failing check, or with an open comment. Start review opens the first, and Next walks the list. A row names the checks that fail on its screen, with their counts. It also runs the design audit.
-- **The navigation** is a sidebar on a computer and a tab bar at the bottom on a phone: Screens, Library, Tokens and Review. With several repos on the server, the name of the repo is a switch between them. On a computer, Open on your phone at the foot of the sidebar gives the link of the view at the tailnet address. On a phone the screens are a list, and the screen view keeps its controls in one top bar, one row of chips and one bar at the bottom (View, Comment, Inspect, and the previous and next screen). On a computer the screen view has the screens of the flow on the left and an inspector on the right (Inspect, Comments, Checks, Why). A raw value and a check failure each have a Comment for the agent button, which starts a comment thread with the finding.
-
-The design server serves the canvas of every repo on the list `~/.sdlc/design-repos.json`, and the brainstorm pages of those repos. It is one server for the computer. It listens on `127.0.0.1` and on the tailnet address, so the person can review from the phone. It writes three things only: a comment on a screen that exists, the layout positions, and the restore of a version as a new round.
-
-An open canvas updates live. The server watches the files of the repo and tells each open canvas which pages changed. The canvas reloads only those pages, and a change of `tokens.css`, `components.css` or `source/` reloads every page. A comment from the phone shows on the computer at once. A change waits while the person drags a card or writes a comment. Do not tell the person to reload the canvas after a change. A screen whose page changed since the person last opened it carries the mark Changed, and a screen that the person never opened carries New. The Review control counts these screens. Each device keeps its own marks, and the mark clears when the person opens the screen.
-
-- `<wf> design server url <root> --workflow <slug>` starts the server when it is stopped, and prints the canvas link of the workflow in two lines: `computer:` and `phone:`. The phone link is the tailnet address. With no tailnet address, the line reads `phone: none`. Give the person both lines each time you ask them to look ([stage.md](stage.md) → The stop message).
-- A link opens one screen with `#screen=<key>` at its end, and one workflow with `?workflow=<slug>`.
-- `<wf> design server start` starts the server in the background, and `<wf> design server stop` stops it. The server listens on the addresses that `tailscale ip -4` names; machine config `design.hosts` names them when that binary is missing (on macOS, Tailscale's interface has no name of its own).
-- `<wf> design server status` tells whether the server runs and whether the scheduled task is installed.
-- `<wf> design server install` makes one Windows scheduled task that starts the server at logon. `<wf> design server uninstall` removes the task. After a plugin update, run `install` again, because the task does not change itself. Ask the person before you run either command.
-- `<wf> design state <root>` prints the data of the canvas as JSON.
-- `<wf> design publish <root> [--out <file>]` writes one self-contained canvas page. The page has no comments and no layout saves. Publish it with the page tool of the host when the person says that the links do not open.
+Read [_surface-server.md](_surface-server.md) when you give the person a canvas link, or start, stop, install or publish the design server.
 
 ## Use the screens in a later stage
 
-- **Sub-agents** get the paths of the screen pages and of the approval pictures, as `<wf> design approved <root> <slug>` prints them, never a canvas link. A sub-agent reads files.
-- **Slice** writes the screen keys of each slice in its `## Scope`, and runs `<wf> design screen add <root> <key> --workflow <slug> --slice <slice>` for each.
-- **Plan** cites the screen keys in the steps that build each screen. Each component of `components-to-build:` in `02c-craft.md` gets its own step, before the first screen that uses it.
-- **Implement** runs `<wf> design approved <root> <slug>` and reads the pages of its slice from the files that the command prints. The command also prints the approval picture of each page: the contract check of implement and the comparison of verify read the pictures from those paths. When the command prints `no version`, the workflow is older than the versions: read each page at the commit that the line names (`git show <approval-commit>:.ai/design/screens/<key>.html`). A page that the command marks "approved later in <workflow> <version>" is the design to build: never take the page of the workflow's own version in its place. A round has no authority: never build from one. It builds each screen from the components of `02c-craft.md` `## Component map`. It imports a component that is in the code. It makes a component that is to build once, as a shared component, and runs `<wf> design component link`. Then the code uses it everywhere the screens do. For the `worst` state of each screen, it makes the worst-case content loadable in development with the stack's own means (a fixture, a story, a preview, a seed), never in production code paths.
-- **Verify** runs `<wf> design components verify <root> <slug> --slice <slice>`, which exits 1 when the code does not have or use a component of the screens of the slice. It captures each built screen as a PNG at the path that `<wf> design capture-path <root> <slug> <slice> <key>` prints, and after the last capture runs `<wf> design captures <root> <slug> <slice>`, which commits the captures to the records. `## Design Comparison` pairs each approval picture (the path that `<wf> design approved` prints) with its capture and lists the differences. With no approved screens, it records `design-comparison: no-screens` and reports no visual pass. **Components too:** `<wf> design approved` also prints a `component <key>:` line with the specimen picture of each component that the approved screens use. Verify captures each built component of the slice in isolation (its story, its preview, or the element on a built screen, cropped), in the default theme, at the path that `<wf> design capture-path <root> <slug> <slice> component--<key>` prints, and `## Design Comparison` pairs each specimen picture with its capture: the variants, the states that can show, the sizes, the radii and the spacing. A difference is a finding, as for a screen. For the `worst` state, it loads the worst-case content and captures that state too, with the key `<key>--worst`; when the content cannot load, it records `worst-case: not-captured:<reason>` for that key. The canvas shows each capture beside its screen.
-- **Retro** names the screen keys of each surface in `.ai/design/current.md`.
-
-The settled rule is in [_lane.md](_lane.md) → "The human rule": a design is settled only when the script recorded the approval of the person and every approved screen page exists.
+Read [_surface-later.md](_surface-later.md) when a stage after design (slice, plan, implement, verify, retro) or a sub-agent uses the screens.
 
 ## Move the boards of an older workflow
 
-A workflow from before the surface keeps its drawings as boards in `<wf-dir>/design/`. Move them onto the surface once per repo:
-
-1. Run `<wf> design migrate <root> --check`. The command lists each workflow, its revisions, the revision that its contract confirmed, and the screen key of each board. It writes nothing.
-2. When a workflow shows `export <file> from <link>`, read that claude.ai artifact and save its page at that file. Do this for each listed board.
-3. Run `<wf> design migrate <root>`. It must exit 0.
-4. Read the warnings. When a screen links to a file outside its page, copy that file onto the surface and fix the link.
-
-The command makes these changes:
-- An HTML board becomes a screen page. A PNG-only board becomes a legacy frame: a screen page that shows the picture from `.ai/design/legacy/<key>.png`.
-- The boards of one surface and state in several viewports become one screen. Each board stays a page of its own, `screens/<key>/<viewport>.html`, and the screen page opens the page whose viewport is nearest to its own width.
-- Each revision `r<N>/` becomes one commit of the product repo, in order. The working boards become one more commit when they changed after the last revision.
-- The contract of a confirmed revision gets `screens`, `approval-commit` (the commit of that revision), `direction-confirmed-by: migrated` and `migrated-from`. The settled rule accepts it as an approval.
-- The verify captures are copied to the records under the screen keys.
-- `.ai/design/migrated.json` maps each board key to its screen key. The board files stay, so the old paths keep working. A second run leaves a migrated workflow as it is.
-
-Prohibitions:
-- Do not write `screens.json`, `layout.json` or `references.json`. The pre-write check refuses it.
-- Do not write a comment, an approval picture, a version or a check result. The design server and `<wf> design` write them.
+Read [_surface-migrate.md](_surface-migrate.md) when a workflow from before the surface keeps its drawings as boards in `<wf-dir>/design/`.

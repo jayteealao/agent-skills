@@ -258,7 +258,7 @@ describe('measure over synthetic data', () => {
     assert.equal(v.shape, 100, 'shell cat of 02-shape.md counts');
     assert.equal(v.po, 100, 'relative Read of po-answers.md counts');
     assert.equal(v.template, 100, 'relative shell read of verify/_artifact.md counts');
-    assert.equal(v.procedures['_fix-loop.md'], 0);
+    assert.equal(v.procedures['verify/_sub-agents.md'], 0);
     assert.equal(v.artifactTokensP50, 300);
     const p = out.yolo.plan;
     assert.equal(p.n, 1);

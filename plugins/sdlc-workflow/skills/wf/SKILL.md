@@ -28,13 +28,7 @@ When the wf tools are loaded (`wf_context`, `wf_read`, `wf_query`, `wf_run`, `wf
 
 # Where the scripts are
 
-`<skill-dir>` is the folder of this SKILL.md. Every `node "<skill-dir>/scripts/…"` command and every bare `wf.mjs` command needs it. Take the first of these that you have:
-
-1. The folder of this skill that the host showed when it loaded it.
-2. A `skill-dir:` line: in your prompt, in a brief, or in the result of the dispatch.
-3. The output of `wf_query { "op": "skill-dir" }` (CLI: `node "$HOME/.sdlc/bin/wf.mjs" skill-dir`). Each session start writes that stable entry point.
-
-Never search the disk for `wf.mjs`, a script or the plugin folder: no `find`, no `Get-ChildItem -Recurse`, no glob from a drive or the filesystem root. Such a search does not end, and its processes fill the memory of the machine. When none of the three gives the folder, stop and ask the person. Give the `skill-dir:` line to each sub-agent you start, per [_subagents.md](reference/_subagents.md).
+`<skill-dir>` is the folder of this SKILL.md: the folder that the host showed when it loaded it, else the `skill-dir:` line of your prompt, a brief or the dispatch, else the output of `wf_query { "op": "skill-dir" }` (CLI: `node "$HOME/.sdlc/bin/wf.mjs" skill-dir`). Every `node "<skill-dir>/scripts/…"` and bare `wf.mjs` command needs it. Never search the disk for `wf.mjs`, a script or the plugin folder (no `find`, no `Get-ChildItem -Recurse`, no glob from a drive or the filesystem root): such a search does not end, and fills the memory of the machine. When none gives the folder, stop and ask the person. Give the `skill-dir:` line to each sub-agent you start.
 
 # Step 0 — Dispatch check
 
@@ -56,24 +50,11 @@ Run this check before any read or write. Its result is your first visible output
    - `wf-dir: <folder>`: the absolute folder of the workflow that the call names. Each `<wf-dir>/` path of a reference is in this folder, the drafts in `<wf-dir>/.draft/` too. Give the line to each sub-agent you start.
    - `skill-dir: <folder>`: the absolute folder of this skill, the `<skill-dir>` of every reference. Keep it for the run, and put it first in the prompt of each sub-agent you start.
    - `records: ask …` or `records: stop …`: the records need the person. Act on the line per "Records lines" of [_records-repo.md](reference/_records-repo.md) before the key runs. A `stop` line STOPS the run.
-4. **When you start `/wf` on your own.** The person's last message did not type this `/wf` call: you chose to run it. Run `wf_query { "op": "consent check", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" consent check "<projectRoot>" <slug>`) first.
-   - Exit 0: continue.
-   - Exit 1: ask the `ask:` question of the output, word for word, with the host question tool. Offer `Yes — <the step>` first and `No — I type each command` second. Then run the `then:` command. When that command does not print `granted`, STOP: the person did not consent, and the `/wf` call does not run.
-   - When the call names no existing workflow (a new intake, for example), do not run it: give the person the command to type.
-   - Only the answer event of the question tool grants the consent. A hook records it. Do not write `answers.jsonl` or the consent field yourself.
-   - When the person takes the consent back, the main session runs `wf_person { "op": "consent revoke", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" consent revoke "<projectRoot>" <slug>`). A later grant then needs a new yes.
+4. **When you start `/wf` on your own** (the person's last message did not type this call), follow [_consent.md](reference/_consent.md) before anything else. Only the answer of the person in the question tool grants the consent.
 
 # Step 0.7 — Git precondition
 
-Skip this step while the reference is `route.md`; the router runs it after the yes. Run `git rev-parse --show-toplevel` from the project root. On success, continue to Step 0.8.
-
-If it fails, slug branches cannot exist. Ask first, per [_gate-question.md](reference/_gate-question.md):
-
-> This directory is not a git repository. `/wf` needs git, because slug branches live in git. Run `git init` now?
-> - **Yes — run `git init` (Recommended):** initialize the repo, then continue.
-> - **No — continue without git:** artifacts still write to `.ai/workflows/`, but no slug branch exists until `git init` runs.
-
-On consent, run `git init` only; do not stage or commit the user's files. On decline, continue and restate the caveat in the Step 2 `Next:` line. Do not run `git init` without asking.
+Skip this step while the reference is `route.md`; the router runs it after the yes. Run `git rev-parse --show-toplevel` from the project root. When it fails, ask per [_git-init.md](reference/_git-init.md) before you go on; never run `git init` without the yes.
 
 # Step 0.8 — Source study
 

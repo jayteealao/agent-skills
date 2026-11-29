@@ -1,7 +1,5 @@
 # Read (`design/mode-read.md`)
 
-Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.
-
 The design mode reference for a surface where the person comes to understand something: docs, articles, guides, help, changelogs, long-form content ([_design-context.md](_design-context.md) → Design modes). The page is first a document of its kind, framed by the world.
 
 Design stage Step 3b reads `## Directions`. Step 4 reads `## Screens`. A link to `_craft-floor.md` in this file is a pointer for Step 4: do not open the floor at Step 3b. The typography and consistency rules of [mode-operate.md](mode-operate.md) also apply.

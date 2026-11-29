@@ -2,8 +2,6 @@ Judge the design decisions: whether they serve the person and whether they belon
 
 The critique has four parts: the specificity verdict, the heuristic score, the personas, and the identity check. Load [_heuristics.md](_heuristics.md) for the rubrics, the cognitive-load check and the personas.
 
-Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.
-
 ## Design mode
 
 Read the design mode of each surface from `02c-craft.md` `surface-modes:` (`wf_read { "items": [{ "op": "record get" }] }` (CLI: `wf.mjs record get`)), or from the content inventory of the brief. An older workflow records `register` instead: read `brand` as Persuade and `product` as Operate.

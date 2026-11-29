@@ -105,7 +105,3 @@ The pass changes nothing. Write each answer as a finding with its screen key or 
 - Take every color from a token of `DESIGN.md`. A hex, an `rgb()` or a named color in a UI file is a fault.
 - Map the theme through the roles, so that a theme change updates every value.
 - Check each contrast pair in both themes after the build.
-
----
-
-> *Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.*

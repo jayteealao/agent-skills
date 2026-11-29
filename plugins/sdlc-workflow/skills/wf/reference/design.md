@@ -46,7 +46,7 @@ A run with no slug has no workflow to check: read the procedure rows of its mode
 | `design/foundation.md` | procedure | mode:foundation | |
 | `design/_surface.md` | procedure | mode:foundation | The foundation |
 | `design/amend.md` | procedure | mode:amend | |
-| `design/_surface.md` | procedure | mode:amend | Versions |
+| `design/_surface-versions.md` | procedure | mode:amend | |
 | `design/import.md` | procedure | mode:import | |
 | `_host-surfaces.md` | procedure | mode:import | Design canvas |
 | `design/move-pass.md` | procedure | mode:move-pass | |

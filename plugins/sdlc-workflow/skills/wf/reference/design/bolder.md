@@ -99,7 +99,3 @@ The pass changes nothing. Write each answer as a finding with its screen key.
 - Build the extraordinary moment per [_motion-build.md](_motion-build.md): cheap properties on the render thread, interruptible motion, heavy resources started late and paused off screen, and a fallback for a device without support.
 - Run it on a mid-range phone of the audience. When the frame rate falls, simplify the effect.
 - Remove the effect once. When nobody misses it, delete it.
-
----
-
-> *Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.*

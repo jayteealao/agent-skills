@@ -4,8 +4,6 @@ The reference material of a design critique: the Nielsen scoring rubrics, the co
 
 > Load with: `design/_heuristics.md`
 
-Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.
-
 ## Nielsen's ten heuristics
 
 Score each heuristic from 0 to 4. A 4 means excellent, not "good enough". Most real interfaces total 20–32 of 40. Give each score one key finding, or "solid".

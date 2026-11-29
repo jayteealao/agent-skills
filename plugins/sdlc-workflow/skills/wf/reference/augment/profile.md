@@ -23,8 +23,6 @@ This sub-procedure runs from `plan` (shape-flagged) or from `/wf probe` (ad-hoc)
 
 ## Requires
 
-Read every row before you write the stage artifact. [_requires.md](../_requires.md) defines the check.
-
 | Input | Kind | When | Sections |
 |---|---|---|---|
 | `augment/profile/_artifact.md` | procedure | always | |

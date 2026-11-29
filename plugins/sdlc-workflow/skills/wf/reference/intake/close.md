@@ -2,12 +2,7 @@ You are running `/wf intake <slug> close`, the **lifecycle-termination utility**
 - **Workflow close:** `/wf intake <slug> close [reason]` archives the whole workflow.
 - **Slice close/skip:** `/wf intake <slug> close <slice>` ends one slice, so that the later prerequisites are satisfied.
 
-# Pipeline
-1·intake → 2·design → 3·slice → 4·plan → 5·implement → 6·verify → 7·review → 8·ship → 9·retro
-
 ## Requires
-
-Read every row before you write the stage artifact. [_requires.md](../_requires.md) defines the check.
 
 | Input | Kind | When | Sections |
 |---|---|---|---|

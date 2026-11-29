@@ -131,7 +131,3 @@ The pass changes nothing. Run "Audit the language" over the whole interaction pa
 - Write each message as one whole translatable string, with structured variables.
 - Announce an error and a state change to assistive technology, and link each error to its field ([harden.md](harden.md) → In implement).
 - Give each icon-only control an accessible name that matches its action.
-
----
-
-> *Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.*

@@ -2,7 +2,7 @@
 
 `verify.md` Step 4 dispatches these charters per [../_subagents.md](../_subagents.md). Children may build, boot, and drive; they never edit source. Each returns evidence; the parent composes the artifact and the verdict. Inject the live `steer` entries in scope into every prompt ([../_decisions.md](../_decisions.md)).
 
-This file holds sub-agents 1, 2, and 5. Two charters have their own file, because they apply only in some runs:
+This file holds sub-agents 1 and 2, and the trigger of 5. The charters that apply only in some runs have their own file:
 
 - Sub-agent 3, Interactive & Runtime-Truth Verification: [_runtime-evidence.md](_runtime-evidence.md). Load it when the slice has a user-observable AC.
 - Sub-agent 4, Augmentation Re-verification: [_augmentation.md](_augmentation.md). Load it when `02c-craft.md` exists or `augmentations:` is not empty.
@@ -17,11 +17,7 @@ Prompt the agent with all of the following.
 
 **Build.** Run the project build (`npm run build`, `go build ./...`, `cargo build`, `make`); report success/failure, warnings, and the output artifact.
 
-**Performance gate (only with the `benchmark` augmentation or a performance acceptance criterion).** Without one of them, do not build the base branch and do not compare build times. Record `metric-bundle-size-delta-pct: skipped — no performance criterion`.
-- **Bundle size (web):** compare the output artifact size against the base branch in a scratch worktree, per the scratch worktree rule of [_workflow-rules.md](../_workflow-rules.md): `wf_act { "op": "worktree add", "slug": "<slug>", "name": "base-<slice-slug>", "commit": "<base-branch>" }` (CLI: `wf.mjs worktree add "<root>" <slug> base-<slice-slug> <base-branch>`), build there, measure the size of both output folders, then `wf_act { "op": "worktree remove", "slug": "<slug>", "name": "base-<slice-slug>" }` (CLI: `wf.mjs worktree remove "<root>" <slug> base-<slice-slug>`). The working tree's in-progress state stays untouched. A size increase ≥ 20% in any chunk is HIGH. Record `metric-bundle-size-delta-pct`.
-- **Build time delta:** wall-clock time of the current build vs the base-branch build (from the worktree comparison, else CI cache statistics). An increase ≥ 30% is a WARN.
-- **Startup time (service/CLI):** measure the cold start: time one request to `/health` after a fresh start. An increase ≥ 15% vs the base branch is HIGH.
-- If the worktree comparison is impossible, record `metric-bundle-size-delta-pct: skipped — <reason>` and the absolute artifact size.
+**Performance gate (only with the `benchmark` augmentation or a performance acceptance criterion):** list `performance` in `modes:` and give the agent [_performance.md](_performance.md). Without one of them, do not build the base branch and do not compare build times. Record `metric-bundle-size-delta-pct: skipped — no performance criterion`.
 
 **Security scanning (every slice).**
 - **Dependency CVEs:** `npm audit --audit-level=high`, `cargo audit`, `pip-audit`, `go list -json -m all | nancy sleuth`, or the project's equivalent. New critical/high CVEs introduced by this slice are BLOCKER.
@@ -47,10 +43,6 @@ Prompt the agent with all of the following.
 
 **Other slices.** Do not run the suites of other slices again. The `full` suite of the packet end ([../_long-runs.md](../_long-runs.md), Terms) finds a regression in an earlier slice. Record `cross-slice-regressions-found: 0`.
 
-### Web research sub-agent 5 — Freshness: Dependencies, AC Staleness, and Standards Drift
+### Web research sub-agent 5 — Freshness
 
-Launch when any of these holds: a test failure occurred; the plan is older than 14 days (`created-at` in `04-plan-<slice-slug>.md`); the slice modifies an integration point with an external API or schema.
-
-**Dependency drift.** For each failure, check whether the failing library or API released breaking changes since the plan was written; search for known test-compatibility issues with the project's dependency versions; check whether fixtures or mock data reference external schemas or APIs that changed.
-
-**AC staleness (when plan age > 14 days or the slice touches external integrations).** For each AC naming an external API, schema, protocol, or third-party service, search for breaking changes or deprecations since the plan's `created-at`. Flag stale criteria `ac-stale: true` with a one-line change description; staleness is not a verify failure, it surfaces under `## Freshness Research` and routes to `/wf plan` (Option E) when the drift is material. Record `ac-staleness-checked: true | false` and `ac-stale-count: <N>`.
+Launch it when a test failure occurred, the plan is older than 14 days (`created-at` in `04-plan-<slice-slug>.md`), or the slice modifies an integration point with an external API or schema: list `freshness` in `modes:` and give it the charter of [_freshness.md](_freshness.md).

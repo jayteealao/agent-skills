@@ -36,8 +36,6 @@ The rules of Steps 6 to 9 when a driver runs them (`/wf yolo`), with nobody to a
 
 ## Requires
 
-Read every row before you write the stage artifact. [_requires.md](../_requires.md) defines the check.
-
 | Input | Kind | When | Sections |
 |---|---|---|---|
 | a package manifest | artifact | always | |

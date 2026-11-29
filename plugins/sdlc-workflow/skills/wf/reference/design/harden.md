@@ -138,7 +138,3 @@ alt="" (decorative); aria-hidden="true" on a decorative icon
 **Resource cleanup.** When a view closes, stop its timers, cancel its subscriptions and pending requests, and remove its listeners. A late response does not update a closed view.
 
 **Worst case.** Make the worst case loadable in development ([_worst-case.md](_worst-case.md) → In later stages).
-
----
-
-> *Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`; the Arabic-script rules from `687bc381b`), Apache-2.0.*

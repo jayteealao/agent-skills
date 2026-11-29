@@ -1,7 +1,5 @@
 # Craft floor (`design/_craft-floor.md`)
 
-Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.
-
 The quality floor of every UI that a workflow draws or builds. This file is the one place that states the floor. Every other design file links here and does not repeat a number. The floor holds mechanics only. It never picks a direction, a palette, a face or a shape: those are the direction and the tokens of `DESIGN.md`.
 
 Load it after the direction is settled, immediately before you draw or edit UI. Build against it. Do not announce the checklist. A pinned brief or the confirmed design overrides a line marked `judgment`. Nothing overrides a line marked `check`.

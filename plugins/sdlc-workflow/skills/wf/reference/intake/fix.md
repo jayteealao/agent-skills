@@ -21,8 +21,6 @@ When the dispatcher selected slug-mode, follow [_compressed-slice.md](../_compre
 
 ## Requires
 
-Read every row before you write the stage artifact. [_requires.md](../_requires.md) defines the check.
-
 | Input | Kind | When | Sections |
 |---|---|---|---|
 | `00-index.md` | artifact | on-resume | |

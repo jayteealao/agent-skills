@@ -248,6 +248,4 @@ Load [_motion-build.md](_motion-build.md): the tool ladder, the property costs, 
 
 ---
 
-> *Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.*
-
 > *The gates, the opportunity sweep, the curve tokens and durations, springs, interruption and cohesion are adapted from Emil Kowalski's skills `animate`, `find-animation-opportunities`, `review-animations` and `apple-design` ([github.com/emilkowalski/skills](https://github.com/emilkowalski/skills), commit `2d22863`, 2026-10-11). The choreography method is adapted from his skill `choreograph` (commit `c8a7962`, 2026-11-04). The perceived-speed principle is adapted from his design-engineering writing ([animations.dev](https://animations.dev/)). The icon micro-animation values, split-and-stagger entrances and skip-on-first-paint guidance are adapted from Jakub Krehel's "Details that make interfaces feel better" ([jakub.kr](https://jakub.kr/writing/details-that-make-interfaces-feel-better)). All used under MIT license.*

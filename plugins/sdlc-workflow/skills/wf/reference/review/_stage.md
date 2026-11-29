@@ -2,9 +2,6 @@
 
 This file is the **workflow-stage** half of `/wf review`. `review.md` resolved the first token to an existing slug and instructed you to read this file — follow it exactly. Ad-hoc review (dimension / sweep, no slug) never loads this file.
 
-# Pipeline
-1·intake → 2·design → 3·slice → 4·plan → 5·implement → 6·verify → `7·review` → 8·ship → 9·retro
-
 | | Detail |
 |---|---|
 | Requires | See [review.md ## Requires](../review.md#requires). |
@@ -32,7 +29,7 @@ When the second argument is `triage` (for example `/wf review my-feature triage`
    - `per-slice` (only when `00-index.md` sets it) → continue with slice resolution below; the review file is `07-review-<slice-slug>.md`, and the ledger commands get `--slice <slice-slug>`.
 4. **Resolve the slice-slug** (per-slice mode only; skip if `review-scope: slug-wide`): Use the passed slug; else `selected-slice` from the index; else ask.
 5. **Check prerequisites (workflow-type-aware and review-scope-aware):**
-   Read `workflow-type` from `00-index.md`, and apply its row of [_source-modes.md](../_source-modes.md): the lead record, the acceptance source, the record names and the review action. When the action is stop, give its message and stop.
+   The brief gives the row of `workflow-type` under `## Context`; read [_source-modes.md](../_source-modes.md) only when the brief says it is missing, or when you run with no brief (list `no-brief` in `modes:`). Apply the row: the lead record, the acceptance source, the record names and the review action. When the action is stop, give its message and stop.
 
    In all modes, an implement record (slice or master) must exist. Run `wf_read { "slug": "<slug>", "items": [{ "op": "record list" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record list "<root>" <slug>`) for the names of the records. If missing → Stop: "Run `/wf implement <slug>` first."
 

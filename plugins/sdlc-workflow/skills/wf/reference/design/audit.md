@@ -4,8 +4,6 @@ Run the measured quality checks of a design and write a report. The audit edits 
 
 **Load the floor as a checklist.** Load [_craft-floor.md](_craft-floor.md). Its Verify table is the source of every number below. Its Refuse lists and Model tells are dimension 5. The audit is the one review that scores them.
 
-Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.
-
 ## Diagnostic Scan
 
 Score each of the five dimensions from 0 to 4.

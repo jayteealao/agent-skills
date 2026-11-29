@@ -17,8 +17,6 @@ Optimize is standalone only. It roots its own slug, so it never attaches to an e
 
 ## Requires
 
-Read every row before you write the stage artifact. [_requires.md](../_requires.md) defines the check.
-
 | Input | Kind | When | Sections |
 |---|---|---|---|
 | the code that the metric exercises | artifact | always | |

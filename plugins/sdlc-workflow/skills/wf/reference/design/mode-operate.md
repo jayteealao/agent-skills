@@ -1,7 +1,5 @@
 # Operate (`design/mode-operate.md`)
 
-Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.
-
 The design mode reference for a surface where the person completes a task: app UI, dashboards, editors, admin, settings, data tables, tools, authenticated surfaces ([_design-context.md](_design-context.md) → Design modes). The page is first a working product of its category, and the world serves it.
 
 Design stage Step 3b reads `## Directions`. Step 4 reads `## Screens`. A link to `_craft-floor.md` in this file is a pointer for Step 4: do not open the floor at Step 3b.

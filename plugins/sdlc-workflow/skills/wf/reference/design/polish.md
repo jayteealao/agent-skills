@@ -129,4 +129,3 @@ The pass changes nothing. Walk each screen in each viewport and state. Write eac
 
 > *The concentric-radius, optical-alignment, shadows-over-borders, image-outline and hit-area details here are adapted from Jakub Krehel's "Details that make interfaces feel better" ([jakub.kr](https://jakub.kr/writing/details-that-make-interfaces-feel-better)), used under MIT license.*
 >
-> *Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.*

@@ -74,7 +74,7 @@ A person's drop is not a filter cull. `rescue` on a dropped idea asks the person
 
 ## A discussion
 
-`Talk about it`, or `discuss <idea>`, opens a discussion on one idea. Follow the talk rules of [brainstorm/_talk.md](../brainstorm/_talk.md), and these Craft rules of [brainstorm.md](../brainstorm.md): Start from the problem, Explain then ask, Be the counterweight, Make the options choose.
+`Talk about it`, or `discuss <idea>`, opens a discussion on one idea. Follow the talk rules of [brainstorm/_talk.md](../brainstorm/_talk.md), and these Craft rules of [brainstorm/_craft.md](../brainstorm/_craft.md): Start from the problem, Explain then ask, Be the counterweight, Make the options choose.
 
 1. Take a talk turn. Explain the idea in plain words: what the evidence shows (cite `file:line`), what a fix looks like, and why it matters now. Give your view. End with one plain sentence that invites a reply.
 2. Then ask up to four questions about this idea only. Good questions are: is the problem real for you; what is in scope and what is not; what does done look like; which risk worries you; is it worth the effort.

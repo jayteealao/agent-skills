@@ -26,8 +26,6 @@ In slug-mode, the blast-radius class and its gate (Step 1) still apply, and the 
 
 ## Requires
 
-Read every row before you write the stage artifact. [_requires.md](../_requires.md) defines the check.
-
 | Input | Kind | When | Sections |
 |---|---|---|---|
 | `00-index.md` | artifact | on-resume | |

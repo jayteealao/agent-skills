@@ -1,7 +1,5 @@
 # The design record interview (`design/setup.md`)
 
-Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.
-
 `/wf design record [instructions]` writes or completes the design record of the project: `PRODUCT.md`, `DESIGN.md`, `.ai/design/current.md` and `.ai/design/direction.md` ([record.md](record.md)). The words `setup` and `teach` reach the same interview. The design stage runs it when `PRODUCT.md` is missing or empty ([stage.md](stage.md) Step 1).
 
 One rule sets the size of the interview: ask only what is missing. On a new project, that is most of the groups below. On a project with a record, it is the sections that are missing, empty, marked `[TODO]`, or that the instructions name.

@@ -19,8 +19,6 @@ In slug-mode, report the counts of the `simplify-run` frontmatter in the slice b
 
 ## Requires
 
-Read every row before you write the stage artifact. [_requires.md](../_requires.md) defines the check.
-
 | Input | Kind | When | Sections |
 |---|---|---|---|
 | `04-plan-<slice>.md` | artifact | mode:plan | |

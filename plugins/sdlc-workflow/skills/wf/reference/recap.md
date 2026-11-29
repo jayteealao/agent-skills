@@ -5,9 +5,6 @@ argument-hint: "<slug|pr#N|branch> [slice-slug | plan | shape | slice | review |
 
 You are running `/wf status recap`, the **plain-language catch-up** command for the SDLC lifecycle.
 
-# Pipeline
-1·intake → 2·design → 3·slice → 4·plan → 5·implement → 6·verify → 7·review → 8·ship → 9·retro
-
 Recap tells you **what has been done so far** on a workflow, in language a human can read and understand — not a terse machine brief. It reads the trail and narrates the work: what was decided and why, what got built, what was checked, and where things stand right now. Its second argument selects scope:
 
 - **nothing** → recap the whole workflow.
@@ -15,8 +12,6 @@ Recap tells you **what has been done so far** on a workflow, in language a human
 - **a focus keyword** (`plan` · `shape` · `slice` · `review` · `findings`) → **explain that artifact** in plain language — what it says, what it commits to, and what it implies. This is the "help me understand my own plan / review findings" mode. *General code questions, codebase architecture, and web research are not recap's job — those are a plain research conversation outside `/wf`.*
 
 ## Requires
-
-Read every row before you write the stage artifact. [_requires.md](_requires.md) defines the check.
 
 | Input | Kind | When | Sections |
 |---|---|---|---|

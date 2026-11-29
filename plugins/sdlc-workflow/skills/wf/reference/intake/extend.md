@@ -3,9 +3,6 @@ Extension expands the scope. It adds new slices to an existing workflow, in prog
 
 > The External Output Boundary and the rules of the workflow registry and the slug come from `_intake-context.md`, which the `intake` dispatcher loaded before this reference. Do not restate or fork those rules here.
 
-# Pipeline
-1·intake → 2·design → 3·slice → 4·plan → 5·implement → 6·verify → 7·review → 8·ship → 9·retro
-
 Extension is a utility flow, not a pipeline stage. It adds new slices. It does not correct existing slices or fix bugs. A defect of built work is fixed by a review run (`/wf review <slug>`), or by `/wf intake <slug> fix` for a change after ship. It is never a new slice.
 
 | | Detail |
@@ -16,8 +13,6 @@ Extension is a utility flow, not a pipeline stage. It adds new slices. It does n
 | Next | `/wf plan <slug> <new-slice-slug>` for each new slice; `/wf design <slug> amend` first on a design delta (Step 3c) |
 
 ## Requires
-
-Read every row before you write the stage artifact. [_requires.md](../_requires.md) defines the check.
 
 | Input | Kind | When | Sections |
 |---|---|---|---|

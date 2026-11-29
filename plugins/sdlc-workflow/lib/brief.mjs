@@ -6,6 +6,8 @@
 //   plan       the sections of 04-plan-<slice>.md that the stage acts on
 //   tests      the suites that the stage runs, from the test profile, and the time box
 //   decisions  the live entries of the decision store in the scope of the slice
+//   context    the row of the source mode of the workflow (_source-modes.md) for the stage, and
+//              the procedure files of its ## Requires table that apply to this run
 //
 // The stage agent still reads its stage reference. The brief replaces the policy prose that a
 // driver used to copy into each prompt, and the records that each agent used to read whole.
@@ -18,7 +20,8 @@ import { planDrift, planDriftLines } from './plan-drift.mjs';
 import { readRules, ruleLine } from './project-rules.mjs';
 import { STAGE_SUITES, SUITES, budgetLine, checkLimit, profileLines, readProfile, timeBox } from './test-profile.mjs';
 import { coverageLine, coveredAt } from './suite-runs.mjs';
-import { readDoc, redirectOf } from './records.mjs';
+import { INDEX_NAME, readDoc, redirectOf } from './records.mjs';
+import { resolveRequires } from './requires-resolve.mjs';
 import { workflowDir } from './records-root.mjs';
 import { skillDirLine, skillDirOf } from './skill-dir.mjs';
 import { unmetLines } from './slice-checks.mjs';
@@ -76,6 +79,41 @@ export function sectionOf(text, heading) {
 const capped = (text, file) => (text.length > SECTION_CAP
   ? `${text.slice(0, SECTION_CAP)}\n\n(cut at ${SECTION_CAP} characters: read ${file} for the rest)`
   : text);
+
+/** The stages whose row of _source-modes.md has a column of their own. */
+const SOURCE_STAGES = new Set(['implement', 'verify', 'review']);
+
+/**
+ * The row of the source mode of a `workflow-type` (reference/_source-modes.md) as lines: the lead
+ * record, the acceptance source, the record names, and the action of the stage. Null when the file
+ * or the row is missing.
+ */
+export function sourceModeLines(referenceRoot, workflowType, stage) {
+  const text = read(join(referenceRoot, '_source-modes.md'));
+  if (!text) return null;
+  const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+  const rows = text.split(/\r?\n/).filter((l) => l.trim().startsWith('|'));
+  if (rows.length < 3) return null;
+  const head = cells(rows[0]).map((h) => h.replace(/`/g, '').toLowerCase());
+  const body = rows.slice(2).map(cells);
+  const type = String(workflowType || 'feature');
+  const row = body.find((c) => (c[0].match(/`([^`]+)`/g) ?? []).some((m) => m.slice(1, -1) === type));
+  if (!row) return null;
+  const col = (name) => row[head.indexOf(name)] ?? '';
+  const out = [`- Source mode: ${row[0]}`, `- Lead record: ${col('lead record')}`, `- Acceptance source: ${col('acceptance source')}`, `- Record names: ${col('record names')}`];
+  if (SOURCE_STAGES.has(stage)) out.push(`- ${stage}: ${col(stage)}`);
+  return out;
+}
+
+/** The procedure files of the ## Requires table of a stage that apply to this run, as lines; [] when none. */
+function procedureLines(projectRoot, referenceRoot, slug, stage, slice) {
+  try {
+    const r = resolveRequires({ projectRoot, referenceDir: referenceRoot, slug, stage, slice });
+    if (!r.ok) return [];
+    const base = String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '');
+    return r.procedures.filter((p) => p.read).map((p) => `- ${base}/${p.input}${p.sections ? ` (sections: ${p.sections.join('; ')})` : ''} (${p.when})`);
+  } catch { return []; }
+}
 
 /** The card of a stage reference, or null when the reference has none. */
 export function cardOf(referenceRoot, stage) {
@@ -222,10 +260,21 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   // What came after the plan of the slice: a slice that is not built takes it up before it builds.
   let drift = [];
   try { drift = stage === 'implement' && slice ? planDriftLines(planDrift(projectRoot, slug, slice)) : []; } catch { drift = []; }
-  const parts = { card, slice: sliceText, plan: planText, tests: testsText, rules: rulesText, decisions: decisionsText };
+  // The context that every agent of the stage used to read from the same files: the row of the
+  // source mode, and the procedures of the Requires table that apply to this run.
+  let index = {};
+  try { index = readDoc(dir, INDEX_NAME)?.frontmatter ?? {}; } catch { index = {}; }
+  const source = sourceModeLines(referenceRoot, index['workflow-type'] ?? null, stage);
+  const procs = procedureLines(projectRoot, referenceRoot, slug, stage, slice);
+  const contextText = [
+    ...(source ? ['Source mode (the row of this workflow in _source-modes.md):', ...source] : ['Source mode: missing; read _source-modes.md.']),
+    ...(procs.length ? ['', 'The procedure files of the ## Requires table that apply to this run:', ...procs] : []),
+  ].join('\n');
+  const parts = { card, slice: sliceText, plan: planText, tests: testsText, rules: rulesText, decisions: decisionsText, context: contextText };
   const text = [
     head,
     `## Card\n\n${card ?? `(none: reference/${stage}.md has no ## ${CARD_HEADING})`}`,
+    `## Context\n\n${contextText}`,
     `## ${slice ? `Slice ${slice}` : 'Workflow'}\n\n${sliceText ?? '(none)'}`,
     ...(want ? [`## Plan\n\n${planText ?? '(none)'}`] : []),
     ...(drift.length ? [`## Changed since the plan\n\nThis plan was written before these. Bring the plan to them first, then build.\n\n${drift.join('\n')}`] : []),

@@ -22,8 +22,6 @@ In slug-mode, write no entry of `findings.yaml` and no `07-review.md`.
 
 ## Requires
 
-Read every row before you write the stage artifact. [_requires.md](../_requires.md) defines the check.
-
 | Input | Kind | When | Sections |
 |---|---|---|---|
 | `00-index.md` | artifact | on-resume | |

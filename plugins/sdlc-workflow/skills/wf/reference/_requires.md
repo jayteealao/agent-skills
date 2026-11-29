@@ -62,10 +62,4 @@ A partial read does not count. The line ranges you read must cover the whole fil
 
 ## Prompt-fed inputs
 
-A dispatcher that passes the full text of an input in a child prompt adds one line to the prompt, next to the output artifact path:
-
-```
-Prompt-fed inputs: 02-shape.md, 04-plan-<slice>.md
-```
-
-Those inputs then count as read for the writer of that output path. [_subagents.md](_subagents.md) states when a dispatcher adds the line.
+A child prompt that carries the full text of an input names it on a `Prompt-fed inputs: 02-shape.md, 04-plan-<slice>.md` line, next to the output artifact path: those inputs count as read for that writer ([_subagents.md](_subagents.md) states when).

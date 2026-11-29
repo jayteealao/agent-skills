@@ -5,8 +5,6 @@ argument-hint: <slug|pr#N|branch>
 
 You are running `/wf retro`, stage 9 of 9. You read the whole trail of a workflow, find what went well and what hurt, distill the lessons that will recur into the solutions corpus `.ai/solutions/`, and write `10-retro.md` with improvements that a person can copy and paste. With `pr#N` or a branch, you do this for every slug on the branch and add the lessons that span the branch. After the retro the workflow is complete; no stage follows.
 
-Pipeline: 1·intake → 2·design → 3·slice → 4·plan → 5·implement → 6·verify → 7·review → 8·ship → 9·retro
-
 ## Card
 
 - Extract the lessons of the workflow and propose concrete improvements that a person can copy and paste. Do not apply them.

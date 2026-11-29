@@ -3,7 +3,7 @@ description: Break a shaped work item into vertical slices that can each be veri
 argument-hint: <slug> [focus hint]
 ---
 
-You are running `/wf slice`, stage 3 of 9: 1·intake → 2·design → `3·slice` → 4·plan → 5·implement → 6·verify → 7·review → 8·ship → 9·retro. It asks the person how to cut the work, then cuts the shaped spec into vertical slices, one capability each, with a verification path on each acceptance criterion. It writes one file per slice and the master index `03-slice.md`, which links them and holds what cuts across them.
+You are running `/wf slice`, stage 3 of 9. It asks the person how to cut the work, then cuts the shaped spec into vertical slices, one capability each, with a verification path on each acceptance criterion. It writes one file per slice and the master index `03-slice.md`, which links them and holds what cuts across them.
 
 | | Detail |
 |---|---|
@@ -22,8 +22,6 @@ You are running `/wf slice`, stage 3 of 9: 1·intake → 2·design → `3·slice
 - To change several records or several list items, call `wf_run` with code when the wf tools are loaded, per [_records.md](_records.md) → Change several records; else run each change with the CLI.
 
 ## Requires
-
-Read every row before you write the stage artifact. [_requires.md](_requires.md) defines the check.
 
 | Input | Kind | When | Sections |
 |---|---|---|---|
@@ -213,7 +211,7 @@ recommended-routes:
 
 You write every `refs:` link when you create the file. Later stages do not edit the links of this file.
 
-The `slice-order` command of `campaign.mjs` adds a `depends-on` edge from a plan: `wf_run { "op": "campaign slice-order", "slug": "<slug>", "slice": "<slice>", "after": "<other", "why": "<reason>", "checkout": "<root>", "word-add": "add" }` (CLI: `node "<skill-dir>/scripts/campaign.mjs" slice-order "<root>" <slug> add --slice <slice> --after <other slice> --why "<reason>"`). When the two slices share no planned file, the command refuses an edge with no `--why`. Remove an edge here, with the person. A running `/wf yolo` reads the roster again after each slice that ran a stage, so a changed edge or a skipped slice takes effect at its next slice. A slice added to the roster during a run is driven in that run when nothing of it exists yet ([yolo.md](yolo.md), "Roster changes during a run"). A slice for an issue that a run found is added with `wf_run { "op": "slice add" }` (CLI: `wf.mjs slice add`) only by `issue place`, or with a decision of the person ([_issue-placement.md](_issue-placement.md)).
+The `slice-order` command of `campaign.mjs` adds a `depends-on` edge from a plan: `wf_run { "op": "campaign slice-order", "slug": "<slug>", "slice": "<slice>", "after": "<other", "why": "<reason>", "checkout": "<root>", "word-add": "add" }` (CLI: `node "<skill-dir>/scripts/campaign.mjs" slice-order "<root>" <slug> add --slice <slice> --after <other slice> --why "<reason>"`). When the two slices share no planned file, the command refuses an edge with no `--why`. Remove an edge here, with the person. A running `/wf yolo` reads the roster again after each slice that ran a stage, so a changed edge or a skipped slice takes effect at its next slice. A slice added to the roster during a run is driven in that run when nothing of it exists yet ([yolo/_roster.md](yolo/_roster.md), "Roster changes during a run"). A slice for an issue that a run found is added with `wf_run { "op": "slice add" }` (CLI: `wf.mjs slice add`) only by `issue place`, or with a decision of the person ([_issue-placement.md](_issue-placement.md)).
 
 Body of `03-slice-<slice-slug>.md`, as `# Slice: <slice-name>`, in order:
 - `## Goal`, `## Why This Slice Exists`, `## Scope` (what is in; what is out, and which slice handles it).

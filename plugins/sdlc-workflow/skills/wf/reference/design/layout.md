@@ -119,7 +119,3 @@ The pass changes nothing. Answer the Assess table and the Verify list for each s
 - Lay out by start and end edges ([harden.md](harden.md) → Language and locale).
 - Keep the source order equal to the visual order, so that the keyboard and the screen reader follow it.
 - Build each responsive change as a structural change at the width where the content breaks, not at a device width.
-
----
-
-> *Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.*

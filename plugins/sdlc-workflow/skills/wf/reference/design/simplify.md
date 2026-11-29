@@ -127,6 +127,4 @@ After the removals, delete what they left unused: keyframes, wrappers, variants,
 
 ---
 
-> *Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.*
-
 > *The removal gate, the reduce rules and the removal hazards are adapted from Emil Kowalski's skill `remove-animations` ([github.com/emilkowalski/skills](https://github.com/emilkowalski/skills), commit `a81dbca`, 2026-10-28). MIT license.*

@@ -147,6 +147,4 @@ Test on real hardware. Tap each custom control, then drag it to its end with the
 
 ---
 
-> *Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.*
-
 > *The web-on-a-phone checklist is adapted from Emil Kowalski's `mobile-native` skill ([github.com/emilkowalski/skills](https://github.com/emilkowalski/skills), commit `2d22863`, 2026-10-11). MIT license.*

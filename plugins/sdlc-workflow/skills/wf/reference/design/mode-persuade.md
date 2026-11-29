@@ -1,7 +1,5 @@
 # Persuade and Experience (`design/mode-persuade.md`)
 
-Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.
-
 The design mode reference for two kinds of surface ([_design-context.md](_design-context.md) → Design modes):
 - **Persuade.** The person decides and acts; the design is the product. Landing pages, marketing, campaigns, pricing.
 - **Experience.** The person is inside the work itself. Portfolios, galleries, showcases.

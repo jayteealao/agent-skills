@@ -1,7 +1,5 @@
 # Shared design context (`_design-context.md`)
 
-Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.
-
 The single source of truth for the **design modes** and the **shared design laws**. Edit them only here. These are direction-time rules. The refusals and the checks of the built result are in [_craft-floor.md](_craft-floor.md), which loads only after the direction is settled. The codebase inspection sub-agents of the design stage are in `design/_preflight.md`.
 
 **Consumer contract.** Each stage loads only its sections, through the Sections cell of its Requires row, when the design lane says design is needed (`design/_lane.md`). This asymmetry is intentional, not drift:

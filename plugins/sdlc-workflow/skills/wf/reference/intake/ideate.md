@@ -20,8 +20,6 @@ ideate writes its own light workflow: `00-index.md` and the lead `01-ideate.md`.
 
 ## Requires
 
-Read every row before you write the stage artifact. [_requires.md](../_requires.md) defines the check.
-
 | Input | Kind | When | Sections |
 |---|---|---|---|
 | a git project (codebase, git log, existing workflow artifacts) | artifact | always | |

@@ -53,7 +53,7 @@ Read every row that applies before you write the stage artifact. [_requires.md](
 | `07-review-<slice>.md` | artifact | on-resume | |
 | `findings.yaml` | artifact | if-present | |
 | `review/_stage.md` | procedure | always | |
-| `_source-modes.md` | procedure | always | |
+| `_source-modes.md` | procedure | mode:no-brief | |
 | `review/_triage.md` | procedure | mode:triage | |
 | `review/_select.md` | procedure | mode:select | |
 | `review/_dispatch.md` | procedure | mode:select | |

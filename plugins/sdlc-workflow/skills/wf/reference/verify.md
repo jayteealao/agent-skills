@@ -3,7 +3,7 @@ description: Verify that the selected slice meets its acceptance criteria and is
 argument-hint: <slug> [slice]
 ---
 
-You are running `/wf verify`, stage 6 of 9: 1·intake → 2·design → 3·slice → 4·plan → 5·implement → `6·verify` → 7·review → 8·ship → 9·retro. You check one slice against every acceptance criterion and every check of its plan, gate each user-observable criterion on runtime evidence, fix what fails in one round, and write the verify record of the slice.
+You are running `/wf verify`, stage 6 of 9. You check one slice against every acceptance criterion and every check of its plan, gate each user-observable criterion on runtime evidence, fix what fails in one round, and write the verify record of the slice.
 
 | | Detail |
 |---|---|
@@ -16,18 +16,11 @@ You are running `/wf verify`, stage 6 of 9: 1·intake → 2·design → 3·slice
 
 ## Card
 
-- Check every acceptance criterion and every check of the plan. Do not fix code while the checks run.
-- Before you rule on a criterion that turns on how a dependency behaves, read its installed source with the `study-sources` skill, per [_source-study.md](_source-study.md).
-- Fix only in the fix round of Step 7.6, after the checks and the AC gate of Step 7.5. Fix a `lint`, `format` or `marker-syntax` issue without a question. Ask a gate question for each other failure, per [_gate-question.md](_gate-question.md): `Fix`, `Skip` or `Escalate`. Send each `Fix` to a write-isolated fix sub-agent, and record each fix in `## Verify-Owned Fixes`. When you have no tool that starts a sub-agent (for example, you are a stage agent of a driver), make each `Fix` yourself, one after another, per "No sub-agent tool" in Step 7.6. A missing sub-agent tool is never a reason to stop or to escalate.
-- Run one fix round only. When an issue still fails after it, write `convergence: escalated` and route to `/wf verify` again or to `/wf implement`.
-- Run no `fast`, `full`, `heavy` or `golden` suite that `wf_query { "op": "profile covered", "suite": "<suite>" }` (CLI: `wf.mjs profile covered "<root>" <suite>`) reports covered. Rerun only what failed and what changed, with the command that `profile affected` prints. When an earlier verify of the slice ran at another commit, start from its record. `profile run` and the shell hook refuse a fourth whole run in one stage without a reason.
-- Defer an acceptance criterion only over a probed incapability, per [verify/_deferrals.md](verify/_deferrals.md). A new deferral holds the probe command of this run and its output. An open deferral that `wf_query { "op": "defer check" }` (CLI: `wf.mjs defer check`) reports `unchanged` is not probed again. One that it reports `probe-error` has a probe that could not run on this machine: write a probe that runs in any shell ([verify/_deferrals.md](verify/_deferrals.md)), then check again.
-- A behaviour that you drove and saw wrong is `result: fail`. It is never a deferral.
+- Check every acceptance criterion and every check of the plan. Do not fix code while the checks run. Fix only in the fix round of Step 7.6, after the checks and the AC gate of Step 7.5. Fix a `lint`, `format` or `marker-syntax` issue without a question. Ask a gate question for each other failure, per [_gate-question.md](_gate-question.md): `Fix`, `Skip` or `Escalate`. Send each `Fix` to a write-isolated fix sub-agent, and record each fix in `## Verify-Owned Fixes`. When you have no tool that starts a sub-agent (for example, you are a stage agent of a driver), make each `Fix` yourself, one after another, per "No sub-agent tool" of [verify/_fix-round.md](verify/_fix-round.md). A missing sub-agent tool is never a reason to stop or to escalate. Run one fix round only. When an issue still fails after it, write `convergence: escalated` and route to `/wf verify` again or to `/wf implement`.
+- Run no `fast`, `full`, `heavy` or `golden` suite that `wf_query { "op": "profile covered", "suite": "<suite>" }` (CLI: `wf.mjs profile covered "<root>" <suite>`) reports covered. Rerun only what failed and what changed, with the command that `profile affected` prints. When an earlier verify of the slice ran at another commit, start from its record. `profile run` and the shell hook refuse a fourth whole run in one stage without a reason. When no code changed after the commit of the implement test receipt, reuse its results; otherwise run only the fast and affected suites. Reuse the runtime evidence of a check when no file that the check depends on changed since its evidence commit, per [verify/_runtime-evidence.md](verify/_runtime-evidence.md); drive the runtime only for the other checks. When `verified-head` of the last verify record of this slice equals HEAD and the plan of the slice did not change, keep the last clean result and run no check again. When the result is clean, write `verified-head` with the HEAD sha.
+- Defer an acceptance criterion only over a probed incapability, per [verify/_deferrals.md](verify/_deferrals.md). A new deferral holds the probe command of this run and its output. An open deferral that `wf_query { "op": "defer check" }` (CLI: `wf.mjs defer check`) reports `unchanged` is not probed again. One that it reports `probe-error` has a probe that could not run on this machine: write a probe that runs in any shell ([verify/_deferrals.md](verify/_deferrals.md)), then check again. A behaviour that you drove and saw wrong is `result: fail`. It is never a deferral.
 - Before you fix or report a failing item, look in the decisions of the slice: the ones of your brief, and the newer ones of `wf_read { "items": [{ "op": "decide list", "slice": "<slice>", "since": "<id>" }] }` (`<id>`: the last id you read) (CLI: `wf.mjs decide list --slice <slice> --since <id>`), one call for all the failing items. When a live decision of the person, a standing answer or a delegate decision already settles the item (for example "record the miss, the speed work moves to a later packet"), accept the item. Write `accepted-by: <that decision's id>`, `accepted-at` and `accepted-items` in the frontmatter. Do not fix it, do not stop on it, and do not ask about it.
-- When no code changed after the commit of the implement test receipt, reuse its results. Otherwise run only the fast and affected suites.
 - A `full` or `heavy` command, or a command longer than the longest check of your brief, is a long run. A long run is never a slice step (`_long-runs.md` L5): record it under `## Packet Checks`. Do this also when an acceptance criterion needs it or names a push hook. The review runs it once for the packet.
-- Reuse the runtime evidence of a check when no file that the check depends on changed since its evidence commit, per [verify/_runtime-evidence.md](verify/_runtime-evidence.md). Drive the runtime only for the other checks.
-- When `verified-head` of the last verify record of this slice equals HEAD and the plan of the slice did not change, keep the last clean result. Run no check again. When the result is clean, write `verified-head` with the HEAD sha.
 - `record stage-done verify` checks these facts in code, and refuses the end of the stage when one does not hold:
   - A `pass` names `verified-head`, and no code changed after that commit. After a fix commit of Step 7.6, run the checks again and write the new HEAD.
   - Each slice check of the plan is met on that code. Run each one through wf (`step check --run "<command>"`, or `talk job` and `step check --job <id>`), so that wf sees its exit code. A check that implement left as not met needs a new run that passes, or the result is not `pass`.
@@ -35,15 +28,10 @@ You are running `/wf verify`, stage 6 of 9: 1·intake → 2·design → 3·slice
   - Each runtime-evidence deferral of the slice in the index carries its probe receipt in `probe`, as in a driven verify.
   - A `pass` agrees with its acceptance counts (`record put` and `record set` refuse the same contradictions).
   - A `fail`, or a `partial` whose residue is more than its deferrals, routes to `/wf implement`.
-- Use an emulator or a simulator. Do not drive a physical device that `devices.test` of `.ai/sdlc-config.json` does not name.
-- Set the terminal state honestly: `convergence` and `result`.
-- Done when `06-verify-<slice>.md` records the result of every acceptance criterion.
-- To change one section or one line of a record, run `wf_run { "op": "record edit", "slug": "<slug>", "section": "<heading>", "name": "<name>", "text": "<the text>" }` (CLI: `wf.mjs record edit "<root>" <slug> <name> --section <heading> --from <file>`) or `... --replace "<old>" --with "<new>"`. To change much of the body, run `wf_run { "op": "record draft", "slug": "<slug>", "name": "<name>" }` (CLI: `wf.mjs record draft "<root>" <slug> <name>`), edit the draft that it names, then run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `wf.mjs record put "<root>" <slug>`).
-- To change several records or several list items, call `wf_run` with code when the wf tools are loaded, per [_records.md](_records.md) → Change several records; else run each change with the CLI.
+- Before you rule on a criterion that turns on how a dependency behaves, read its installed source with the `study-sources` skill, per [_source-study.md](_source-study.md). Use an emulator or a simulator. Do not drive a physical device that `devices.test` of `.ai/sdlc-config.json` does not name.
+- Set the terminal state honestly: `convergence` and `result`. Done when `06-verify-<slice>.md` records the result of every acceptance criterion. Change a record per [_records.md](_records.md): `record edit` for a section or a line, `record draft` and `record put` for much of the body, `wf_run` with code for several records.
 
 ## Requires
-
-Read every row before you write the stage artifact. [_requires.md](_requires.md) defines the check.
 
 Mode `user-observable`: the slice has a user-observable AC (the Step 7.5 partition). Mode `deferral`: `00-index.md` has an open `runtime-evidence-deferrals` entry for any slice, or Step 7.5 takes the deferral path. Mode `augment`: `02c-craft.md` exists, or `augmentations:` is not empty.
 
@@ -68,9 +56,12 @@ Mode `user-observable`: the slice has a user-observable AC (the Step 7.5 partiti
 | `verify/_sub-agents.md` | procedure | always | |
 | `verify/_augmentation.md` | procedure | mode:augment | |
 | `verify/_deferrals.md` | procedure | mode:deferral | |
-| `_fix-loop.md` | procedure | always | |
-| `_fix-prompt.md` | procedure | always | |
-| `_source-modes.md` | procedure | always | |
+| `verify/_fix-round.md` | procedure | mode:fix | |
+| `verify/_performance.md` | procedure | mode:performance | |
+| `verify/_freshness.md` | procedure | mode:freshness | |
+| `_fix-loop.md` | procedure | mode:fix | |
+| `_fix-prompt.md` | procedure | mode:fix | |
+| `_source-modes.md` | procedure | mode:no-brief | |
 | `runtime-adapters.md` | procedure | mode:user-observable | |
 | `runtime-adapters/_ladder.md` | procedure | mode:user-observable | |
 | `verify/_runtime-evidence.md` | procedure | mode:user-observable | |
@@ -96,7 +87,7 @@ Do this before every other step.
 1. **Resolve the slug** from `$ARGUMENTS`: the first argument is the slug (the dispatcher refuses a call without one), and a second argument is the slice selector.
 2. **Read `00-index.md`** with `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> index`): `current-stage`, `status`, `selected-slice`, `open-questions`.
 3. **Resolve the slice-slug**: the selector that was passed, else `selected-slice` of the index, else ask the person.
-4. **Find the source mode.** Apply the row of `workflow-type` in [_source-modes.md](_source-modes.md): the lead record, the acceptance source, the record names and the verify action. When the action is stop, give its route and stop.
+4. **Find the source mode.** The brief gives the row of `workflow-type` under `## Context`; read [_source-modes.md](_source-modes.md) only when the brief says it is missing, or when you run with no brief (list `no-brief` in `modes:`). Apply the row: the lead record, the acceptance source, the record names and the verify action. When the action is stop, give its route and stop.
 5. **Check the prerequisites.** The implement record of the mode must exist: `record get` of it exits 0.
    - When the implement record shows `Status: Awaiting input`, stop.
    - When `06-verify-<slice-slug>.md` (or `06-verify.md` in compressed mode) already exists, say in chat that this is a re-run, and go on. [_additive-write.md](_additive-write.md) snapshots the earlier revision and appends the `revisions:` ledger.
@@ -171,46 +162,7 @@ This loop follows [_fix-loop.md](_fix-loop.md); this section sets its parameters
 
 **Inputs.** Each check recorded `FAILED:` (step 4), each AC recorded `NOT MET:` (step 5), each user-observable AC that the gate refused for missing runtime evidence (Step 7.5), and each augmentation re-check that failed (mock fidelity, signal coverage, experiment wiring, benchmark regression). Record the count as `metric-issues-found-initial`. When the count is zero, set `fix-rounds-run: 0` and `convergence: not-needed`, and skip the rest of this section.
 
-**Triage.**
-
-1. An issue of class `lint`, `format` or `marker-syntax` is mechanical. Triage it `Fix` yourself, without a question, and report what was fixed this way, with diffs, in the round summary.
-2. Ask a gate question for each other issue, per [_gate-question.md](_gate-question.md): an unclassified, scope-changing or behaviour-changing issue always asks. Batch up to 4 issues per gate round.
-   - Header: an id of the issue (`LINT-1`, `AC-3`, `RUNTIME-MISSING-2`, `BENCH-REG`).
-   - Question: `"{issue type}: {one-line summary} at {file:line or check name}"`.
-   - Options: `Fix` ("Fix this now: spawn a sub-agent to apply the minimal patch in this run"), `Skip` ("Leave as-is for now; it surfaces in the verify artifact under Issues Found"), `Escalate` ("Out of scope for verify; route to `/wf implement` or back to plan").
-3. Outside the mechanical class, verify never fixes without a question. When the person picks `Skip` for everything, the loop ends with `convergence: not-needed`, and the failures stay recorded.
-
-**Dispatch.** Dispatch one fix sub-agent for every issue triaged `Fix`, all in parallel, in one wave. For each issue:
-
-1. Dispatch one sub-agent at medium effort with write isolation, per [_subagents.md](_subagents.md). Both settings are required ([_fix-loop.md](_fix-loop.md) rule 3). Send the prompt of [_fix-prompt.md](_fix-prompt.md) with its `[verify]` lines, and with its `[code bug]` lines for a code bug.
-2. When the sub-agent returns, read the files it changed, and check the patch against both the issue and the method of the suggested fix ([_fix-loop.md](_fix-loop.md) rule 5). Under a worktree host, read them from the child's branch (`git checkout <branch> -- <files>`), and do not merge the branch until the check passes. Under a partition host (no worktree flag), the edit is already in the working tree, so the check reviews the diff before you accept it.
-3. Do not merge a `Method: deviated` return on the sub-agent's own word. Read the patch again against what was suggested, and decide on purpose. Discard a deviation that touches an explicit prohibition.
-4. Accept a correct patch: merge the branch under a worktree host, or leave the edit in the working tree under a partition host. When two patches change the same lines, merge one, then dispatch the other again against the merged state; only that pair runs one after the other.
-5. Discard a wrong patch (`git checkout -- <files>` under a partition host), and record `COULD NOT FIX: <reason>`. That issue counts toward `convergence: escalated`.
-
-**No sub-agent tool.** When you have no tool that starts a sub-agent, you are the fix agent. Do not stop, and do not escalate because of the missing tool. Take the issues triaged `Fix` one after another, never in parallel. For each one:
-1. Fill the prompt of [_fix-prompt.md](_fix-prompt.md) for the issue, as you would for a sub-agent, and follow it yourself: the minimal patch for this one issue, the method of the suggested fix, and its check command run to an exit status.
-2. Check your own patch against the issue and the method, per [_fix-loop.md](_fix-loop.md) rule 5. A patch that fails its check command, or that deviates from an explicit prohibition, is reverted with `git checkout -- <files>` and recorded `COULD NOT FIX: <reason>`. Do not improve it with a second patch.
-3. Write `Method: as-prescribed | deviated` on the issue's row of `## Verify-Owned Fixes`.
-Then run the re-check, the convergence and the commit below as usual. Put the files of each landed fix in the commit by path.
-
-**Re-check.** Run again only the checks whose failures were triaged `Fix`: the failing lint; the test file, or the smallest suite that covers it; the AC, evaluated again against the patched code (for a user-observable AC, with its interactive adapter); the adapter capture for an AC that missed evidence. Do not run an unrelated check, or the check of a `Skip` or `Escalate` issue. Compute `metric-issues-found-final` over the state after the fixes.
-
-**Convergence.**
-
-| When | `convergence` | `result` |
-|---|---|---|
-| `metric-issues-found-initial == 0` | `not-needed` | The verdict of the gate, unchanged. |
-| `metric-issues-found-final == 0`, and no `Escalate` decision | `converged` | `pass`, unless a deferral keeps it at `partial`. |
-| `metric-issues-found-final > 0`, or any `Escalate` decision | `escalated` | The verdict of the gate over the state after the fixes: `fail`, `partial` or `blocked-runtime-evidence-missing`. |
-
-When the loop escalates, the routes offer Option B and Option C, and the loop never runs again by itself. `## Issues Found` lists each issue that is still broken, with its triage decision: `Skip`, `Escalate`, or a `Fix` that the sub-agent could not resolve.
-
-**Commit.**
-
-1. When at least one `Fix` sub-agent changed files and every re-check of the `Fix` issues passed, commit by the shared commit rule ([_fix-loop.md](_fix-loop.md) rule 7), with the message `<type>: <what the fix does>` ([implement/_steps.md](implement/_steps.md)). Record the SHA in `## Verify-Owned Fixes` of the artifact.
-2. While any re-check of a `Fix` issue still fails, do not commit. Record `convergence: escalated`, leave the working tree as it is, and route to a new `/wf verify`. A partial fix never enters the git history.
-3. Record `regression-tests-added: <N>` in the frontmatter. A code-bug fix with neither a test path nor a reason for its exemption is a MED finding (`fix landed without its regression test`). A lint, format, config, tooling or docs fix is exempt (`n-a`).
+When the count is above zero, list `fix` in `modes:` and run the round of [verify/_fix-round.md](verify/_fix-round.md): the triage, the dispatch (or "No sub-agent tool": you are the fix agent), the re-check, the convergence and the commit.
 
 # Adaptive routing
 

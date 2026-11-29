@@ -159,4 +159,3 @@ The pass changes nothing. Answer the Assess table and the Verify list. Write eac
 
 > *The text-wrapping and tabular-numbers guidance here, and the font-smoothing form in the platform files, are adapted from Jakub Krehel's "Details that make interfaces feel better" ([jakub.kr](https://jakub.kr/writing/details-that-make-interfaces-feel-better)), used under MIT license.*
 >
-> *Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.*

@@ -115,5 +115,3 @@ Record in the design note each check that code alone cannot settle.
 ---
 
 > *The tool ladder, the performance diagnosis, gesture physics and the feel check are adapted from Emil Kowalski's skills `animate`, `animation-performance`, `review-animations` and `apple-design` ([github.com/emilkowalski/skills](https://github.com/emilkowalski/skills), commit `2d22863`, 2026-10-11). MIT license.*
-
-> *Parts adapted from impeccable v4.7.0 (`pbakaus/impeccable`, `374a0e179`), Apache-2.0.*

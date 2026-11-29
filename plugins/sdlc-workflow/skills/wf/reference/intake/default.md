@@ -1,8 +1,5 @@
 You are running `/wf intake`, **stage 1 of 9** in the SDLC lifecycle. This file is the brief, the first phase of intake. The shape phase ([shape.md](../shape.md)) follows it in the same run.
 
-# Pipeline
-`1·intake` (brief → shape) → 2·design → 3·slice → 4·plan → 5·implement → 6·verify → 7·review → 8·ship → 9·retro
-
 | | Detail |
 |---|---|
 | Requires | See [## Requires](#requires). |
@@ -10,8 +7,6 @@ You are running `/wf intake`, **stage 1 of 9** in the SDLC lifecycle. This file 
 | Next | The shape phase, in the same run ([shape.md](../shape.md)); it writes `02-shape.md` and routes to design or slice |
 
 ## Requires
-
-Read every row before you write the stage artifact. [_requires.md](../_requires.md) defines the check.
 
 | Input | Kind | When | Sections |
 |---|---|---|---|
@@ -24,6 +19,8 @@ Read every row before you write the stage artifact. [_requires.md](../_requires.
 | `intake/default/_stack-fingerprint.md` | procedure | always | |
 | `intake/default/_questions.md` | procedure | always | |
 | `intake/default/_artifact.md` | procedure | always | |
+| `intake/default/_test-profile.md` | procedure | mode:no-profile | |
+| `intake/default/_revise.md` | procedure | on-resume | |
 | `01-intake.md` | writes | | |
 
 # Execution discipline
@@ -84,20 +81,7 @@ Run the probes in `intake/default/_stack-fingerprint.md`: the repo signals (mani
 
 The first-run setup asks for the suites once for the project ([../setup.md](../setup.md)). Run `wf_query { "op": "profile show" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" profile show "<projectRoot>"`). When it prints a suite, use the profile as it is. Do not ask about a missing suite, because the repo has none; implement records `receipt: none (no suite in the profile)`.
 
-Do the rest of this step only when it prints `no test profile` and `.ai/sdlc-config.json` has no `project.setupAt`: a repo that was set up before the setup step. Then estimate the four suites from the manifests and the test tooling of the stack fingerprint:
-
-| Suite | What it runs |
-|---|---|
-| `fast` | the unit tests and the type check, in seconds to a few minutes |
-| `affected` | the tests of the changed files. The command finds them itself from the base of the slice, for example `vitest related --run $(git diff --name-only "$SDLC_BASE")`; every suite run gets `SDLC_BASE` and `SDLC_CHANGED_FILES`. For cargo, gradle and `node --test`, `profile affected` selects the tests itself |
-| `full` | every automated suite of the repo |
-| `heavy` | the device, browser or end-to-end suites, when the repo has them |
-
-1. For each suite, run `wf_run { "op": "profile set", "command": "<command>", "estimate": "<seconds>", "suite": "<suite>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" profile set "<projectRoot>" <suite> --command "<command>" --estimate <seconds>`). Do not run a suite to time it: each later real run records its time with `profile run`. Leave out a suite that the repo does not have.
-2. Show the estimates in the stack confirmation question of Batch B, so that the person can correct a command.
-3. After the answer, run `wf_act { "op": "setup" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" setup "<projectRoot>"`) once. It stamps `project.setupAt`, so no later run asks again, also when the repo has no suite.
-
-Also list the known long runs of the repo with an estimate, per "The known long runs" of [../_check-budget.md](../_check-budget.md). Add the budget question to Batch B, when "When to ask" of that file says to ask it.
+When it prints `no test profile` and `.ai/sdlc-config.json` has no `project.setupAt` (a repo that was set up before the setup step), estimate the suites per [default/_test-profile.md](default/_test-profile.md): list `no-profile` in `modes:`, and its row loads the file.
 
 # Step 0.7 — Bounded research pass (ground the questions in the code — conditional)
 
@@ -117,7 +101,7 @@ Turn a rough request into a clear intake brief, create the workflow folder, capt
 # Workflow rules
 Apply [_workflow-rules.md](../_workflow-rules.md) in full. The rules of intake:
 - Keep the decision store as the cumulative record of the PO answers ([_decisions.md](../_decisions.md)). Keep the slug stable after intake.
-- The frontmatter of `00-index.md` always has: `schema`, `type`, `slug`, `title`, `status`, `current-stage`, `stage-number`, `updated-at`, `created-at`, `selected-slice`, `branch-strategy`, `branch`, `base-branch`, `review-scope`, `review-scope-confirmed`, `appetite`, `pr-url`, `pr-number`, `open-questions`, `tags`, `stack`, `ux-impact`, `intent-risks`, `charter`, `next-command`, `next-invocation`, `workflow-files`, `progress`, and `slices` when slices exist. Step 0.5 writes the `stack` block, and Batch B confirms or corrects it. It records what is there; it prescribes nothing.
+- The schema owns the fields of `00-index.md` (`wf_query { "op": "stamp", "type": "index" }`; CLI: `wf.mjs stamp index`). Step 0.5 writes the `stack` block, and Batch B confirms or corrects it. It records what is there; it prescribes nothing.
 - Ask a multiple-choice PO question as a gate question per [_gate-question.md](../_gate-question.md): branch strategy, rollout preference, merge strategy, go/no-go, risk tolerance. Use free chat for an open question: requirements, constraints, acceptance criteria. Build every question per [_question-craft.md](../_question-craft.md). Record every answer with `decide add --stage intake` per [_decisions.md](../_decisions.md).
 - The decision store is the only home of the PO answers. `01-intake.md` refers to an answer and does not copy it.
 
@@ -161,14 +145,4 @@ After Step 9, do not stop, and do not ask the person to type a new command:
 
 ## Additive-write contract
 
-`01-intake.md` is a revisable artifact. A new run comes when the person returns with answers to open questions, when the scope changes, or when a related intake informs this one. Follow the shared additive-write contract in [_additive-write.md](../_additive-write.md):
-1. Snapshot it: write the output of `record get "<root>" <slug> 01-intake.md` to `<wf-dir>/history/01-intake-<rev>.md`.
-2. Rewrite the body to the current truth.
-3. Add one ledger entry: `trigger: answers-returned`, `scope-change` or `manual`, with `because:` and `changed:` naming the prompt and the effect.
-
-The additions of this stage:
-
-1. **Open-question resolution.** When an open question is now answered, fold the answer into the problem statement, so the body reads as the current truth. Add the answer below the original question with a `→` marker, so the question is not left dangling. Name the resolution in the `changed:` phrase of the ledger entry; the old wording lives in the snapshot.
-2. **`status: awaiting-input` transitions.** When this run resolves all open questions, set `status` to `complete`, and clear `open-questions` in the frontmatter. Note the transition in the ledger entry.
-
-The history view paths are stable (`<slug>/intake/history/<rev>/INDEX.html`). Earlier intakes stay linkable from later artifacts (shape, plan) that cite the intake of their time.
+`01-intake.md` is a revisable artifact. A run that revises it (answers returned, a scope change, a related intake) follows [default/_revise.md](default/_revise.md), which the `on-resume` row loads.

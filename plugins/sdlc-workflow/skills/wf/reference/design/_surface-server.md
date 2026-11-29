@@ -1,0 +1,26 @@
+# The canvas and the design server (a mode file of `design/_surface.md`)
+
+Read this file when you give the person a canvas link, or start, stop, install or publish the design server.
+
+The canvas is one page per repo that shows every screen of the repo on one board. The person reviews the screens there: in each viewport and state, with the check failures, the comment threads, the flows and the history. The canvas is the index of all design work:
+
+- **The board** shows the screens by area, by flow, or by slice. A slice row names its approval, its checks and its open comments. With the areas, lanes stand around the screens: the sketches and the references before them, the components and the tokens after them. A component or a token shows the screens that use it.
+- **The screen view** shows why a screen looks as it does: the design decisions of its workflows and the rules of the visual contract for its slices. It also lists the components and the tokens of the screen.
+- **The Library tab** shows each component as its spec says: a controls panel (each variant dimension, the state, the theme) drives one live instance at full size, and the variant grid shows every case. `#component=<key>` opens it on one component.
+- **The Tokens tab** shows the tokens as a table per kind, with a sample, a column per theme, the alias chain and the screens and components that use each. `#token=<name>` opens it on one token.
+- **Inspect** (beside Comment in the screen view): tap an element to see its component and variant, and the token behind each of its properties, with each raw value flagged and the nearest token named.
+- **The mode control** of the bar shows every screen and component in one theme of the tokens, or as the system sets it.
+- **The Review view** lists the screens that wait for the person: new or changed, with a failing check, or with an open comment. Start review opens the first, and Next walks the list. A row names the checks that fail on its screen, with their counts. It also runs the design audit.
+- **The navigation** is a sidebar on a computer and a tab bar at the bottom on a phone: Screens, Library, Tokens and Review. With several repos on the server, the name of the repo is a switch between them. On a computer, Open on your phone at the foot of the sidebar gives the link of the view at the tailnet address. On a phone the screens are a list, and the screen view keeps its controls in one top bar, one row of chips and one bar at the bottom (View, Comment, Inspect, and the previous and next screen). On a computer the screen view has the screens of the flow on the left and an inspector on the right (Inspect, Comments, Checks, Why). A raw value and a check failure each have a Comment for the agent button, which starts a comment thread with the finding.
+
+The design server serves the canvas of every repo on the list `~/.sdlc/design-repos.json`, and the brainstorm pages of those repos. It is one server for the computer. It listens on `127.0.0.1` and on the tailnet address, so the person can review from the phone. It writes three things only: a comment on a screen that exists, the layout positions, and the restore of a version as a new round.
+
+An open canvas updates live. The server watches the files of the repo and tells each open canvas which pages changed. The canvas reloads only those pages, and a change of `tokens.css`, `components.css` or `source/` reloads every page. A comment from the phone shows on the computer at once. A change waits while the person drags a card or writes a comment. Do not tell the person to reload the canvas after a change. A screen whose page changed since the person last opened it carries the mark Changed, and a screen that the person never opened carries New. The Review control counts these screens. Each device keeps its own marks, and the mark clears when the person opens the screen.
+
+- `<wf> design server url <root> --workflow <slug>` starts the server when it is stopped, and prints the canvas link of the workflow in two lines: `computer:` and `phone:`. The phone link is the tailnet address. With no tailnet address, the line reads `phone: none`. Give the person both lines each time you ask them to look ([stage.md](stage.md) → The stop message).
+- A link opens one screen with `#screen=<key>` at its end, and one workflow with `?workflow=<slug>`.
+- `<wf> design server start` starts the server in the background, and `<wf> design server stop` stops it. The server listens on the addresses that `tailscale ip -4` names; machine config `design.hosts` names them when that binary is missing (on macOS, Tailscale's interface has no name of its own).
+- `<wf> design server status` tells whether the server runs and whether the scheduled task is installed.
+- `<wf> design server install` makes one Windows scheduled task that starts the server at logon. `<wf> design server uninstall` removes the task. After a plugin update, run `install` again, because the task does not change itself. Ask the person before you run either command.
+- `<wf> design state <root>` prints the data of the canvas as JSON.
+- `<wf> design publish <root> [--out <file>]` writes one self-contained canvas page. The page has no comments and no layout saves. Publish it with the page tool of the host when the person says that the links do not open.

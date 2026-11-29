@@ -1,0 +1,20 @@
+# Implement: the augmentation context
+
+`implement.md` Step 0.8 loads this file in mode `augment`: when the `augmentations:` list of `00-index.md` is not empty, or when a slice check of the plan is a measured number that the first run misses (list `augment` in `modes:`).
+
+For each entry of the `augmentations:` list of `00-index.md`, do what its type says:
+
+| Type | Artifact | What implement does |
+|---|---|---|
+| `design-<sub>` (for example `design-harden`, `design-colorize`) | `design-notes/<sub>-<timestamp>.md` | The design code was applied in an earlier pass. Keep the documented changes. |
+| `design-audit` | `07-design-audit.md` | Resolve each "critical" or "high" finding. |
+| `design-critique` | `07-design-critique.md` | Apply the recommendations of the critique where they conflict with the default choices. |
+| `instrument` | `04b-instrument.md` | Build the instrumentation signals of the plan. Each dark-path entry has a designed signal: add its log, metric or trace call to the code you build, with the framework that the artifact names. |
+| `experiment` | `04c-experiment.md` | Wire up the experiment: the feature flag, the cohort split and the metric instrumentation of the artifact, with both the variant path and the control path. |
+| `benchmark` (mode: baseline) | `05c-benchmark.md` | Note the baseline numbers; the build may not regress them. `verify` runs the compare again (it loads `augment/benchmark.md` in compare mode). |
+| `tune` | `05d-tune.md` | Run the rounds of `augment/tune.md`: one lever per round, the harness after each commit, until the target is met, the budget is spent, or the number stalls. |
+
+**Start a tune loop yourself** when a slice check of the plan is a measured number and the first run misses it:
+1. Write the draft of `05d-tune.md` per `augment/tune.md`, with the metric, the target and the harness of that step, and run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`) per [../_records.md](../_records.md).
+2. Register it in the `augmentations:` list of the index with `type: tune`: `record set "<root>" <slug> index "augmentations+={type: tune, artifact: 05d-tune.md, status: in-progress}"`.
+3. Run the rounds.
