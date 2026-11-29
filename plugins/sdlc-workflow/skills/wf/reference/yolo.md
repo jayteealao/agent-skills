@@ -161,6 +161,7 @@ Next: <outcome.route — the routing command>
 | A hard stop | The gate that fired and the command that resolves it, then `/wf yolo <slug> [<slice>]` to resume. |
 | A stop request (`stoppedAt` is `stop-request`) | Where the run stopped, then `outcome.route`. |
 | Questions (`outcome.questions` is not empty) | Ask them and relaunch per [Questions](yolo/_questions.md#questions--the-stop-that-waits-for-the-person). Do not wait for the person to type the command. |
+| A fault of wf (`outcome.stopClass` is `wf-bug`) | The run end filed it as a report. Ask `outcome.resumeQuestion` once; on its first option, relaunch. A relaunch after any stop passes `steeringShown: outcome.steeringShown` when the outcome has it. |
 
 Rules of the hand-back:
 

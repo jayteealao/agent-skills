@@ -356,6 +356,31 @@ test('the agents that run at once never exceed the slots of the host, and every 
   assert.ok(most >= 2, `work overlaps by default, saw ${most}`);
 });
 
+test('a stop on a fault of wf has its class, files a report at the run end, and asks one resume question', async () => {
+  const bug = { title: 'step done refuses a sha', body: 'step done exits 2 on --sha HEAD' };
+  const r = await run([slice('a'), slice('b')], { answer: (c) => (c.label === 'implement:a' ? { stage: 'implement', slice: 'a', status: 'hard-stop', artifactPath: 'x', terminal: {}, hardStopReason: 'step done failed', wfBug: bug } : undefined) });
+  assert.equal(r.outcome.stopped, true);
+  assert.equal(r.outcome.stopClass, 'wf-bug');
+  assert.equal(r.outcome.wfBugs[0].title, bug.title);
+  assert.deepEqual(r.outcome.resumeQuestion.options, ['Resume the run', 'Stop here']);
+  assert.ok(r.prompt('run-end').includes('report add'), 'the run end files the report');
+  // A stop with no fault of wf is a safety stop, and files nothing.
+  const safe = await run([slice('a')], { answer: (c) => (c.label === 'implement:a' ? { stage: 'implement', slice: 'a', status: 'hard-stop', artifactPath: 'x', terminal: {}, hardStopReason: 'the tests fail' } : undefined) });
+  assert.equal(safe.outcome.stopClass, 'safety');
+  assert.ok(!safe.prompt('run-end').includes('report add'));
+});
+
+test('a steering veto that an earlier stop showed the person does not stop the run again', async () => {
+  const four = () => [slice('a'), slice('b'), slice('c'), slice('d')];
+  const veto = (c) => (c.label.startsWith('checkpoint:') ? { commitments: [], steeringViolations: [{ entry: 'never add a dependency', kind: 'veto' }] } : undefined);
+  const first = await run(four(), { answer: veto });
+  assert.equal(first.outcome.stoppedAt, 'steering-checkpoint');
+  assert.equal(first.outcome.stopClass, 'intent');
+  assert.deepEqual(first.outcome.steeringShown, ['never add a dependency']);
+  const again = await run(four(), { answer: veto, args: { steeringShown: first.outcome.steeringShown } });
+  assert.notEqual(again.outcome.stoppedAt, 'steering-checkpoint', again.outcome.reason);
+});
+
 test('a reference root that is not the absolute path of the reference folder stops the run before any agent', async () => {
   for (const referenceRoot of ['skills/wf/reference', '/plugin', '/plugin/skills/wf']) {
     const r = await run([slice('a')], { args: { referenceRoot } });

@@ -60,6 +60,8 @@ export const meta = {
 //   host          (optional, default 'claude') the host that runs this script: 'claude' (the
 //                 Workflow tool), 'pi' (pi-subagents' workflow runner) or 'codex' (wf.mjs drive)
 //   agentSlots    (optional, default 6) the agents that may run at once: the limit of the host
+//   steeringShown (optional) the steering vetoes that an earlier stop showed the person
+//                 (outcome.steeringShown): the steering checkpoint does not stop on them again
 //   runId         (optional) the run id of this run, from a caller that has a clock (wf.mjs
 //                 drive); absent, the orient agent mints one
 //   reviewFindings (optional, default false) the walk put defects of a fidelity row or a
@@ -78,6 +80,8 @@ const { projectRoot, referenceRoot, slug } = OPT
 const slice = OPT.slice && String(OPT.slice).trim() ? String(OPT.slice).trim() : null
 // What this run drives, in progress.json: the staging of a relaunch gives it back, so the relaunch drives the same.
 const WALK = slice ? `slice:${slice}` : 'all'
+// The steering vetoes that an earlier stop showed the person (outcome.steeringShown of that run).
+const SHOWN_STEERING = new Set((Array.isArray(OPT.steeringShown) ? OPT.steeringShown : []).map(String))
 const DELEGATE = OPT.delegate === true
 // Overlapping work in slug mode. Each one keeps the order of the slices; none changes a gate.
 const PLAN_AHEAD = OPT.planAhead !== false
@@ -1867,6 +1871,9 @@ const STAGE_RESULT = {
       },
     },
     hardStopReason: { type: 'string' },
+    // A stop caused by a fault of wf itself (a command that fails against its own docs, a missing
+    // option), not by the project: the run end files it as a report of wf.
+    wfBug: { type: 'object', properties: { title: { type: 'string' }, body: { type: 'string' } } },
     // Standing steering — the stage artifact's `steering-honored:` list, returned so the
     // hand-back can show it, and the entry a steering stop names.
     steeringHonored: { type: 'array', items: { type: 'string' } },
@@ -2406,7 +2413,9 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
     `Fixes, per the reference) so this run is exactly as auditable as a human-gated one. Nothing dies silently ` +
     `inside an artifact.\n` +
     `- When you stop, still finish the artifact in its honest terminal state, then return status 'hard-stop' ` +
-    `with hardStopReason, or status 'questions' with the questions.` +
+    `with hardStopReason, or status 'questions' with the questions. When the stop is a fault of wf itself (a wf ` +
+    `command that fails against its own docs, a missing option), not of the project, also return wfBug { title, body }: ` +
+    `the run end files it as a report of wf.` +
     (clauseIn('steps', stage) ? implementStepsClause(sliceArg || slug, extra.retry === true) : '') +
     sentBackClause + sideClause + besideClause + carriedClause +
     (clauseIn('selfVerify', stage) && extra.selfVerify && sliceArg ? selfVerifyClause(sliceArg, idx, deferCmd) : '') +
@@ -2990,6 +2999,18 @@ async function driveUpdateDeps(idx) {
     : { ok: true, mode: 'update-deps', stopped: false, ran, slugWide: rev, ...probeGapsField, route: `/wf ship ${slug}` }
 }
 
+// The faults of wf that stopped a stage of this run (a stage result's wfBug).
+const WF_BUGS = []
+// The stops that ask the person what the work is for; every other stop guards the work (safety),
+// or is a fault of wf (wf-bug), or a stop that the person asked for (request).
+const INTENT_STOPS = new Set(['charter-checkpoint', 'steering-checkpoint'])
+function stopClassOf(o, bugs) {
+  if (!o || !o.stopped) return null
+  if ((Array.isArray(o.questions) && o.questions.length) || INTENT_STOPS.has(o.stoppedAt)) return 'intent'
+  if (o.stoppedAt === 'stop-request') return 'request'
+  return bugs.length ? 'wf-bug' : 'safety'
+}
+
 // stopOut() — the one shape of a stop. `at` is the stop point (a stage, 'stop-request', 'exec',
 // a checkpoint); `extra` carries the fields of the walk that stopped (mode, slice, ran, route).
 function stopOut(at, reason, extra) {
@@ -3466,6 +3487,7 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
       continue
     }
     if (!res || res.status === 'hard-stop') {
+      if (res && res.wfBug && String(res.wfBug.title || '').trim()) WF_BUGS.push({ stage, slice: sliceArg, title: String(res.wfBug.title), body: String(res.wfBug.body || res.hardStopReason || '') })
       return stopOut(stage, (res && res.hardStopReason) || `${stage} stopped`, { slice: sliceArg, ran })
     }
     // A verify that the person accepted on an answer passes with its residual items.
@@ -3709,7 +3731,7 @@ function shellText(s) {
   const t = String(s ?? '').replace(/\s+/g, ' ').replace(/[`$"\\]/g, "'").slice(0, 300)
   return '"' + t + '"'
 }
-async function runEnd(stoppedAt = null, reason = null, progress = null) {
+async function runEnd(stoppedAt = null, reason = null, progress = null, bugs = []) {
   const endCmd = `node "${WATCH}" end "${projectRoot}" ${slug} --run ${shellText(RUN_ID)} --agent run-end` +
     `${stoppedAt ? ` --stopped-at ${shellText(stoppedAt)}` : ''}${reason ? ` --reason ${shellText(reason)}` : ''}`
   const p = progress || { status: stoppedAt ? 'stopped' : 'done' }
@@ -3724,6 +3746,7 @@ async function runEnd(stoppedAt = null, reason = null, progress = null) {
     `2. Run ${wf(`${progressCmd}`)}. It writes where the run stands.\n` +
     `3. Run ${wf(`${worktreeCmd}`)}. It removes the copies of the repo that the stages left in .scratch/worktrees/${slug}/. ` +
     `When it exits 1, put each \`kept\` line of its output in worktreesKept. Then run ${wf(`${WF_CMD} talk jobs "${projectRoot}" ${slug} --stop`)}: it ends the long commands that the stages left running.\n` +
+    (bugs.length ? `4. The run stopped on a fault of wf. File each as a report of wf: ${bugs.map(b => wf(`${WF_CMD} report add "${projectRoot}" ${slug} --kind bug --stage ${b.stage} --title ${shellText(b.title)} --body ${shellText(`${b.stage}${b.slice ? ':' + b.slice : ''}: ${b.body}`)}`)).join('; ')}. A failed report does not change ended.\n` : '') +
     `Return { ended: true } when the commands of steps 1 and 2 exit 0, else { ended: false }. Step 3 does not change ended.` +
     heartbeatClause('run-end', 'Drive', 'run-end', null),
     { schema: RUN_END_RESULT, label: 'run-end', phase: 'Drive', ...HAIKU } // mechanical bookkeeping; pinned per _subagents.md
@@ -4262,7 +4285,10 @@ if (idx.workflowType === 'update-deps') {
             return stopOut('charter-checkpoint', `charter commitment(s) BROKEN after '${s.slice}': ${broken.map(c => `${c.id} (${c.note || 'no note'})`).join('; ')} — the build has departed from what the intake committed to; a human must re-decide before continuing`, { ...walk, stoppedSlice: s.slice, charterCheckpoints, route: `read the broken commitment(s), decide whether to re-shape or accept, then re-run /wf yolo ${slug}` })
           }
           // Standing steering — a crossed veto outranks every auto-resolve, so it stops the run.
-          const vetoes = (cp.steeringViolations || []).filter(v => v && v.kind === 'veto')
+          const crossed = (cp.steeringViolations || []).filter(v => v && v.kind === 'veto')
+          const vetoes = crossed.filter(v => !SHOWN_STEERING.has(String(v.entry)))
+          if (crossed.length > vetoes.length) log(`steering check after '${s.slice}': ${crossed.length - vetoes.length} veto(es) the person saw at an earlier stop — not a stop again`)
+          for (const v of vetoes) SHOWN_STEERING.add(String(v.entry))
           const prefs = (cp.steeringViolations || []).filter(v => v && v.kind === 'preference')
           if (prefs.length) log(`steering check after '${s.slice}': ${prefs.length} preference(s) not followed — ${prefs.map(v => v.entry).join('; ')}`)
           if (vetoes.length) {
@@ -4369,10 +4395,17 @@ if (branchAction) outcome.branch = branchAction   // surface the up-front create
 const cleanStop = outcome.stoppedAt === 'stop-request'
 const waiting = Array.isArray(outcome.questions) && outcome.questions.length > 0
 const resumeCmd = `/wf yolo ${slug}${slice ? ' ' + slice : ''}`
+if (outcome.stopped) outcome.stopClass = stopClassOf(outcome, WF_BUGS)
+if (SHOWN_STEERING.size) outcome.steeringShown = [...SHOWN_STEERING]
+if (outcome.stopClass === 'wf-bug') {
+  outcome.wfBugs = WF_BUGS
+  // One question: the fault is filed, and the person says whether the run goes on.
+  outcome.resumeQuestion = { question: `The run stopped on a fault of wf (${WF_BUGS.map(b => b.title).join('; ')}). It is filed as a report. Resume the run?`, options: ['Resume the run', 'Stop here'], recommended: 'Resume the run' }
+}
 const ended = await runEnd(outcome.stopped ? (outcome.stoppedAt || 'stopped') : null, outcome.stopped && !cleanStop ? outcome.reason : null,
   waiting ? { status: 'waiting', reason: `${outcome.questions.length} question(s) wait for the person`, resume: resumeCmd }
   : outcome.stopped ? { status: 'stopped', reason: outcome.reason || outcome.stoppedAt || 'stopped', resume: resumeCmd }
-  : { status: 'done', resume: outcome.route })
+  : { status: 'done', resume: outcome.route }, outcome.stopClass === 'wf-bug' ? WF_BUGS : [])
 // A scratch worktree that the run end could not remove is the person's to look at.
 if (ended?.worktreesKept?.length) {
   outcome.worktreesKept = ended.worktreesKept
