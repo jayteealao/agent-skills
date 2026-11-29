@@ -140,3 +140,32 @@ export function readyCalls(text, { slug, slice, stage } = {}) {
   }
   return { text: out, calls };
 }
+
+/**
+ * One notation of a call in the prose, `wf: record set 03-slice slices[a].status=complete`: the
+ * words of the operation and its arguments, with the project root and the slug implied. Returns
+ * `{ op, fields }` with `<slug>` filled in when the form takes a slug, or null when no form fits.
+ */
+export function parseNotation(text) {
+  const argv = words(String(text).replace(/^\s*wf:\s*/, ''));
+  for (let n = Math.min(3, argv.length); n >= 1; n -= 1) {
+    const op = argv.slice(0, n).join(' ');
+    if (!registry().has(op)) continue;
+    for (const implied of [['<root>', '<slug>'], ['<root>'], []]) {
+      const c = callOf([...argv.slice(0, n), ...implied, ...argv.slice(n)]);
+      if (c?.op !== op) continue;
+      const { root, ...fields } = c.fields;
+      return { op, fields };
+    }
+  }
+  return null;
+}
+
+/** A text with each `` `wf: ...` `` span as "`<tool call>` (CLI: `<command line>`)", the form of the references. */
+export function renderNotation(text) {
+  return String(text).replace(/`wf: ([^`\n]+)`/g, (_, body) => {
+    const c = parseNotation(body);
+    if (!c) throw new Error(`no operation of wf fits wf: ${body}`);
+    return `\`${renderCall(c.op, c.fields)}\` (CLI: \`${renderCli(c.op, c.fields)}\`)`;
+  });
+}
