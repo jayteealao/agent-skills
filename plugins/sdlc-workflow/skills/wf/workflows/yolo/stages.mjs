@@ -281,7 +281,7 @@ export async function runStage(stage, sliceArg, idx, extra = {}) {
       `(\`cd "<the copy>" && …\`, or \`git -C "<the copy>" …\`), never in ${projectRoot}. Each wf.mjs command and ` +
       `each record keeps the project root ${projectRoot}. Install or build inside the copy; never link ` +
       `node_modules or a build folder into it with a junction or a symlink.\n` +
-      `(3) Run the fix loop as verify.md says (Step 7.6), in the copy: make each fix and each commit there, on ` +
+      `(3) Run the fix loop as verify.md says (Step 8), in the copy: make each fix and each commit there, on ` +
       `${extra.behind.branch}. Never edit or commit in ${projectRoot}.\n` +
       `(3a) Hand each fix commit over at once${extra.behind.next ? `, to slice '${extra.behind.next}', which is being built now` : ''}: ` +
       `${wf(`${WF_CMD} talk post "${projectRoot}" ${slug} --as verify:${sliceArg} --to ${extra.behind.next || 'driver'} --kind handover --refs <the commit>,<each file> --key fix-<the commit> --text "<what the fix changes, and whether it changes behaviour or only tests>"`)}. That agent merges ${extra.behind.branch} at its next safe step, so a ` +

@@ -1,10 +1,10 @@
-# Verify: runtime evidence (sub-agent 3 and Step 7.5)
+# Verify: runtime evidence (sub-agent 3 and Step 7)
 
-This file belongs to [../verify.md](../verify.md). Load it when the slice has a user-observable AC. A slice with only code-only AC does not need it. Step 4 dispatches sub-agent 3 with the charter below, per [../_subagents.md](../_subagents.md) and the rules of [_sub-agents.md](_sub-agents.md). Step 7.5 applies [The gate rules](#the-gate-rules-step-75).
+This file belongs to [../verify.md](../verify.md). Load it when the slice has a user-observable AC. A slice with only code-only AC does not need it. Step 4 dispatches sub-agent 3 with the charter below, per [../_subagents.md](../_subagents.md) and the rules of [_sub-agents.md](_sub-agents.md). Step 7 applies [The gate rules](#the-gate-rules-step-7).
 
 ## Functional sub-agent 3 — Interactive & Runtime-Truth Verification
 
-**Required when the slice's AC contains any user-observable criterion** (verify.md Step 7.5). Automated tests prove code correctness; this sub-agent proves user-visible behavior. A slice cannot reach `result: pass` while a user-observable AC has no matching interactive evidence.
+**Required when the slice's AC contains any user-observable criterion** (verify.md Step 7). Automated tests prove code correctness; this sub-agent proves user-visible behavior. A slice cannot reach `result: pass` while a user-observable AC has no matching interactive evidence.
 
 Platform recipes live in the adapter registry, not inline:
 
@@ -59,11 +59,11 @@ This rule applies to every runtime: an emulator, a simulator, a browser, a live 
 3. When the command prints nothing, reuse the evidence. Copy the entry, set `source: evidence <commit>`, and do not drive the runtime for this check.
 4. When the command prints a file, or the entry has no `depends-on`, drive the runtime again.
 
-A reused entry counts as matched at the gate of Step 7.5.
+A reused entry counts as matched at the gate of Step 7.
 
 **Output to the calling stage:** `interactive-verification-results: [{criterion, adapter, evidence-paths: [t0, t250, final], stability-result, perceptual-notes, anomaly-findings, observation, result, evidence-commit, depends-on: [<file>, ...], source}, ...]`, where `source` is `driven` or `evidence <commit>`; `bootstrap-failures: [{adapter, step, remediation}, ...]`; `metric-interactive-checks-run: <N>`; `metric-interactive-checks-passed: <N>`; `a11y-result`; `metric-a11y-violations-new: <N>`; `stack-source: <confirmed | unconfirmed-auto-detect>` (inherited from `00-index.md` `stack.user-confirmed` and `04-plan-<slice-slug>.md` `stack-source`; downstream stages may refuse `unconfirmed-auto-detect` without explicit override); `adapters-excluded-by-stack: [<key>, ...]` (matched by detection but absent from `stack.platforms`; empty when the stack was unconfirmed); `longitudinal-baseline-compared: <true | false | skipped — <reason>>`; `stability-check-flaky-count: <N>` (>0 is HIGH); `friction-notes: [<string>, ...]`; `free-exploration-findings: [<string>, ...]`; `adversarial-tests-run: <N>`; `adversarial-tests-failed: <N>`; `failure-mode-probes-run: <N>`; `cross-browser-delta: <none | findings>` (HIGH if findings); `web-vitals: {lcp: <ms>, cls: <score>, inp: <ms>}` (Core Web Vitals via CDP; INP > 200 ms is HIGH; LCP > 2500 ms and CLS > 0.1 are WARN).
 
-## The gate rules (Step 7.5)
+## The gate rules (Step 7)
 
 **The gate applies the rung rules, whatever a sub-agent reports.** Hold each user-observable AC to the sub-agent 3 rules above, regardless of a sub-agent's local pass. A `cited-mock`, `uncited-mock`, or `static` rung is not met. An unrecorded `mock-provenance:` forces `uncited-mock`. An integration still at `first-light: null` caps every dependent AC at `partial`. A skipped gating spec (`skipped-gating-specs`) that no other rung evidenced is not met either. Climb the ladder (`runtime-adapters/_ladder.md`), or take the deferral path.
 

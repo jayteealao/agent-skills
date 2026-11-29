@@ -350,7 +350,7 @@ function questionContract(stage, c) {
       : `Otherwise do not settle it yet. ` + holdAndWaitClause(stage, c)) +
     (stage === 'verify'
       ? ` FIX ROUND (verify): when you have no tool that starts a sub-agent, make each fix of the fix round yourself, ` +
-        `one after another, per "No sub-agent tool" in ${c.referenceRoot}/verify.md Step 7.6. Never return ` +
+        `one after another, per "No sub-agent tool" in ${c.referenceRoot}/verify/_fix-round.md. Never return ` +
         `'hard-stop' or routeBack because no fix sub-agent exists.` +
         ` RETURN CONTRACT (verify): set the terminal state honestly — convergence: not-needed | converged | ` +
         `escalated; result: pass | fail | partial | blocked-runtime-evidence-missing. Record each deferral ` +
@@ -2704,7 +2704,7 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
       `(\`cd "<the copy>" && …\`, or \`git -C "<the copy>" …\`), never in ${projectRoot}. Each wf.mjs command and ` +
       `each record keeps the project root ${projectRoot}. Install or build inside the copy; never link ` +
       `node_modules or a build folder into it with a junction or a symlink.\n` +
-      `(3) Run the fix loop as verify.md says (Step 7.6), in the copy: make each fix and each commit there, on ` +
+      `(3) Run the fix loop as verify.md says (Step 8), in the copy: make each fix and each commit there, on ` +
       `${extra.behind.branch}. Never edit or commit in ${projectRoot}.\n` +
       `(3a) Hand each fix commit over at once${extra.behind.next ? `, to slice '${extra.behind.next}', which is being built now` : ''}: ` +
       `${wf(`${WF_CMD} talk post "${projectRoot}" ${slug} --as verify:${sliceArg} --to ${extra.behind.next || 'driver'} --kind handover --refs <the commit>,<each file> --key fix-<the commit> --text "<what the fix changes, and whether it changes behaviour or only tests>"`)}. That agent merges ${extra.behind.branch} at its next safe step, so a ` +

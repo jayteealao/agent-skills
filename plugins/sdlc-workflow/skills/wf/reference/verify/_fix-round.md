@@ -1,6 +1,6 @@
 # Verify: the fix round
 
-`verify.md` Step 7.6 loads this file in mode `fix`: when `metric-issues-found-initial` is above zero (list `fix` in `modes:`). The round follows [../_fix-loop.md](../_fix-loop.md), with its round budget and the parameters below.
+`verify.md` Step 8 loads this file in mode `fix`: when `metric-issues-found-initial` is above zero (list `fix` in `modes:`). The round follows [../_fix-loop.md](../_fix-loop.md), with its round budget and the parameters below.
 
 **Triage.**
 

@@ -64,7 +64,7 @@ export function questionContract(stage, c) {
       : `Otherwise do not settle it yet. ` + holdAndWaitClause(stage, c)) +
     (stage === 'verify'
       ? ` FIX ROUND (verify): when you have no tool that starts a sub-agent, make each fix of the fix round yourself, ` +
-        `one after another, per "No sub-agent tool" in ${c.referenceRoot}/verify.md Step 7.6. Never return ` +
+        `one after another, per "No sub-agent tool" in ${c.referenceRoot}/verify/_fix-round.md. Never return ` +
         `'hard-stop' or routeBack because no fix sub-agent exists.` +
         ` RETURN CONTRACT (verify): set the terminal state honestly — convergence: not-needed | converged | ` +
         `escalated; result: pass | fail | partial | blocked-runtime-evidence-missing. Record each deferral ` +

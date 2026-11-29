@@ -16,13 +16,13 @@ You are running `/wf verify`, stage 6 of 9. You check one slice against every ac
 
 ## Card
 
-- Check every acceptance criterion and every check of the plan. Do not fix code while the checks run. Fix only in the fix round of Step 7.6, after the checks and the AC gate of Step 7.5. Fix a `lint`, `format` or `marker-syntax` issue without a question. Ask a gate question for each other failure, per [_gate-question.md](_gate-question.md): `Fix`, `Skip` or `Escalate`. Send each `Fix` to a write-isolated fix sub-agent, and record each fix in `## Verify-Owned Fixes`. When you have no tool that starts a sub-agent (for example, you are a stage agent of a driver), make each `Fix` yourself, one after another, per "No sub-agent tool" of [verify/_fix-round.md](verify/_fix-round.md). A missing sub-agent tool is never a reason to stop or to escalate. Run the rounds of [_fix-loop.md](_fix-loop.md) only. When an issue still fails after them, write `convergence: escalated` and route to `/wf verify` again or to `/wf implement`.
+- Check every acceptance criterion and every check of the plan. Do not fix code while the checks run. Fix only in the fix round of Step 8, after the checks and the AC gate of Step 7. Fix a `lint`, `format` or `marker-syntax` issue without a question. Ask a gate question for each other failure, per [_gate-question.md](_gate-question.md): `Fix`, `Skip` or `Escalate`. Send each `Fix` to a write-isolated fix sub-agent, and record each fix in `## Verify-Owned Fixes`. When you have no tool that starts a sub-agent (for example, you are a stage agent of a driver), make each `Fix` yourself, one after another, per "No sub-agent tool" of [verify/_fix-round.md](verify/_fix-round.md). A missing sub-agent tool is never a reason to stop or to escalate. Run the rounds of [_fix-loop.md](_fix-loop.md) only. When an issue still fails after them, write `convergence: escalated` and route to `/wf verify` again or to `/wf implement`.
 - Run no `fast`, `full`, `heavy` or `golden` suite that `wf_query { "op": "profile covered", "suite": "<suite>" }` (CLI: `wf.mjs profile covered "<root>" <suite>`) reports covered. Rerun only what failed and what changed, with the command that `profile affected` prints. When an earlier verify of the slice ran at another commit, start from its record. `profile run` and the shell hook refuse a fourth whole run in one stage without a reason. When no code changed after the commit of the implement test receipt, reuse its results; otherwise run only the fast and affected suites. Reuse the runtime evidence of a check when no file that the check depends on changed since its evidence commit, per [verify/_runtime-evidence.md](verify/_runtime-evidence.md); drive the runtime only for the other checks. When `verified-head` of the last verify record of this slice equals HEAD and the plan of the slice did not change, keep the last clean result and run no check again. When the result is clean, write `verified-head` with the HEAD sha.
 - Defer an acceptance criterion only over a probed incapability, per [verify/_deferrals.md](verify/_deferrals.md). A new deferral holds the probe command of this run and its output. An open deferral that `wf_query { "op": "defer check" }` (CLI: `wf.mjs defer check`) reports `unchanged` is not probed again. One that it reports `probe-error` has a probe that could not run on this machine: write a probe that runs in any shell ([verify/_deferrals.md](verify/_deferrals.md)), then check again. A behaviour that you drove and saw wrong is `result: fail`. It is never a deferral.
 - Before you fix or report a failing item, look in the decisions of the slice: the ones of your brief, and the newer ones of `wf_read { "items": [{ "op": "decide list", "slice": "<slice>", "since": "<id>" }] }` (`<id>`: the last id you read) (CLI: `wf.mjs decide list --slice <slice> --since <id>`), one call for all the failing items. When a live decision of the person, a standing answer or a delegate decision already settles the item (for example "record the miss, the speed work moves to a later packet"), accept the item: write `accepted-by`, `accepted-at` and `accepted-items` per [verify/_artifact.md](verify/_artifact.md). Do not fix it, do not stop on it, and do not ask about it.
 - A `full` or `heavy` command, or a command longer than the longest check of your brief, is a long run. A long run is never a slice step (`_long-runs.md` L5): record it under `## Packet Checks`. Do this also when an acceptance criterion needs it or names a push hook. The review runs it once for the packet.
 - `record stage-done verify` checks these facts in code, and refuses the end of the stage when one does not hold:
-  - A `pass` names `verified-head`, and no code changed after that commit. After a fix commit of Step 7.6, run the checks again and write the new HEAD.
+  - A `pass` names `verified-head`, and no code changed after that commit. After a fix commit of Step 8, run the checks again and write the new HEAD.
   - Each slice check of the plan is met on that code. Run each one through wf (`step check --run "<command>"`, or `talk job` and `step check --job <id>`), so that wf sees its exit code. A check that implement left as not met needs a new run that passes, or the result is not `pass`.
   - `accepted-by` and `accepted-items` hold as [verify/_artifact.md](verify/_artifact.md) defines them.
   - Each runtime-evidence deferral of the slice in the index carries its probe receipt in `probe`, as in a driven verify.
@@ -33,7 +33,7 @@ You are running `/wf verify`, stage 6 of 9. You check one slice against every ac
 
 ## Requires
 
-Mode `user-observable`: the slice has a user-observable AC (the Step 7.5 partition). Mode `deferral`: `00-index.md` has an open `runtime-evidence-deferrals` entry for any slice, or Step 7.5 takes the deferral path. Mode `augment`: `02c-craft.md` exists, or `augmentations:` is not empty.
+Mode `user-observable`: the slice has a user-observable AC (the Step 7 partition). Mode `deferral`: `00-index.md` has an open `runtime-evidence-deferrals` entry for any slice, or Step 7 takes the deferral path. Mode `augment`: `02c-craft.md` exists, or `augmentations:` is not empty.
 
 | Input | Kind | When | Sections |
 |---|---|---|---|
@@ -92,27 +92,27 @@ Do this before every other step.
    - When the implement record shows `Status: Awaiting input`, stop.
    - When `06-verify-<slice-slug>.md` (or `06-verify.md` in compressed mode) already exists, say in chat that this is a re-run, and go on. [_additive-write.md](_additive-write.md) snapshots the earlier revision and appends the `revisions:` ledger.
    - **Stack gate.** Apply the verify column of the table in [runtime-adapters.md](runtime-adapters.md) → Stack gate.
-   - **Constraint-resolution gate.** Do not inherit an unresolved environment wall. Read `## Verification Strategy` in the plan record. Each user-observable AC whose strategy names an environment dependency (credentials, a device, an external service, an inbound callback, a deploy target, missing infrastructure) carries a `constraint-resolution:` line written at plan time: `prerequisite-slice: <slug>`, `proxy+deferral: <named clearing event>` or `po-accepted: <reason>`. When none of the three is there, record the criterion under `constraint-resolution-missing:` in the verify frontmatter, and treat it as `blocked-runtime-evidence-missing` at Step 7.5. The deferral hatch is not open for it: route to Option D (`/wf plan`), not Option E.
+   - **Constraint-resolution gate.** Do not inherit an unresolved environment wall. Read `## Verification Strategy` in the plan record. Each user-observable AC whose strategy names an environment dependency (credentials, a device, an external service, an inbound callback, a deploy target, missing infrastructure) carries a `constraint-resolution:` line written at plan time: `prerequisite-slice: <slug>`, `proxy+deferral: <named clearing event>` or `po-accepted: <reason>`. When none of the three is there, record the criterion under `constraint-resolution-missing:` in the verify frontmatter, and treat it as `blocked-runtime-evidence-missing` at Step 7. The deferral hatch is not open for it: route to Option D (`/wf plan`), not Option E.
 6. **Use the augmentation context.** Each item of `## Mock fidelity inventory` in `02c-craft.md` is one more AC: check it against `## Visual Contract Honored` of `05-implement-<slice-slug>.md`. Each `augmentations:` entry of `00-index.md` names an artifact (for example `07-design-audit.md` or `07-design-critique.md`). The table of sub-agent 4 in [verify/_augmentation.md](verify/_augmentation.md) holds the re-check of each type.
 7. **Carry forward** `open-questions` from the index.
 8. **Branch check.** Read `branch-strategy` and `branch` from `00-index.md`. When `branch-strategy: dedicated`, confirm the branch with `git branch --show-current`, and switch when needed.
 
-# Steps 1–10 — Check, fix and record
+# Steps 1–12 — Check, fix and record
 
-Do the steps in this order. Step 7 runs after Steps 7.5 and 7.6, because the routes read their `result` and `convergence`.
+Do the steps in this order. The routes of Step 9 read the `result` and the `convergence` that Steps 7 and 8 write.
 
 1. Confirm the selected slice.
 2. Find the verification commands of the repo.
 3. Track the units of the stage in a work-tracking checklist: one item per check (lint, typecheck, tests, build, …), one per acceptance criterion of `03-slice-<slice-slug>.md`, and one for the artifact write. Keep each status true as the results come in.
-4. Run the checks: lint, typecheck, tests, build, smoke tests, manual checks. Use parallel sub-agents when the checks span several concerns ("Parallel verification" below). Record a failed check as `FAILED: <output summary>` on its item. Do not fix it yet: the fix round runs once, in Step 7.6.
+4. Run the checks: lint, typecheck, tests, build, smoke tests, manual checks. Use parallel sub-agents when the checks span several concerns ("Parallel verification" below). Record a failed check as `FAILED: <output summary>` on its item. Do not fix it yet: the fix round runs once, in Step 8.
 5. Verify each acceptance criterion of `03-slice-<slice-slug>.md` and `02-shape.md` (in another mode, the source of Step 0.4). Record an unmet criterion as `NOT MET: <reason>` on its item.
 6. When a gap comes from the behaviour of an external dependency or from drift of a standard, run a freshness pass, and record it.
-7.5. Apply the user-observable AC gate (Step 7.5 below).
-7.6. Run the single-round fix loop (Step 7.6 below).
-7. Evaluate the routes ("Adaptive routing"), and write each viable option into `recommended-routes` of the frontmatter.
-8. Write the draft of `06-verify-<slice-slug>.md` per [verify/_artifact.md](verify/_artifact.md), and run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`) per [_records.md](_records.md).
-9. Write the draft of `06-verify.md`, the master index that links each verify record of a slice, and put it. To change one row or one field of it, use `record edit` or `record set`. Skip this step when the workflow uses the un-suffixed names: its one record is the stage record.
-10. Record the end of the stage with `wf_run { "op": "record stage-done", "slug": "<slug>", "slice": "<selected-slice>", "stage": "verify" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record stage-done "<root>" <slug> verify <selected-slice>`). It writes `current-stage`, `progress.verify`, `next-command` and `next-invocation` (the default route, `/wf review <slug> <selected-slice>`), and adds the new records to `workflow-files`. When the Next row of this stage names another route, add `--next "<invocation>"`. Set any other index field with `record set "<root>" <slug> index key=value ...`. `record stage-done` sets the roster status.
+7. Apply the user-observable AC gate (Step 7 below).
+8. Run the single-round fix loop (Step 8 below).
+9. Evaluate the routes ("Adaptive routing"), and write each viable option into `recommended-routes` of the frontmatter.
+10. Write the draft of `06-verify-<slice-slug>.md` per [verify/_artifact.md](verify/_artifact.md), and run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`) per [_records.md](_records.md).
+11. Write the draft of `06-verify.md`, the master index that links each verify record of a slice, and put it. To change one row or one field of it, use `record edit` or `record set`. Skip this step when the workflow uses the un-suffixed names: its one record is the stage record.
+12. Record the end of the stage with `wf_run { "op": "record stage-done", "slug": "<slug>", "slice": "<selected-slice>", "stage": "verify" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record stage-done "<root>" <slug> verify <selected-slice>`). It writes `current-stage`, `progress.verify`, `next-command` and `next-invocation` (the default route, `/wf review <slug> <selected-slice>`), and adds the new records to `workflow-files`. When the Next row of this stage names another route, add `--next "<invocation>"`. Set any other index field with `record set "<root>" <slug> index key=value ...`. `record stage-done` sets the roster status.
 
 # Parallel verification
 
@@ -126,9 +126,9 @@ When the verification spans several concerns, launch parallel sub-agents per [_s
 | 4, Augmentation Re-verification | `mode:augment` | Gets the paths of the screen pages and of the approval pictures, never a canvas URL. |
 | 5, Freshness | when a test failed, the plan is older than 14 days, or the slice touches an external API or schema | Dependency drift, AC staleness, standards drift. |
 
-Merge the results. For each check, record the command and its pass or fail in the artifact. Write the raw output (test runner output, probe logs, scan output) to `verify-evidence/<slice-slug>/checks.md`. Do not fix an issue here: the fix loop runs in Step 7.6, after the AC gate sorts the issues.
+Merge the results. For each check, record the command and its pass or fail in the artifact. Write the raw output (test runner output, probe logs, scan output) to `verify-evidence/<slice-slug>/checks.md`. Do not fix an issue here: the fix loop runs in Step 8, after the AC gate sorts the issues.
 
-# Step 7.5 — The user-observable AC gate
+# Step 7 — The user-observable AC gate
 
 Each user-observable AC needs runtime evidence. With no evidence, it does not pass.
 
@@ -156,11 +156,11 @@ Each user-observable AC needs runtime evidence. With no evidence, it does not pa
    `blocked-runtime-evidence-missing` is procedural (the evidence was not produced), not substantive (the code is wrong). `fail` routes to `/wf implement`. `blocked-runtime-evidence-missing` routes to a capable environment or to a deferral.
 4. **Runtime evidence and deferral.** When the slice has a user-observable AC, apply the gate rules of [verify/_runtime-evidence.md](verify/_runtime-evidence.md): mock, CI configuration, write-time enforcement, deferral.
 
-# Step 7.6 — The verify-owned fix loop
+# Step 8 — The verify-owned fix loop
 
 This loop follows [_fix-loop.md](_fix-loop.md), with its round budget; this section sets its parameters for verify.
 
-**Inputs.** Each check recorded `FAILED:` (step 4), each AC recorded `NOT MET:` (step 5), each user-observable AC that the gate refused for missing runtime evidence (Step 7.5), and each augmentation re-check that failed (mock fidelity, signal coverage, experiment wiring, benchmark regression). Record the count as `metric-issues-found-initial`. When the count is zero, set `fix-rounds-run: 0` and `convergence: not-needed`, and skip the rest of this section.
+**Inputs.** Each check recorded `FAILED:` (step 4), each AC recorded `NOT MET:` (step 5), each user-observable AC that the gate refused for missing runtime evidence (Step 7), and each augmentation re-check that failed (mock fidelity, signal coverage, experiment wiring, benchmark regression). Record the count as `metric-issues-found-initial`. When the count is zero, set `fix-rounds-run: 0` and `convergence: not-needed`, and skip the rest of this section.
 
 When the count is above zero, list `fix` in `modes:` and run the round of [verify/_fix-round.md](verify/_fix-round.md): the triage, the dispatch (or "No sub-agent tool": you are the fix agent), the re-check, the convergence and the commit.
 
