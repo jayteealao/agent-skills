@@ -93,3 +93,5 @@ const DECISION_CONTRACT =
   `- Report \`errors\`: [{ what, recovered }] for every tool error, rejected write, or schema retry you hit ` +
   `and recovered from this stage (empty list if none). A recovered error is not a failure and will not stop ` +
   `the run. The run report counts them.`
+// The context of the stage contract (lib/stage-contract.mjs): the commands, the paths and the mode of this run.
+const CONTRACT = { wfCmd: WF_CMD, projectRoot, slug, referenceRoot, delegate: DELEGATE, wf }

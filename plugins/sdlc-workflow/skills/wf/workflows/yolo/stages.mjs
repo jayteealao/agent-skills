@@ -1,3 +1,4 @@
+import { carriedEvidenceClause, questionContract, reChallengeClause, testRunsClause } from '../../../../lib/stage-contract.mjs'
 // ---------------------------------------------------------------------------
 // orient() — read-only snapshot of the workflow. Resolves mode, review scope,
 // file convention, branch posture, and the per-slice resume point (which stages
@@ -236,21 +237,10 @@ export async function runStage(stage, sliceArg, idx, extra = {}) {
         `round will hard-stop the run.`
       : ''
   // The receipts cover code: a whole run never repeats on code that a green run covered.
-  const runsClause = clauseIn('runs', stage)
-    ? ` TEST RUNS: the ## Tests section of your brief says what the suite receipts cover. Run no whole suite ` +
-      `that \`${WF_CMD} profile covered "${projectRoot}" <suite>\` reports covered; rerun only what failed and ` +
-      `what changed, with the command that \`${WF_CMD} profile affected "${projectRoot}"\` prints.`
-    : ''
+  const runsClause = clauseIn('runs', stage) ? testRunsClause(CONTRACT) : ''
   // A verify at the tip after an earlier verify of the slice failed: it starts from that verify's evidence.
   const c = clauseIn('carry', stage) && extra.carry && extra.carry.sha ? extra.carry : null
-  const carryClause = c
-    ? ` CARRIED EVIDENCE: an earlier verify of this slice ran at commit ${c.sha}` +
-      `${c.artifact ? ` and wrote ${c.artifact}` : ''}${c.result ? ` (result ${c.result})` : ''}` +
-      `${(c.failed || []).length ? `; what did not pass there: ${c.failed.join('; ')}` : ''}. Read that record first. ` +
-      `Its passing checks stand for the code that did not change since ${c.sha}. Run the checks that failed there, ` +
-      `and the tests of the files that changed since (\`${WF_CMD} profile affected "${projectRoot}"\`), not the whole ` +
-      `suite from scratch.`
-    : ''
+  const carryClause = c ? carriedEvidenceClause(c, CONTRACT) : ''
   // Open prior deferrals: `defer check` first, then a fresh probe only where the check found a change.
   const deferCmd = `${WF_CMD} defer check "${projectRoot}" ${slug}${sliceArg ? ` --next ${sliceArg}` : ''}`
   const reChallenge = clauseIn('reChallenge', stage) ? reChallengeClause(idx.priorDeferrals, deferCmd) : ''
@@ -393,7 +383,7 @@ export async function runStage(stage, sliceArg, idx, extra = {}) {
     `3. Read ${referenceRoot}/${stage}.md IN FULL and follow it VERBATIM to do the stage's real work and write ` +
     `its record(s): write each as a draft under ${DRAFT_DIR}/ and run ${wf(`${REC('put')} <name>`)}, per ` +
     `${referenceRoot}/_records.md.` +
-    questionContract(stage) + (DELEGATE ? delegateClause(stage) : '') + answeredClause(extra.answered, stage, sliceArg) +
+    questionContract(stage, CONTRACT) + (DELEGATE ? delegateClause(stage) : '') + answeredClause(extra.answered, stage, sliceArg) +
     (clauseIn('settledItems', stage) ? settledItemsClause(sliceArg) : '') +
     (clauseIn('delegateAccept', stage) && DELEGATE && (extra.round || 1) >= 2 ? delegateAcceptClause(sliceArg, undefined, idx.reviewScope) : '') +
     `${roundClause}${probeClause}${reChallenge}${scopeHint}${refreshClause}${aheadClause}${scanClause}${behindClause}${runsClause}${carryClause}` + steer('writer', sliceArg) + handoffClause(stage, sliceArg) + talkClause(stage, sliceArg) +

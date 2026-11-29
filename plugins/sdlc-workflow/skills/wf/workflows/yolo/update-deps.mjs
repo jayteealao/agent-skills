@@ -1,3 +1,4 @@
+import { questionContract, reChallengeClause } from '../../../../lib/stage-contract.mjs'
 import { notRuntimeAcs, probeGaps } from '../../../../lib/verify-gate.mjs'
 
 // runUpdateDepsExec() — the self-managed execution stage for workflow-type
@@ -18,7 +19,7 @@ export async function runUpdateDepsExec(idx) {
     `04-plan.md are complete; you START at Step 6. Wherever the reference asks the user or pauses for a human, ` +
     `resolve it by the "## Card" section of intake/update-deps.md (a driver run): the full plan, a failed ` +
     `package blocked and the run continuing, and the stop after 06-verify.md.` +
-    questionContract('update-deps') + (DELEGATE ? delegateClause('update-deps') : '') +
+    questionContract('update-deps', CONTRACT) + (DELEGATE ? delegateClause('update-deps') : '') +
     answeredClause(answeredFor(ANSWERED, 'update-deps', null), 'update-deps') +
     reChallengeClause(idx.priorDeferrals, `${WF_CMD} defer check "${projectRoot}" ${slug}`) +
     steer('writer') + `\n\n` +
