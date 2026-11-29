@@ -320,6 +320,7 @@
           }
         },
         "origin-packet": { "type": "string", "description": "The packet this workflow builds: .ai/workflows/<source>/work/<packet-slug>.md. The review rubric intent-fidelity reads its carried decisions. A workflow of the old form names its work-packet file here; the migration points it at the new packet file." },
+        "plugin-version": { "type": "string", "description": "The plugin version this work packet runs on: the first staging of its driver records it, and every later staging uses that version. An update of the plugin applies at the next packet, or when the person moves the packet with stage-yolo-driver --repin." },
         "migrated-from": { "type": "string", "description": "The branch of the old campaign unit that this packet finishes." },
         "wave-base": { "type": "string", "description": "The old wave base branch of a migrated unit." },
         "land": { "enum": ["merged", "squashed"], "description": "How the earlier waves reached the trunk. squashed makes start rebase the unit's own commits." },

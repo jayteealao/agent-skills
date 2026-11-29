@@ -940,9 +940,10 @@ async function runDrive(pos, opt) {
   // Inside the sandbox of a Codex shell command no agent can start: say so now, not after the first stage fails.
   const sandboxed = process.env.SDLC_CODEX_ENTRY ? null : sandboxProblem();
   if (sandboxed) throw ask(`drive: ${sandboxed}`, 'The person approves this same command to run outside the sandbox of Codex (the approval prompt of the command, or a session with full access). Then run it again.');
-  if (opt.detach) return detachDrive({ pos, opt, projectRoot, slug, run, runDir });
+  if (opt.detach) return detachDrive({ pos, opt, projectRoot, slug, run, runDir, pin: staged.pin });
   if (opt.resume && !existsSync(runDir)) throw redo(`drive: no earlier run ${run} in .scratch/wf/drive/`, 'Run drive again with no --resume to start a new run, or with the name of a run folder in .scratch/wf/drive/.');
-  const args = driveArgs({ projectRoot, referenceRoot: REFERENCE_ROOT, slug, run, staged, slice, answered, delegate: Boolean(opt.delegate), reviewFindings: Boolean(opt['review-findings']), planAhead: !opt['no-plan-ahead'], verifyBehind: !opt['no-verify-behind'], pairSlices: Boolean(opt['pair-slices']) });
+  // A work packet runs the reference of its pinned plugin version.
+  const args = driveArgs({ projectRoot, referenceRoot: staged.pin ? join(staged.pin.skillDir, 'reference') : REFERENCE_ROOT, slug, run, staged, slice, answered, delegate: Boolean(opt.delegate), reviewFindings: Boolean(opt['review-findings']), planAhead: !opt['no-plan-ahead'], verifyBehind: !opt['no-verify-behind'], pairSlices: Boolean(opt['pair-slices']) });
   // The journal gets the end of this run whatever happens, so a watch of the run ends with it.
   // The last step of the driver writes the same line; a second end of one run appends nothing.
   const endRun = (stoppedAt, reason) => { try { appendRunEnd(projectRoot, slug, stoppedAt, Date.now(), { run, reason, agent: 'drive' }); } catch { /* the watch then ends by its own rules */ } };
@@ -969,7 +970,7 @@ async function runDrive(pos, opt) {
 }
 
 /** `drive --detach`: the driver and its watch run as their own processes, and this command returns. */
-function detachDrive({ pos, opt, projectRoot, slug, run, runDir }) {
+function detachDrive({ pos, opt, projectRoot, slug, run, runDir, pin }) {
   if (opt.resume && !existsSync(runDir)) throw redo(`drive: no earlier run ${run} in .scratch/wf/drive/`, 'Run drive again with no --resume to start a new run, or with the name of a run folder in .scratch/wf/drive/.');
   const self = fileURLToPath(import.meta.url);
   const pass = ['answered', 'time-box'].filter((k) => opt[k] != null).flatMap((k) => [`--${k}`, k === 'answered' ? resolve(String(opt[k])) : String(opt[k])]);
@@ -979,8 +980,10 @@ function detachDrive({ pos, opt, projectRoot, slug, run, runDir }) {
   const watchArgv = opt['no-watch'] ? null : [join(PLUGIN_ROOT, 'scripts', 'yolo-watch.mjs'), projectRoot, slug, ...(thread ? ['--queue', thread] : ['--max-minutes', '1440'])];
   const r = startDetached({ projectRoot, slug, run, driveArgv, watchArgv, thread });
   const view = `wf.mjs progress watch ${word(projectRoot)} ${slug}`;
-  if (opt.json) out({ ok: true, ...r, view });
+  if (opt.json) out({ ok: true, ...r, view, ...(pin ? { pin } : {}) });
   else {
+    if (pin?.newer) out(`plugin: this packet runs ${pin.version}; ${pin.newer} is installed and applies at the next packet.`);
+    if (pin?.pinLost) out(`plugin: the copy of ${pin.pinLost} was gone, so this packet now runs ${pin.version}.`);
     out(`drive: run ${r.run} started (pid ${r.pid}). Its records are in ${r.runDir}`);
     out(thread ? `watch: started (pid ${r.watchPid}). It sends the news of the run to this session (${thread}): end your turn, and handle each watch message as yolo/_commentary.md says.`
       : r.watchPid ? `watch: started (pid ${r.watchPid}), but this command names no Codex session (CODEX_THREAD_ID is not set), so no news is sent. Look at the run with the view below.`

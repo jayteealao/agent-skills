@@ -13,6 +13,15 @@
  * Guarantees:
  *   - Freshness. The copy is overwritten on every call, so a staged copy can
  *     never outlive a plugin upgrade. There is no compare-and-skip path.
+ *   - One version for a packet. A work packet (an index with `origin-packet`) records
+ *     `plugin-version` at its first staging, and each later staging of that slug copies the
+ *     driver of that version: an update of the plugin applies at the next packet. The runtime
+ *     of the pinned version (lib/, scripts/, mcp/, schemas/, components/, skills/wf/ and skills/consult/) is copied
+ *     once to ~/.sdlc/plugin-pins/<version>/ (SDLC_PLUGIN_PINS moves it), so the host may delete
+ *     its cache folder. The result names it in `pin`: the version, the skill folder the session
+ *     runs, `newer` when a newer version is installed, `pinLost` when the copy and the cache
+ *     folder are both gone and the packet moved to the installed version. `--repin` moves the
+ *     packet to the installed version: only the person asks for it, after a `plugin-version` steer.
  *   - Gitignored. `.scratch/.gitignore` containing `*` is written when absent.
  *     Git honors a nested ignore file, so the directory ignores itself and the
  *     repo's tracked `.gitignore` is never edited.
@@ -32,6 +41,7 @@
  *   node scripts/stage-yolo-driver.mjs <absolute projectRoot> --slug <slug>
  *
  *   node scripts/stage-yolo-driver.mjs <absolute projectRoot> --slug <slug> --take-over
+ *   node scripts/stage-yolo-driver.mjs <absolute projectRoot> --slug <slug> --repin
  *
  * With `--slug`, the staging refuses while a run of that workflow is recorded as running in a host
  * process that is alive. `--take-over` starts over such a run, after the session saw that no task of it runs.
@@ -41,10 +51,17 @@
  *   → {"scriptPath":"…/.scratch/wf/yolo.js","version":"9.154.0","sha256":"…","overwroteHotPatch":false}
  */
 import { isMainModule } from '../lib/proc.mjs';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { personOnly } from '../lib/actor.mjs';
+import { answeredBy, decisionsOf } from '../lib/decisions.mjs';
+import { sdlcHomeDir } from '../lib/home.mjs';
+import { INDEX_NAME, readDoc, setFields } from '../lib/records.mjs';
+import { compareVersions } from '../lib/wf-shim.mjs';
 
 import { modelsOf } from '../lib/campaign.mjs';
 import { runDelegatedIn } from '../lib/decisions.mjs';
@@ -66,9 +83,111 @@ export const DRIVERS = Object.freeze(['yolo', 'optimize']);
  * The staged copy of a driver: the source with the table of the operations of wf filled in, so
  * that its prompts show each call of wf as the call of a tool on Claude. Nothing else changes.
  */
-export function stagedText(sourceText) {
+export function stagedText(sourceText, table = opsTable()) {
   // The line ends with \n or \r\n: a checkout on Windows may hold either.
-  return sourceText.replace(/^const WF_OPS = null(\r?\n)/m, (_, nl) => `const WF_OPS = ${JSON.stringify(opsTable())}${nl}`);
+  return sourceText.replace(/^const WF_OPS = null(\r?\n)/m, (_, nl) => `const WF_OPS = ${JSON.stringify(table)}${nl}`);
+}
+
+// ---------------------------------------------------------------- the version of a packet
+
+/** The steer key that records the words of the person who moves a packet to the installed version. */
+export const REPIN_KEY = 'plugin-version';
+/** The folders and files of the plugin that a run loads: the driver, the skill scripts and what they import. */
+export const PIN_PARTS = Object.freeze(['package.json', 'BUILD_SHA', 'lib', 'scripts', 'mcp', 'schemas', 'components', path.join('skills', 'wf'), path.join('skills', 'consult')]);
+const PIN_MARK = '.pin.json';
+
+/** The machine-local store of pinned plugin copies: SDLC_PLUGIN_PINS, else ~/.sdlc/plugin-pins. Never under .ai/. */
+export function pinsDir(env = process.env) {
+  const o = env.SDLC_PLUGIN_PINS;
+  return o && o.trim() ? o : path.join(sdlcHomeDir(), 'plugin-pins');
+}
+
+const slash = (p) => String(p).replace(/\\/g, '/');
+const versionOf = (root) => {
+  try { return JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version ?? null; } catch { return null; }
+};
+const isRuntime = (root, version) => versionOf(root) === version && existsSync(path.join(root, 'skills', 'wf', 'workflows', 'yolo.js'));
+
+function sizeOf(dir) {
+  let bytes = 0;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    bytes += e.isDirectory() ? sizeOf(p) : statSync(p).size;
+  }
+  return bytes;
+}
+
+/**
+ * The pinned copy of `version`, made from `from` when it is not there yet. The copy goes to a
+ * temporary folder first and is renamed, so a half copy is never taken for a pin.
+ */
+function pinCopy(version, from, store) {
+  const root = path.join(store, version.replace(/[^0-9A-Za-z.+-]/g, '_'));
+  if (existsSync(path.join(root, PIN_MARK)) && isRuntime(root, version)) return root;
+  if (!from) return null;
+  const tmp = `${root}.${process.pid}.tmp`;
+  try {
+    rmSync(tmp, { recursive: true, force: true });
+    for (const part of PIN_PARTS) {
+      const src = path.join(from, part);
+      if (existsSync(src)) cpSync(src, path.join(tmp, part), { recursive: true, filter: (p) => !/[\\/](node_modules|\.git)$/.test(p) });
+    }
+    writeFileSync(path.join(tmp, PIN_MARK), `${JSON.stringify({ version, from, bytes: sizeOf(tmp), pinnedAt: new Date().toISOString() }, null, 2)}\n`);
+    rmSync(root, { recursive: true, force: true });
+    renameSync(tmp, root);
+  } catch (e) {
+    rmSync(tmp, { recursive: true, force: true });
+    if (existsSync(path.join(root, PIN_MARK)) && isRuntime(root, version)) return root; // another staging made it
+    throw refuse(`stage-yolo-driver: the plugin copy of ${version} could not be written to ${store}: ${e.message}`, agentFix(`Free space or fix the permissions of ${store} (SDLC_PLUGIN_PINS moves it), then run the staging again.`));
+  }
+  return root;
+}
+
+/** The ops table of a pinned copy: its own lib builds it, so its driver calls the forms it knows. */
+function opsTableOf(root, version) {
+  if (version === versionOf(PLUGIN_ROOT)) return opsTable();
+  const href = pathToFileURL(path.join(root, 'lib', 'ops', 'render.mjs')).href;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(href)}); process.stdout.write(JSON.stringify(m.opsTable()));`], { encoding: 'utf8' });
+  if (r.status !== 0) throw refuse(`stage-yolo-driver: the pinned copy ${root} does not build its table of operations: ${(r.stderr || '').trim().split('\n')[0]}`, agentFix('Delete that folder and run the staging again: the copy is made again from the cache, or the packet moves to the installed version.'));
+  return JSON.parse(r.stdout);
+}
+
+/**
+ * The plugin version of a packet workflow, or null for a workflow that is not a packet. The
+ * first staging records the installed version in the index; a later one keeps it.
+ */
+function packetPin(projectRoot, slug, { currentRoot, currentVersion, repin, store }) {
+  const dir = workflowDir(projectRoot, slug);
+  const ix = readDoc(dir, INDEX_NAME)?.frontmatter;
+  if (!ix?.['origin-packet'] || !currentVersion) {
+    if (repin) throw refuse(`stage-yolo-driver: ${slug} is not a work packet, so it has no plugin version to move`, agentFix('Run the staging again without --repin.', stageLine(projectRoot, '--slug', slug)));
+    return null;
+  }
+  const out = {};
+  let version = ix['plugin-version'] ?? null;
+  if (repin) {
+    personOnly('move a packet to another plugin version');
+    const steer = answeredBy(decisionsOf(dir), REPIN_KEY);
+    if (!steer || steer.kind !== 'steer' || steer.by !== 'person') {
+      throw refuse(`stage-yolo-driver: --repin needs the words of the person as a ${REPIN_KEY} steer of ${slug}`, agentFix(`Record what the person said as a steer with the key ${REPIN_KEY} (decide add, kind steer), then run the staging again with --repin.`));
+    }
+    if (version !== currentVersion) out.repinned = { from: version, to: currentVersion };
+    version = null;
+  }
+  const record = (v) => setFields(dir, INDEX_NAME, { 'plugin-version': v });
+  if (!version) { version = currentVersion; record(version); }
+  // The source of a missing copy: the installed plugin, or the cache folder of that version beside it.
+  const sourceOf = (v) => (v === currentVersion && isRuntime(currentRoot, v) ? currentRoot : [path.join(path.dirname(currentRoot), v)].find((r) => isRuntime(r, v)) ?? null);
+  let root = pinCopy(version, sourceOf(version), store);
+  if (!root) {
+    out.pinLost = version;
+    version = currentVersion;
+    record(version);
+    root = pinCopy(version, sourceOf(version), store);
+    if (!root) throw refuse(`stage-yolo-driver: no copy of the installed plugin ${version} can be pinned from ${currentRoot}`, agentFix('Reinstall the plugin, then run the staging again.'));
+  }
+  if (compareVersions(currentVersion, version) > 0) out.newer = currentVersion;
+  return { version, root, skillDir: slash(path.join(root, 'skills', 'wf')), ...out };
 }
 
 /** The `issues` block of the config: how many issues a run investigates at once and in all. */
@@ -84,13 +203,7 @@ function sha256(buf) {
   return createHash('sha256').update(buf).digest('hex');
 }
 
-function pluginVersion() {
-  try {
-    return JSON.parse(readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8')).version ?? null;
-  } catch {
-    return null;
-  }
-}
+const pluginVersion = (root = PLUGIN_ROOT) => versionOf(root);
 
 /**
  * Stage the driver into `<projectRoot>/.scratch/wf/yolo.js`.
@@ -121,9 +234,13 @@ export function stageYoloDriver(projectRoot, opts = {}) {
     }
   }
   if (!DRIVERS.includes(name)) throw refuse(`stage-yolo-driver: the driver is one of ${DRIVERS.join(', ')}`, agentFix(`Run it again with --driver ${DRIVERS.join(' or --driver ')}.`, stageLine(projectRoot, '--driver', DRIVERS[0])));
-  const source = opts.source ?? path.join(PLUGIN_ROOT, 'skills', 'wf', 'workflows', `${name}.js`);
+  // A packet keeps the plugin version of its first staging (`pin`); any other workflow stages the installed one.
+  const currentRoot = opts.pluginRoot ?? PLUGIN_ROOT;
+  const currentVersion = opts.version ?? pluginVersion(currentRoot);
+  const pin = opts.slug && !opts.source ? packetPin(projectRoot, opts.slug, { currentRoot, currentVersion, repin: Boolean(opts.repin), store: opts.pinsDir ?? pinsDir() }) : null;
+  const source = opts.source ?? path.join(pin ? pin.root : currentRoot, 'skills', 'wf', 'workflows', `${name}.js`);
   const log = opts.log ?? ((line) => console.error(line));
-  const bytes = Buffer.from(stagedText(readFileSync(source, 'utf8')), 'utf8');
+  const bytes = Buffer.from(stagedText(readFileSync(source, 'utf8'), pin ? opsTableOf(pin.root, pin.version) : opsTable()), 'utf8');
   const digest = sha256(bytes);
 
   const scratchDir = path.join(projectRoot, '.scratch');
@@ -144,8 +261,8 @@ export function stageYoloDriver(projectRoot, opts = {}) {
   }
   writeFileSync(scriptPath, bytes);
 
-  const version = opts.version ?? pluginVersion();
-  const sidecar = { source, version, sha256: digest, stagedAt: new Date().toISOString() };
+  const version = pin ? pin.version : currentVersion;
+  const sidecar = { source, version, sha256: digest, stagedAt: new Date().toISOString(), ...(pin ? { pinned: true } : {}) };
   writeFileSync(`${scriptPath}.source.json`, `${JSON.stringify(sidecar, null, 2)}\n`);
 
   // The session passes `models` on as `args.models`, so each stage runs on the model of the config.
@@ -160,6 +277,8 @@ export function stageYoloDriver(projectRoot, opts = {}) {
   } catch { /* no config: every stage on Opus, the default issue and size limits */ }
   // The session passes `recordsRoot` on too: a linked project keeps its records in the records home.
   const staged = { scriptPath, version, sha256: digest, overwroteHotPatch, models, recordsRoot: workflowsRoot(projectRoot), limits, ...(issues ? { issues } : {}) };
+  // The session runs the scripts of the pinned copy: `skillDir` is its <skill-dir>, `<skillDir>/reference` its referenceRoot.
+  if (pin) staged.pin = { version: pin.version, skillDir: pin.skillDir, ...(pin.newer ? { newer: pin.newer } : {}), ...(pin.pinLost ? { pinLost: pin.pinLost } : {}), ...(pin.repinned ? { repinned: pin.repinned } : {}) };
   // The launch asks how the run settles the decisions of the person; the answer sets `delegate`.
   if (opts.slug) staged.delegate = runDelegatedIn(workflowDir(projectRoot, opts.slug));
   // The walk of the last run of the slug (progress.json): a relaunch drives the same slices.
@@ -168,7 +287,8 @@ export function stageYoloDriver(projectRoot, opts = {}) {
   // The watch of the run, as the calls to make right after the Workflow call: the session starts
   // it from this result, not from a reading of the commentary card.
   if (opts.slug) {
-    const watch = { command: `node "${path.join(PLUGIN_ROOT, 'skills', 'wf', 'scripts', 'yolo-watch.mjs')}" "${projectRoot}" ${opts.slug}`, description: `${name} ${opts.slug}`, timeout_ms: 1800000 };
+    const skillDir = pin?.skillDir ?? path.join(PLUGIN_ROOT, 'skills', 'wf');
+    const watch = { command: `node "${path.join(skillDir, 'scripts', 'yolo-watch.mjs')}" "${projectRoot}" ${opts.slug}`, description: `${name} ${opts.slug}`, timeout_ms: 1800000 };
     staged.next = [{ tool: 'ToolSearch', query: 'select:Monitor' }, { tool: 'Monitor', ...watch }];
   }
   return staged;
@@ -186,7 +306,7 @@ export function main(argv = process.argv.slice(2)) {
     return 2;
   }
   try {
-    console.log(JSON.stringify(stageYoloDriver(path.resolve(projectRoot), { driver, slug, takeOver: argv.includes('--take-over') })));
+    console.log(JSON.stringify(stageYoloDriver(path.resolve(projectRoot), { driver, slug, takeOver: argv.includes('--take-over'), repin: argv.includes('--repin') })));
     return 0;
   } catch (err) {
     console.error(err.message);
