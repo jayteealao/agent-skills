@@ -25,6 +25,8 @@
 //             `.ai/workflows/<slug>/` (only _records.md defines the local folder)
 //   reads     no card or driver tells an agent to read a store that grows with a run
 //             (decisions.yaml, findings.yaml, talk.jsonl, ...) whole; it names the wf read
+//   named     every operation of the registry is named in a reference, the skill or a driver, or
+//             is marked internal with its reason (lib/ops/named.mjs)
 //   drivers   each driver script that is built from modules (scripts/build-drivers.mjs) is the
 //             build of its modules, and the build has no impure import
 //   copies    each function and constant that a driver that is not built from modules copies
@@ -48,6 +50,7 @@ import { parseForm } from '../lib/dispatch.mjs';
 import { cardOf } from '../lib/brief.mjs';
 import { PLUGIN_ROOT, loadRegistry, registryErrors, reservedWords } from '../lib/registry.mjs';
 import { allOps } from '../lib/ops/forms.mjs';
+import { namingProblems } from '../lib/ops/named.mjs';
 import { generate } from './generate.mjs';
 import { DRIVER_BUILDS, buildDrivers } from './build-drivers.mjs';
 import { BUDGET_PATH, budgetErrors, measureAll, readBudget } from './lint-load.mjs';
@@ -1091,6 +1094,7 @@ export async function lintDrift(root = PLUGIN_ROOT) {
     ...registryErrors(reg, root).map((message) => ({ check: 'hosts', file: 'skills/wf/keys.json', line: 1, message })),
     ...generate({ root, write: false }).map((file) => ({ check: 'generated', file, line: 1, message: 'out of date; run npm run generate' })),
     ...lintDrivers(root),
+    ...namingProblems(root).map((message) => ({ check: 'named', file: 'lib/ops/registry.mjs', line: 1, message })),
     ...lintForms(root, reg),
     ...lintLinks(root),
     ...lintPointers(root),

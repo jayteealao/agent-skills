@@ -361,6 +361,17 @@ test('control: a stop request names a stage or current; there is no pause', () =
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test('control through yolo-watch still works, and names the form of wf.mjs to use', async () => {
+  const root = makeRepo();
+  try {
+    const { spawnSync } = await import('node:child_process');
+    const r = spawnSync(process.execPath, [SCRIPT, 'control', root, SLUG, 'stop', 'verify'], { encoding: 'utf8' });
+    assert.equal(r.status, 0);
+    assert.equal(JSON.parse(readFileSync(W.controlPath(root, SLUG), 'utf8')).after, 'verify');
+    assert.match(r.stderr, /use wf\.mjs control stop "<root>" \S+ \(wf_act \{ "op": "control stop" \}\)/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('note: commentary.md gets a header once and one timed section per note', () => {
   const root = makeRepo();
   try {

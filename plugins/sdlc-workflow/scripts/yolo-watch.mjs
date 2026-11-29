@@ -1198,6 +1198,8 @@ export async function main(argv = process.argv.slice(2)) {
     process.stderr.write(action === 'clear'
       ? `yolo-watch: control clear: ${v ? `kept the request made after the run ended: ${JSON.stringify(v)}` : 'no stop request'}\n`
       : `yolo-watch: control ${action}: ${v ? JSON.stringify(v) : 'no control file'}\n${action === 'stop' && v ? `${stopLands(v.after)}\n` : ''}`);
+    // The documented form of a stop, a clear and a show of the control file is the one of wf.mjs.
+    process.stderr.write(`yolo-watch: control is an old form; use wf.mjs control ${action} "<root>" ${slug} (wf_act { "op": "control ${action}" })\n`);
     return 0;
   }
   if (first === 'end') {

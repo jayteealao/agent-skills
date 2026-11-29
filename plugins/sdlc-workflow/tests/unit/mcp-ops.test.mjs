@@ -88,6 +88,19 @@ test('the read tools run a writing operation only with its read flag', () => {
   for (const r of registry().values()) if (r.tool === 'wf_person') assert.notEqual(refusal('wf_run', r.op), null);
 });
 
+test('an operation with a read flag is listed once, in the tool that writes, whose description names the flag', () => {
+  const tools = toolList();
+  const enumOf = (t) => t.inputSchema.properties.op?.enum ?? [];
+  const query = tools.find((t) => t.name === 'wf_query');
+  for (const r of registry().values()) {
+    if (!r.readWith) continue;
+    assert.ok(!enumOf(query).includes(r.op), `wf_query lists ${r.op}`);
+    const own = tools.find((t) => t.name === r.tool);
+    assert.ok(enumOf(own).includes(r.op), `${r.tool} lists ${r.op}`);
+    assert.ok(own.description.includes(`"${r.readWith}": true`), `${r.tool} names the flag of ${r.op}`);
+  }
+});
+
 test('the ten tools fit the budget, and wf_person asks the person', () => {
   const tools = toolList();
   assert.equal(tools.length, 10);

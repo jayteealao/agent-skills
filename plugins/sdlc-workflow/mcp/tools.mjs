@@ -13,14 +13,14 @@ import { cursorNow, readRunEvents, waitRunEvents } from '../lib/run-events.mjs';
 import { existsSync } from 'node:fs';
 import { writeFileAtomic } from '../lib/atomic-write.mjs';
 import { READS, WRITES, libraryHelp } from '../lib/ops/code-host.mjs';
-import { READ_TOOLS, TOOLS, opsOfTool, refusal, registry } from '../lib/ops/registry.mjs';
+import { READ_TOOLS, TOOLS, opsOfTool, readFlagsOf, refusal, registry } from '../lib/ops/registry.mjs';
 import { entriesOf } from '../lib/answer-witness.mjs';
 import { SESSION_ENV, mintHostProof } from '../lib/person-proof.mjs';
 
 const ABOUT = {
   wf_context: 'Where a workflow stands and what to do next. Call it first. Give the /wf words as `argv` (["implement", "demo", "api"]) to route them, or `slug` (and `stage`, `slice`) for the brief of a stage.',
   wf_read: 'Read records, decisions, findings and messages of one workflow in one call. `items` is a list of reads, each `{ op, ...fields }` or a short form: `{ record, section?, field? }`, `{ decisions: { slice?, kind? } }`, `{ comments: { key } }`, `{ findings: { open? } }`, `{ issues: true }` (the open issues of the run, with their placement). Each item succeeds or fails alone; they run together.',
-  wf_query: 'Every other read of wf, read-only: help and describe, status reads, profiles, rules, design reads, git facts. A writing operation runs here only with its read flag (`check: true`).',
+  wf_query: 'Every other read of wf, read-only: help and describe, status reads, profiles, rules, design reads, git facts. An operation that writes but has a read flag is called in its own tool with that flag.',
   wf_run: 'Write the records of this computer: records, findings, the board, slices, progress, talk and messages, design content, settings. One operation per call. Content goes inline, with no file: `record put` takes `records: { "04-plan-api.md": "<the whole record>" }`, `record edit` takes `text` in place of `from`, `findings add` takes `found: [...]`, `board add` takes `entries`, `board apply` takes `change`, and `slice add` takes `ac: [...]`.',
   wf_step: 'The steps of a slice: start, done, check, stop, retry, complete. `done_next` records step n and starts step n + 1 in one call. `steps: [{ op, n, title?, sha?, "no-change"? }, ...]` (with `slug` and `slice`, no `op`) runs several in order in one call, and stops at the first that fails.',
   wf_decide: 'Record an answer or a decision of a stage, hold a question for the person, drop, end or tidy decisions. `add_many` with `entries: [{ kind, key, question, answer, by }]` records several in one change. An answer that the person picked in the question tool (AskUserQuestion) records here with `by: "person"` and the question as asked: the answer log proves it, so the person is not asked again. An answer typed in the chat, a steer or an approval goes to wf_person.',
@@ -152,12 +152,19 @@ function schemaOf(tool) {
  */
 export const DEFERRED = new Set(['wf_person']);
 
+/** The operations of a writing tool that only read with their flag, for its description. */
+function readFlagsAbout(tool) {
+  const rows = readFlagsOf(tool);
+  if (!rows.length) return '';
+  return ` These only read, and write nothing, with their read flag: ${rows.map(({ flag, ops }) => `${ops.join(', ')} with \`${JSON.stringify(flag)}: true\``).join('; ')}.`;
+}
+
 export function toolList() {
   return TOOLS.map((name) => ({
     name,
     // The op enum of the schema lists the operations of a loaded tool; a deferred tool names them
     // in its description too, because the tool search matches the description.
-    description: `${ABOUT[name]}${DEFERRED.has(name) ? ` Operations: ${opsOf(name).join(', ')}.` : ''} The fields of an operation: wf_query { "op": "help", "command": "<op>" }.${name === 'wf_query' || name === 'wf_run' ? codeAbout(name) : ''}`,
+    description: `${ABOUT[name]}${readFlagsAbout(name)}${DEFERRED.has(name) ? ` Operations: ${opsOf(name).join(', ')}.` : ''} The fields of an operation: wf_query { "op": "help", "command": "<op>" }.${name === 'wf_query' || name === 'wf_run' ? codeAbout(name) : ''}`,
     inputSchema: schemaOf(name),
     annotations: {
       readOnlyHint: READ_TOOLS.has(name),

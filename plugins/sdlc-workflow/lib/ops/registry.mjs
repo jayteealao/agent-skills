@@ -67,8 +67,30 @@ const SIBLING_ROWS = {
 };
 for (const [tool, list] of Object.entries(SIBLING_ROWS)) ROWS[tool] = `${ROWS[tool]} | ${list}`;
 
-// The flag with which an operation that writes only reads, so a read tool may run it.
+// The flag with which an operation that writes only reads. The operation is listed once, in the
+// tool that writes; that tool's description names the flag (readFlagsOf). wf_query still runs it
+// with the flag, for the calls written before.
 const READ_WITH = { 'campaign write': 'dry-run', 'campaign archive': 'dry-run', 'campaign migrate': 'dry-run', index: 'check', 'record evidence': null, 'design track': 'check', 'design migrate': 'check', 'board render': 'check', receipt: 'check', modernize: 'check', 'decide tidy': null };
+
+// The operations that no agent calls by hand, each with its reason. Every other operation is
+// named in a reference or a driver (lib/ops/named.mjs, held by lint:drift).
+const RECORDS_FIX = 'a records-repo step that records status or the records line prints as its fix';
+const SIBLING_NEXT = 'a step of its driver script, which prints it as the next call';
+const PRINTED = 'printed as the next call or the fix of another operation, which says when to run it';
+export const INTERNAL = {
+  'records push': RECORDS_FIX, 'records dismiss': RECORDS_FIX, 'records migrate': RECORDS_FIX,
+  'records parked show': RECORDS_FIX, 'records parked take': RECORDS_FIX, 'records parked drop': RECORDS_FIX,
+  'records rewrite list': RECORDS_FIX, 'records rewrite check': RECORDS_FIX, 'records rewrite verify': RECORDS_FIX,
+  'records rewrite backup': RECORDS_FIX, 'records rewrite export': RECORDS_FIX, 'records rewrite mirror': RECORDS_FIX,
+  'gh flush': 'the GitHub layer runs it after a write; gh status prints it when a flush is due',
+  'gh backfill': 'a one-time fill of the GitHub layer that gh status prints when items are missing',
+  'orchestrate contract get': SIBLING_NEXT, 'campaign reopen': SIBLING_NEXT, 'optimize checkpoint': SIBLING_NEXT,
+  'optimize merge-close': SIBLING_NEXT, 'ideate-sources reference': SIBLING_NEXT, 'ideate-sources issues': SIBLING_NEXT,
+  'profile timebox': PRINTED, 'profile record': PRINTED, 'page check': PRINTED, 'record evidence': PRINTED,
+  'talk claim': PRINTED, 'design comments add': PRINTED, 'rule list': PRINTED,
+  'consent grant': 'the yes of the person, which the consent question records; the refusal of a consented run prints it',
+  'rule end': 'a choice of the person; the write guard that refuses a rule edit prints it',
+};
 
 export const TOOLS = Object.keys(ROWS);
 export const READ_TOOLS = new Set(['wf_context', 'wf_read', 'wf_query']);
@@ -97,12 +119,16 @@ export function coverage() {
   };
 }
 
-/** The operations of one tool, and the read-only forms of writing operations for a read tool. */
+/** The operations of one tool. Each operation is listed in one tool only. */
 export function opsOfTool(tool) {
-  const rows = [...registry().values()];
-  const own = rows.filter((r) => r.tool === tool).map((r) => r.op);
-  const reads = tool === 'wf_query' ? rows.filter((r) => r.readWith && !READ_TOOLS.has(r.tool)).map((r) => r.op) : [];
-  return [...own, ...reads];
+  return [...registry().values()].filter((r) => r.tool === tool).map((r) => r.op);
+}
+
+/** The operations of a writing tool that only read with a flag: `[{ flag, ops }]`, by flag. */
+export function readFlagsOf(tool) {
+  const by = new Map();
+  for (const r of registry().values()) if (r.tool === tool && r.readWith) by.set(r.readWith, [...(by.get(r.readWith) ?? []), r.op]);
+  return [...by].map(([flag, ops]) => ({ flag, ops }));
 }
 
 /**
