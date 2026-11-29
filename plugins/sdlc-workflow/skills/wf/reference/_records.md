@@ -8,19 +8,7 @@ The path of `<skill-dir>` carries the plugin version, and an update removes it. 
 
 ## Record names
 
-A record has the name of its old Markdown file. Every command and every stage reference uses that name. The table gives the file that holds each record.
-
-| Record names | File | Section |
-|---|---|---|
-| `00-index.md` (the index; `index` in commands) | `state.yaml` (stage, slice, branch, status, open questions, person tasks, next, progress) and `meta.yaml` (the rest) | — |
-| `01-intake.md`, `01-<mode>.md`, `02-shape.md`, `02-optimize-spec.md` | `intake.yaml` | the name after the number: `intake`, `shape`, ... |
-| `02b-design.md`, `02c-craft.md`, `07-design-critique.md`, `07-design-audit.md` | `design.yaml` | `design`, `craft`, `design-critique`, `design-audit` |
-| `03-slice.md` (the roster), `04-plan.md`, `05-implement.md`, `06-verify.md` | `slices.yaml` | `slice`, `plan`, `implement`, `verify` |
-| `03-slice-<s>.md`, `04-plan-<s>.md`, `05-implement-<s>.md`, `06-verify-<s>.md` | `slice-<s>.yaml` | `slice`, `plan`, `implement`, `verify` |
-| `07-review.md`, `07-review-<s>.md`, `07-review-<s>-<command>.md` | `review.yaml`, `review-<s>.yaml` | `review`, or the review command |
-| `04b-…`, `04c-…`, `05b-…` to `05z-…`, `08b-…`, `00-sync.md` | `augment.yaml` | the name after the number |
-| `08-handoff.md`, `09-ship-runs.md`, `09-ship-run-<id>.md`, `09-rollback-<id>.md` | `ship.yaml` | the name after the number |
-| `10-retro.md`, `90-recap.md`, `99-close.md` | `retro.yaml` | `retro`, `recap`, `close` |
+A record has the name of its old Markdown file: `00-index.md` (`index` in commands), `01-intake.md`, `02-shape.md`, `03-slice.md` (the roster), `04-plan-<slice>.md`, `05-implement-<slice>.md`, `06-verify-<slice>.md`, `07-review.md`, `08-handoff.md`, `10-retro.md` and so on. Every command and every stage reference uses that name. A stage's records live in one YAML file of the wf-dir, one section each (`slice-<slice>.yaml` holds the four records of a slice): `<wf> record list` prints the names of a workflow, and `<wf> record where` the file and the section of one.
 
 A section keeps the frontmatter and the body of its record, and its record name. Any other file of the workflow folder (`decisions.yaml`, `findings.yaml`, `steps.jsonl`, the evidence folders, `work/`, `risk-register.md`, ...) keeps its own place and its own writer.
 
@@ -54,18 +42,7 @@ Read the outline first, then the section you need. A wf read gives a summary by 
 
 ## Change a field
 
-Run `<wf> record set <root> <slug> <name> key=value ...`. A value reads as YAML: `[a, b]` is a list, `{k: v}` is a map, and `null` deletes the field. A key with dots names one field in a map: `progress.plan=complete`. `updated-at` moves by itself. Use it for the index fields that each stage changes, for example `<wf> record set <root> <slug> index current-stage=verify progress.verify=in-progress`.
-
-A path form changes one item of a list:
-
-| Form | Change |
-|---|---|
-| `list[<slug>].field=v` | a field of the item whose `slug` (or `id`, or `name`) is `<slug>`, for example `slices[api].status=in-progress` |
-| `list[0].field=v` | a field of the item at a position, from 0 |
-| `list+=v` | append an item, for example `runtime-evidence-deferrals+={slice: api, ac: AC-2, reason: "..."}` |
-| `list-=v` | remove the equal item, or the item whose `slug` is `v` |
-
-A value outside the enum of the schema is refused, and the refusal names the allowed values.
+Run `<wf> record set <root> <slug> <name> key=value ...`, for example `<wf> record set <root> <slug> index current-stage=verify progress.verify=in-progress` or `03-slice slices[api].status=in-progress`. A value reads as YAML, and `updated-at` moves by itself. The path forms (`a.b=v`, `list[<slug>].field=v`, `list+=v`, `list-=v`, …): `wf_query { "op": "help", "command": "record set" }` (CLI: `<wf> help record`). A value outside the enum of the schema is refused, and the refusal names the allowed values.
 
 ## Change several records
 

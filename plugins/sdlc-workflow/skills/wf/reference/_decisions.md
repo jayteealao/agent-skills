@@ -8,20 +8,13 @@ The decision store holds what the person decided for one workflow: the answers t
 
 `<wf-dir>/decisions.yaml`. Only `wf.mjs decide` writes it. Never write or edit the file with a file tool.
 
-Each entry has these fields:
+Each entry has an `id` (`D-001`, …), `at`, `key` (a stable kebab-case name, for example `auth-method`; a `steer` can have none), `question` (as asked), `answer` (the person's exact words), `stage` (the stage that asked) and `rewrote` (the records that the answer changed), and these:
 
 | Field | Value |
 |---|---|
-| `id` | `D-001`, `D-002` and so on, in the order of writing |
-| `at` | the time of writing |
 | `kind` | `answer`, `steer`, `approval`, `try-out`, `delegate`, `note` or `settled` |
-| `key` | a stable kebab-case name of the decision, for example `auth-method`; a `steer` entry can have none |
-| `question` | the question as asked |
-| `answer` | the answer, in the person's exact words |
 | `by` | `person`, `policy`, `delegate`, `stage` (a build stage wrote a `note` or a `settled` entry), `standing:<id>`, `standing rule` or `standing default`; `standing:<id>` names the standing answer of the workflow that settled the case, and `standing rule` a standing answer of the project ([_gate-question.md](_gate-question.md), "Standing answers") |
 | `scope` | `packet`, `slice` and `files`; an absent field means every packet, slice or file |
-| `stage` | the stage that asked |
-| `rewrote` | the records that the answer changed |
 | `superseded-by` | the id of the entry that replaced this entry, or null |
 
 An entry is live until a later entry supersedes it. A new entry with the same key and the same scope supersedes the old one. An `approval` or a `try-out` supersedes only an entry of its own kind, so an approval of a decision does not replace the decision.
@@ -40,29 +33,17 @@ The kind of a common word:
 
 ## The commands
 
-`<wf>` below is `node "<skill-dir>/scripts/wf.mjs"`.
+`<wf>` is `node "<skill-dir>/scripts/wf.mjs"`. The forms and the flags of each command: `wf_query { "op": "help", "command": "decide" }` (CLI: `<wf> help decide`). A stage uses:
 
-| Need | Command |
-|---|---|
-| The live entries in a scope | `<wf> decide list "<projectRoot>" <slug> [--slice s] [--packet p] [--files f,g] [--kind k]` |
-| Whether a key has a live answer | `<wf> decide answered "<projectRoot>" <slug> --key k [--slice s]` (exit 0 and the entry, or exit 1) |
-| The questions that are still open | `<wf> decide drop "<projectRoot>" <slug> <questions.json> [--slice s]` |
-| Publish a question that a running stage holds | `<wf> decide hold "<projectRoot>" <slug> --key k --question "<q>" --stage <stage> [--slice s] [--options "a\|b"] [--recommended a]`: the question goes into `open-questions` of the index under its exact key |
-| Wait for the answer to a held question | `<wf> decide wait "<projectRoot>" <slug> --key k[,k2] --stage <stage> [--slice s]`: one call blocks for 4 minutes at most, so give the shell call a timeout of 5 minutes. It prints the answer, or `still waiting` (run it again at once). The wait has no limit |
-| Record an answer | `<wf> decide add "<projectRoot>" <slug> --key k --question "<q>" --answer "<a>" --stage <stage> [--slice s] [--files f,g] [--rewrote f,g]` |
-| Record several answers in one call | `<wf> decide add "<projectRoot>" <slug> --file <answers.json>`: a JSON list of `{ key, question, answer, by, stage, slice }` |
-| Record standing steer | `wf_person { "op": "decide add", "slug": "<slug>", "kind": "steer", "by": "person", "answer": "<exact words>" }` (CLI: `<wf> decide add "<projectRoot>" <slug> --kind steer --by person --answer "<exact words>" [--slice s] [--replaces D-012]`) |
-| The rules, steers and notes of one slice | `<wf> decide list "<projectRoot>" <slug> --kind steer,note --slice <slice> --rules` |
-| Only the entries after one that you read | `<wf> decide list "<projectRoot>" <slug> --kind steer,note --slice <slice> --rules --since D-012` |
-| Leave a hand-off for another slice | `<wf> talk post "<projectRoot>" <slug> --as <stage>:<slice> --to <the slice it is for> --text "<the hand-off>"` ([_talk.md](_talk.md)). The older form, `decide add --kind note`, still works. |
-| Record the decisions that a stage settled itself | `<wf> decide add "<projectRoot>" <slug> --file <settled.json>`: a JSON list of `{ kind: "settled", class, slice, stage, key, question, answer }` |
-| End a steer that no longer holds, or a note that was handled | `<wf> decide end "<projectRoot>" <slug> <id> --reason "<why>"` |
-| Tidy the steers and notes against the roster | `<wf> decide tidy "<projectRoot>" <slug> [--apply] [--full]` |
-| A rule of the whole project | `<wf> rule add "<projectRoot>" --key k --text "<exact words>"`, `rule list`, `rule end`, `rule candidates`, `rule adopt --from <slug>:<id>` |
-| Record an approval | `wf_person { "op": "decide add", "slug": "<slug>", "kind": "approval", "by": "person", "key": "<decision key>", "answer": "approved" }` (CLI: `<wf> decide add "<projectRoot>" <slug> --kind approval --by person --key <decision key> --answer approved`) |
-| Record a try-out | `<wf> decide add "<projectRoot>" <slug> --kind try-out --by person --key try-out --answer works\|fails`, through `wf_person` |
+- `decide list`: the live entries of a scope; `--kind steer,note --slice <slice> --rules` gives the rules, steers and notes of a slice, and `--since <id>` only the newer ones.
+- `decide answered` (one key) and `decide drop` (a batch of questions): whether a question is already answered.
+- `decide hold` and `decide wait`: a question that a running stage holds for the person. One wait blocks for 4 minutes at most: give the shell call a timeout of 5 minutes, and run it again at `still waiting`.
+- `decide add`: an answer (`--file` for several), or a `settled` entry that a stage decided itself.
+- `decide end` (a steer that no longer holds, a note that was handled) and `decide tidy` (the steers and notes against the roster).
+- `rule add|list|end|candidates|adopt`: a rule of the whole project.
+- A hand-off for another slice is a `talk post` ([_talk.md](_talk.md)).
 
-Pass `--json` to read the result as data.
+**The writes of the person** go through `wf_person` in the main session: a steer (`wf_person { "op": "decide add", "slug": "<slug>", "kind": "steer", "by": "person", "answer": "<exact words>" }`, with `replaces` when it replaces a live one), an approval (`"kind": "approval", "key": "<decision key>", "answer": "approved"`) and a try-out (`"kind": "try-out", "key": "try-out", "answer": "works|fails"`).
 
 **Proof of the person.** An entry by the person, a steer, an approval, a `--replaces` and a `decide end` of an entry by the person need proof, checked for each entry: a `wf_person` call that the host confirmed, or an answer that this session picked in the question tool (`by: person` and the question as asked). With neither, the write is refused, and an entry with no `by` is by `stage`. In the main session, an answer that the person typed in the chat, a steer and an approval go to `wf_person`; a sub-agent never calls it.
 

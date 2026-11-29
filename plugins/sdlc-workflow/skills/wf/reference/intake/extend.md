@@ -59,7 +59,7 @@ You expand the scope. You do not solve the problem. Keep the stated order only w
    - **Free scope text, or nothing:** the general extension. The person describes the new scope. The free text after the slug is your starting description; when it is empty, the interview of Step 2 draws it out.
 3. **Parse the index** (`record get "<root>" <slug> index`): `title`, `slug`, `current-stage`, `status`, `selected-slice`, `workflow-files`, `workflow-type`.
 
-3b. **Shape pre-flight (entry guard).** Extension needs a slice roster, and branch 2 of the dispatcher routes any slug on disk here, also a workflow that cannot have one. Check before you read further:
+3b. **Shape pre-flight (entry guard).** Extension needs a slice roster, and the `extension` branch of the dispatch routes any slug on disk here, also a workflow that cannot have one. Check before you read further:
    - **An analysis parent** (`workflow-type: rca` / `discover` / `investigate` / `ideate`) has no roster, and never will. Stop: *"`<slug>` is a `<type>` analysis workflow — it has no slice roster to extend. Route its decision instead: record the pick/route (`/wf intake <type> <slug> …`) or start the follow-on work with `/wf intake "<scope>" from <slug>`."*
    - **Another workflow with no roster:** stop, and name the command of its type: *"`<slug>` is a `<type>` workflow — it has no slice roster to extend. Run `<command>`."*, where `<command>` is:
      - `brainstorm` → `/wf intake brainstorm <slug>`

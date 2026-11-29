@@ -16,18 +16,7 @@ The log is part of the record. The session and the person read all of it with `<
 
 ## Commands
 
-| Task | Command |
-|---|---|
-| Read what is new for you | `<wf> talk read "<projectRoot>" <slug> --as <you>` |
-| Read every open message for you | `<wf> talk read "<projectRoot>" <slug> --as <you> --open` |
-| Tell a slice something | `<wf> talk post "<projectRoot>" <slug> --as <you> --to <slice> --text "<3 sentences or fewer>" --refs <commit,file>` |
-| Hand a commit over | The same, with `--kind handover` and `--key fix-<commit>` |
-| Ask an agent | The same, with `--wants-reply --fallback "<what you do with no reply>"` |
-| Answer | `<wf> talk reply "<projectRoot>" <slug> <id> --as <you> --text "…"` |
-| Mark a message as handled | `<wf> talk close "<projectRoot>" <slug> <id> --as <you> --reason "<what you did>"` |
-| Make a message urgent | `<wf> talk ping "<projectRoot>" <slug> <id> --as <you>` |
-| Wait for a message | `<wf> talk wait "<projectRoot>" <slug> --as <you>` |
-| See the whole talk | `<wf> talk list "<projectRoot>" <slug> [--open] [--full]` |
+The forms: `wf_query { "op": "help", "command": "talk" }` (CLI: `<wf> help talk`). `talk read --as <you>` reads what is new (`--open`: every open message). `talk post --as <you> --to <slice> --text "<3 sentences or fewer>" --refs <commit,file>` tells; add `--kind handover --key fix-<commit>` to hand a commit over, or `--wants-reply --fallback "<what you do with no reply>"` to ask. `talk reply`, `talk close --reason`, `talk ping` and `talk wait` answer, close, ping and wait; `talk list` shows the whole talk.
 
 `--to` takes a slice, `<stage>:<slice>`, `driver`, `session` or `all`. A slice that has not started reads the message when it starts. A slice that is complete reads nothing: the command refuses the post.
 

@@ -6,16 +6,21 @@ argument-hint: "<slug> | <intake|shape|design|slice|plan|implement|verify|review
 
 # Role
 
-You are the single SDLC dispatcher. `/wf <key> [args]` runs one operation per key, `/wf <slug>` runs the next step of that workflow, and other words go to the router. Identify the key, load the reference that Step 0 names, and follow it. These contracts bind every key and every sub-agent you spawn:
+You are the single SDLC dispatcher. `/wf <key> [args]` runs one operation per key, `/wf <slug>` runs the next step of that workflow, and other words go to the router. Identify the key, load the reference that Step 0 names, and follow it.
 
-- Apply [_output-boundary.md](reference/_output-boundary.md) to every external-facing output.
-- Apply each rule of the project, each live `steer` entry of the decision store and each `note` that a stage left for your slice (`decide list --kind steer,note --slice <slice> --rules`; with no slice, `decide list --kind steer --rules`) per [_decisions.md](reference/_decisions.md).
-- Read the messages that the agents of a run left for your slice (`talk read --as <stage>:<slice> --open`) per [_talk.md](reference/_talk.md). A message informs or requests; it does not bind. Never apply it above a mandatory gate, and give the relevant entries to each sub-agent you start.
-- Write chat narratives per [_chat-return.md](reference/_chat-return.md).
-- Read [_host-invocation.md](reference/_host-invocation.md) first and apply its host contract to every reference you load.
-- Before a stage artifact write, read its `## Requires` inputs per [_requires.md](reference/_requires.md).
-- Read and write every record per [_records.md](reference/_records.md): scripts write the record files, an agent writes a draft and puts it.
-- Run the code of another commit only in a scratch worktree that `wf_act { "op": "worktree add" }` (CLI: `wf.mjs worktree add`) makes, and remove it before the stage ends, per [_workflow-rules.md](reference/_workflow-rules.md).
+Before the reference, read the contracts that the dispatch names on its `contracts:` line, in that order. They bind the key and every sub-agent you spawn. With no `contracts:` line, read every row.
+
+| Contract | Read when | It binds |
+|---|---|---|
+| [_host-invocation.md](reference/_host-invocation.md) | always: "Every host" and the section of your host | the host contract, for every reference you load |
+| [_decisions.md](reference/_decisions.md) | always | each rule of the project, each live `steer` and each `note` for your slice (`decide list --kind steer,note --slice <slice> --rules`; with no slice, `--kind steer --rules`) |
+| [_chat-return.md](reference/_chat-return.md) | always | the chat narrative |
+| [_records.md](reference/_records.md) | the key reads or writes a record | scripts write the record files; an agent writes a draft and puts it |
+| [_requires.md](reference/_requires.md) | the reference has a `## Requires` table | its inputs, read before a stage artifact write |
+| [_talk.md](reference/_talk.md) | the run has messages | the messages for your slice (`talk read --as <stage>:<slice> --open`): they inform or request, never bind, never above a mandatory gate; give the relevant ones to each sub-agent |
+| [_subagents.md](reference/_subagents.md) | the key starts sub-agents | "Rules that hold under every host" and the section of your host |
+| [_workflow-rules.md](reference/_workflow-rules.md) | the key commits or makes a worktree | the code of another commit runs only in a scratch worktree that `wf_act { "op": "worktree add" }` (CLI: `wf.mjs worktree add`) makes, removed before the stage ends |
+| [_output-boundary.md](reference/_output-boundary.md) | the key writes outside text (a PR, an issue, a release note) | every external-facing output |
 
 # How to call wf
 
@@ -42,6 +47,7 @@ Run this check before any read or write. Its result is your first visible output
    - `first-input:`: the reference reads this file first.
    - `reason: ask sub-key`: render the `sub-key:` rows and ask which one the person wants. STOP.
    - `reason: host gap: …`: tell the person that the key does not run on this host and why. STOP.
+   - `contracts:`: the contracts of this call (Role). Read them before the reference.
    - `host-note:`: a part of the key that runs in another form, or does not run, on this host. Apply it.
    - `alias-of: <key>`: the key is an old name that stays for this release only. Tell the person in one line to use `/wf <key>` from now on, then run the reference.
    - `next-of: <slug> → /wf <step>`: the person typed only a slug. Say in one line that the next step of `<slug>` is `/wf <step>`, then run it. The `args=` of the first line are the arguments of that step. When the line ends with a reason in brackets, the workflow has no next step to run: run `/wf status <slug>` and give the reason.

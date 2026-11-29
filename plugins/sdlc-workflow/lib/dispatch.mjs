@@ -11,9 +11,11 @@
 //   a|b|c                                 one of the choices
 //   [ ... ]                               an optional group
 // A token that the caller could not pass safely arrives as `@`; it fits only `text`.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
+import { safeParseFrontmatter } from './frontmatter.mjs';
+import { intakeBranch } from './intake-branch.mjs';
 import { INDEX_NAME, frontmatterOfDoc, hasDoc, listDocs } from './records.mjs';
 import { workflowsRoot } from './records-root.mjs';
 import { TERMINAL_WORKFLOW_STATUSES } from './workflow-index.mjs';
@@ -109,6 +111,22 @@ export function diskFacts(projectRoot, { git = defaultGit } = {}) {
       return (Array.isArray(data?.slices) ? data.slices : []).map((x) => (typeof x === 'string' ? x : x?.slug)).filter(Boolean);
     },
     hasBranch: (name) => SAFE_TOKEN.test(name) && !name.startsWith('-') && git(projectRoot, ['branch', '--list', name]).trim() !== '',
+    recordOf: (slug, name) => (SAFE_TOKEN.test(slug) && !slug.includes('/') ? frontmatterOfDoc(join(wf, slug), name) : null),
+    packetOf: (token) => {
+      if (!/\.md$/.test(token)) return null;
+      const abs = isAbsolute(token) ? token : join(projectRoot, token);
+      return packetFile(abs);
+    },
+    packetBySlug: (slug) => {
+      if (!SAFE_TOKEN.test(slug) || slug.includes('/')) return null;
+      let dirs = [];
+      try { dirs = readdirSync(wf); } catch { return null; }
+      for (const d of dirs) {
+        const p = packetFile(join(wf, d, 'work', `.md`));
+        if (p) return p;
+      }
+      return null;
+    },
     nextOf: (slug) => {
       const dir = join(wf, slug);
       const fm = frontmatterOfDoc(dir, INDEX_NAME);
@@ -138,6 +156,16 @@ export function newestShipRun(dir) {
     if (!best || at > best.at || (at === best.at && name > best.name)) best = { at, name, fm };
   }
   return best?.fm ?? null;
+}
+
+/** A work packet file (`type: packet`): its form and the slug of the workflow that holds it, or null. */
+function packetFile(abs) {
+  try {
+    if (!existsSync(abs) || !statSync(abs).isFile()) return null;
+    const { data } = safeParseFrontmatter(readFileSync(abs, 'utf8'));
+    if (data?.type !== 'packet') return null;
+    return { form: String(data.form ?? data.shape ?? ''), source: basename(dirname(dirname(abs))) };
+  } catch { return null; }
 }
 
 function defaultGit(cwd, args) {
@@ -208,7 +236,7 @@ export function dispatch(reg, tokens, disk, { host = null } = {}) {
   }
 
   // The intake fast path: an entry mode word that is not also a workflow folder. A maintenance
-  // word (amend, modernize, close) goes through intake.md, whose branch 0 holds its guards.
+  // word (amend, modernize, close) goes through intake.md: its branch (lib/intake-branch.mjs) holds the guards.
   if (key.modes?.length && tokens.length > 1) {
     const mode = key.modes.find((m) => m.name === tokens[1]);
     if (mode && mode.kind !== 'maintenance' && !disk.hasWorkflowDir(tokens[1])) {
@@ -222,7 +250,9 @@ export function dispatch(reg, tokens, disk, { host = null } = {}) {
   const r = fitForms(key.args, tokens.slice(1), slotCheck(reg, disk));
   if (!r.ok) return route(r.reason);
   const alias = key.alias ? { aliasOf: key.alias } : {};
-  return { key: key.name, reference: key.reference, argsFrom: 1, reason: null, hostNote: noteOf(key), ...alias };
+  // The intake resolves its branch here: intake.md acts on the branch line.
+  const branch = key.name === 'intake' ? { branch: intakeBranch(tokens.slice(1), disk) } : {};
+  return { key: key.name, reference: key.reference, argsFrom: 1, reason: null, hostNote: noteOf(key), ...alias, ...branch };
 }
 
 /**

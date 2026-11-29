@@ -11,12 +11,12 @@
    "s3"
   ],
   "exit": 0,
-  "out": "wf dispatch: key=implement · args=codemode s3 · reference=reference/implement.md\nwf-dir: <root>/.ai/workflows/codemode\nskill-dir: <plugin>/skills/wf\n",
+  "out": "wf dispatch: key=implement · args=codemode s3 · reference=reference/implement.md\ncontracts: reference/_host-invocation.md (Every host; Claude Code), reference/_decisions.md, reference/_chat-return.md, reference/_records.md, reference/_requires.md, reference/_workflow-rules.md, reference/_output-boundary.md\nwf-dir: <root>/.ai/workflows/codemode\nskill-dir: <plugin>/skills/wf\n",
   "err": "",
   "changed": [],
   "bare": {
    "exit": 0,
-   "out": "dispatch <root> [--host claude|codex|pi] [--json] [--] <token>...\n          Step 0 of SKILL.md: the key, the reference and where the key's arguments start.\n          Pass a token that does not match ^[A-Za-z0-9#._/-]+$ as @. A `close-ask:` line names\n          each open workflow whose branch is merged. A `first-run:` line says that the repo has\n          no .ai/ folder, so the setup runs before the key. It commits and fetches nothing; a\n          `records: ask` or `records: stop` line comes only when the records need the person.\n          Example: wf.mjs dispatch . --host claude -- implement demo api\n",
+   "out": "dispatch <root> [--host claude|codex|pi] [--json] [--] <token>...\n          Step 0 of SKILL.md: the key, the reference and where the key's arguments start.\n          Pass a token that does not match ^[A-Za-z0-9#._/-]+$ as @. A `contracts:` line names\n          the contracts that the call reads before its reference; an intake gets a `branch:`\n          line (and a `stop:` line when it stops). A `close-ask:` line names\n          each open workflow whose branch is merged. A `first-run:` line says that the repo has\n          no .ai/ folder, so the setup runs before the key. It commits and fetches nothing; a\n          `records: ask` or `records: stop` line comes only when the records need the person.\n          Example: wf.mjs dispatch . --host claude -- implement demo api\n",
    "err": ""
   }
  },

@@ -1,5 +1,9 @@
 # Shared sub-agent constraints (single source)
 
+## Rules that hold under every host
+
+Read the section of your host below too: the dispatch names it on its `contracts:` line.
+
 Read-only fan-outs (research perspectives, review dimensions, verify concerns)
 run **parallel by default** — the constraint is cost and the limits below, not
 availability. Delegation only happens when the model actually makes the host's
@@ -21,7 +25,7 @@ pass** is one wave of them.
   child (the parallel plan mode of `plan.md` gives each child its own
   `04-plan-<slice>.md`). The
   managed-artifact enforcement of the host still covers such a write. A child
-  that must edit source files gets write isolation (table below) so parallel
+  that must edit source files gets write isolation (the section of your host) so parallel
   children never collide; children whose fixes must touch the same file run
   serially, in severity order.
 - **Paths in a child prompt are absolute.** A child has no citing file, so a
@@ -44,7 +48,7 @@ pass** is one wave of them.
 - **Depth 1.** Children never spawn grandchildren. The coordinator is always
   the session-level agent.
 - **Effort tiering, not model pinning.** Prose names a tier; this file maps
-  the tier to the host. **low** for mechanical, bounded extraction
+  the tier to the host (the section of your host). **low** for mechanical, bounded extraction
   (inventories, structured reads, per-package research) and for rubric-driven
   review dimensions; **medium** for standard research, the judgment-heavy
   review rubrics (`architecture`, `security`), and fix
@@ -75,14 +79,29 @@ pass** is one wave of them.
 - **Steering rows travel with the child.** Inject the live `steer` entries
   in scope into every child prompt — see [_decisions.md](_decisions.md).
 
-## Host mapping
+## Claude Code
 
-| Concern | Claude Code | Codex | pi |
-|---|---|---|---|
-| Dispatch call | The `Agent` tool, one call per child; independent children in one message run concurrently | `spawn_agent` per child, then `wait_agent` on the wave | The `Agent` tool, one call per child. Children run in the background by default; collect each wave with `get_subagent_result` |
-| Agent types | Built-in `general-purpose`; `Explore` for read-only research | Built-in `explorer` (read-heavy), `worker` (bounded execution), `default`. Never a custom `.codex/agents/*.toml` agent by name | Built-in `general-purpose`; `Explore` for read-only research |
-| Effort tier → host setting | Pass `model:` on the call: low and medium = `sonnet`, high = `opus`, summary = `haiku` (Haiku 5.5; the summary tier is its only use in prose: the look-in reader and the design review team). The `/wf yolo` Workflow driver takes a full model id, so it pins orient, the stage agents (the `models` block of `.ai/sdlc-config.json` may set a stage to `sonnet`), the review writer and update-deps exec to `claude-opus-5-5` at `medium` effort, the bookkeeping agents that run fixed commands or copy data (`branch`, `writeback` (in yolo, only when the verify agent did not mirror the slice status), `run-end`) to `claude-haiku-5-5` at `medium` effort, and every other agent to `claude-sonnet-5-5` at `high` effort (`OPUS`, `HAIKU` and `SONNET` in `workflows/yolo.js`). In a prose dispatch, use `opus` only for the high tier. Never omit the pin — a child must not inherit the parent's model | Pass the reasoning effort on the spawn: low, medium, high; the summary tier is low | Pass `model:` on the call with the same tier aliases as Claude Code: low, medium and summary = `sonnet`, high = `opus`. Never omit the pin |
-| Write isolation for a child that edits files | Pass `isolation: worktree` on the call; the coordinator merges the child's branch result | Partition the work by disjoint files; there is no worktree flag | Pass `isolation: worktree` on the call; the coordinator merges the child's branch result |
-| Wave ceiling | Cost only; keep waves at 6 | The advertised concurrency of the session (`max_threads`, default 6) | Cost only; keep waves at 6. The host runs at most 10 children at once and queues the rest |
-| Depth | Do not give a child the `Agent` tool | `max_depth` 1 | Do not give a child the `Agent` tool; the host allows one nesting level |
-| Non-interactive posture | A headless session; any prompt is an error | `codex exec`; `--ask-for-approval never` must be intended | `pi -p`; any prompt is an error |
+- **Dispatch call:** the `Agent` tool, one call per child; independent children in one message run concurrently.
+- **Agent types:** built-in `general-purpose`; `Explore` for read-only research.
+- **Effort tier:** pass `model:` on the call: low and medium = `sonnet`, high = `opus`, summary = `haiku` (Haiku 5.5; the summary tier is its only use in prose: the look-in reader and the design review team). In a prose dispatch, use `opus` only for the high tier. Never omit the pin — a child must not inherit the parent's model. The `/wf yolo` Workflow driver takes a full model id: it pins orient, the stage agents (the `models` block of `.ai/sdlc-config.json` may set a stage to `sonnet`), the review writer and update-deps exec to `claude-opus-5-5` at `medium` effort, the bookkeeping agents that run fixed commands or copy data (`branch`, `writeback` (in yolo, only when the verify agent did not mirror the slice status), `run-end`) to `claude-haiku-5-5` at `medium` effort, and every other agent to `claude-sonnet-5-5` at `high` effort (`OPUS`, `HAIKU` and `SONNET` in `workflows/yolo.js`).
+- **Write isolation** for a child that edits files: pass `isolation: worktree` on the call; the coordinator merges the child's branch result.
+- **Waves:** cost only; keep waves at 6. **Depth:** do not give a child the `Agent` tool.
+- **Non-interactive posture:** a headless session; any prompt is an error.
+
+## Codex
+
+- **Dispatch call:** `spawn_agent` per child, then `wait_agent` on the wave.
+- **Agent types:** built-in `explorer` (read-heavy), `worker` (bounded execution), `default`. Never a custom `.codex/agents/*.toml` agent by name.
+- **Effort tier:** pass the reasoning effort on the spawn: low, medium, high; the summary tier is low.
+- **Write isolation:** partition the work by disjoint files; there is no worktree flag.
+- **Waves:** the advertised concurrency of the session (`max_threads`, default 6). **Depth:** `max_depth` 1.
+- **Non-interactive posture:** `codex exec`; `--ask-for-approval never` must be intended.
+
+## pi
+
+- **Dispatch call:** the `Agent` tool, one call per child. Children run in the background by default; collect each wave with `get_subagent_result`.
+- **Agent types:** built-in `general-purpose`; `Explore` for read-only research.
+- **Effort tier:** pass `model:` on the call with the same tier aliases as Claude Code: low, medium and summary = `sonnet`, high = `opus`. Never omit the pin.
+- **Write isolation:** pass `isolation: worktree` on the call; the coordinator merges the child's branch result.
+- **Waves:** cost only; keep waves at 6. The host runs at most 10 children at once and queues the rest. **Depth:** do not give a child the `Agent` tool; the host allows one nesting level.
+- **Non-interactive posture:** `pi -p`; any prompt is an error.

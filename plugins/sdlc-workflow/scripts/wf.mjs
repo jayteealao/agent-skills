@@ -4,7 +4,9 @@
  *
  *   dispatch <root> [--host claude|codex|pi] [--json] [--] <token>...
  *             Step 0 of SKILL.md: the key, the reference and where the key's arguments start.
- *             Pass a token that does not match ^[A-Za-z0-9#._/-]+$ as @. A `close-ask:` line names
+ *             Pass a token that does not match ^[A-Za-z0-9#._/-]+$ as @. A `contracts:` line names
+ *             the contracts that the call reads before its reference; an intake gets a `branch:`
+ *             line (and a `stop:` line when it stops). A `close-ask:` line names
  *             each open workflow whose branch is merged. A `first-run:` line says that the repo has
  *             no .ai/ folder, so the setup runs before the key. It commits and fetches nothing; a
  *             `records: ask` or `records: stop` line comes only when the records need the person.
@@ -815,6 +817,8 @@ import { rosterOf } from '../lib/roster-edit.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
 import { addRule, adoptRule, endRule, readRules, ruleCandidates, ruleLine } from '../lib/project-rules.mjs';
 import { SAFE_TOKEN, UNSAFE, diskFacts, dispatch, dispatchLine } from '../lib/dispatch.mjs';
+import { contractsFor, contractsLine, talkOpen } from '../lib/contracts.mjs';
+import { branchLine } from '../lib/intake-branch.mjs';
 import { checkDeferrals, deferralLine, shipStops } from '../lib/deferrals.mjs';
 import { OPEN_STATUSES, findingsTable, mergeRun, metricsOf, readLedger, setStatus, updateLedger, verdictOf, writeLedger } from '../lib/findings.mjs';
 import { markBusy, progressLine, progressOf, readProgress, writeDriverOutcome, writeProgress } from '../lib/progress.mjs';
@@ -1012,10 +1016,14 @@ async function runDispatch(pos, opt) {
   // background, so the call does not wait on the network.
   if (!readOnly && layer && (target || readOutbox().length)) flushInBackground(target ? [projectRoot, target] : []);
   r.skillDir = SKILL_DIR;
+  // The contracts that this call reads before its reference (SKILL.md, Role).
+  r.contracts = contractsFor({ key: r.reference === 'reference/route.md' ? null : r.key, references: [r.reference, r.branch?.reference].filter(Boolean), host: opt.host ?? null, talk: talkOpen(r.wfDir) });
   if (opt.json) { out({ ...r, line: dispatchLine(r, safe) }); return 0; }
   const lines = [dispatchLine(r, safe)];
   if (r.reason) lines.push(`reason: ${r.reason}`);
   if (r.firstInput) lines.push(`first-input: ${r.firstInput}`);
+  if (r.branch) lines.push(branchLine(r.branch));
+  lines.push(contractsLine(r.contracts));
   if (r.hostNote) lines.push(`host-note: ${r.hostNote}`);
   if (r.aliasOf) lines.push(`alias-of: ${r.aliasOf}`);
   if (r.nextOf) lines.push(`next-of: ${r.nextOf} → /wf ${r.tokens.join(' ')}${r.nextReason ? ` (${r.nextReason})` : ''}`);
