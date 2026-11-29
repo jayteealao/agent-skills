@@ -40,12 +40,20 @@ const ok = (r) => { assert.equal(r.ok, true, JSON.stringify(r)); return r; };
 const refused = (r, re) => { assert.equal(r.ok, false, JSON.stringify(r)); assert.match(r.error, re); assert.ok(r.fix?.do, 'a refusal names its fix'); return r; };
 
 const PASS = 'node -e "process.exit(0)"';
-const measure = (id, command = PASS) => ({ id, says: `${id} holds.`, kind: 'measure', proof: { command }, source: 'interview' });
+const measure = (id, command = PASS) => ({ id, says: `${id} holds.`, kind: 'measure', proof: { command, judge: 'exit' }, source: 'interview' });
 const behaviour = (id) => ({ id, says: `${id} holds.`, kind: 'behaviour', proof: { surface: 'the command line', evidence: 'the output' }, source: 'interview' });
 
 function approved(root, outcomes, approve = []) {
   ok(o(root, 'contract', 'put', file(root, 'c.json', { source: { kind: 'instruction' }, commands: { tests: PASS, ci: 'none' }, outcomes })));
-  return ok(o(root, 'contract', 'approve', '--words', 'yes, go', ...approve));
+  const a = ok(o(root, 'contract', 'approve', '--words', 'yes, go', ...approve));
+  if (a.path === 'full') ready(root);
+  return a;
+}
+/** The readiness of a full run: it found no effect in reach of an agent. */
+function ready(root) {
+  const r = ok(o(root, 'unit', file(root, 'ready.json', { role: 'readiness', title: 'readiness', serves: [], body: 'Check the machine.' })));
+  ok(o(root, 'dispatch', String(r.unit), '--agent', B, '--task', file(root, 'rt.md', 'the task'), '--host', 'claude'));
+  ok(o(root, 'result', String(r.unit), file(root, 'rr.json', { status: 'done', did: 'checked the machine', effects: [] })));
 }
 /** Add a unit, dispatch it to a host subagent, and record its result. */
 function unit(root, spec, result, agent = B) {
@@ -134,7 +142,10 @@ test('the dispatch refuses: a Fable-class model, a low tier, a judge-only builde
     refused(o(root, 'dispatch', String(v), '--agent', B, '--task', task, '--host', 'claude'), /tier/i);
     ok(d(B));
     refused(d(B), /live agent/);
-    refused(o(root, 'dispatch', String(v), '--agent', A, '--task', task, '--host', 'claude'), /cannot start now/);
+    refused(o(root, 'dispatch', String(v), '--agent', A, '--task', task, '--host', 'claude', '--in-place'), /cannot start now/);
+    // On its own frozen copy, a product validator runs while a builder writes.
+    const fv = ok(o(root, 'dispatch', String(v), '--agent', A, '--task', task, '--host', 'claude'));
+    assert.ok(fv.checkout && existsSync(fv.checkout), JSON.stringify(fv));
     const u2 = ok(o(root, 'unit', file(root, 'u2.json', { role: 'builder', title: 'b2', serves: ['OUT-A-002'], files: ['a.js'] }))).unit;
     refused(o(root, 'dispatch', String(u2), '--agent', B, '--task', task, '--host', 'claude'), /cannot start now/);
     const u3 = ok(o(root, 'unit', file(root, 'u3.json', { role: 'builder', title: 'b3', serves: ['OUT-A-003'], files: ['other/b.js'] }))).unit;
@@ -191,19 +202,27 @@ test('validation: one fail is not a round, two of three decide, and three confir
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test('a code validator cannot pass or fail an outcome, except a breach of a written rule', () => {
+test('a code validator writes findings to the ledger; the standing rules are judged only at the end review', () => {
   const root = makeRoot();
   try {
     approved(root, [behaviour('OUT-A-001'), measure('OUT-A-002'), measure('OUT-A-003')]);
-    const finding = (rule) => ({ key: 'k1', dimension: 'correctness', severity: 'HIGH', file: 'a.js', issue: 'an issue', fix: 'a fix', rule });
-    const r1 = ok(unit(root, { role: 'code-validator', title: 'cv', serves: [] }, { status: 'done', did: 'r', commands: [], findings: [finding(false)] }).r);
-    assert.equal(r1.findings.count, 1);
-    assert.match(r1.findings.command, /findings add/);
-    assert.equal(r1.outcomes.find((x) => x.id === 'OUT-STAND-RULES').state, 'passed');
-    assert.equal(stateOf(root, 'OUT-A-001').state, 'open');
-    const r2 = ok(unit(root, { role: 'code-validator', title: 'cv', serves: [] }, { status: 'done', did: 'r', commands: [], findings: [finding(true)] }).r);
-    assert.equal(r2.outcomes.find((x) => x.id === 'OUT-STAND-RULES').state, 'open', 'a rule breach quotes the rule, so it decides with no second validator');
-    assert.equal(stateOf(root, 'OUT-A-001').state, 'open');
+    const finding = (key, rule, severity = 'HIGH') => ({ key, dimension: 'correctness', severity, file: 'a.js', issue: `issue ${key}`, fix: 'a fix', rule });
+    const r1 = ok(unit(root, { role: 'code-validator', title: 'cv', serves: [] }, { status: 'done', did: 'r', commands: [], findings: [finding('k1', false, 'LOW')] }).r);
+    assert.equal(r1.findings.added.length, 1, 'the script writes the findings itself');
+    assert.equal(r1.findings.other.length, 1, 'a LOW finding with no rule is a known issue');
+    assert.equal(r1.outcomes, undefined, 'a review mid-run judges no outcome');
+    assert.equal(stateOf(root, 'OUT-STAND-RULES').state, 'open');
+    assert.equal(stateOf(root, 'OUT-STAND-RULES').judge, 'end');
+    const r2 = ok(unit(root, { role: 'code-validator', title: 'cv', serves: [] }, { status: 'done', did: 'r', commands: [], findings: [finding('k2', true)] }).r);
+    assert.equal(r2.findings['rule-break'].length, 1);
+    assert.match(r2.next, /Fix only these/);
+    assert.equal(stateOf(root, 'OUT-STAND-RULES').state, 'open', 'a rule break never holds the standing rules before the end review');
+    // A verdict on the standing rules from a product validator is refused.
+    const v = ok(o(root, 'unit', file(root, 'v.json', { role: 'product-validator', title: 'v', serves: ['OUT-A-001'] }))).unit;
+    ok(o(root, 'dispatch', String(v), '--agent', A, '--host', 'claude'));
+    const bad = file(root, 'rv.json', { verdicts: [{ outcome: 'OUT-STAND-RULES', verdict: 'pass', set: 'working', observed: 'x' }] });
+    refused(o(root, 'result', String(v), bad), /end proof/);
+    assert.match(o(root, 'result', String(v), bad, '--check').errors.join(' '), /end proof/, 'the check names the same error and records nothing');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

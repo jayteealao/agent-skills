@@ -10,6 +10,7 @@ The lead writes one JSON file, and `wf_run { "op": "orchestrate contract put" }`
 {
   "source": { "kind": "instruction" },
   "commands": { "tests": "npm test", "rules": "npm run lint", "ci": "" },
+  "budgets": { "paid-api-calls": 200 },
   "outcomes": [
     {
       "id": "OUT-AUTH-001",
@@ -37,6 +38,9 @@ The lead writes one JSON file, and `wf_run { "op": "orchestrate contract put" }`
 | `source` | Where the outcome comes from: the id of an answer of the interview, an acceptance criterion of a work packet, or a carried decision. |
 | `packet` | The key of the work packet, for a contract from a list. |
 | `area` | The area that the approval shows the outcome under. |
+| `prerequisites` | What must be true before any unit can prove the outcome and that no outcome builds (an account, a device, a key). Readiness checks each. |
+| `keep` | A reason to keep an outcome that the lint of `contract put` warns about (see One outcome, one result). |
+| `budgets` | Of the contract: a limit for each costly thing that the units use, by name. A unit reports what it used; `dispatch` refuses a unit when its budget is spent. |
 
 Do not write `state`. An outcome of a list contract keeps `"state": "passed"` only when `take-over` gave it: its work packet is done.
 
@@ -45,7 +49,7 @@ Do not write `state`. An outcome of a list contract keeps `"state": "passed"` on
 | Kind | For | The proof names | Judged by |
 |---|---|---|---|
 | `behaviour` | Something that a user does and sees | `surface`: the screen, the command or the endpoint to drive. `evidence`: what to capture. | The product validator, with the scenarios |
-| `measure` | Something that a command can measure | `command`: one command that exits 0 when the outcome holds. `expect` (optional): a text that its output must contain. | The measure judge, a script |
+| `measure` | Something that a command can measure | `command`: one command. Its judge, one of: `"judge": "exit"` (exit 0 passes), `expect` (a text that the output must contain, with exit 0), or `field` with `bar` (a number that the output prints as `<field>: <n>`, against a bar such as `<= 250` or `>= 0.9`). | The measure judge, a script |
 | `design` | How something looks or feels | `record`: the key of the design record. `screens`: the screens to compare. The match checklist is added by `contract design` when the person approves the design. | The product validator, against the checklist |
 | `artifact` | Work with no product to observe | `deliverable`: the path of the file. `must-answer`: the questions that the file must answer, in the person's words. `sources`: what counts as a source for a claim. | The artifact validator |
 
@@ -53,13 +57,28 @@ Choose the kind by what can prove the outcome. Prefer `measure` when one command
 
 A contract can mix kinds. "Find why the save is slow, then make it under 2 seconds" is one `artifact` outcome and one `measure` outcome, and the second names the first in `needs`.
 
+## One outcome, one result
+
+An outcome proves one result that a person can see or measure. An outcome that joins several surfaces or modes into one fails for one of them, and then each builder and validator works on all of them again. `contract put` warns about:
+
+- a catch-all word (`all`, `every`, `each of`, `any`) in `says`;
+- a list of three or more names (`Windows, macOS and Linux`);
+- more than 8 items to prove;
+- `same as` or `the same` with no list of what is the same.
+
+Split such an outcome, one for each surface or mode, or give `keep` with the reason that it is one result. Three outcomes of earlier runs that should have been split:
+
+- "The library exports the same ABI on every target" — one outcome for each target, each with its own check of the exported symbols.
+- "The app starts on Windows, macOS and Linux with the saved layout" — one outcome for each platform.
+- "Each command of the tool works the same with a config file and with flags" — one outcome for the config file and one for the flags, each with the list of commands.
+
 ## The states
 
 | State | Meaning | Who gives it |
 |---|---|---|
-| `open` | Not proved yet | The start, a confirmed failure, a rewrite, an answer to a held question |
+| `open` | Not proved yet | The start, a confirmed failure, a rewrite, an answer to a held question. A verdict of `unjudged` (the harness, the environment or the plan stopped the validator) leaves it open and is no round. |
 | `passed` | A validator result says pass at the current commit | The script, from a validator result |
-| `held` | A contract question waits for the person | `hold`, or the script after 3 confirmed failed rounds |
+| `held` | A contract question waits for the person | `hold`, or the script after 3 confirmed failed rounds, or at a limit of the run (`limit` raises it) |
 | `unproven` | The work is built, and this machine cannot produce the evidence | `unproven`, with the command and the output of the probe |
 | `dropped` | The person took the outcome out | The person, through a contract change or an answer |
 
@@ -79,9 +98,9 @@ The interview covers what the person said. The standing outcomes cover what the 
 
 | Id | Says | Judged by |
 |---|---|---|
-| `OUT-STAND-TESTS` | The build and the test suite of the repo pass. | The measure judge, with `commands.tests` |
+| `OUT-STAND-TESTS` | The build and the test suite of the repo pass. | The measure judge, with `commands.tests`, by its exit code. A failure that the base commit has already (`baseline`) does not fail it. |
 | `OUT-STAND-CHARTER` | Each charter commitment and each live steer holds in the running product. | The product validator, each milestone |
-| `OUT-STAND-RULES` | The rules of the instruction files of the repo hold, and the design system check passes where the repo has one. | The measure judge, with `commands.rules`; with no command, the code validator: a finding with `"rule": true` fails the outcome |
+| `OUT-STAND-RULES` | The rules of the instruction files of the repo hold, and the design system check passes where the repo has one. | The measure judge, with `commands.rules`; with no command, the end review only: a `code-validator` unit with `"end": true` fails it with each open rule break at MED or higher, and passes it with none. A review before the end judges no outcome. |
 | `OUT-STAND-REST` | The main paths of the product that the contract does not name work as before the run. | The product validator: the first milestone records the paths, and the end proof walks them again |
 | `OUT-STAND-CI` | CI passes on the PR of the run. | The measure judge, after each push |
 

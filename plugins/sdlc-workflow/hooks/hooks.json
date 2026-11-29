@@ -77,6 +77,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/cost-ledger.mjs\"",
             "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/orchestrate-idle.mjs\"",
+            "timeout": 30
           }
         ]
       }

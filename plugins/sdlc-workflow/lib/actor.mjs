@@ -57,6 +57,7 @@ const PERSON_OPS = [
   ['orchestrate contract approve', 'record an approval'], ['orchestrate contract design', 'record an approval'],
   ['orchestrate change approve', 'record an approval'], ['orchestrate change accept', 'record an approval'], ['orchestrate change refuse', 'record an approval'],
   ['orchestrate answer', 'record an entry by the person'], ['orchestrate agents', 'record an entry by the person'],
+  ['orchestrate limit', 'raise a limit of the run'], ['orchestrate live', 'let the run work on a live checkout'], ['orchestrate waive', 'waive a guard of an effect'],
   ['prototype exit', 'end a prototype'],
 ];
 

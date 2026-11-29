@@ -55,8 +55,10 @@ test('the task reaches the agent as a file path, and a terminal name fits the li
 test('launch under hc: a background terminal with the label of the run that outlives the lead', () => {
   const calls = [];
   const run = (program, args) => { calls.push([program, ...args]); return okJson({ address: 't9', name: 'demo-builder-1', state: 'live' }); };
-  const r = launch({ hc: true, slug: 'demo', role: 'builder', n: 1, cwd: 'C:/r', program: 'codex', model: 'gpt-6.1-sol', effort: 'high', taskFile: 'C:/r/task-1.md' }, { run });
+  const r = launch({ hc: true, slug: 'demo', role: 'builder', n: 1, cwd: 'C:/r', program: 'codex', model: 'gpt-6.1-sol', effort: 'high', taskFile: 'C:/r/task-1.md' }, { run, trusts: () => true });
   assert.deepEqual(r, { launch: 'hc', terminal: 'demo-builder-1', address: 't9' });
+  const untrusted = launch({ hc: true, slug: 'demo', role: 'builder', n: 1, cwd: 'C:/r', program: 'codex', model: 'm', taskFile: 'C:/r/task-1.md' }, { run, trusts: () => false });
+  assert.match(untrusted['start-dialog'], /trust/, 'a folder that Codex does not trust yet warns of its dialog');
   const [cmd] = calls;
   assert.deepEqual(cmd.slice(0, 4), ['hc', 'run', '--bg', '--json']);
   assert.ok(cmd.includes('--outlive-parent'));
@@ -129,7 +131,12 @@ test('one checkout: builders with meeting files wait, and builders and validator
   assert.match(startBlock([running('builder', ['src/a.js'])], { n: 2, role: 'builder', files: ['src/a.js'] }), /files meet/);
   assert.match(startBlock([running('builder', ['src/a.js'])], { n: 2, role: 'builder', files: [] }), /names no files/);
   assert.match(startBlock([running('builder', ['src/a.js'])], { n: 2, role: 'product-validator', files: [] }), /no builder writes/);
-  assert.match(startBlock([running('code-validator', [])], { n: 2, role: 'builder', files: ['x'] }), /while a validator runs/);
+  assert.equal(startBlock([running('builder', ['src/a.js'])], { n: 2, role: 'product-validator', files: [] }, { frozen: true }), null, 'a validator on its own frozen copy runs while a builder writes');
+  assert.match(startBlock([running('product-validator', [])], { n: 2, role: 'builder', files: ['x'] }), /runs in the checkout/);
+  assert.equal(startBlock([{ ...running('product-validator', []), checkout: 'C:/f/v2' }], { n: 2, role: 'builder', files: ['x'] }), null, 'a frozen validator does not hold a builder');
+  assert.equal(startBlock([running('code-validator', [])], { n: 2, role: 'builder', files: ['x'] }), null, 'a code review reads commits: it does not hold a builder');
+  assert.match(startBlock([running('builder', ['a']), running('builder', ['b'], 2), running('builder', ['c'], 3)], { n: 4, role: 'builder', files: ['d'] }), /builders/i, 'at most three builders at once');
+  assert.match(startBlock([{ ...running('product-validator', []), resources: ['emulator:a'] }], { n: 2, role: 'artifact-validator', files: [], resources: ['emulator:a'] }), /emulator:a/, 'a resource at its max holds the next unit');
   assert.equal(startBlock([running('product-validator', [])], { n: 2, role: 'artifact-validator', files: [] }), null, 'validators can run together');
   assert.equal(startBlock([running('builder', ['a'])], { n: 2, role: 'scenario', files: [] }), null, 'the scenario agent writes outside the repo');
 });

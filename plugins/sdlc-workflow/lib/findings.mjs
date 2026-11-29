@@ -153,6 +153,7 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
       if (f.issue) old.issue = f.issue;
       if (f.evidence) old.evidence = f.evidence;
       if (typeof f.rule === 'string' && f.rule.trim()) old.rule = f.rule.trim();
+      if (typeof f.outcome === 'string' && f.outcome.trim()) old.outcome = f.outcome.trim();
       if (f.preExisting != null) old['pre-existing'] = Boolean(f.preExisting);
       if (f.changesAcceptance) old['changes-acceptance'] = true;
       if (f.refuted && old.status === 'open') { old.status = 'refuted'; old.reason = f.refuted; old['resolved-at'] = now; }
@@ -190,6 +191,8 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
       ...(f.changesAcceptance ? { 'changes-acceptance': true } : {}),
       ...(f.needsRuntimeEvidence ? { 'needs-runtime-evidence': f.needsRuntimeEvidence } : {}),
       ...(typeof f.rule === 'string' && f.rule.trim() ? { rule: f.rule.trim() } : {}),
+      // The outcome of the contract that the finding shows failing, when a review names one.
+      ...(typeof f.outcome === 'string' && f.outcome.trim() ? { outcome: f.outcome.trim() } : {}),
       status: f.refuted ? 'refuted' : 'open',
       reason: f.refuted ?? null,
       'surfaced-at': now,

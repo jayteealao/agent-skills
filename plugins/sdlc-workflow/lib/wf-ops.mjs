@@ -1,7 +1,7 @@
 // The record and decision operations that the CLI (scripts/wf.mjs) and the library
 // (lib/wf-api.mjs) share. Each one returns data and prints nothing, so both doors keep the
 // same rules: the record names, the enum check of the schema, and the settle of a question.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,8 @@ import { rosterOf } from './roster-edit.mjs';
 import { rosterLimitProblems, rosterMoveProblems, syncRosterCopies } from './roster.mjs';
 import { verifyResultProblems } from './verify-gate.mjs';
 import { STANDING_RULE_BY, refuseUncoveredStanding } from './standing.mjs';
+import { steerTouchesBar } from './orchestrate.mjs';
+import { parse as parseYaml } from './yaml.mjs';
 
 const SCHEMA_FILE = fileURLToPath(new URL('../schemas/frontmatter.schema.json', import.meta.url));
 
@@ -292,11 +294,44 @@ export function checkDecideAll(dir, list, defaults = {}, { root = null } = {}) {
     refuseNoteToDoneSlice(dir, { ...a, kind: a.kind ?? defaults.kind ?? undefined });
     refuseStageAnswerToHeld(dir, { key: a.key, kind: a.kind ?? defaults.kind, by: a.by ?? defaults.by });
     refuseUncoveredStandingEntry(dir, { key: a.key, answer: a.answer, by: a.by ?? defaults.by }, root);
+    refuseDelegateOverPerson(dir, { key: a.key, answer: a.answer, by: a.by ?? defaults.by, kind: a.kind ?? defaults.kind });
     appendEntry(copy, decideInput(a, defaults), { root });
   }
 }
 
+/** The contract of an orchestrate run of this workflow, or null. */
+function orchestrateContract(dir) {
+  const file = join(dir, 'orchestrate', 'contract.yaml');
+  if (!existsSync(file)) return null;
+  try { return parseYaml(readFileSync(file, 'utf8')) ?? null; } catch { return null; }
+}
+
+/**
+ * In an orchestrate run, a choice of the lead never overrides the person: a delegate entry with
+ * the key of a live steer is refused, and so is one that moves the bar of a measure outcome.
+ */
+export function refuseDelegateOverPerson(dir, { key, answer, by, kind }) {
+  if (by !== 'delegate' || kind === 'steer') return;
+  const contract = orchestrateContract(dir);
+  if (!contract) return;
+  const steer = liveDecisions(readDecisions(dir)).find((e) => e.kind === 'steer' && e.key === key);
+  if (steer) throw refuse(`decide add: ${key} is a live steer of the person, and a delegate choice does not override it`, agentFix('Follow the steer. When it cannot hold, hold a question for the person with decide hold.'));
+  const bar = steerTouchesBar(contract, answer);
+  if (bar) throw refuse(`decide add: the answer moves the bar of ${bar}, which is the person's`, agentFix('Keep the bar of the contract. A new bar is a contract change: propose it with orchestrate change propose, and the person approves it.'));
+}
+
+/** The live entry that a call would write again word for word: the same key, answer and author. */
+function sameLiveEntry(dir, a, by) {
+  try {
+    return liveDecisions(readDecisions(dir)).find((e) => e.key === a.key && String(e.answer ?? '') === String(a.answer ?? '') && (e.by ?? null) === (a.by ?? by ?? null) && (!a.kind || e.kind === a.kind)) ?? null;
+  } catch { return null; }
+}
+
 export function decideAdd(dir, a, { by = null, stage = null, kind = null, cls = null, root = null } = {}) {
+  // A call that repeats a live entry writes nothing: a retry after a lost reply is safe.
+  const again = a.key ? sameLiveEntry(dir, a, by) : null;
+  if (again) return { entry: again, superseded: [], marked: [], settled: false, already: true };
+  refuseDelegateOverPerson(dir, { key: a.key, answer: a.answer, by: a.by ?? by, kind: a.kind ?? kind });
   refuseNoteToDoneSlice(dir, { ...a, kind: a.kind ?? kind ?? undefined });
   refuseStageAnswerToHeld(dir, { key: a.key, kind: a.kind ?? kind, by: a.by ?? by });
   refuseUncoveredStandingEntry(dir, { key: a.key, answer: a.answer, by: a.by ?? by, questionClass: a.questionClass }, root);

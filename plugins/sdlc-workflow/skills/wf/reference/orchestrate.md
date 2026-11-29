@@ -91,52 +91,74 @@ A small contract (`path: light`) has no hidden scenarios and no milestones.
 # Step 6 — The full path: holdout, readiness, milestones
 
 1. **The holdout.** Run `<o> holdout <root> <slug> init`. Add one unit of role `scenario`, and dispatch it with the scenario task of [orchestrate/_tasks.md](orchestrate/_tasks.md). The scenario agent runs before any builder. It writes a working set and a reserve set of scenarios, outside the repo. You never read a scenario, except to rule on one (Step 7).
-2. **Readiness.** Add one unit of role `readiness`, and dispatch it. It checks that each outcome can be proved on this machine, and lists the start states that the scenarios need, by name.
+2. **Readiness.** Add one unit of role `readiness`, and dispatch it. It checks that each outcome can be proved on this machine, and lists the start states that the scenarios need, by name. Its result also names:
+   - `resources`: each shared thing with how many units may use it at once (`emulator:<name>`, `device:<serial>`, `gradle`, `browser`, `port:<n>`, `quota:<name>`); `dispatch` holds a unit whose resource is at its max;
+   - `effects`: each thing in reach of an agent that it must not touch (a live product of the person, a real account, a shared service), with its guard and a probe command. `result` runs each probe. No builder or validator starts until each probe passes, or until the person waives the effect: `<o> waive <root> <slug> --effect "<effect>" --words "<the person's words>"`;
+   - `setup`: the commands that make a fresh checkout ready (an install, a generated file), which each frozen copy of a validator runs;
+   - `capabilities`: what each agent program can do here (write to `.git`, reach the network, run a device), so that `dispatch` refuses a unit that needs what its agent lacks.
+3. **Baseline.** Run `<o> baseline <root> <slug>` once, before any builder. It runs each measure command on the base commit and keeps what fails there already. A later check that fails only on those items passes, since the run does not fix old failures. An outcome that passes on the base commit already proves nothing: rewrite it with a contract change, or say that it keeps a behaviour.
+4. **A live product.** When the person's product runs from the root (a server, an installed app that the person uses), the builders work in a second checkout: `<o> live <root> <slug> --checkout <path> --words "<the person's words>"`. The checkout is a worktree of the same repo.
    - A gap that the run can close becomes a harness unit of the first milestone (`"harness": true`): the means to boot and observe the product, and one script for each start state that creates it and resets it.
    - A gap that the run cannot close (a physical device, a paid service, a missing credential) is kept with its probe. After the work of the outcome is built, run `<o> unproven <root> <slug> <id> --command "<the probe>" --output "<the tail of its output>" --why "<why>"`. An unproven outcome is never shown as passed.
-3. **Milestones.** Group the outcomes into milestones by `needs`: a milestone is a group of outcomes that can be proved together. Write `{ "milestones": [{ "key", "title", "outcomes": [...] }] }` and run `<o> milestones <root> <slug> <file>`. Each outcome that is not standing is in one milestone.
-4. Write the units of the first milestone only. Write the units of a later milestone when that milestone starts, so that the units use what the code is by then.
+5. **Milestones.** Group the outcomes into milestones by `needs`: a milestone is a group of outcomes that can be proved together. Write `{ "milestones": [{ "key", "title", "outcomes": [...], "units": <the builder units that you expect> }] }` and run `<o> milestones <root> <slug> <file>`. Each outcome that is not standing is in one milestone. The script writes `03-slice.md` from it.
+6. Write the units of the first milestone only. Write the units of a later milestone when that milestone starts, so that the units use what the code is by then.
 
 # Step 7 — Build, validate, fix
 
 For each milestone, in order:
 
-1. **Build.** Add one unit for each piece of work (`<o> unit`), and dispatch one builder for each unit. A unit names the outcomes that it serves and the files that it changes. Builders run in series by default. Two builders run at once only when their file sets do not meet: the script refuses the dispatch otherwise. Record the reason that a milestone runs in parallel as a delegate decision.
+1. **Build.** Add one unit for each piece of work (`<o> unit`), and dispatch one builder for each unit. A unit names the outcomes that it serves and the files that it changes. Up to three builders run at once when their file sets do not meet: the script refuses the dispatch otherwise. A change of at most 3 files and 40 lines that serves no outcome alone (a rename, a version bump, a config line) is a `chore` unit, on any tier. A unit of a later milestone is refused while an earlier milestone has built work that no validator has judged, unless you give `--reason`.
 2. **Validate.** When the last builder of the milestone has ended, validate:
-   - `<o> measure <root> <slug>` for the measure outcomes. Run it when no builder writes.
-   - One unit of role `product-validator` for the `behaviour` and `design` outcomes of the milestone, with the working set of scenarios. It also runs each outcome that passed in an earlier milestone again.
+   - `<o> measure <root> <slug>` for the measure outcomes. It refuses while a builder writes; with `--wait-idle` it starts as a job that waits for the builders to end. A measure that ran longer than 8 minutes before starts as a job by itself: wait with talk wait. When no test ran, the outcome is `unjudged`, never a pass.
+   - One unit of role `product-validator` for the `behaviour` and `design` outcomes of the milestone, with the working set of scenarios. It also runs each outcome that passed in an earlier milestone again. It runs on its own frozen copy of the commit (`.scratch/orchestrate/<slug>/v<n>`), so builders go on while it runs; `--in-place` runs it in the checkout instead, and then no builder starts until it ends.
    - One unit of role `artifact-validator` for each `artifact` outcome.
-   - One unit of role `code-validator` for the diff of the milestone. Its findings go into the findings ledger with the command that `result` prints. It cannot pass or fail an outcome, except a breach of a written project rule.
+   - One unit of role `code-validator` for the commits of the milestone. It reads commits and holds no builder, so a judge-only model may do it. `result` writes its findings into the findings ledger, each with its class: a `rule-break` (a written rule broken, at MED or higher), an `outcome-fail` (it names an outcome that the code fails), or `other`. A code review judges no outcome.
+   - A `measure-runner` unit runs a measure that needs a device or a long setup, and reports its numbers; the script judges them against the bar of the outcome.
 
-   Validators with no shared resource run in parallel. Validators that need the same emulator, device, port or database run one after the other.
+   Validators with no shared resource run in parallel. Validators that need the same resource run one after the other: the script holds the second.
 3. **Read the results.** `<o> result` prints the state of each outcome that a validator judged.
    - `need` says that a failure is not confirmed yet: dispatch one more fresh validator for that outcome. Two of three runs decide. A failure counts as a round only when it is confirmed.
+   - `unjudged` says that the validator could not judge (the harness, the environment, or the plan stopped it), with `why`. It is not a round. Remove the cause, then validate again.
+   - Never edit a result file. A result with errors is refused with each error: send the errors to the agent and ask it to correct its file and run `<o> result <root> <slug> <n> <file> --check`, which checks the file and records nothing.
    - A failed scenario that asks for something that the contract does not say, or that the contract contradicts, is a wrong scenario. Read that one scenario, and when it is wrong, run `<o> scenario-wrong <root> <slug> <id> --reason "<what it asked>"`. The scenario agent rewrites it, and the round does not count. Never put the text of a scenario into a task of a builder.
-4. **Fix.** For each outcome with a confirmed failure, and each finding that is worth a fix, add one fix unit (`"fix-of": <the unit>`). Write its task from the outcome and from what the validator observed, in general words. A validator never fixes, and a builder never decides that a fix worked. Then validate the milestone again.
-5. **Three rounds.** After 3 confirmed failed rounds, the script holds the outcome as a contract question. Go on with each outcome that does not depend on it (Stops, below).
+4. **Fix.** For each outcome with a confirmed failure, and each `rule-break` and `outcome-fail` finding, add one fix unit (`"fix-of": <the unit>`, and `"findings": [ids]` for a fix of a review). Write its task from the outcome and from what the validator observed, in general words. A validator never fixes, and a builder never decides that a fix worked. Then validate the milestone again. A finding of class `other` stays open as a known issue: a fix unit for it needs `--reason`, which is recorded as a delegate decision. The evidence page lists the known issues.
+5. **Limits.** The script counts the work on each outcome and milestone:
+   - 3 confirmed failed rounds of an outcome hold it as a contract question;
+   - 6 builder units for one outcome since its last pass, 3 times the `units` of a milestone, 2 code reviews of one milestone, or 2 end reviews: `unit` refuses the next unit and prints the `hold` call (with `--at-limit`) that asks the person.
+
+   The person raises a limit: `<o> limit <root> <slug> <outcome id | milestone key | end-reviews> --words "<the person's words>" [--units n] [--reviews n] [--budget name=n]`. Go on with each outcome that does not depend on the held one (Stops, below). `<o> outcome <root> <slug> <id>` shows one outcome: its proof, its rounds, its last verdicts and its units.
 
 # Step 8 — The end
 
-1. **End proof.** When each milestone has passed, dispatch one fresh `product-validator` with the reserve set. It runs each reserve scenario and each outcome again on the final build. Run `<o> measure` again. An outcome that fails here goes back to Step 7, and the scenario agent writes a new reserve scenario for it. `<o> state` lists what is not proved at the current commit in `passed-at-an-older-commit` and `no-reserve-pass`.
+1. **End proof.** When each milestone has passed, dispatch one fresh `product-validator` with the reserve set. It runs each reserve scenario and each outcome again on the final build. Run `<o> measure` again. Then add one `code-validator` unit with `"end": true`, for the whole run: it is the only judge of `OUT-STAND-RULES`, which fails with each open `rule-break` finding and passes with none. After a fail, add one fix unit for those findings and one more end review of the fix commits only. An outcome that fails here goes back to Step 7, and the scenario agent writes a new reserve scenario for it. `<o> state` lists what is not proved at the current commit in `passed-at-an-older-commit` and `no-reserve-pass`.
 2. **Push and CI.** Push the branch, and open the PR of the run as a draft with `gh pr create --draft`. Then run `<o> measure <root> <slug> OUT-STAND-CI`: it watches CI to its end. The watch can take longer than one shell call: start it as a job (`<wf> talk job "<root>" <slug> --as session --name ci -- "<the measure command>"`) and wait with `<wf> talk wait "<root>" <slug> --as session --job <id>` ([_talk.md](_talk.md)). Do the same for any `measure` whose commands take more than 8 minutes. Each CI failure is fix work, and the run is not done while CI fails.
 3. **Helpers.** Run `<o> helpers <root> <slug>`. On `ok: false`, end each helper that it names, and count the unit of its parent as failed.
-4. **Evidence.** Run `<o> evidence <root> <slug>`. It writes the evidence page. Open the page for the person where the host can open a file, and give its path.
+4. **Evidence.** Run `<o> evidence <root> <slug>`. It writes the evidence page and `known-issues.md`, scrubs each text file of the evidence folder, and removes the task files of the ended units. The page says when every validator came from one vendor, when an outcome passed only on a stand-in for the real surface, and which commits no unit recorded. Open the page for the person where the host can open a file, and give its path.
 5. **Reversal.** Write the choices of the run with the largest effect in chat as a numbered list (`choices` of the `evidence` result), and ask one question: "Reverse any of these?", per "Delegate mode" of [yolo/_questions.md](yolo/_questions.md). A reversal is fix work: go back to Step 7, then prove the end again.
 6. **Hand back.** End with the summary block of the dispatcher (SKILL.md Step 4). The narrative gives, in plain words: how many outcomes passed; each `unproven` outcome with what the person must check; each `artifact` outcome as "judged, not observed"; each held question; each flaky outcome; the path of the evidence page; the PR. The next step is `/wf ship <slug>`.
 
 # Dispatch
 
-One unit is one agent. For each unit:
+One unit is one agent. The script writes each task file; you write only its body.
 
-1. Add it: `<o> unit <root> <slug> <file>` with `{ "role", "title", "milestone", "serves": [ids], "files": [paths], "fix-of"?, "harness"?, "issue"? }` (`issue`: the talk id of a placed issue, see Issues). The command prints the number of the unit, and the paths of its task file and its result file.
-2. Pick an agent among the agents that the person allowed (Step 0.5): `<o> roster <root> <slug> --host <your host>` lists each agent that this machine can run, with its tier, and each role with the lowest tier that may do it ([orchestrate/_runner.md](orchestrate/_runner.md)). Record the pick and its reason once for each role, with `<wf> decide add --by delegate`.
-3. Write the task to the task file, from the template of the role in [orchestrate/_tasks.md](orchestrate/_tasks.md). The task carries each rule that the agent needs.
-4. Run `<o> dispatch <root> <slug> <n> --agent <roster id> --task <task file> --host <your host>`.
-   - `launch: host-subagent`: start the subagent of your host that `do` describes. When it returns, run the `then` command.
+1. Pick an agent among the agents that the person allowed (Step 0.5): `<o> roster <root> <slug> --host <your host>` lists each agent that this machine can run, with its tier, and each role with the lowest tier that may do it ([orchestrate/_runner.md](orchestrate/_runner.md)). Record the pick and its reason once for each role, with `<wf> decide add --by delegate`.
+2. Add the unit and start it in one call: `<o> unit <root> <slug> <file> --dispatch --agent <roster id> --host <your host>`, with `{ "role", "title", "milestone", "serves": [ids], "files": [paths], "body", "fix-of"?, "findings"?, "harness"?, "issue"?, "needs"?, "resources"?, "end"? }` (`issue`: the talk id of a placed issue, see Issues). `body` is what the agent does, in general words, for its role ([orchestrate/_tasks.md](orchestrate/_tasks.md) says what each role's body holds); the script adds the rest of the task: the outcomes with their proof, the files, the rules and steers, the git rules, the check of the result and the trailer. `--dry-run` prints the task and stores nothing. Without `--dispatch`, run `<o> dispatch <root> <slug> <n> --agent <id> --host <host>` later.
+   - `launch: host-subagent`: start the subagent of your host that `do` describes, in the background. Then run the first `then` call (`started`, with the id that the host gives the subagent), and do other work. An interim notice of the subagent is not its end: do not answer it. On its end notice, run `<o> wait <root> <slug> <n>` once.
    - `launch: hc`: the agent works in a terminal that outlives your session. Do other work that does not depend on it. Then run `<o> wait <root> <slug> <n>`, and follow what it says. A `working` status is a check-in, not a failure: wait again. Never sleep and poll.
    - `launch: direct`: the machine has no `hc`. The command returns when the agent ends, which can be hours: start the dispatch as a job (`<wf> talk job ... --as session --max-min 240 -- "<the dispatch command>"`) and wait with `talk wait --job`, never as one shell call.
-5. Record the result: `<o> result <root> <slug> <n> <result file>`. Trust the result file, not what the agent says in chat or on its screen. With no result file, run `result` with no file: the unit failed.
-6. A fix unit can go to the builder that did the first unit, with its context kept: add `--continue <the first unit>` to the dispatch. A validator always gets a fresh agent.
+3. Record the result: `<o> result <root> <slug> <n> <result file>`. Trust the result file, not what the agent says in chat or on its screen. With no result file, run `result` with no file: the unit failed.
+   - A builder that stopped (`status: blocked`) is `stopped`, not failed: its commits stay. When it stopped at a file outside its list, widen the list with `<o> unit amend <root> <slug> <n> --files <paths> --reason "<why>"` and continue it; else add a new unit for what is left. A planned unit that is no longer needed goes with `<o> unit drop <root> <slug> <n> --reason "<why>"`.
+   - A builder that left its change uncommitted: `result` commits the files that it listed, by path, and refuses when one of them is in the files of another running builder or was changed already when the unit started. `outside` lists the paths that it changed outside its files.
+4. A fix unit can go to the builder that did the first unit, with its context kept: add `--continue <the first unit>` to the dispatch. A validator always gets a fresh agent.
+5. **A host subagent that ends on an API or network error** is resumed once on the same agent with SendMessage ("Check your files first, then go on with your task."), and recorded with `<o> resumed <root> <slug> <n>`. A unit whose agent is gone (a lost session, a restart) is closed with `<o> recover <root> <slug> <n>`: it records the result file when there is one, and fails the unit when there is none.
+
+**After a compaction**, read `<o> state <root> <slug> --brief` first: under 2 KB, with the milestones, the running units with their age, the held questions, the budgets, the commits that no unit recorded, the pressure of the machine, and `next`. Read the full `state` only for what the brief does not say.
+
+**Chat.** Write one line for each event that the person needs: a milestone passed, a question held, a stop. Not one line for each unit.
+
+**The pressure of the machine.** `state --brief` gives the memory in use and the Gradle, Kotlin and emulator processes. At 90% or more, dispatch no heavy unit. `<o> reap <root> <slug>` stops the idle Gradle daemons of the checkout and ends the terminals of ended units of this run, nothing else. When the person needs the machine, `<o> pause <root> <slug> --reason "<why>"` stops each dispatch and lists the live agents; `<o> resume <root> <slug>` goes on.
+
+**Never write a tracked file yourself.** A commit on the run branch that no unit recorded shows in `unrecorded` of `result` and `state`: tell the person.
 
 A blocked agent, a usage limit, and the end of a terminal are in [orchestrate/_runner.md](orchestrate/_runner.md).
 
@@ -163,22 +185,23 @@ An issue outside the confirmed scope is always a question to the person.
 - **When nothing else is left,** ask the person each held question with the host question tool, at most four in one call. Where the host can notify the person, notify first. Then wait: the wait has no limit. Record the answer: `<o> answer <root> <slug> <id> --words "<the person's words>"`, with `--drop` when the person drops the outcome. An answer that changes what the outcome says is a contract change ([orchestrate/_changes.md](orchestrate/_changes.md)).
 - **A steer reaches the run.** Read `<wf> decide list <root> <slug> --kind steer --rules` before each milestone, and put the rules of the project and the live steers into each task. A veto outranks a build choice.
 - **Hard stops with no question:** git refuses a switch or a commit; `<o> helpers` fails; a BLOCKER of the code validator about security or data loss that a builder could not fix in two tries. The last one fails no outcome: stop before you mark the draft PR ready, and put the finding first in the hand-back.
-- **No budget stop.** The run has no cost limit and no time limit.
+- **Budgets.** A contract may set `budgets` (`{ "<name>": <n> }`, such as paid API calls or device minutes). A unit reports what it used in `used`; `dispatch` refuses a unit whose budget is spent, and the person raises it with `<o> limit ... --budget <name>=<n>`. The run has no time limit.
+- **An idle lead.** When no unit runs and nothing is planned, and the run is neither finished nor waiting for the person, `state` gives `idle-since`. Where the host runs the Stop hooks of the plugin, a hook blocks the end of the lead's turn once for each idle period and names `next`.
 
 # Records
 
 An orchestrate run is one normal workflow. Write each record as a stage does, per [_records.md](_records.md): get the template with `<wf> stamp <type> --slug <slug>`, write the draft, and run `<wf> record put <root> <slug>`. Never write a record file.
 
-| Record | When | Content |
+| Record | When | Who writes it |
 |---|---|---|
-| `00-index.md` | Before the first `contract put` | `workflow-type: feature`, `branch-strategy: dedicated`, the branch of the run, `review-scope: slug-wide`, and `driver: orchestrate`. Keep `current-stage` and `progress` true as the run goes, with `<wf> record set`. |
-| `01-intake.md` | With the index | The instruction and the answers of the interview. |
-| `02-shape.md` | At the approval | The acceptance criteria: one for each outcome, with the id of the outcome. |
-| `03-slice.md` | With the milestones | One roster entry for each milestone. On the light path, one entry. |
-| `04-plan-<milestone>.md` | When the milestone starts | The units of the milestone. |
-| `05-implement-<milestone>.md` | When its builders have ended | What was built, from the result of each builder, with the commits. |
-| `06-verify-<milestone>.md` | When it has passed | The result for each outcome, with its evidence. An `unproven` outcome is a runtime-evidence deferral: run the `record set` command that `unproven` prints, so that ship waits for the person. |
-| `07-review.md` | At the end | The verdict and the findings of the code validators, from the findings ledger. |
+| `00-index.md` | Before the first `contract put` | You: `workflow-type: feature`, `branch-strategy: dedicated`, the branch of the run, `review-scope: slug-wide`, and `driver: orchestrate`. Keep `current-stage` and `progress` true as the run goes, with `<wf> record set`. |
+| `01-intake.md` | With the index | You: the instruction and the answers of the interview. |
+| `02-shape.md` | At the approval | You: the acceptance criteria, one for each outcome, with the id of the outcome. |
+| `03-slice.md` | With the milestones | The script, from `milestones`. |
+| `04-plan-<milestone>.md` | As its units are added | The script, from `unit`. |
+| `05-implement-<milestone>.md` | When its builders have ended | The script, from the builders' results and commits. |
+| `06-verify-<milestone>.md` | When it has passed | The script, from the verdicts. An `unproven` outcome is a runtime-evidence deferral: run the `record set` command that `unproven` prints, so that ship waits for the person. |
+| `07-review.md` | At the end | You: the verdict and the findings of the code validators, from the findings ledger, and the known issues. |
 
 The contract and the state of the run are in `<wf-dir>/orchestrate/`: `contract.yaml` and `run.yaml`. Only `<o>` writes them. The evidence page is `<wf-dir>/orchestrate/evidence.html`, and the screens are in `<wf-dir>/orchestrate/evidence/`. A clip or another large file stays in `<root>/.ai/run/<slug>/`, and the page links to it. Before a log goes into the evidence folder, run `<o> scrub <root> <slug> <file>`: it removes each secret.
 

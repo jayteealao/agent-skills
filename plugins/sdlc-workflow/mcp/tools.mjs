@@ -38,6 +38,11 @@ export const INLINE = {
   'board add': [['entries', 'file', 'json']],
   'board apply': [['change', 'file', 'json']],
   'board prose': [['content', 'file', 'md']],
+  // The orchestrate files that the lead writes: never a result, which only its agent writes.
+  'orchestrate unit': [['unit', 'file', 'json']],
+  'orchestrate contract put': [['contract', 'file', 'json']],
+  'orchestrate milestones': [['milestones', 'file', 'json']],
+  'orchestrate change propose': [['changes', 'file', 'json']],
 };
 const RECORD_NAME = /^[0-9][0-9a-z]*-[a-z0-9][a-z0-9.-]*$/i;
 

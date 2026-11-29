@@ -61,6 +61,12 @@ const file = (root, name, value) => {
 const o = (root, cmd, ...rest) => (['contract', 'change'].includes(cmd) ? run([cmd, rest[0], root, S, ...rest.slice(1)]) : run([cmd, root, S, ...rest]));
 const ok = (r) => { assert.equal(r.ok, true, JSON.stringify(r)); return r; };
 const refused = (r, re) => { assert.equal(r.ok, false, JSON.stringify(r)); assert.match(r.error, re); return r; };
+/** The readiness of a full run: it found no effect in reach of an agent. */
+function ready(root) {
+  const r = ok(o(root, 'unit', file(root, 'ready.json', { role: 'readiness', title: 'readiness', serves: [], body: 'Check the machine.' })));
+  ok(o(root, 'dispatch', String(r.unit), '--agent', B, '--task', file(root, 'rt.md', 'the task'), '--host', 'claude'));
+  ok(o(root, 'result', String(r.unit), file(root, 'rr.json', { status: 'done', did: 'checked the machine', effects: [] })));
+}
 const packetState = (dir, key) => safeParseFrontmatter(readFileSync(path.join(dir, 'work', `${key}.md`), 'utf8')).data.state;
 
 test('take-over: outcomes from the acceptance criteria, an owner mark, and the walk refuses the list', () => {
@@ -91,9 +97,10 @@ test('hand-back: refused while a work packet is started, then the walk accepts t
   const { root, dir } = makeRoot();
   try {
     const t = ok(o(root, 'take-over', SRC));
-    const outcomes = t.outcomes.map((x) => ({ ...x, kind: 'measure', proof: { command: PASS } }));
+    const outcomes = t.outcomes.map((x) => ({ ...x, kind: 'measure', proof: { command: PASS, judge: 'exit' } }));
     ok(o(root, 'contract', 'put', file(root, 'c.json', { source: t.source, commands: { tests: PASS, ci: 'none' }, outcomes })));
     ok(o(root, 'contract', 'approve', '--words', 'yes'));
+    ready(root);
     refused(o(root, 'hand-back', 'finish'), /no hand-back is in progress/);
 
     const u = ok(o(root, 'unit', file(root, 'u.json', { role: 'builder', title: 'build A', serves: ['OUT-PART-A-001', 'OUT-PART-A-002'], files: ['a.js'] }))).unit;
@@ -127,10 +134,11 @@ test('a list that changed shows in state until the person approves the contract 
   const { root, dir } = makeRoot();
   try {
     const t = ok(o(root, 'take-over', SRC));
-    const outcomes = t.outcomes.map((x) => ({ ...x, kind: 'measure', proof: { command: PASS } }));
+    const outcomes = t.outcomes.map((x) => ({ ...x, kind: 'measure', proof: { command: PASS, judge: 'exit' } }));
     refused(o(root, 'contract', 'put', file(root, 'c.json', { source: t.source, commands: { tests: PASS, ci: 'none' }, outcomes: outcomes.map((x) => ({ ...x, state: 'passed' })) })), /passed only when/);
     ok(o(root, 'contract', 'put', file(root, 'c.json', { source: t.source, commands: { tests: PASS, ci: 'none' }, outcomes })));
     ok(o(root, 'contract', 'approve', '--words', 'yes'));
+    ready(root);
     assert.equal(o(root, 'state')['source-changed'], undefined);
 
     const b = board();
@@ -142,7 +150,7 @@ test('a list that changed shows in state until the person approves the contract 
     assert.equal(changed.to, 2);
     assert.match(changed.changes, /work\/changes\.md$/);
 
-    const add = { kind: 'add', outcome: { id: 'OUT-PART-C-001', says: 'C runs.', kind: 'measure', proof: { command: PASS }, packet: 'part-c', source: 'part-c.md#AC-1' } };
+    const add = { kind: 'add', outcome: { id: 'OUT-PART-C-001', says: 'C runs.', kind: 'measure', proof: { command: PASS, judge: 'exit' }, packet: 'part-c', source: 'part-c.md#AC-1' } };
     ok(o(root, 'change', 'propose', file(root, 'ch.json', { 'list-revision': 2, changes: [add] }), '--why', 'the brainstorm added a work packet'));
     assert.ok(o(root, 'state')['source-changed'], 'the run still shows the change until the person answers');
     ok(o(root, 'change', 'approve', '--words', 'yes'));

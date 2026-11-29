@@ -27,8 +27,11 @@ A tier is a capability level, not a model name.
 | `design` | A | |
 | `builder-hard` | A | A unit that the lead marks hard. Never a model that only judges |
 | `builder`, `author` | B | |
-| `code-validator` | B | |
+| `code-validator` | B | Reads commits and judges no outcome, so a model that only judges may do it |
 | `readiness` | B | |
+| `measure-runner` | B | Runs a measure on a device or with a long setup and reports its numbers; the script judges them |
+| `investigate`, `study` | B | Read-only; a model that only judges may do them |
+| `chore` | B | At most 3 files and 40 lines |
 
 - A role may take a higher tier, never a lower one.
 - **Another vendor for a validator is preferred, not required.** A model is lenient to its own output. With one vendor only, the run still starts, and the hand-back says so.
@@ -43,6 +46,8 @@ A tier is a capability level, not a model name.
 | `host-subagent` | A subagent of the lead's own host, on the model that `alias` names | The lead, with the subagent tool of its host |
 | `hc` | An agent program in a terminal of `hc` | `wf_job { "op": "orchestrate dispatch" }` (CLI: `orchestrate.mjs dispatch`) |
 | `direct` | An agent program, run once, when the machine has no `hc` | `wf_job { "op": "orchestrate dispatch" }` (CLI: `orchestrate.mjs dispatch`); the command returns when the agent ends |
+
+An agent program that is not on PATH is still found in its install folder (the packages folder of its program, the global bin of npm), and the entry carries its `bin`. A program that is not found is listed in `missing`, with each place that the roster looked.
 
 The tier of each model is data: [tiers.json](tiers.json). A model that is not in it has no tier. Only the person adds a model. A file `orchestrate-tiers.json` in the machine folder of the plugin replaces the models that it names.
 
@@ -66,14 +71,16 @@ The tier of each model is data: [tiers.json](tiers.json). A model that is not in
 | `done`, `idle` or `exited`, with a result file | Run the `result` command that it prints. |
 | `done` or `idle`, with no result file | Read the screen (`screen`). Send one line that asks for the result file (`send`). |
 | `exited`, `gone` or `error`, with no result file | Read the screen that it prints. On a usage limit, see below. Else run `result` with no file: the unit failed, and a new unit goes to another agent. |
-| `starting` | The agent has not started its task. Read the screen that it prints. A start dialog of the program about this checkout, such as a question to trust the folder, is answered with `wf_act { "op": "orchestrate keys", "slug": "<slug>", "n": "<n>", "key": "enter" }` (CLI: `orchestrate.mjs keys <root> <slug> <n> enter`). Any other dialog: end the agent. With no dialog, wait again. |
+| `starting` | The agent has not started its task. Read the screen that it prints. The dispatch says `start-dialog` when the program does not trust the folder yet; a second dialog can follow, to review its hooks. A start dialog of the program about this checkout, such as a question to trust the folder, is answered with `wf_act { "op": "orchestrate keys", "slug": "<slug>", "n": "<n>", "key": "enter" }` (CLI: `orchestrate.mjs keys <root> <slug> <n> enter`). Any other dialog: end the agent. With no dialog, wait again. |
 | `blocked` | The agent asks a person. Read the screen that it prints, and decide by the rule below. |
 
 **A blocked agent.**
 
 - A plain question that the contract or the decision store answers: answer it with `wf_act { "op": "orchestrate send", "slug": "<slug>", "text": "<the answer>", "n": "<n>" }` (CLI: `orchestrate.mjs send <root> <slug> <n> --text "<the answer>"`), and record the answer with `decide add --by delegate`.
-- A permission prompt: never pass it. End the agent with `wf_act { "op": "orchestrate end", "slug": "<slug>", "abandon": undefined, "n": "<n>" }` (CLI: `orchestrate.mjs end <root> <slug> <n> --abandon`), and run `result` with no file. Then decide whether the unit needs another shape that does not need the permission.
+- A permission prompt: never pass it. End the agent with `wf_act { "op": "orchestrate end", "slug": "<slug>", "abandon": true, "n": "<n>" }` (CLI: `orchestrate.mjs end <root> <slug> <n> --abandon`), and run `result` with no file. Then decide whether the unit needs another shape that does not need the permission.
 - A question about the contract: hold the outcome as a contract question, and end the agent.
+
+**A host subagent.** The host sends a notice when the subagent writes a message that is not its end: it is no end, and needs no answer. On its end notice, run `wait` once: it reads the result file. When the subagent ended on an API or network error, send it one message with SendMessage ("Check your files first, then go on with your task."), and run `wf_run { "op": "orchestrate resumed", "slug": "<slug>", "n": "<n>" }` (CLI: `orchestrate.mjs resumed <root> <slug> <n>`). After a lost session, `wf_run { "op": "orchestrate recover", "slug": "<slug>", "n": "<n>" }` (CLI: `orchestrate.mjs recover <root> <slug> <n>`) closes the unit from its result file, or fails it. Record the id that the host gives a subagent with `wf_run { "op": "orchestrate started", "slug": "<slug>", "agent-ref": "<id>", "n": "<n>" }` (CLI: `orchestrate.mjs started <root> <slug> <n> --agent-ref <id>`).
 
 **A usage limit.** When an agent stops on a usage limit of its subscription, add a new unit for the rest of the work, and give it to an agent of the same tier from another vendor, with the hand-off notes and the commits so far. When no such agent is free, wait for the reset. Tell the person in one chat line. Do not stop the run.
 
@@ -83,10 +90,12 @@ The tier of each model is data: [tiers.json](tiers.json). A model that is not in
 
 ## One checkout
 
-Each agent works in the main checkout, on the branch of the run. The run makes no worktree.
+Each builder works in the main checkout, on the branch of the run (or in the checkout that `live` names, when the person's product runs from the root). The run makes no worktree for a builder.
 
-- A builder stages each file by its path, and never with `git add -A`.
-- Two builders run at once only when their units name file sets that do not meet. The script refuses the dispatch otherwise.
-- No builder runs the full build or the full test suite while another builder writes. The measure judge runs them when no builder writes.
-- A validator runs only when no builder writes: it boots the product from the checkout. The script refuses a validator while a builder runs, and a builder while a validator runs.
-- Validators that need the same emulator, device, port or database run one after the other.
+- A builder commits each file by its path (`git commit -m "<message>" -- <paths>`), never with `git add -A`, never with a stash, and never renames a folder.
+- Up to three builders run at once, only when their units name file sets that do not meet. The script refuses the dispatch otherwise.
+- No builder runs the full build or the full test suite while another builder writes. The measure judge runs them when no builder writes, and no builder starts while it runs.
+- A product validator runs on its own frozen copy of the commit, a detached worktree under `.scratch/orchestrate/<slug>/`, with the `setup` commands of readiness. Builders go on while it runs, and its verdicts are of the commit where it started. `result` removes the copy; `helpers` lists a copy that is left over. With `--in-place`, it runs in the checkout: then no builder starts while it runs, and a builder that runs holds it.
+- A code validator reads commits only, so it holds no builder.
+- Units that need the same resource (an emulator, a device, a port, Gradle) run one after the other, up to the count that readiness gave. A device needs the person's approval (`decide add --key device:<serial> --by person`) and a check of its state, battery and power before each unit.
+

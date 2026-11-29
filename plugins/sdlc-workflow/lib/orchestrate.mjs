@@ -48,7 +48,8 @@ export function standingOutcomes({ commands = {}, path = 'full' } = {}) {
     .filter((o) => !(o.id === `${STAND}TESTS` && none(commands.tests)) && !(o.id === `${STAND}CI` && none(commands.ci)))
     // The light path has no code validator, so the rules outcome needs a command there.
     .filter((o) => !(o.id === `${STAND}RULES` && path === 'light' && o.kind !== 'measure'))
-    .map(({ full, ...o }) => ({ ...o, needs: [], source: 'standing', state: 'open' }));
+    // The rules outcome with no command is judged once, at the end proof, from the findings that are left.
+    .map(({ full, ...o }) => ({ ...o, ...(o.id === `${STAND}RULES` && o.kind === 'behaviour' ? { judge: 'end', checked: 'the end proof, from the open findings of the code reviews' } : {}), ...(o.id === `${STAND}TESTS` || o.id === `${STAND}CI` ? { proof: { ...o.proof, judge: 'exit' } } : {}), needs: [], source: 'standing', state: 'open' }));
 }
 
 /** The errors of one outcome as the lead wrote it. An empty list means that it is well-formed. */
@@ -61,6 +62,8 @@ export function outcomeErrors(o) {
   const p = o?.proof ?? {};
   if (o?.kind === 'behaviour' && (!str(p.surface) || !str(p.evidence))) errors.push(`${id}: a behaviour proof names surface and evidence`);
   if (o?.kind === 'measure' && !isStanding(o) && !str(p.command)) errors.push(`${id}: a measure proof names command`);
+  if (o?.kind === 'measure' && !isStanding(o) && str(p.command) && !measureJudge(p)) errors.push(`${id}: a measure proof names its judge: "expect" (a text that the output holds), "field" with "bar" (such as "<= 1"), or "judge": "exit" when the exit code alone decides`);
+  if (o?.kind === 'measure' && str(p.bar) && !BAR_RE.test(str(p.bar))) errors.push(`${id}: the bar "${p.bar}" is a comparison with a number, such as "<= 1" or ">= 60"`);
   if (o?.kind === 'design' && (!str(p.record) || !list(p.screens).length)) errors.push(`${id}: a design proof names record and screens`);
   if (o?.kind === 'artifact' && (!str(p.deliverable) || !list(p['must-answer']).length || !list(p.sources).length)) errors.push(`${id}: an artifact proof names deliverable, must-answer and sources`);
   if (!str(o?.source)) errors.push(`${id}: source is empty; name the answer, the acceptance criterion or the carried decision that it comes from`);
@@ -72,9 +75,14 @@ export function normalizeOutcome(o) {
   return {
     id: str(o.id), says: str(o.says), kind: o.kind, proof: o.proof ?? {}, needs: list(o.needs).map(str).filter(Boolean),
     source: str(o.source), ...(str(o.packet) ? { packet: str(o.packet) } : {}), ...(str(o.area) ? { area: str(o.area) } : {}),
-    ...(o.checked ? { checked: o.checked } : {}), state: STATES.includes(o.state) ? o.state : 'open',
+    ...(o.checked ? { checked: o.checked } : {}), ...(str(o.keep) ? { keep: str(o.keep) } : {}),
+    ...(list(o.prerequisites).length ? { prerequisites: list(o.prerequisites).map(str).filter(Boolean) } : {}),
+    state: STATES.includes(o.state) ? o.state : 'open',
   };
 }
+
+/** True for an outcome that is judged only at the end proof. */
+export const endJudged = (o) => o?.judge === 'end';
 
 /** The errors of a set of outcomes: each outcome, the ids, and the needs. */
 export function contractErrors(outcomes) {
@@ -248,15 +256,26 @@ export const TIER_ORDER = Object.freeze({ A: 3, B: 2, C: 1 });
  */
 export const ROLES = Object.freeze({
   scenario: { tier: 'A', judge: true, holdout: true },
-  'product-validator': { tier: 'A', judge: true, validator: true, holdout: true },
+  // `frozen`: the validator runs on a frozen copy of one commit, so builders go on writing.
+  'product-validator': { tier: 'A', judge: true, validator: true, holdout: true, frozen: true },
   'artifact-validator': { tier: 'A', judge: true, validator: true },
   design: { tier: 'A', builds: true },
   'builder-hard': { tier: 'A', builds: true },
   builder: { tier: 'B', builds: true },
   author: { tier: 'B', builds: true },
-  'code-validator': { tier: 'B', validator: true },
+  // A code review reads a diff of a commit range: it needs no frozen tree, and blocks no builder.
+  'code-validator': { tier: 'B', judge: true, validator: true, review: true },
   readiness: { tier: 'B' },
+  // A measurement: it builds and runs, writes numbers and files of evidence, and no source.
+  'measure-runner': { tier: 'B', measures: true },
+  // Read-only roles: a diagnosis before a fix, and a study of a reference source.
+  investigate: { tier: 'B', readOnly: true },
+  study: { tier: 'B', readOnly: true },
+  // One small edit: a doc line, a changelog line. CHORE_MAX bounds it.
+  chore: { tier: 'B', builds: true, small: true },
 });
+/** The size of a chore unit: its files and the lines that it may change. */
+export const CHORE_MAX = Object.freeze({ files: 3, lines: 40 });
 
 /** The entry of a model in the tier data, by its id or by an alias. */
 export function modelEntry(tiers, model) {
@@ -280,13 +299,23 @@ export function checkDispatch(tiers, { role, model }) {
   const m = modelEntry(tiers, model);
   if (!m || !TIER_ORDER[m.tier]) throw refuse(`${model || '(no model)'} has no tier in the tier data`, agentFix('Pick a model that roster lists with a tier. Only the person adds a model to the tier data.'));
   if (TIER_ORDER[m.tier] < TIER_ORDER[r.tier]) throw refuse(`${m.id} is tier ${m.tier}, and the role ${role} needs tier ${r.tier}`, agentFix(`Pick a model of tier ${r.tier} or higher for this role: roster lists them.`));
-  if (m['judge-only'] && !r.judge) throw refuse(`${m.id} may judge and never builds: it cannot take the role ${role}`, agentFix('Pick another model of the roster for this role. This model takes the scenario and validator roles only.'));
+  if (m['judge-only'] && !r.judge && !r.readOnly) throw refuse(`${m.id} may judge and never builds: it cannot take the role ${role}`, agentFix('Pick another model of the roster for this role. This model takes the scenario, validator, code review and read-only roles only.'));
   return { model: m.id, tier: m.tier, vendor: m.vendor ?? null };
 }
 
 // ---------------------------------------------------------------- units
 
-export const UNIT_STATES = Object.freeze(['planned', 'running', 'done', 'failed']);
+/** `stopped`: the agent ended blocked, its commits stay, and the work goes on in a widened or a new unit. */
+export const UNIT_STATES = Object.freeze(['planned', 'running', 'done', 'stopped', 'failed']);
+/** The builders that run at once, at most, unless the config of the project says other. */
+export const MAX_BUILDERS = 3;
+/** The units of one outcome since its last pass, and the code reviews of one milestone, before a question. */
+export const UNITS_PER_OUTCOME = 6;
+export const REVIEWS_PER_MILESTONE = 2;
+export const END_REVIEWS = 2;
+/** The resources that a project has one of, unless readiness says other. */
+export const RESOURCE_DEFAULT_MAX = 1;
+export const RESOURCE_RE = /^(check|gradle|browser|emulator:[^\s]+|device:[^\s]+|quota:[^\s]+|port:\d+)$/;
 const posix = (p) => str(p).split('\\').join('/').replace(/^\.\//, '');
 
 /** True when two file sets meet: an equal path, or one path is a folder of the other. */
@@ -296,31 +325,227 @@ export function filesMeet(a, b) {
   return A.some((x) => B.some((y) => x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`)));
 }
 
+/** The limit of a resource: `max` of run.yaml for its key or its kind (`emulator`), else 1. */
+export function resourceMax(resources, key) {
+  const r = resources ?? {};
+  const kind = str(key).split(':')[0];
+  const v = r[key]?.max ?? r[key] ?? r[kind]?.max ?? r[kind];
+  return Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : RESOURCE_DEFAULT_MAX;
+}
+
+/** True when a unit writes in the checkout that builders write in: a builder, or a validator that runs in place. */
+const writesOrReadsMain = (u) => ROLES[u.role]?.builds;
+const inPlaceValidator = (u) => ROLES[u.role]?.validator && !ROLES[u.role]?.review && !u.checkout;
+
 /**
  * The reason that a unit may not start now, or null. A builder never writes while a validator
- * runs or while another builder holds a file that it changes; a validator never runs while a
- * builder writes.
+ * runs in the main checkout, or while another builder holds a file that it changes; a validator
+ * in the main checkout never runs while a builder writes. A code review reads a commit range and
+ * a frozen validator reads its own copy of one commit: neither blocks a builder. A unit never
+ * takes a resource that running units hold at its limit. `frozen` says that this unit, a
+ * validator, gets its own copy.
  */
-export function startBlock(units, unit) {
+export function startBlock(units, unit, { maxBuilders = MAX_BUILDERS, resources = {}, frozen = false } = {}) {
   const running = units.filter((u) => u.state === 'running' && u.n !== unit.n);
   const role = ROLES[unit.role] ?? {};
+  for (const key of list(unit.resources).map(str)) {
+    const holders = running.filter((u) => list(u.resources).map(str).includes(key));
+    if (holders.length >= resourceMax(resources, key)) return `the unit ${holders[0].n} holds ${key}, and the run has ${resourceMax(resources, key)} of it`;
+  }
   if (role.builds) {
-    const v = running.find((u) => ROLES[u.role]?.validator);
-    if (v) return `the validator unit ${v.n} runs: a builder does not write while a validator runs`;
-    if (!list(unit.files).length && running.some((u) => ROLES[u.role]?.builds)) return 'the unit names no files, so it cannot run beside another builder';
-    const b = running.find((u) => ROLES[u.role]?.builds && (!list(u.files).length || filesMeet(u.files, unit.files)));
+    const v = running.find(inPlaceValidator);
+    if (v) return `the validator unit ${v.n} runs in the checkout: a builder does not write while it runs`;
+    const builders = running.filter(writesOrReadsMain);
+    if (builders.length >= maxBuilders) return `${builders.length} builders run, and a run has at most ${maxBuilders} at once`;
+    if (!list(unit.files).length && builders.length) return 'the unit names no files, so it cannot run beside another builder';
+    const b = builders.find((u) => !list(u.files).length || filesMeet(u.files, unit.files));
     if (b) return `the builder unit ${b.n} runs and its files meet the files of this unit`;
   }
-  if (role.validator) {
-    const b = running.find((u) => ROLES[u.role]?.builds);
-    if (b) return `the builder unit ${b.n} runs: a validator runs only when no builder writes`;
+  if (role.validator && !role.review && !frozen) {
+    const b = running.find(writesOrReadsMain);
+    if (b) return `the builder unit ${b.n} runs: a validator in the checkout runs only when no builder writes`;
   }
   return null;
 }
 
+/** The size of a chore: refused over CHORE_MAX files or lines. `lines` is the count of changed lines. */
+export function choreTooLarge({ files = [], lines = 0 } = {}) {
+  if (list(files).length > CHORE_MAX.files) return `a chore changes at most ${CHORE_MAX.files} files, and this one names ${list(files).length}`;
+  if (Number(lines) > CHORE_MAX.lines) return `a chore changes at most ${CHORE_MAX.lines} lines, and this one changed ${lines}`;
+  return null;
+}
+
+// ---------------------------------------------------------------- budgets and convergence
+
+/**
+ * The units of an outcome since its last decided pass: the builder units that serve it and were
+ * added after that pass. `limit` is the limit of the outcome (the person can raise it).
+ */
+export function outcomeUnits(outcome, units, verdicts) {
+  const passAt = verdicts.filter((v) => v.outcome === outcome.id && v.verdict === 'pass' && !v.void).map((v) => v.at).sort().at(-1) ?? '';
+  return list(units).filter((u) => ROLES[u.role]?.builds && list(u.serves).includes(outcome.id) && str(u['added-at']) > passAt && u.state !== 'dropped').length;
+}
+
+/** The milestone that holds an outcome, or null. */
+export const milestoneOf = (milestones, id) => list(milestones).find((m) => list(m.outcomes).includes(id)) ?? null;
+
+/**
+ * Why a new unit of an outcome or a milestone makes a question first, or null. `limits` gives the
+ * limits that the person set: { outcomes: { id: n }, milestones: { key: { units, reviews } } }.
+ */
+export function budgetBlock({ contract, run, unit, unitsPerOutcome = UNITS_PER_OUTCOME, reviewsPerMilestone = REVIEWS_PER_MILESTONE }) {
+  const limits = run?.limits ?? {};
+  const role = ROLES[unit.role] ?? {};
+  if (role.builds) {
+    for (const id of list(unit.serves)) {
+      const o = list(contract?.outcomes).find((x) => x.id === id);
+      if (!o || isStanding(o)) continue;
+      const limit = Number(limits.outcomes?.[id]) || unitsPerOutcome;
+      const n = outcomeUnits(o, run.units, run.verdicts);
+      if (n >= limit) return { kind: 'outcome', id, count: n, limit, why: `${id} has had ${n} builder units since its last pass, and its limit is ${limit}` };
+    }
+    const m = str(unit.milestone) && list(run.milestones).find((x) => x.key === str(unit.milestone));
+    if (m) {
+      const planned = Number(m['planned-units']) || 0;
+      const limit = Number(limits.milestones?.[m.key]?.units) || (planned ? planned * 3 : 0);
+      const n = list(run.units).filter((u) => ROLES[u.role]?.builds && u.milestone === m.key && u.state !== 'dropped').length;
+      if (limit && n >= limit) return { kind: 'milestone', id: m.key, count: n, limit, why: `the milestone ${m.key} has had ${n} builder units, 3 times the ${planned} of its plan` };
+    }
+  }
+  if (unit.role === 'code-validator' && !unit.end && str(unit.milestone)) {
+    const limit = Number(limits.milestones?.[unit.milestone]?.reviews) || reviewsPerMilestone;
+    const n = list(run.units).filter((u) => u.role === 'code-validator' && !u.end && u.milestone === unit.milestone && u.state !== 'dropped').length;
+    if (n >= limit) return { kind: 'reviews', id: unit.milestone, count: n, limit, why: `the milestone ${unit.milestone} has had ${n} code reviews, and its limit is ${limit}` };
+  }
+  if (unit.role === 'code-validator' && unit.end) {
+    const n = list(run.units).filter((u) => u.role === 'code-validator' && u.end && u.state !== 'dropped').length;
+    const limit = Number(limits['end-reviews']) || END_REVIEWS;
+    if (n >= limit) return { kind: 'end-reviews', id: `${STAND}RULES`, count: n, limit, why: `the end proof has had ${n} code reviews, and its limit is ${limit}` };
+  }
+  return null;
+}
+
+/** The question of a budget at its limit, for the person. */
+export const budgetQuestion = (b) => (b.kind === 'outcome'
+  ? `${b.id} has had ${b.count} builder units with no pass. Accept it as it stands with its known issues, split the outcome, or go on with more units (how many)?`
+  : b.kind === 'milestone' ? `The milestone ${b.id} has had ${b.count} builder units, 3 times its plan. Accept what it has, split it, or go on with more units (how many)?`
+    : b.kind === 'reviews' ? `The milestone ${b.id} has had ${b.count} code reviews. Leave the rest of the findings for the end review, or review it again?`
+      : `The end proof has had ${b.count} code reviews of the standing rules. Accept the run with the rule breaks that are left as known issues, or review again?`);
+
+/**
+ * The previous milestone that has built units and no validation since: a builder of a later
+ * milestone waits for it. Returns the key, or null.
+ */
+export function unvalidatedBefore(run, milestoneKey) {
+  const ms = list(run?.milestones);
+  const at = ms.findIndex((m) => m.key === milestoneKey);
+  if (at <= 0) return null;
+  for (const m of ms.slice(0, at).reverse()) {
+    const built = list(run.units).filter((u) => ROLES[u.role]?.builds && u.milestone === m.key && ['done', 'stopped'].includes(u.state));
+    if (!built.length) continue;
+    const lastEnd = built.map((u) => str(u['ended-at'])).sort().at(-1);
+    const validated = list(run.verdicts).some((v) => list(m.outcomes).includes(v.outcome) && v.unit != null && str(v.at) >= lastEnd);
+    return validated ? null : m.key;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- findings
+
+const SEVERITY_ORDER = Object.freeze({ BLOCKER: 5, HIGH: 4, MED: 3, MEDIUM: 3, LOW: 2, NIT: 1 });
+/** A finding at MED or higher. */
+export const atLeastMed = (f) => (SEVERITY_ORDER[str(f?.severity).toUpperCase()] ?? 0) >= 3;
+/** The class of a finding: a rule break at MED or higher, a finding that names an outcome, or other. */
+export function findingClass(f) {
+  if (f?.rule === true && atLeastMed(f)) return 'rule-break';
+  if (str(f?.outcome)) return 'outcome-fail';
+  return 'other';
+}
+
+// ---------------------------------------------------------------- the lint of a contract
+
+/** Words that join several products, surfaces or modes into one outcome. */
+const CATCH_ALL_RE = /\b(every|all (?:two|three|four|five|\d+)|all of|each of|both)\b/i;
+const SAME_RE = /\b(behaves? the same|same as (?:before|today|now)|works the same)\b/i;
+const LIST_OF_THREE_RE = /\b[A-Z][\w-]*,\s+[A-Z][\w-]*,?\s+and\s+[A-Z][\w-]*\b/;
+/** The most items of a behaviour proof before the outcome is one for each. */
+export const PROOF_ITEMS_MAX = 8;
+
+/**
+ * The warnings of one outcome: one that joins several results (ovis OUT-ABI-002 failed 9 rounds,
+ * each on a new defect), and a measure proof with no judge. An outcome with `keep` and a reason
+ * keeps its form.
+ */
+export function outcomeWarnings(o) {
+  const w = [];
+  if (isStanding(o) || str(o?.keep)) return w;
+  const says = str(o?.says);
+  if (CATCH_ALL_RE.test(says) || LIST_OF_THREE_RE.test(says)) w.push(`${o.id}: it joins several results ("${says.slice(0, 80)}"); split it into one outcome for each, or keep it with "keep": "<why>"`);
+  const items = [o?.proof?.checklist, o?.proof?.evidence, o?.proof?.items].find(Array.isArray) ?? [];
+  if (o?.kind === 'behaviour' && items.length > PROOF_ITEMS_MAX) w.push(`${o.id}: its proof has ${items.length} items, more than ${PROOF_ITEMS_MAX}; split it, or keep it with "keep": "<why>"`);
+  if (SAME_RE.test(says) && !items.length) w.push(`${o.id}: it says "the same" with no list of what stays the same; list the paths, or keep it with "keep": "<why>"`);
+  return w;
+}
+
+/** The judge of a measure proof: `expect` (a text of the output), `field` with `bar`, or `judge: "exit"`. */
+export function measureJudge(proof) {
+  const p = proof ?? {};
+  if (str(p.field) && str(p.bar)) return 'bar';
+  if (str(p.expect)) return 'expect';
+  if (str(p.judge) === 'exit') return 'exit';
+  return null;
+}
+
+const BAR_RE = /^\s*(<=|>=|<|>|==|=)\s*(-?\d+(?:\.\d+)?)\s*(%?)\s*$/;
+/**
+ * Judge the output of a measure against its bar. The field is read as `"<field>": <n>` (JSON) or
+ * `<field>: <n>` / `<field>=<n>` on a line. Returns { pass, value } or { pass: null, why }.
+ */
+export function barCheck(text, field, bar) {
+  const m = BAR_RE.exec(str(bar));
+  if (!m) return { pass: null, why: `the bar "${bar}" is not a comparison with a number, such as "<= 1" or ">= 60"` };
+  const esc = str(field).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hits = [...String(text ?? '').matchAll(new RegExp(`["']?${esc}["']?\\s*[:=]\\s*(-?\\d+(?:\\.\\d+)?)`, 'g'))];
+  if (!hits.length) return { pass: null, why: `the output has no value of ${field}` };
+  const value = Number(hits.at(-1)[1]);
+  const n = Number(m[2]);
+  const pass = { '<=': value <= n, '>=': value >= n, '<': value < n, '>': value > n, '==': value === n, '=': value === n }[m[1]];
+  return { pass, value };
+}
+
+/** The zero-test lines of the known runners: a command that ran no test proves nothing. */
+const NO_TEST_RES = [
+  /(^|\n)\s*0 pass\b[\s\S]*?(^|\n)\s*0 fail\b/m, /\bNo tests found\b/i, /\bNo tests found for given includes\b/i,
+  /\bno tests ran\b/i, /\bRan 0 tests\b/, /\btests?\s+0\s+(?:passed|total)\b/i, /\b0 tests?,? 0 (?:assertions|passed)/i, /\b# tests 0\b/, /(^|\n)\s*ℹ tests 0\b/,
+];
+export const ranNoTest = (text) => NO_TEST_RES.some((re) => re.test(String(text ?? '')));
+/** True when a command is run by a runner whose zero-test line the script knows. */
+export const knownRunner = (command) => /\b(bun test|jest|vitest|gradlew?|pytest|node --test|npm (?:run )?test|cargo test|go test)\b/.test(str(command));
+
+/** The failing items of a check output: the lines that a known runner prints for each failure. */
+export function failingItems(text) {
+  const items = new Set();
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const m = /^\s*(?:not ok \d+ - |FAIL[:\s]+|✗\s+|×\s+|\(fail\)\s+|✖\s+|FAILED\s+)(.+?)\s*(?:\(\d+(?:\.\d+)?\s*m?s\))?$/.exec(line)
+      ?? /^\s*(.+?) FAILED$/.exec(line) ?? /^\s*● (.+)$/.exec(line);
+    if (m) items.add(m[1].trim());
+  }
+  return [...items];
+}
+
+/** A steer that changes the bar of a measure outcome: the outcome id, or null. A bar changes only through the contract. */
+export function steerTouchesBar(contract, text) {
+  const t = str(text);
+  if (!/(<=|>=|≤|≥|<|>|\d\s*%|\bat (?:most|least)\b)/.test(t)) return null;
+  const hit = list(contract?.outcomes).find((o) => o.kind === 'measure' && !isStanding(o) && t.includes(o.id));
+  return hit ? hit.id : null;
+}
+
 // ---------------------------------------------------------------- verdicts
 
-export const VERDICTS = Object.freeze(['pass', 'fail']);
+/** `unjudged`: the validator could not judge (a harness, the environment or the plan); never a round. */
+export const VERDICTS = Object.freeze(['pass', 'fail', 'unjudged']);
+export const UNJUDGED_WHY = Object.freeze(['harness', 'environment', 'plan', 'no test ran']);
 export const SETS = Object.freeze(['working', 'reserve', 'none']);
 
 /**
@@ -330,7 +555,8 @@ export const SETS = Object.freeze(['working', 'reserve', 'none']);
  * breach of a written rule quotes the rule, so a second validator adds nothing.
  */
 export function decide(verdicts) {
-  const live = verdicts.filter((v) => !v.void);
+  // An unjudged verdict says nothing about the code: it is not a pass, not a fail, and not a round.
+  const live = verdicts.filter((v) => !v.void && v.verdict !== 'unjudged');
   const pass = live.filter((v) => v.verdict === 'pass').length;
   const fail = live.filter((v) => v.verdict === 'fail').length;
   const flaky = pass > 0 && fail > 0;
@@ -347,18 +573,23 @@ export function decide(verdicts) {
  * the decision at the newest commit, the failed rounds, and whether a run was flaky.
  */
 export function verdictView(outcome, verdicts) {
-  const mine = verdicts.filter((v) => v.outcome === outcome.id && (v.epoch ?? 0) === (outcome['rounds-reset'] ?? 0) + (outcome.rewritten ?? 0));
+  const all = verdicts.filter((v) => v.outcome === outcome.id && (v.epoch ?? 0) === (outcome['rounds-reset'] ?? 0) + (outcome.rewritten ?? 0));
+  const unjudged = all.filter((v) => v.verdict === 'unjudged' && !v.void).length;
+  const mine = all.filter((v) => v.verdict !== 'unjudged');
   const commits = [];
   for (const v of mine) if (!commits.includes(v.commit)) commits.push(v.commit);
   const perCommit = commits.map((c) => ({ commit: c, ...decide(mine.filter((v) => v.commit === c)) }));
   const last = perCommit.at(-1) ?? null;
   const needsReserve = SCENARIO_KINDS.includes(outcome.kind);
-  const lastVerdicts = last ? mine.filter((v) => v.commit === last.commit && !v.void) : [];
+  // The reserve set runs once: a reserve pass of this epoch, at any commit, counts while the newest decision is a pass.
+  const reserveRan = mine.some((v) => v.set === 'reserve' && v.verdict === 'pass' && !v.void);
   return {
     rounds: perCommit.filter((c) => c.decision === 'fail').length,
     flaky: perCommit.some((c) => c.flaky),
     last,
-    reservePassed: Boolean(last && last.decision === 'pass' && (!needsReserve || lastVerdicts.some((v) => v.set === 'reserve' && v.verdict === 'pass'))),
+    unjudged,
+    reserveRan,
+    reservePassed: Boolean(last && last.decision === 'pass' && (!needsReserve || reserveRan)),
   };
 }
 
@@ -456,19 +687,39 @@ export function scrubSecrets(text) {
   return { text: out, removed };
 }
 
+/** True when every pass of an outcome in this epoch was on stand-ins, not on the real system. */
+export function standInOnly(o, verdicts) {
+  const passes = list(verdicts).filter((v) => v.outcome === o.id && v.verdict === 'pass' && !v.void);
+  return passes.length > 0 && passes.every((v) => v['stand-in'] === true);
+}
+
+/**
+ * The vendors of the builders and of the validators: a note when no validator was of another
+ * vendor than the builders, because a model is lenient to work of its own vendor.
+ */
+export function vendorView(units) {
+  const of = (pred) => [...new Set(list(units).filter((u) => pred(ROLES[u.role] ?? {}) && u.agent?.vendor).map((u) => u.agent.vendor))];
+  const builders = of((r) => r.builds);
+  const validators = of((r) => r.validator || r.judge);
+  const other = validators.some((v) => !builders.includes(v));
+  const all = [...new Set([...builders, ...validators])];
+  return { builders, validators, ...(builders.length && validators.length && !other ? { note: `The builders and the validators were all ${all.join(' and ')}: no validator was of another vendor.` } : {}) };
+}
+
 // ---------------------------------------------------------------- the evidence page
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** The evidence page of a run: each outcome beside its evidence. */
-export function renderEvidence({ contract, verdicts, units, decisions = [], findings = [], head = null, at }) {
+export function renderEvidence({ contract, verdicts, units, decisions = [], findings = [], known = [], vendors = null, unrecorded = [], head = null, at }) {
   const rows = list(contract.outcomes).map((o) => {
     const view = verdictView(o, verdicts);
     const mine = verdicts.filter((v) => v.outcome === o.id && !v.void);
     const lastFew = mine.slice(-3);
     const note = o.state === 'unproven' ? `Unproven on this machine: ${esc(o.probe?.why)}. You must check it. Probe: <code>${esc(o.probe?.command)}</code>`
       : o.state === 'held' ? `Held: ${esc(o.held?.question)}`
-        : o.kind === 'artifact' && o.state === 'passed' ? 'Judged, not observed.' : '';
+        : o.kind === 'artifact' && o.state === 'passed' ? 'Judged, not observed.'
+          : o.state === 'passed' && standInOnly(o, verdicts) ? `Passed on stand-ins only: the real ${esc(list(o.prerequisites).join(', ') || 'system')} was not used.` : '';
     const ev = lastFew.map((v) => {
       const files = list(v.evidence).map((f) => (/\.(png|jpe?g|gif|webp)$/i.test(f) ? `<a href="${esc(f)}"><img src="${esc(f)}" alt="evidence of ${esc(o.id)}"></a>` : `<a href="${esc(f)}">${esc(f)}</a>`)).join(' ');
       return `<div class="v ${esc(v.verdict)}"><b>${esc(v.verdict)}</b> · ${esc(v.set ?? 'none')} · <code>${esc(String(v.commit ?? '').slice(0, 9))}</code><p>${esc(v.observed)}</p>${files}</div>`;
@@ -496,8 +747,11 @@ img{max-width:220px;max-height:160px;display:block;margin-top:4px}code{font-size
 <table><thead><tr><th>Outcome</th><th>Says</th><th>State</th><th>Evidence</th></tr></thead><tbody>
 ${rows}
 </tbody></table>
+${vendors?.note ? `<p class="note">${esc(vendors.note)}</p>` : ''}
+${unrecorded.length ? `<p class="note">Commits on the run branch that no unit recorded: ${unrecorded.map((c) => `<code>${esc(String(c).slice(0, 9))}</code>`).join(' ')}. The lead does not write tracked files.</p>` : ''}
 <h2>Choices of the run</h2><ul>${choice || '<li>None.</li>'}</ul>
 <h2>Findings left open</h2><ul>${found || '<li>None.</li>'}</ul>
+<h2>Known issues</h2><p class="note">Findings below the bar of a fix: no rule break at MED or higher, and no outcome named. They stay open.</p><ul>${known.map((f) => `<li><b>${esc(f.severity)}</b> ${esc(f.issue)}${f.file ? ` <code>${esc(f.file)}</code>` : ''}</li>`).join('') || '<li>None.</li>'}</ul>
 </body></html>
 `;
 }

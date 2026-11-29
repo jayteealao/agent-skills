@@ -46,25 +46,26 @@ const ROWS = {
 // to wf_run, the person's choices to wf_person, git and terminal effects to wf_act.
 const SIBLING_ROWS = {
   wf_query: `campaign check | campaign status | campaign plan
-    | orchestrate contract get | orchestrate screen | orchestrate state | orchestrate roster | orchestrate holdout | orchestrate helpers
+    | orchestrate contract get | orchestrate screen | orchestrate state | orchestrate roster | orchestrate holdout | orchestrate helpers | orchestrate outcome
     | optimize status | optimize propose-context | optimize report | goal status | goal lifecycle | prototype status | prototype check
     | ideate-sources args | ideate-sources check | design-boards check`,
   wf_run: `campaign write | campaign archive | campaign next | campaign open | campaign split | campaign reopen | campaign close | campaign slice-order
     | campaign ci-findings | campaign fidelity-fix | campaign propose
     | orchestrate contract put | orchestrate change propose | orchestrate path | orchestrate hold | orchestrate unproven | orchestrate milestones
-    | orchestrate unit | orchestrate result | orchestrate scenario-wrong | orchestrate evidence | orchestrate scrub
+    | orchestrate unit | orchestrate unit amend | orchestrate unit drop | orchestrate result | orchestrate scenario-wrong | orchestrate evidence | orchestrate scrub
+    | orchestrate started | orchestrate resumed | orchestrate recover | orchestrate pause | orchestrate resume
     | optimize merge-consider | optimize idea-claim | optimize profile-record | optimize resume
     | goal arm | goal park | goal clear | prototype report | ideate-sources reference | ideate-sources pick`,
-  wf_job: `orchestrate dispatch | orchestrate measure | goal check
+  wf_job: `orchestrate dispatch | orchestrate measure | orchestrate baseline | goal check
     | optimize metric-check | optimize baseline | optimize trial | optimize merge-trial | optimize checkpoint | optimize profile | optimize probe | optimize ablate`,
   wf_wait: 'orchestrate wait',
   wf_act: `campaign land | campaign start | campaign built | campaign done | campaign merge | campaign migrate | campaign remove-worktree
-    | orchestrate send | orchestrate keys | orchestrate end | orchestrate take-over | orchestrate hand-back
+    | orchestrate send | orchestrate keys | orchestrate end | orchestrate take-over | orchestrate hand-back | orchestrate reap
     | optimize round-open | optimize round-close | optimize merge-close | optimize finish | optimize cleanup | optimize probe-open | optimize prune
     | prototype start | prototype decide | prototype cleanup | ideate-sources issues | design-boards ansi`,
   wf_person: `campaign skip | campaign unskip | campaign ahead | campaign digest | campaign reshape | campaign confirm
     | orchestrate contract design | orchestrate contract approve | orchestrate change approve | orchestrate change refuse | orchestrate answer | orchestrate agents
-    | prototype exit`,
+    | orchestrate limit | orchestrate live | orchestrate waive | prototype exit`,
 };
 for (const [tool, list] of Object.entries(SIBLING_ROWS)) ROWS[tool] = `${ROWS[tool]} | ${list}`;
 
