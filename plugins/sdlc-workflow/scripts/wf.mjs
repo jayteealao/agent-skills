@@ -617,11 +617,12 @@
  *             where the driver run stands, a dead run as stopped, with the ETA of the slice. Only
  *             the run: status --brief gives where the whole workflow stands
  *             Example: wf.mjs progress show . demo
- *   progress watch <root> <slug> [--once] [--json]
+ *   progress watch <root> <slug> [--once] [--full] [--json]
  *             the live view of a driver run, for a second terminal: where the run stands, each
  *             running agent of a Codex run with its minutes and the command it is in, and the
  *             last lines of the commentary. It prints again every 5 seconds until the run ends;
- *             --once prints one time
+ *             --once prints one time. A frame after the first prints only the lines that changed
+ *             (--once: since the last --once of the run); --full prints the whole view
  *             Example: wf.mjs progress watch . demo
  *   defer    check <root> <slug> [--next <slice>] [--json]
  *             run the clearing-probe of each open deferral; exit 1 when the next slice needs
@@ -795,7 +796,7 @@ import { SKILL_DIR } from '../lib/skill-dir.mjs';
 import { putChecked } from '../lib/record-put.mjs';
 import { skeletonBody, skeletonFor } from '../lib/skeletons.mjs';
 import { driveArgs, driveScript, readRun } from '../lib/drive.mjs';
-import { runView, runViewLines, sandboxProblem, sessionThread, startDetached } from '../lib/drive-detach.mjs';
+import { frameDelta, readLastFrame, runView, runViewLines, sandboxProblem, sessionThread, startDetached, writeLastFrame } from '../lib/drive-detach.mjs';
 import { STOP_AFTER, appendJournalLine, appendRunEnd, journalPath, stopCheck, stopLands, writeControl } from './yolo-watch.mjs';
 import { WAIT_CALL_MS, heldQuestions, waitForAnswers } from '../lib/decide-wait.mjs';
 import { parseJsonLines, stageOf } from '../lib/live-events.mjs';
@@ -3036,10 +3037,22 @@ async function runMain(cmd, pos, opt) {
             const v = runView(resolve(root), slug, { commentaryFile: join(dir, 'commentary.md') });
             return { p, v, over: !p || p.state !== 'running' || v.ended || Boolean(v.driver && !v.driver.alive) };
           };
+          // Each frame after the first prints only what changed since the frame before (--full: all
+          // of it). A --once call compares with the last frame that a --once call of the run printed.
+          let prev = null;
+          let first = true;
           for (;;) {
             const { p, v, over } = frame();
             if (opt.json) out({ progress: p, ...v });
-            else out(`${opt.once ? '' : `--- ${nowIso()}\n`}${runViewLines(v, progressLine(p)).join('\n')}`);
+            else {
+              const lines = runViewLines(v, progressLine(p));
+              if (first && opt.once && !opt.full) prev = readLastFrame(v.runDir);
+              const shown = opt.full ? lines : frameDelta(prev, lines);
+              out(`${opt.once ? '' : `--- ${nowIso()}\n`}${shown.join('\n')}`);
+              if (opt.once) writeLastFrame(v.runDir, lines);
+              prev = lines;
+            }
+            first = false;
             if (opt.once || opt.json || over) return 0;
             await new Promise((r) => setTimeout(r, 5000));
           }

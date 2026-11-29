@@ -306,6 +306,24 @@ function stageResults(o) {
   return out
 }
 
+// sliceTable() — the run-end digest of the hand-back: a markdown table with one row per slice and
+// one cell per stage, the status of the stage and a link to its record. The slug-wide review is a
+// row of its own. Null when no stage ran.
+function sliceTable(o) {
+  const order = ['plan', 'implement', 'verify', 'review']
+  const rows = new Map()
+  for (const r of stageResults(o)) {
+    if (!r || !order.includes(r.stage)) continue
+    const key = r.slice || 'slug-wide'
+    if (!rows.has(key)) rows.set(key, {})
+    const status = r.skipped ? 'skipped' : (r.status || '?')
+    rows.get(key)[r.stage] = r.artifactPath ? `${status} ([record](${r.artifactPath}))` : status
+  }
+  if (!rows.size) return null
+  return [`| slice | ${order.join(' | ')} |`, `|${'---|'.repeat(order.length + 1)}`,
+    ...[...rows].map(([s, cells]) => `| ${s} | ${order.map(st => cells[st] || '-').join(' | ')} |`)].join('\n')
+}
+
 // steeringDigest() — the hand-back's steering line: what each stage said it honored,
 // the stages that stopped on a steering conflict, and the checkpoint violations.
 // Null when nothing in the run reported steering (no steer entry, or no entry applied).
@@ -1283,28 +1301,69 @@ const CONTROL_FILE_RULE =
 // logs filled most of their context. The host compacts a full conversation, and each step is
 // already committed, so the agent never stops for context; logs go to files.
 const LOG_DIR = `${projectRoot}/.ai/run/logs`
-const WORK_RULES =
+const CONTEXT_RULE =
   `\n\nCONTEXT. Never stop, hard-stop or hand work back because you think your context is filling up. ` +
   `The host compacts your conversation when it is full, and you continue after it; each step you commit is ` +
-  `kept. Stop only for the reasons that the stage reference gives.\n\n` +
-  `COMMAND OUTPUT. Keep build and test logs out of your context. Run a suite of the test profile with ` +
+  `kept. Stop only for the reasons that the stage reference gives.`
+const OUTPUT_RULE =
+  `\n\nCOMMAND OUTPUT. Keep build and test logs out of your context. Run a suite of the test profile with ` +
   `${wf(`${WF_CMD} profile run "${projectRoot}" <suite>`)} or ${wf(`${WF_CMD} receipt`)}: each writes the output to a log ` +
   `file and prints the result, the log path and, when the suite fails, the end of the log. Run any other ` +
   `build, test or check command with its output in a file of ${LOG_DIR} (\`<command> > <file> 2>&1\`), read ` +
   `its exit status, and search the file for the failures. Never print a whole log, and never let a long ` +
   `command write to your terminal. Read the stage files (the brief, the records, the plan) and the source ` +
-  `files you change in full whenever you need them.\n\n` +
-  `LONG COMMANDS. Never start a command in the background with \`&\` or a background tool, and never end your ` +
+  `files you change in full whenever you need them.`
+const LONG_RULE =
+  `\n\nLONG COMMANDS. Never start a command in the background with \`&\` or a background tool, and never end your ` +
   `turn to wait for one: the host takes your result when your turn ends, and the work that still runs is lost. ` +
   `A command that can take longer than 8 minutes, and a server or an emulator that you need while you work, ` +
   `is a job: start it with ${wf(`${WF_CMD} talk job "${projectRoot}" ${slug} --as <your name> --name <short-name> -- "<the command line>"`)}, then run ${wf(`${WF_CMD} talk wait "${projectRoot}" ${slug} --as <your name> --job <id>`)} ` +
-  `again each time it prints "still waiting". The wait also returns for a message: act on it, then wait again.\n\n` +
-  `SHARED RESOURCES. Run ${wf(`${WF_CMD} talk resources "${projectRoot}" ${slug}`)} once before your first build or ` +
+  `again each time it prints "still waiting". The wait also returns for a message: act on it, then wait again.`
+const RESOURCE_RULE =
+  `\n\nSHARED RESOURCES. Run ${wf(`${WF_CMD} talk resources "${projectRoot}" ${slug}`)} once before your first build or ` +
   `test command. When it names a resource that your command uses, hold it first with \`talk wait --claim ` +
   `<key>\`, and start the command as a job with \`--claim <key>\`. Never use a resource that another agent ` +
-  `holds.\n\n` +
-  `Your name is <stage>:<slice>; with no slice, <stage>:slug-wide. The forms of each command are in ` +
+  `holds.`
+const JOBS_RULE =
+  `\n\nYour name is <stage>:<slice>; with no slice, <stage>:slug-wide. The forms of each command are in ` +
   `${referenceRoot}/_talk.md. Before you return, stop your own jobs (${wf(`${WF_CMD} talk jobs "${projectRoot}" ${slug} --stop --as <your name>`)}) and remove each scratch worktree that you made.`
+const WORK_RULES = CONTEXT_RULE + OUTPUT_RULE + LONG_RULE + RESOURCE_RULE + JOBS_RULE
+
+// THE STAGES OF EACH CLAUSE. A stage prompt carries only the clauses of its stage: a clause that
+// is not gated by a name of this table goes to every stage. The plan runs no build or test (no suite of the test
+// profile is a plan suite) and writes no outside text, so it gets neither the output, the
+// resource nor the boundary rules.
+function clauseStages() {
+  return {
+    boundary: ['implement', 'verify', 'review'],
+    output: ['implement', 'verify', 'review'],
+    resources: ['implement', 'verify', 'review'],
+    round: ['verify'], probe: ['verify'], runs: ['verify'], carry: ['verify'], reChallenge: ['verify'],
+    settledItems: ['verify'], delegateAccept: ['verify'], behind: ['verify'], sliceStatus: ['verify'],
+    refresh: ['plan'], ahead: ['plan'],
+    steps: ['implement'], sentBack: ['implement'], side: ['implement'], beside: ['implement'], selfVerify: ['implement'],
+    scope: ['review'], scan: ['review'],
+  }
+}
+function clauseIn(name, stage) {
+  const stages = clauseStages()[name]
+  if (!stages) throw new Error(`clauseIn: no clause named '${name}'`)
+  return stages.includes(stage)
+}
+
+// The rules of work of one stage, in the order of WORK_RULES.
+function workRulesFor(stage) {
+  return CONTEXT_RULE + (clauseIn('output', stage) ? OUTPUT_RULE : '') + LONG_RULE +
+    (clauseIn('resources', stage) ? RESOURCE_RULE : '') + JOBS_RULE
+}
+
+// The terminal fields that one stage returns.
+function terminalFieldsOf(stage) {
+  if (stage === 'verify') return `convergence + result + deferrals ([{ac, reason, probe}]; [] if none) + substantiveResidual + ` +
+    `acceptedItems + failingItems (every item that still fails after the fix rounds, accepted or not; [] when none)`
+  if (stage === 'review') return 'verdict + blockerCount (= metric-findings-blocker, OPEN) + couldNotFixBlockers'
+  return 'statusField'
+}
 
 const STEER_CMD = `${WF_CMD} decide list "${projectRoot}" ${slug} --kind steer`
 // The command of one slice gives the rules of the project, the steers in the scope of the slice
@@ -2108,14 +2167,14 @@ function reChallengeClause(priorDeferrals, deferCmd) {
 // ---------------------------------------------------------------------------
 async function runStage(stage, sliceArg, idx, extra = {}) {
   const sliceClause = sliceArg ? `, slice '${sliceArg}'` : ''
-  const roundClause = extra.round > 1
+  const roundClause = clauseIn('round', stage) && extra.round > 1
     ? ` This is autonomous verify ROUND ${extra.round} of 2: a prior round already ran one fix pass; ` +
       `resolve only what still fails.`
     : ''
   // A corrective probe round: a prior verify round returned structurally clean but deferred
   // these AC(s) with no capability-probe receipt. It is a demand for the receipt, not a fix pass.
   const probeClause =
-    stage === 'verify' && Array.isArray(extra.probeAcs) && extra.probeAcs.length
+    clauseIn('probe', stage) && Array.isArray(extra.probeAcs) && extra.probeAcs.length
       ? ` CORRECTIVE PROBE ROUND — a prior round deferred these AC(s) WITHOUT a capability-probe receipt: ` +
         `${extra.probeAcs.join(', ')}. For EACH, execute the capability probe NOW (if the prior round did not) ` +
         `and attach its receipt — the literal command you ran + a one-line output tail — to that deferral's ` +
@@ -2124,13 +2183,13 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
         `round will hard-stop the run.`
       : ''
   // The receipts cover code: a whole run never repeats on code that a green run covered.
-  const runsClause = stage === 'verify'
+  const runsClause = clauseIn('runs', stage)
     ? ` TEST RUNS: the ## Tests section of your brief says what the suite receipts cover. Run no whole suite ` +
       `that \`${WF_CMD} profile covered "${projectRoot}" <suite>\` reports covered; rerun only what failed and ` +
       `what changed, with the command that \`${WF_CMD} profile affected "${projectRoot}"\` prints.`
     : ''
   // A verify at the tip after an earlier verify of the slice failed: it starts from that verify's evidence.
-  const c = stage === 'verify' && extra.carry && extra.carry.sha ? extra.carry : null
+  const c = clauseIn('carry', stage) && extra.carry && extra.carry.sha ? extra.carry : null
   const carryClause = c
     ? ` CARRIED EVIDENCE: an earlier verify of this slice ran at commit ${c.sha}` +
       `${c.artifact ? ` and wrote ${c.artifact}` : ''}${c.result ? ` (result ${c.result})` : ''}` +
@@ -2141,9 +2200,9 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
     : ''
   // Open prior deferrals: `defer check` first, then a fresh probe only where the check found a change.
   const deferCmd = `${WF_CMD} defer check "${projectRoot}" ${slug}${sliceArg ? ` --next ${sliceArg}` : ''}`
-  const reChallenge = stage === 'verify' ? reChallengeClause(idx.priorDeferrals, deferCmd) : ''
+  const reChallenge = clauseIn('reChallenge', stage) ? reChallengeClause(idx.priorDeferrals, deferCmd) : ''
   // A plan that is out of date: the code changed under it.
-  const refreshClause = extra.refresh
+  const refreshClause = clauseIn('refresh', stage) && extra.refresh
     ? ` PLAN REFRESH: 04-plan-${sliceArg}.md already exists, and it is out of date: ${extra.refresh.reason}.` +
       ` Run plan.md's review mode on the existing plan (review-and-fix, not a fresh plan): read the code at HEAD ` +
       `that the plan touches, then fix the plan so it matches the code as built and the current sibling plans. ` +
@@ -2151,7 +2210,7 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
       `or the master 04-plan.md.`
     : ''
   // A plan written ahead: the slice before it is still being built.
-  const aheadClause = stage === 'plan' && extra.ahead
+  const aheadClause = clauseIn('ahead', stage) && extra.ahead
     ? ` PLAN AHEAD: slice '${extra.ahead}' is being built in the checkout now, so its code is not all there yet. ` +
       `Plan slice '${sliceArg}' from the code at HEAD and from the plan record of '${extra.ahead}' ` +
       `(\`${REC('get', `04-plan-${extra.ahead}.md`)}\`): treat what that plan builds as built. Do not wait for it, and do ` +
@@ -2159,7 +2218,7 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
       `against the code before its implement starts.`
     : ''
   // Verify sent the slice back after its own fix rounds: implement fixes the failing items, and runs no plan step again.
-  const sentBackClause = stage === 'implement' && extra.sentBack
+  const sentBackClause = clauseIn('sentBack', stage) && extra.sentBack
     ? `\n\nVERIFY SENT THIS SLICE BACK. The verify of slice '${sliceArg}' still fails after its fix rounds: ` +
       `${String(extra.sentBack.reason || 'see the verify record').slice(0, 600)}. This overrides STEP COMMITS above: every plan ` +
       `step is done, so run no plan step again and run no \`step start\`, \`step done\` or \`step complete\`. Read the verify ` +
@@ -2170,7 +2229,7 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
     : ''
   // A verify that runs behind: in a copy of the repo, on a side branch at the last commit of the
   // slice. It runs its fix loop there; the driver merges the branch at the next slice boundary.
-  const behindClause = stage === 'verify' && extra.behind
+  const behindClause = clauseIn('behind', stage) && extra.behind
     ? `\n\nVERIFY BEHIND. The next slice is being built in ${projectRoot} now, so the code there is not the code ` +
       `of this slice. Verify slice '${sliceArg}' at commit ${extra.behind.sha}, in its own copy of the repo:\n` +
       `(1) Run ${wf(`${WF_CMD} worktree add "${projectRoot}" ${slug} ${extra.behind.name} ${extra.behind.sha}`)}. It prints the ` +
@@ -2193,7 +2252,7 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
     : ''
   // An implement while the verify of the slice before it runs behind: the fix commits of that
   // verify reach this agent as hand-overs in the talk, and it merges them at a safe step.
-  const besideClause = stage === 'implement' && extra.beside
+  const besideClause = clauseIn('beside', stage) && extra.beside
     ? `\n\nVERIFY BESIDE YOU. The verify of slice '${extra.beside.slice}' runs now, in its own copy of the repo, on ` +
       `the branch ${extra.beside.branch}. It may fix code that you build on.\n` +
       `(1) A message of kind handover from verify:${extra.beside.slice} names a fix commit. Merge the branch at the ` +
@@ -2215,7 +2274,7 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
       `the fixes that come after it.`
     : ''
   // An implement in a side checkout: another slice is built in the main checkout at the same time.
-  const sideClause = stage === 'implement' && extra.side
+  const sideClause = clauseIn('side', stage) && extra.side
     ? `\n\nSIDE CHECKOUT. Slice '${extra.side.with}' is being built in ${projectRoot} at the same time, and the two ` +
       `plans share no file. Build slice '${sliceArg}' in its own copy of the repo:\n` +
       `(1) Run ${wf(`${WF_CMD} worktree add "${projectRoot}" ${slug} ${extra.side.name} <headStart>`)}, with the commit ` +
@@ -2236,13 +2295,13 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
         `workflow-type: rca, so honor it here); widen to additional dimensions only if the diff warrants.`
       : ''
   const scopeHint =
-    stage === 'review'
+    clauseIn('scope', stage)
       ? ` Review scope is '${idx.reviewScope}' (per 00-index.md): ${idx.reviewScope === 'slug-wide'
           ? 'write the single 07-review.md over the whole branch diff (git diff ' + idx.branch.base + '...HEAD)'
           : 'write 07-review-' + sliceArg + '.md over git diff ' + sliceRange(sliceArg, idx) + ' for this slice'}.${dimensionHint}`
       : ''
   // The review fan-out ran the scouts and the refuters: the writer merges their findings into the ledger.
-  const scan = stage === 'review' && extra.scan ? extra.scan : null
+  const scan = clauseIn('scan', stage) && extra.scan ? extra.scan : null
   const scanClause = scan
     ? `\n\nREVIEW SCAN GIVEN. A parallel scan per rubric has ALREADY run (${scan.dimensions.join(', ')}), and a ` +
       `refuter checked every finding. Skip Steps 2, 3 and 3b of review/_stage.md. At Step 4, write ` +
@@ -2252,7 +2311,7 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
       `survivor you doubt, but do not drop it.` +
       ` Findings: ${JSON.stringify(scan.findings)}` +
       promptFedLine(scan.files, `${DRAFT_DIR}/${sliceArg ? `07-review-${sliceArg}.md` : '07-review.md'} (the draft: run ${wf(`${REC('put')}`)} after you write it)`)
-    : stage === 'review' && extra.ledgerOnly
+    : clauseIn('scan', stage) && extra.ledgerOnly
     ? `\n\nFINDINGS FROM THE WALK. The walk put the defects of a fidelity row or a try-out in the findings ` +
       `ledger. Skip Steps 1 to 4 of review/_stage.md: scan nothing. Start at Step 4b with the open findings that ` +
       `${wf(`${WF_CMD} findings list "${projectRoot}" ${slug} --open`)} prints, and fix them at Step 4c.`
@@ -2261,7 +2320,7 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
   const briefCmd = `${WF_CMD} brief "${projectRoot}" ${slug} ${stage}${sliceArg ? ` ${sliceArg}` : ''}`
   return await spawnAgent(
     `Execute the SDLC '${stage}' stage for slug '${slug}'${sliceClause}, FULLY AUTONOMOUSLY (no human in the loop).\n\n` +
-    `${EOB}${WORK_RULES}\n\n` +
+    `${clauseIn('boundary', stage) ? EOB : ''}${workRulesFor(stage)}\n\n` +
     `1. Run ${wf(`${WF_CMD} progress set "${projectRoot}" ${slug} --run ${RUN_ID} --driver yolo --stage ${stage}${sliceArg ? ` --slice ${sliceArg}` : ''} --status running`)}. It records where the run stands.\n` +
     `2. Run ${wf(`${briefCmd}`)} and read its output in full. It is your brief, built by code from the records: the ` +
     `## Card of the stage (its rules), the slice and its acceptance criteria, the plan sections of the stage, ` +
@@ -2271,8 +2330,8 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
     `its record(s): write each as a draft under ${DRAFT_DIR}/ and run ${wf(`${REC('put')} <name>`)}, per ` +
     `${referenceRoot}/_records.md.` +
     questionContract(stage) + (DELEGATE ? delegateClause(stage) : '') + answeredClause(extra.answered, stage, sliceArg) +
-    (stage === 'verify' ? settledItemsClause(sliceArg) : '') +
-    (stage === 'verify' && DELEGATE && (extra.round || 1) >= 2 ? delegateAcceptClause(sliceArg, undefined, idx.reviewScope) : '') +
+    (clauseIn('settledItems', stage) ? settledItemsClause(sliceArg) : '') +
+    (clauseIn('delegateAccept', stage) && DELEGATE && (extra.round || 1) >= 2 ? delegateAcceptClause(sliceArg, undefined, idx.reviewScope) : '') +
     `${roundClause}${probeClause}${reChallenge}${scopeHint}${refreshClause}${aheadClause}${scanClause}${behindClause}${runsClause}${carryClause}` + steer('writer', sliceArg) + handoffClause(stage, sliceArg) + talkClause(stage, sliceArg) +
     (extra.stopCheck === true ? stopCheck() : '') +
     requiresClause(`${referenceRoot}/${stage}.md`) + `\n\n` +
@@ -2297,18 +2356,15 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
     `inside an artifact.\n` +
     `- When you stop, still finish the artifact in its honest terminal state, then return status 'hard-stop' ` +
     `with hardStopReason, or status 'questions' with the questions.` +
-    (stage === 'implement' ? implementStepsClause(sliceArg || slug, extra.retry === true) : '') +
+    (clauseIn('steps', stage) ? implementStepsClause(sliceArg || slug, extra.retry === true) : '') +
     sentBackClause + sideClause + besideClause +
-    (stage === 'implement' && extra.selfVerify && sliceArg ? selfVerifyClause(sliceArg, idx, deferCmd) : '') +
-    (stage === 'verify' && sliceArg ? sliceStatusClause(sliceArg) : '') +
+    (clauseIn('selfVerify', stage) && extra.selfVerify && sliceArg ? selfVerifyClause(sliceArg, idx, deferCmd) : '') +
+    (clauseIn('sliceStatus', stage) && sliceArg ? sliceStatusClause(sliceArg) : '') +
     CONTROL_FILE_RULE + deadDriverClause(idx.priorRun) + DECISION_CONTRACT + `\n\n` +
     `Return the terminal state: stage, slice, status ('complete' when the gate is clean, 'hard-stop' when you ` +
     `stopped, 'questions' when an intent-bearing decision waits for the person` +
     `${extra.stopCheck === true ? ", 'stopped' when the stop-request check stopped you" : ''}), the primary ` +
-    `artifactPath, and terminal fields — plan/implement: statusField; verify: convergence + result + deferrals ` +
-    `([{ac, reason, probe}]; [] if none) + substantiveResidual + acceptedItems + failingItems (every item that ` +
-    `still fails after the fix rounds, accepted or not; [] when none); review: verdict + blockerCount ` +
-    `(= metric-findings-blocker, OPEN) + couldNotFixBlockers — plus the questions, the class-stamped decisions you recorded, any ` +
+    `artifactPath, and terminal fields: ${terminalFieldsOf(stage)}${extra.selfVerify ? ` (and for the verify of SELF VERIFY: ${terminalFieldsOf('verify')})` : ''} — plus the questions, the class-stamped decisions you recorded, any ` +
     `residual (could-not-fix) notes, your recovered-error list, routeBack when the answered ` +
     `question asks for one, and steeringHonored (plus steeringConflict when a steering entry stopped you) when a ` +
     `steer entry exists.` +
@@ -4268,6 +4324,9 @@ if (digest) {
     : `intent-bearing escapes: ${digest.intentBearing.length} (every decision classified)`
   log(`autonomous decisions this run: ${digest.total} (${parts}) — ${guarantee}`)
 }
+// The run-end digest: one row per slice, each stage with its status and a link to its record.
+const table = sliceTable(outcome)
+if (table) outcome.sliceTable = table
 // Standing steering — what the stages honored, and where steering stopped or was crossed.
 const steering = steeringDigest(outcome)
 if (steering) {

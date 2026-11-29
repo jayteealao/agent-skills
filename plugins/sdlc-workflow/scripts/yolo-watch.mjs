@@ -788,10 +788,12 @@ export function createWatcher({
           const due = passed > sent;
           after[agent] = { startedAt, sent: passed };
           if (due) dueSlugs.add(slug);
-          // The look-in reader reads these paths and does not search for them.
-          running.push({ slug, agent, stage: stage || null, slice: slice || null, startedAt: startedAt || null, minutes: Number.isFinite(startMs) ? Math.round((t - startMs) / 60000) : null,
-            expectedMinutes: Math.round(expectedMs / 60000), due,
-            root, journal: st.source || journalPath(root, slug), transcript: Number.isFinite(startMs) ? activity.fileOf(agent, startMs) : null });
+          const row = { slug, agent, stage: stage || null, slice: slice || null, minutes: Number.isFinite(startMs) ? Math.round((t - startMs) / 60000) : null,
+            expectedMinutes: Math.round(expectedMs / 60000), due };
+          // Only a stage that is due now carries what the reader reads: its start and its paths, so
+          // that the reader does not search for them. A stage that is not due is a line of minutes.
+          if (due) Object.assign(row, { startedAt: startedAt || null, root, journal: st.source || journalPath(root, slug), transcript: Number.isFinite(startMs) ? activity.fileOf(agent, startMs) : null });
+          running.push(row);
         }
       }
       st.lookIns = after;

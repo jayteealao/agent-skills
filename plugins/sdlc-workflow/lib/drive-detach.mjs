@@ -256,6 +256,33 @@ export function runView(projectRoot, slug, { commentaryFile = null, now = Date.n
   };
 }
 
+/**
+ * The lines of a frame that the frame before did not show: the new and the changed lines, in
+ * their order. The first frame (no `prev`) is shown whole; a frame with no change is one line.
+ */
+export function frameDelta(prev, lines) {
+  if (!Array.isArray(prev)) return lines;
+  const seen = new Set(prev);
+  const changed = lines.filter((l) => !seen.has(l));
+  return changed.length ? changed : ['no change since the last frame'];
+}
+
+/** The file of a run that holds the lines of the last frame that a `progress watch --once` printed. */
+export const lastFramePath = (runDir) => (runDir ? path.join(runDir, 'watch-frame.json') : null);
+
+/** The lines of the last frame of a run, or null. */
+export function readLastFrame(runDir) {
+  const file = lastFramePath(runDir);
+  try { const v = JSON.parse(readFileSync(file, 'utf8')); return Array.isArray(v?.lines) ? v.lines : null; } catch { return null; }
+}
+
+/** Keep the lines of this frame for the next `--once`. */
+export function writeLastFrame(runDir, lines) {
+  const file = lastFramePath(runDir);
+  if (!file || !existsSync(runDir)) return;
+  try { writeFileSync(file, `${JSON.stringify({ lines })}\n`); } catch { /* the next frame is shown whole */ }
+}
+
 /** The lines of a view, for a terminal. */
 export function runViewLines(v, progressLineText) {
   const out = [progressLineText];

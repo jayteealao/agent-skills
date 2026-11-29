@@ -807,6 +807,27 @@ test('look-in: a stage under its expected time gives no look-in; past it one, an
   } finally { for (const d of [root, lockDir, projectsDir]) rmSync(d, { recursive: true, force: true }); }
 });
 
+test('look-in: only the stage that is due carries its start and its paths; a stage that is not due is its minutes', () => {
+  const root = makeRepo();
+  const lockDir = tmpDir('locks');
+  const projectsDir = tmpDir('projects');
+  try {
+    let now = T0 + 2 * 60000;
+    const w = W.createWatcher({ projectRoot: root, slugs: [SLUG], now: () => now, lockDir, projectsDir });
+    journal(root, { at: at(2), seq: 1, event: 'agent-start', agent: 'implement:board', stage: 'implement', slice: 'board' });
+    journal(root, { at: at(20), seq: 2, event: 'agent-start', agent: 'verify:menu', stage: 'verify', slice: 'menu' });
+    now = T0 + 20 * 60000;
+    w.pollJournals();
+    now = T0 + 32 * 60000;
+    const [ev] = w.pollLookIn();
+    const due = ev.running.find((r) => r.agent === 'implement:board');
+    const not = ev.running.find((r) => r.agent === 'verify:menu');
+    assert.equal(due.due, true);
+    assert.equal(due.journal, W.journalPath(root, SLUG));
+    assert.deepEqual(not, { slug: SLUG, agent: 'verify:menu', stage: 'verify', slice: 'menu', minutes: 12, expectedMinutes: 30, due: false });
+  } finally { for (const d of [root, lockDir, projectsDir]) rmSync(d, { recursive: true, force: true }); }
+});
+
 test('look-in: the expected time is the stage time box from the test profile, else 30 minutes', () => {
   const profile = { fast: { command: 'npm test', measuredSeconds: 300 }, affected: { command: 'npm run t', estimateSeconds: 200 } };
   // The time box: 3 times the suites' 500 seconds.
