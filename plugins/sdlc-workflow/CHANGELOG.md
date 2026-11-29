@@ -5,6 +5,63 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.44] - 2026-11-29
+
+- fix(sdlc-workflow): a short op name that can mean an effect asks the person, and reshape runs only in wf_person
+- Merge branch 'worktree-agent-a741b92dc9798ec6f'
+- Merge branch 'worktree-agent-a7d0e24ec6f8862b3'
+- feat(sdlc-workflow): the campaign lands each packet as its own PR, in four phases
+- feat(sdlc-workflow): a work packet keeps the plugin version it started with
+- feat(sdlc-workflow): the review checks the diff against each project rule that has a check
+- test(sdlc-workflow): delete two job tests that fail at random
+- docs(sdlc-workflow): a fix of the yolo driver goes into its modules
+- fix(sdlc-workflow): the verify steps run 1 to 12 with no gap, and the driver points the no-sub-agent fix at verify/_fix-round.md
+- feat(sdlc-workflow): one notation of a wf call renders as its tool call and its command line
+- fix(sdlc-workflow): each op is listed in one tool, every op is named or internal, and yolo-watch control names the wf.mjs form
+- refactor(sdlc-workflow): the stage contract of a driven agent lives in lib
+- refactor(sdlc-workflow): the yolo driver imports its rules from lib
+- refactor(sdlc-workflow): the yolo driver is built from modules
+- test(sdlc-workflow): the CLI golden masks a short sha made of digits alone
+- fix(sdlc-workflow): lint:drift checks the pointers of the drivers, step numbering, blocked commands and messages
+- fix(sdlc-workflow): the references state each rule once, number their steps in order, and give runnable commands
+- test(sdlc-workflow): the CLI golden prints the rules of the environment, the --args line and --walk
+- fix(sdlc-workflow): a stop of a yolo run has a class, a fault of wf is filed as a report with one resume question, and a steering veto stops a run once
+- fix(sdlc-workflow): a run records what it drives in progress.json, and the staging of a relaunch gives it back
+- fix(sdlc-workflow): every script of a run runs from the folder of the skill, the staging names the watch to start, and a run with no watch says so
+- fix(sdlc-workflow): a refused --args or --args-file names its fix
+- fix(sdlc-workflow): any wf.mjs form takes its fields as JSON with --args-file or --args -, and the optimize journal line goes as flags
+- fix(sdlc-workflow): every agent prompt that code builds carries the rules of the environment, and the yolo driver caps the agents it runs at once
+- fix(sdlc-workflow): the watch never calls a run quiet or ended while an agent is open, the run view lists every running agent, and a merge is news
+- fix(sdlc-workflow): a placeholder of several words is one word of a call, and lint:drift checks the calls and the holds
+- fix(sdlc-workflow): a fix branch that cannot merge is carried into the next implement, and a failed verify behind goes back to implement
+- feat(sdlc-workflow): a held question that a standing answer covers is recorded by standing rule, not asked
+- fix(sdlc-workflow): implement, verify and review can run on a short base behind a switch that is off
+- fix(sdlc-workflow): lint:drift holds the words that each /wf call loads to a budget
+- fix(sdlc-workflow): each stage reference loads its rare paths by mode, and the brief gives the source mode
+- fix(sdlc-workflow): a yolo stage prompt carries only its own clauses, and the watch prints what changed
+- fix(sdlc-workflow): a new stage record drafts from its skeleton, and a put holds the size of a body
+- fix(sdlc-workflow): the dispatch names the contracts of each call and the branch of an intake
+- test(sdlc-workflow): the integration tests make the moves that the roster, the step plan, the held questions and the status summary allow
+- fix(sdlc-workflow): the design usage lists the --full form of design status
+- fix(sdlc-workflow): a held question, a try-out and the run-decisions steer take the answer of the person by name
+- fix(sdlc-workflow): the integration tests run their writes of the person as the person
+- fix(sdlc-workflow): the references say who records the words of the person
+- fix(sdlc-workflow): the hooks keep an agent out of the stores of the person
+- fix(sdlc-workflow): a write in the name of the person needs proof that the handler checks
+- fix(sdlc-workflow): the shared statuses and enums live in one module, and lint:drift holds every copy
+- fix(sdlc-workflow): the gates of ship, review, findings, questions, issues and reports check who decided
+- fix(sdlc-workflow): roster statuses move only along their transitions, and every roster write holds the limits
+- fix(sdlc-workflow): fix rounds count from the first red, and each step command holds the limit
+- fix(sdlc-workflow): a hand-run verify ends through the same gate as a driven one
+- fix(sdlc-workflow): each wf read prints a summary by default, and the MCP server pages a large result
+- fix(sdlc-workflow): the references read the growing stores through their wf reads, and the lint refuses a whole read
+- fix(sdlc-workflow): the stores that grow with a run move their old rows to a history file
+- fix(sdlc-workflow): design review packets are compact JSON under 20,000 characters, with a table of contents
+- docs(sdlc-workflow): the stages name profile covered and profile affected in place of a whole-run count
+- feat(sdlc-workflow): suite receipts cover code, so a whole run never repeats on covered code
+- chore(sdlc-workflow): measure the output of each wf operation and the words each stage loads
+- test(sdlc-workflow): the tests check behaviour, and lint:drift checks the facts of the prose
+
 ## [10.0.0-next.43] - 2026-11-28
 
 - fix(sdlc-workflow): the deferral counts read the recorded classification, and a verify after a send-back starts from the one before
