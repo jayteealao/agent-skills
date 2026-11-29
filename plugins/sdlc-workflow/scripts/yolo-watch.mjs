@@ -952,7 +952,7 @@ export function parseLineJson(text) {
 }
 
 /** The journal fields that a line can take as flags, in the order of a driver line. */
-export const LINE_FIELDS = ['run', 'seq', 'event', 'agent', 'phase', 'stage', 'slice'];
+export const LINE_FIELDS = ['run', 'seq', 'event', 'agent', 'phase', 'stage', 'slice', 'driver'];
 
 /**
  * Append one journal line through JSON.stringify. Returns the line. `json` is the line as JSON

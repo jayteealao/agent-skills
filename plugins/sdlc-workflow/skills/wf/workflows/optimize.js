@@ -122,9 +122,11 @@ let SEQ = 0
 // Every journal line goes out through the `line` command of
 // yolo-watch, which writes it with JSON.stringify and stamps `at`.
 const WATCH = `${referenceRoot}/../../../scripts/yolo-watch.mjs`
-const jsonArg = (o) => `'${JSON.stringify(o).replace(/'/g, '\\u0027')}'`
+// The fields go as flags, not as one JSON argument: Windows PowerShell 5.1 strips the inner
+// double quotes of an argument.
+const lineFlags = (o) => Object.entries(o).map(([k, v]) => `--${k} "${String(v).replace(/"/g, '')}"`).join(' ')
 // The command names the workflow, not a file, so the line reaches the journal wherever the records live.
-const lineCmd = (o) => `node "${WATCH}" line "${projectRoot}" ${slug} ${jsonArg(o)}`
+const lineCmd = (o) => `node "${WATCH}" line "${projectRoot}" ${slug} ${lineFlags(o)}`
 function heartbeat(label, phaseName) {
   const seq = ++SEQ
   const start = { run: RUN, seq, event: 'agent-start', agent: label, phase: phaseName, stage: 'optimize', driver: 'optimize' }

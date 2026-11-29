@@ -2757,7 +2757,7 @@ export function helpText(cmd) {
   const blocks = headerBlocks(fileURLToPath(import.meta.url));
   if (!cmd) {
     const names = [...new Set(blocks.map((b) => b.name))];
-    return `Usage: wf.mjs <command> ...\nCommands: ${names.join(', ')}\nRun wf.mjs help <command> for its forms and flags.`;
+    return `Usage: wf.mjs <command> ...\nCommands: ${names.join(', ')}\nRun wf.mjs help <command> for its forms and flags.\nAny form takes --args-file <file.json>, or --args - with the JSON on stdin: its fields by name, for a text that the shell would change.`;
   }
   const hits = blocks.filter((b) => b.name === cmd);
   return hits.length ? hits.map((b) => b.lines.join('\n')).join('\n') : null;
@@ -2828,8 +2828,27 @@ function guardPipe() {
   });
 }
 
+// `--args-file <file>` or `--args -` (stdin): the fields of the call as one JSON object, by the
+// names of the form, so a free text with quotes, `$`, backticks or `!` needs no shell escape. A
+// field on the line wins over the same field of the JSON.
+async function withArgsFile(argv) {
+  const at = argv.findIndex((a) => a === '--args-file' || a === '--args');
+  if (at === -1) return argv;
+  const [flag, src] = [argv[at], argv[at + 1]];
+  if (src === undefined || (flag === '--args' && src !== '-')) throw new Error(`${flag} takes ${flag === '--args' ? '- (the JSON on stdin)' : 'a JSON file'}`);
+  let fields;
+  try { fields = JSON.parse(readFileSync(src === '-' ? 0 : resolve(src), 'utf8')); } catch (e) { throw new Error(`${flag}: ${e.message}`); }
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) throw new Error(`${flag}: give one JSON object of fields, as {"question": "..."}`);
+  const line = [...argv.slice(0, at), ...argv.slice(at + 2)];
+  const { argvOf, callOf } = await import('../lib/ops/forms.mjs');
+  const call = callOf(line);
+  if (!call) throw new Error(`${flag}: ${line.slice(0, 2).join(' ')} is no operation; wf.mjs help gives the commands`);
+  return argvOf(call.op, { ...fields, ...call.fields });
+}
+
 export async function main(argv = process.argv.slice(2)) {
   guardPipe();
+  try { argv = await withArgsFile(argv); } catch (e) { process.stderr.write(`wf.mjs: ${e.message}\n`); return 2; }
   // A bare call, `help [cmd]`, `--help`, `<cmd> help` and `<cmd> --help` print the forms and exit 0.
   if (!argv.length) { out(helpText()); return 0; }
   if (argv[0] === 'help' || argv[0] === '--help' || argv[0] === '-h' || argv.includes('--help') || (argv[1] === 'help' && argv.length === 2)) {
