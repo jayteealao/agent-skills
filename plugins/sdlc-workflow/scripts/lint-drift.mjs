@@ -25,6 +25,8 @@
 //             `.ai/workflows/<slug>/` (only _records.md defines the local folder)
 //   reads     no card or driver tells an agent to read a store that grows with a run
 //             (decisions.yaml, findings.yaml, talk.jsonl, ...) whole; it names the wf read
+//   drivers   each driver script that is built from modules (scripts/build-drivers.mjs) is the
+//             build of its modules, and the build has no impure import
 //   copies    each function and constant that a driver (a Workflow script, which cannot import)
 //             copies from lib/ has the same body or value as the lib export
 //   load      the words that each /wf call loads stay within scripts/load-budget.json
@@ -47,6 +49,7 @@ import { cardOf } from '../lib/brief.mjs';
 import { PLUGIN_ROOT, loadRegistry, registryErrors, reservedWords } from '../lib/registry.mjs';
 import { allOps } from '../lib/ops/forms.mjs';
 import { generate } from './generate.mjs';
+import { DRIVER_BUILDS, buildDrivers } from './build-drivers.mjs';
 import { BUDGET_PATH, budgetErrors, measureAll, readBudget } from './lint-load.mjs';
 
 const toPosix = (p) => p.split(sep).join('/');
@@ -1079,11 +1082,22 @@ export function lintRunWf(root = PLUGIN_ROOT) {
   return out;
 }
 
+/** Each built driver is the build of its modules: the modules build, and the committed script is their output. */
+export function lintDrivers(root = PLUGIN_ROOT) {
+  const specs = DRIVER_BUILDS.filter((s) => existsSync(join(root, s.dir)));
+  const { changed, errors } = buildDrivers({ root, write: false, specs });
+  return [
+    ...errors.map((message) => ({ check: 'drivers', file: specs[0]?.dir ?? 'skills/wf/workflows', line: 1, message })),
+    ...changed.map((file) => ({ check: 'drivers', file, line: 1, message: 'is not the build of its modules: edit the modules, then run npm run generate' })),
+  ];
+}
+
 export async function lintDrift(root = PLUGIN_ROOT) {
   const reg = loadRegistry(root);
   const findings = [
     ...registryErrors(reg, root).map((message) => ({ check: 'hosts', file: 'skills/wf/keys.json', line: 1, message })),
     ...generate({ root, write: false }).map((file) => ({ check: 'generated', file, line: 1, message: 'out of date; run npm run generate' })),
+    ...lintDrivers(root),
     ...lintForms(root, reg),
     ...lintLinks(root),
     ...lintPointers(root),

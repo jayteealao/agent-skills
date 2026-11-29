@@ -20,6 +20,7 @@ const OUTSIDE = {
   'scripts/release.mjs': 'the files of the plugin',
   'scripts/stamp-version.mjs': 'the files of the plugin',
   'scripts/generate.mjs': 'the files of the plugin',
+  'scripts/build-drivers.mjs': 'the driver scripts of the plugin',
   'scripts/migrate-design-types.mjs': 'the files of the plugin',
   'scripts/measure-artifacts.mjs': 'a report file the person names',
   'scripts/doctor.mjs': 'a report file the person names',

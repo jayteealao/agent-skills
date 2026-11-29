@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // scripts/generate.mjs — writes the files that copy the /wf key surface from skills/wf/keys.json:
 // the argument hint of SKILL.md, the key count and the key tables of route.md, the README key
-// table, the manifest descriptions, the catalog description and agents/openai.yaml.
+// table, the manifest descriptions, the catalog description and agents/openai.yaml. It also builds
+// each driver script from its modules (scripts/build-drivers.mjs).
 //
 //   node scripts/generate.mjs           write every target
 //   node scripts/generate.mjs --check   write nothing; exit 1 and name each target that differs
@@ -10,6 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOSTS, PLUGIN_ROOT, hostRows, loadRegistry, registryErrors } from '../lib/registry.mjs';
+import { buildDrivers } from './build-drivers.mjs';
 
 export { HOSTS, PLUGIN_ROOT, REGISTRY_REL, hostRows, loadRegistry, registryErrors } from '../lib/registry.mjs';
 
@@ -186,11 +188,16 @@ export function generate({ root = PLUGIN_ROOT, write = true } = {}) {
 const isMain = isMainModule(import.meta.url);
 if (isMain) {
   const check = process.argv.includes('--check');
-  const changed = generate({ write: !check });
+  const built = buildDrivers({ write: !check });
+  if (built.errors.length) {
+    for (const e of built.errors) console.error(`[generate] ${e}`);
+    process.exit(1);
+  }
+  const changed = [...generate({ write: !check }), ...built.changed];
   if (check && changed.length) {
     for (const f of changed) console.error(`[generate] out of date: ${f}`);
     console.error('[generate] run npm run generate');
     process.exit(1);
   }
-  console.log(check ? '[generate] OK — every generated file matches keys.json' : `[generate] wrote ${changed.length} file(s)${changed.length ? `: ${changed.join(', ')}` : ''}`);
+  console.log(check ? '[generate] OK — every generated file matches keys.json and every driver its modules' : `[generate] wrote ${changed.length} file(s)${changed.length ? `: ${changed.join(', ')}` : ''}`);
 }
