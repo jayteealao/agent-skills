@@ -41,6 +41,8 @@ function fixture() {
   git(root, 'commit', '-q', '-m', 'init');
   const dir = wf(root, SRC);
   mkdirSync(dir, { recursive: true });
+  // These cases test the single shape: one PR for the list.
+  writeFileSync(path.join(root, '.ai', 'ship-plan.md'), '---\npr-shape: single\n---\n');
   writeFileSync(path.join(dir, 'brainstorm-board.json'), JSON.stringify(board([PACKET('engine', 1, ['d-one']), PACKET('screen', 2, ['d-two'])], ['d-one', 'd-two']), null, 2));
   const wrote = run(['write', dir]);
   assert.equal(wrote.ok, true, JSON.stringify(wrote));

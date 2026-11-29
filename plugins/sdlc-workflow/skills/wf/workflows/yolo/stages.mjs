@@ -368,7 +368,12 @@ export async function runStage(stage, sliceArg, idx, extra = {}) {
     : clauseIn('scan', stage) && extra.ledgerOnly
     ? `\n\nFINDINGS FROM THE WALK. The walk put the defects of a fidelity row or a try-out in the findings ` +
       `ledger. Skip Steps 1 to 4 of review/_stage.md: scan nothing. Start at Step 4b with the open findings that ` +
-      `${wf(`${WF_CMD} findings list "${projectRoot}" ${slug} --open`)} prints, and fix them at Step 4c.`
+      `${wf(`${WF_CMD} findings list "${projectRoot}" ${slug} --open`)} prints, and fix them at Step 4c. ` +
+      `A finding keyed decision:<key> is a carried decision that the review did not find honored: after its fix, ` +
+      `judge its row of ## Decision Fidelity in 07-review.md again, with file:line evidence, against its row of ` +
+      `## Outcome Checks in 03-slice.md when the roster has one. Write honored only when the code does what the ` +
+      `decision says, in full. A finding keyed ci-<check> is a CI check that failed on the PR of the packet: read ` +
+      `its log with gh run view --log-failed, and make it pass.`
     : ''
   const label = `${stage}${sliceArg ? ':' + sliceArg : ''}`
   const briefCmd = `${WF_CMD} brief "${projectRoot}" ${slug} ${stage}${sliceArg ? ` ${sliceArg}` : ''}`

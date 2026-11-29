@@ -40,16 +40,35 @@ function finishRosters(root) {
     writeDoc(dir, '03-slice.md', { frontmatter: { schema: 'sdlc/v1', type: 'slice-index', slug, slices: [{ slug: 'main', status: 'complete' }] } });
   }
 }
+// The tests written before the outcome checks and the fidelity fix runs keep the walk they test:
+// a packet they open owes no checks, and its fidelity rows go to the person at once. A test of
+// those gates sets gates.on.
+const gates = { on: false };
+function oldWalk(root, key) {
+  const work = path.join(wf(root, SRC), 'work');
+  for (const name of readdirSync(work).filter((n) => n.endsWith('.md') && n !== 'index.md')) {
+    const file = path.join(work, name);
+    const data = fm(file);
+    if (data?.key !== key) continue;
+    const keys = (data['carried-decisions'] ?? []).map((d) => String(d.key));
+    if (keys.length && !data['fidelity-fixes']) writeFileSync(file, readFileSync(file, 'utf8').replace(/^---\r?\n/, `---\nfidelity-fixes: ${JSON.stringify(Object.fromEntries(keys.map((k) => [k, 2])))}\n`));
+    const dir = wf(root, data['packet-slug']);
+    if (frontmatterOfDoc(dir, '00-index.md')?.['outcome-checks'] === 'required') setRecordFields(dir, '00-index.md', { 'outcome-checks': 'none' });
+  }
+}
 const run = (argv) => {
   if (argv[0] === 'built' && argv[1]) finishRosters(argv[1]);
-  return runCampaign(argv);
+  const out = runCampaign(argv);
+  if (!gates.on && argv[0] === 'open' && out?.ok) oldWalk(argv[1], argv[3]);
+  return out;
 };
 /** One workflow record, in either layout. */
 const rec = (root, slug, name) => frontmatterOfDoc(wf(root, slug), name);
 const body = (root, slug, name) => readDoc(wf(root, slug), name)?.body ?? '';
 const tmp = (label) => realpathSync(mkdtempSync(path.join(os.tmpdir(), label)));
 
-function makeRepo(label = 'packets ') {
+// The tests before the landed shape keep one PR per list: their ship plan names pr-shape: single.
+function makeRepo(label = 'packets ', { shape = 'single' } = {}) {
   const root = tmp(label);
   git(root, 'init', '-q', '-b', 'main');
   git(root, 'config', 'user.email', 'c@test');
@@ -58,6 +77,10 @@ function makeRepo(label = 'packets ') {
   writeFileSync(path.join(root, 'app.txt'), 'v0\n');
   git(root, 'add', '.');
   git(root, 'commit', '-q', '-m', 'init');
+  if (shape) {
+    mkdirSync(path.join(root, '.ai'), { recursive: true });
+    writeFileSync(path.join(root, '.ai', 'ship-plan.md'), `---\nschema: sdlc/v1\ntype: ship-plan\nslug: ship-plan\nproject-name: demo\nplan-version: 1\npr-shape: ${shape}\n---\n`);
+  }
   return root;
 }
 
@@ -1165,7 +1188,10 @@ function execAction(a) {
   assert.ok(a.command, `the action ${a.action} has a command: ${JSON.stringify(a)}`);
   let out;
   try { out = execSync(a.command, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { out = e.stdout; }
-  return JSON.parse(out);
+  const parsed = JSON.parse(out);
+  const opened = / open "([^"]+)" \S+ (\S+)/.exec(a.command);
+  if (!gates.on && opened && parsed.ok) oldWalk(opened[1], opened[2]);
+  return parsed;
 }
 const journalLine = (root, slug, line) => appendFileSync(path.join(wf(root, slug), '.driver-journal.jsonl'), `${JSON.stringify(line)}\n`);
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
@@ -1220,7 +1246,12 @@ test('next gives one action at a time over the whole walk, and changes nothing',
     // The run: live, then a clean end.
     journalLine(root, 'demo-engine', { at: new Date().toISOString(), run: 'r1', seq: 1, event: 'agent-start', agent: 'plan:a' });
     a = next(...F);
+    // While the run works, the next packet is prepared: it is sliced ahead.
+    assert.deepEqual([a.action, a.slug, a.ahead, a.phase], ['slice', 'demo-screen', true, 'prepare']);
+    writeFileSync(path.join(wf(root, 'demo-screen'), '03-slice.md'), '---\ntype: slice\n---\n');
+    a = next(...F);
     assert.deepEqual([a.action, a.slug], ['wait', 'demo-engine']);
+    assert.match(a.stop, /control stop ".+" demo-engine --after current$/);
     writeFileSync(path.join(root, 'app.txt'), 'v1 engine\n');
     git(root, 'commit', '-qam', 'engine');
     journalLine(root, 'demo-engine', { at: ago(60_000), run: 'r1', event: 'run-end', agent: 'run-end' });
@@ -1642,4 +1673,272 @@ test('split: a run that ended is ended after its run-end agent writes; an agent 
     if (actor === undefined) delete process.env.WF_ACTOR; else process.env.WF_ACTOR = actor;
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// The landed shape: one PR per packet, merged into the trunk on the person's yes.
+function landedWorld(keys = ['engine', 'ui', 'docs'], { shipPlan = '' } = {}) {
+  const root = makeRepo('landed ', { shape: null });
+  if (shipPlan) {
+    mkdirSync(path.join(root, '.ai'), { recursive: true });
+    writeFileSync(path.join(root, '.ai', 'ship-plan.md'), `---\nschema: sdlc/v1\ntype: ship-plan\nslug: ship-plan\nproject-name: demo\nplan-version: 1\n${shipPlan}---\n`);
+  }
+  const packet = (key, order) => ({ key, title: key, shape: 'intake', slug: `demo-${key}`, entry: 'x', state: 'proposed', order, ...(order > 1 ? { 'why-here': 'It comes after the one before.' } : {}), items: [`d-${key}`], goal: 'Build it.', 'acceptance-criteria': [`${key} runs.`], ...WRITE_UP });
+  writeBoard(root, keys.map((k, i) => packet(k, i + 1)), keys.map((k) => `d-${k}`));
+  assert.equal(run(['write', wf(root, SRC)]).ok, true);
+  const bare = addRemote(root);
+  const state = path.join(tmp('gh state '), 'state.json');
+  writeFileSync(state, JSON.stringify({ prs: {} }));
+  return { root, bare, state };
+}
+
+/** Run fn with the fake gh keeping its PRs in the state file. */
+function withGhState(state, fn) {
+  const saved = process.env.FAKE_GH_STATE;
+  process.env.FAKE_GH_STATE = state;
+  try { return withFakeGh(fn); } finally { if (saved === undefined) delete process.env.FAKE_GH_STATE; else process.env.FAKE_GH_STATE = saved; }
+}
+const WALK = ['--how-far', 'all', '--since', '2026-01-01T00:00:00Z', '--run-decisions', 'Stop and wait for me'];
+const ghState = (state) => JSON.parse(readFileSync(state, 'utf8'));
+const setChecks = (state, n, checks) => { const s = ghState(state); s.prs[n].statusCheckRollup = checks; writeFileSync(state, JSON.stringify(s)); };
+const GREEN = [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }];
+const packetFm = (root, slug) => fm(path.join(wf(root, SRC), 'work', `${slug}.md`));
+
+/** Build one landed packet to done: land its branch, start, commit, built, an honored review, done. */
+function buildLanded(root, key) {
+  assert.equal(run(['open', root, SRC, key]).ok, true);
+  const land = run(['land', root, SRC, key]);
+  assert.equal(land.ok, true, JSON.stringify(land));
+  const start = run(['start', root, SRC, key]);
+  assert.equal(start.ok, true, JSON.stringify(start));
+  writeFileSync(path.join(root, `${key}.txt`), `${key}\n`);
+  git(root, 'add', `${key}.txt`);
+  git(root, 'commit', '-qm', key);
+  const built = run(['built', root, SRC, key]);
+  assert.equal(built.ok, true, JSON.stringify(built));
+  review(root, `demo-${key}`, [[`d-${key}`, 'honored', `${key}.txt:1`, '—']]);
+  const done = run(['done', root, SRC, key]);
+  assert.equal(done.ok, true, JSON.stringify(done));
+  return { land, start, built, done };
+}
+
+test('landed: a new list is landed; each packet gets its own PR, merged on the person\'s yes, and the next packet starts from the trunk', () => {
+  const { root, bare, state } = landedWorld(['engine', 'ui']);
+  try {
+    assert.equal(fm(path.join(wf(root, SRC), 'work', 'index.md'))['pr-shape'], 'landed', 'a new list lands packet by packet');
+    let first;
+    const calls = withGhState(state, () => {
+      first = buildLanded(root, 'engine');
+    });
+    assert.equal(first.land.from, 'main');
+    assert.equal(first.start.base, 'main');
+    assert.equal(git(root, 'branch', '--show-current'), `packets/${SRC}--engine`);
+    assert.equal(first.done.publish.ready, true);
+    assert.equal(git(bare, 'rev-parse', `packets/${SRC}--engine`), git(root, 'rev-parse', `packets/${SRC}--engine`), 'the packet branch is pushed');
+    const pr = ghState(state).prs[1];
+    assert.deepEqual([pr.baseRefName, pr.headRefName, pr.isDraft], ['main', `packets/${SRC}--engine`, false], 'built opens a draft, done makes it ready');
+    assert.ok(calls.some((c) => c[0] === 'pr' && c[1] === 'create' && c.includes('--draft')));
+    assert.equal(packetFm(root, 'demo-engine')['pr-number'], 1);
+    assert.notEqual(rec(root, 'demo-engine', '00-index.md').status, 'closed', 'the workflow stays open until its PR merges');
+
+    // CI runs: the walk waits for it only when the next packet waits for this merge.
+    setChecks(state, 1, [{ name: 'test', status: 'IN_PROGRESS', conclusion: '' }]);
+    let nx;
+    withGhState(state, () => { nx = run(['next', root, SRC, ...WALK]); });
+    assert.equal(nx.action, 'open', 'one unmerged packet is allowed: ui is prepared on top of it');
+    assert.equal(nx.phase, 'prepare');
+    assert.match(nx.line, /landed 0\/2/);
+
+    // CI passes: the merge asks the person, then merges.
+    setChecks(state, 1, GREEN);
+    withGhState(state, () => { nx = run(['next', root, SRC, ...WALK]); });
+    assert.equal(nx.action, 'ask');
+    assert.equal(nx.ask[0].kind, 'merge');
+    assert.match(nx.ask[0].record, /--key merge/);
+    let refused;
+    withGhState(state, () => { refused = run(['merge', root, SRC, 'engine']); });
+    assert.deepEqual([refused.ok, refused.needsYes], [false, true]);
+    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'merge', answer: 'approved', by: 'person', question: 'merge?' });
+    let merged;
+    const mergeCalls = withGhState(state, () => { merged = run(['merge', root, SRC, 'engine']); });
+    assert.equal(merged.ok, true, JSON.stringify(merged));
+    assert.equal(merged.method, 'merge');
+    assert.ok(mergeCalls.some((c) => c[0] === 'pr' && c[1] === 'merge' && c.includes('--merge')));
+    assert.ok(packetFm(root, 'demo-engine')['merged-at']);
+    assert.equal(rec(root, 'demo-engine', '00-index.md').status, 'closed', 'the merge closes the workflow');
+
+    // GitHub merged the PR: the trunk moves, and the next packet is cut from it.
+    git(root, 'switch', '-q', 'main');
+    git(root, 'merge', '-q', '--no-ff', '-m', 'merge engine', `packets/${SRC}--engine`);
+    git(root, 'push', '-q', 'origin', 'main');
+    let second;
+    withGhState(state, () => { second = buildLanded(root, 'ui'); });
+    assert.equal(second.land.from, 'main', 'the merged packet is in the trunk: ui starts from it');
+    assert.equal(ghState(state).prs[2].baseRefName, 'main');
+    const st = run(['status', root, SRC]);
+    assert.deepEqual(st.unmerged.map((u) => u.key), ['ui']);
+    assert.equal(st.finished, false, 'a done packet that is not merged keeps the list open');
+  } finally { rmSync(root, { recursive: true, force: true }); rmSync(bare, { recursive: true, force: true }); }
+});
+
+test('landed: a failed CI check becomes a finding and a fix run; max-unmerged holds the next packet', () => {
+  const { root, bare, state } = landedWorld(['engine', 'ui', 'docs']);
+  try {
+    withGhState(state, () => {
+      buildLanded(root, 'engine');
+      buildLanded(root, 'ui');
+      assert.equal(run(['open', root, SRC, 'docs']).ok, true);
+    });
+    assert.equal(packetFm(root, 'demo-ui')['land-base'], `packets/${SRC}--engine`, 'ui starts on top of the unmerged engine');
+    assert.equal(ghState(state).prs[2].baseRefName, `packets/${SRC}--engine`, 'its PR shows only its own packet');
+
+    setChecks(state, 1, [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://ci/1' }]);
+    setChecks(state, 2, [{ name: 'test', status: 'IN_PROGRESS', conclusion: '' }]);
+    let nx;
+    withGhState(state, () => { nx = run(['next', root, SRC, ...WALK]); });
+    assert.equal(nx.action, 'ci-fail');
+    assert.equal(nx.phase, 'land');
+    assert.deepEqual(nx.failed.map((c) => c.name), ['lint']);
+    let ci;
+    withGhState(state, () => { ci = run(['ci-findings', root, SRC, 'engine']); });
+    assert.deepEqual(ci.findings, ['ci-lint']);
+    withGhState(state, () => { nx = run(['next', root, SRC, ...WALK]); });
+    assert.deepEqual([nx.action, nx.key], ['land', 'engine'], 'the fix run works on the branch of engine');
+    assert.equal(run(['land', root, SRC, 'engine']).branch, `packets/${SRC}--engine`);
+    withGhState(state, () => { nx = run(['next', root, SRC, ...WALK]); });
+    assert.equal(nx.action, 'fix-run', JSON.stringify(nx));
+    assert.equal(nx.key, 'engine');
+
+    // The fix run ended and CI passes on engine; ui is still pending. Two packets wait: docs is held.
+    journalLine(root, 'demo-engine', { event: 'run-end', at: new Date(Date.now() + 1000).toISOString() });
+    setChecks(state, 1, [{ name: 'lint', status: 'IN_PROGRESS', conclusion: '' }]);
+    withGhState(state, () => { nx = run(['next', root, SRC, ...WALK]); });
+    assert.equal(nx.action, 'ci-wait', JSON.stringify(nx));
+    assert.deepEqual(nx.waitsFor, ['engine', 'ui']);
+    assert.match(nx.command, /gh pr checks 1 --watch/);
+
+    // The standing yes of the person merges each green PR; the merge moves ui onto the trunk.
+    addDecision(wf(root, SRC), { kind: 'steer', key: 'merge-on-green', answer: 'on', by: 'person', question: 'Merge each packet\'s PR when its CI passes?' });
+    setChecks(state, 1, GREEN);
+    let merged;
+    const calls = withGhState(state, () => { merged = run(['merge', root, SRC, 'engine']); });
+    assert.equal(merged.ok, true, JSON.stringify(merged));
+    assert.deepEqual(merged.moved, [{ key: 'ui', base: 'main', retargeted: true }]);
+    assert.ok(calls.some((c) => c[0] === 'pr' && c[1] === 'edit' && c[2] === '2' && c.includes('main')), 'the PR of ui retargets the trunk');
+    assert.equal(packetFm(root, 'demo-ui')['land-base'], 'main');
+    assert.equal(ghState(state).prs[2].baseRefName, 'main');
+  } finally { rmSync(root, { recursive: true, force: true }); rmSync(bare, { recursive: true, force: true }); }
+});
+
+test('landed: a list written before keeps one PR; reshape moves it to one PR per done packet', () => {
+  const root = makeRepo('reshape ', { shape: null });
+  try {
+    const packet = (key, order) => ({ key, title: key, shape: 'intake', slug: `demo-${key}`, entry: 'x', state: 'proposed', order, ...(order > 1 ? { 'why-here': 'after' } : {}), items: [`d-${key}`], goal: 'Build it.', 'acceptance-criteria': ['It runs.'], ...WRITE_UP });
+    writeBoard(root, [packet('engine', 1), packet('ui', 2)], ['d-engine', 'd-ui']);
+    assert.equal(run(['write', wf(root, SRC)]).ok, true);
+    // A list from before the field: no pr-shape, so single.
+    const listFile = path.join(wf(root, SRC), 'work', 'index.md');
+    writeFileSync(listFile, readFileSync(listFile, 'utf8').replace(/^pr-shape: landed\r?\n/m, ''));
+    assert.equal(run(['status', root, SRC]).shape, 'single');
+    assert.equal(run(['open', root, SRC, 'engine']).ok, true);
+    run(['land', root, SRC]);
+    assert.equal(run(['start', root, SRC, 'engine']).ok, true);
+    writeFileSync(path.join(root, 'engine.txt'), 'e\n');
+    git(root, 'add', 'engine.txt');
+    git(root, 'commit', '-qm', 'engine');
+    assert.equal(run(['built', root, SRC, 'engine']).ok, true);
+    review(root, 'demo-engine', [['d-engine', 'honored', 'engine.txt:1', '—']]);
+    assert.equal(run(['done', root, SRC, 'engine']).ok, true);
+    assert.equal(run(['open', root, SRC, 'ui']).ok, true);
+    // A rewrite of the list keeps its shape.
+    assert.equal(run(['write', wf(root, SRC)]).ok, true);
+    assert.equal(fm(listFile)['pr-shape'], undefined);
+
+    const dry = run(['reshape', root, SRC, 'landed', '--dry-run']);
+    assert.equal(dry.ok, true, JSON.stringify(dry));
+    assert.deepEqual(dry.packets.map((p) => [p.key, p.state, p['land-base']]), [['engine', 'done', 'main'], ['ui', 'open', `packets/${SRC}--engine`]]);
+    assert.equal(fm(listFile)['pr-shape'], undefined, 'a dry run writes nothing');
+    const r = run(['reshape', root, SRC, 'landed']);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(fm(listFile)['pr-shape'], 'landed');
+    assert.equal(run(['status', root, SRC]).shape, 'landed');
+    assert.ok(git(root, 'rev-parse', `packets/${SRC}--ui`), 'the open packet gets its own branch');
+    assert.equal(rec(root, 'demo-ui', '00-index.md').branch, `packets/${SRC}--ui`);
+    assert.equal(packetFm(root, 'demo-engine')['land-base'], 'main');
+    assert.equal(run(['reshape', root, SRC, 'single']).ok, false, 'reshape only moves to landed');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('fidelity: a narrowed row gets two fix runs before the person sees it', () => {
+  gates.on = true;
+  const root = builtPacket(['d-one']);
+  try {
+    review(root, 'demo-engine', [['d-one', 'narrowed', 'app.txt:1', '—']]);
+    let nx = run(['next', root, SRC, ...WALK]);
+    assert.equal(nx.action, 'fidelity-fix', JSON.stringify(nx));
+    const fix = run(['fidelity-fix', root, SRC, 'engine']);
+    assert.deepEqual(fix.findings, ['decision:d-one']);
+    assert.deepEqual(fix.fixRuns, { 'd-one': 1 });
+    nx = run(['next', root, SRC, ...WALK]);
+    assert.equal(nx.action, 'fix-run', 'the finding waits for a fix run');
+    journalLine(root, 'demo-engine', { event: 'run-end', at: new Date(Date.now() + 1000).toISOString() });
+    assert.equal(run(['next', root, SRC, ...WALK]).action, 'fidelity-fix', 'the row is still narrowed after one fix run');
+    assert.deepEqual(run(['fidelity-fix', root, SRC, 'engine']).fixRuns, { 'd-one': 2 });
+    journalLine(root, 'demo-engine', { event: 'run-end', at: new Date(Date.now() + 2000).toISOString() });
+    const st = run(['status', root, SRC]);
+    assert.equal(st.current.step, 'fidelity', 'after two fix runs the person sees the row');
+    assert.equal(st.current.rows[0].fixRuns, 2);
+  } finally { gates.on = false; rmSync(root, { recursive: true, force: true }); }
+});
+
+test('outcome checks: a packet with carried decisions writes a check for each, and the person approves the table before its run', () => {
+  gates.on = true;
+  const root = makeRepo();
+  try {
+    writeBoard(root, [{ key: 'engine', title: 'Engine', shape: 'intake', slug: 'demo-engine', entry: 'x', state: 'proposed', order: 1, items: ['d-one', 'd-two'], goal: 'Build it.', 'acceptance-criteria': ['It runs.'], ...WRITE_UP }], ['d-one', 'd-two']);
+    assert.equal(run(['write', wf(root, SRC)]).ok, true);
+    assert.equal(run(['open', root, SRC, 'engine']).ok, true);
+    assert.equal(rec(root, 'demo-engine', '00-index.md')['outcome-checks'], 'required');
+    run(['land', root, SRC]);
+    assert.equal(run(['start', root, SRC, 'engine']).ok, true);
+    const roster = (rows) => writeDoc(wf(root, 'demo-engine'), '03-slice.md', {
+      frontmatter: { schema: 'sdlc/v1', type: 'slice-index', slug: 'demo-engine', slices: [{ slug: 'main', status: 'pending' }] },
+      body: `# Slices\n\n## Outcome Checks\n\n| Key | Check | Slice |\n|---|---|---|\n${rows.map((r) => `| ${r.join(' | ')} |`).join('\n')}\n`,
+    });
+    roster([['d-one', 'The engine starts in under a second.', 'main']]);
+    let nx = run(['next', root, SRC, ...WALK]);
+    assert.equal(nx.action, 'checks', JSON.stringify(nx));
+    assert.deepEqual(nx.missing, ['d-two']);
+    roster([['d-one', 'The engine starts in under a second.', 'main'], ['d-two', 'A second start reuses the cache.', 'main']]);
+    nx = run(['next', root, SRC, ...WALK]);
+    assert.equal(nx.action, 'ask');
+    const ask = nx.ask.find((a) => a.kind === 'checks');
+    assert.deepEqual(ask.rows.map((r) => r.key), ['d-one', 'd-two']);
+    assert.match(ask.record, /--key outcome-checks/);
+    addDecision(wf(root, 'demo-engine'), { kind: 'approval', key: 'outcome-checks', answer: 'approved', by: 'person', question: 'checks?' });
+    assert.equal(run(['next', root, SRC, ...WALK]).action, 'launch-driver');
+  } finally { gates.on = false; rmSync(root, { recursive: true, force: true }); }
+});
+
+test('proposed packets: a run proposes, the walk never builds a proposal, and the person confirms it into the list or drops it', () => {
+  const root = makeRepo();
+  try {
+    writeBoard(root, [{ key: 'engine', title: 'Engine', shape: 'intake', slug: 'demo-engine', entry: 'x', state: 'proposed', order: 1, items: ['d-one'], goal: 'Build it.', 'acceptance-criteria': ['It runs.'], ...WRITE_UP }], ['d-one']);
+    assert.equal(run(['write', wf(root, SRC)]).ok, true);
+    const p = run(['propose', root, SRC, '--title', 'Cache warmup', '--goal', 'Warm the cache at start.', '--ac', 'The first call is fast|The cache fills once', '--from', 'demo-engine', '--issue', 'demo-engine:I-1']);
+    assert.deepEqual([p.ok, p.proposed, p.n], [true, true, 1]);
+    assert.equal(run(['propose', root, SRC, '--title', 'Again', '--goal', 'x', '--issue', 'demo-engine:I-1']).existing, true, 'one issue gives one proposal');
+    assert.equal(run(['propose', root, SRC, '--title', 'Logs', '--goal', 'Keep logs.']).n, 2);
+    const st = run(['status', root, SRC]);
+    assert.deepEqual(st.proposed.map((x) => x.n), [1, 2]);
+    assert.equal(st.current.key, 'engine', 'a proposal is never the packet of the walk');
+
+    assert.equal(run(['confirm', root, SRC, '1']).ok, false, 'confirm needs the ux impact of the person');
+    const c = run(['confirm', root, SRC, '1', '--ux', 'none']);
+    assert.equal(c.ok, true, JSON.stringify(c));
+    assert.deepEqual([c.key, c.order], ['cache-warmup', 2]);
+    const file = fm(path.join(wf(root, SRC), 'work', 'demo-cache-warmup.md'));
+    assert.deepEqual([file.state, file.order, file.form], ['written', 2, 'intake']);
+    assert.equal(run(['confirm', root, SRC, '2', '--drop']).state, 'dropped');
+    assert.equal(run(['status', root, SRC]).proposed, undefined);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -130,7 +130,8 @@ governance:
   issue-templates: <true | false>
   dependency-automation: { tool: <dependabot | renovate | none>, ecosystems: ["<ecosystem>", ...], schedule: "<cadence>" }
   merge: { method: <merge | rebase | squash | any>, auto-merge: <true | false>, merge-queue: <true | false> }   # merge keeps the commit of each step; rebase when the history must be linear
-pr-shape: <single | stacked>   # a list of work packets ships as one PR, or as a gh-stack stack with one PR per work packet
+pr-shape: <landed | single | stacked>   # left out: each list names its own (a new list is landed, one PR per work packet)
+max-unmerged: <n>   # landed: done packets that may wait for their merge while the next builds (default 1)
 
 # Block K — security & supply-chain gates
 security:

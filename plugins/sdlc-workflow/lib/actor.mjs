@@ -53,7 +53,7 @@ const PERSON_OPS = [
   ['consent grant', 'grant consent'], ['consent revoke', 'revoke consent'],
   ['design approve', 'record an approval'], ['design waive', 'waive a design check'],
   ['decide import', 'import the old answer logs'],
-  ['campaign skip', 'skip a packet'], ['campaign unskip', 'skip a packet'], ['campaign ahead', 'skip a packet'], ['campaign digest', 'record an approval'],
+  ['campaign skip', 'skip a packet'], ['campaign unskip', 'skip a packet'], ['campaign ahead', 'skip a packet'], ['campaign digest', 'record an approval'], ['campaign reshape', 'change the shape of a list'], ['campaign confirm', 'confirm a proposed packet'],
   ['orchestrate contract approve', 'record an approval'], ['orchestrate contract design', 'record an approval'],
   ['orchestrate change approve', 'record an approval'], ['orchestrate change accept', 'record an approval'], ['orchestrate change refuse', 'record an approval'],
   ['orchestrate answer', 'record an entry by the person'], ['orchestrate agents', 'record an entry by the person'],

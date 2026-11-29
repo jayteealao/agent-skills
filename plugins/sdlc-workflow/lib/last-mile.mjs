@@ -45,8 +45,10 @@ export const planMethodOf = (plan) => {
   return MERGE_METHODS.includes(m) ? m : null;
 };
 
-/** The PR shape of a list: `stacked` when the plan asks for it, else `single`. */
-export const prShapeOf = (plan) => (plan?.['pr-shape'] === 'stacked' ? 'stacked' : 'single');
+/** The PR shapes of a list (campaign.md, "Ship"). */
+export const PR_SHAPES = Object.freeze(['landed', 'single', 'stacked']);
+/** The PR shape that the plan names, else `single`. A list without one in the plan keeps its own (scripts/campaign.mjs `shapeOf`). */
+export const prShapeOf = (plan) => (PR_SHAPES.includes(plan?.['pr-shape']) ? plan['pr-shape'] : 'single');
 
 // ---------------------------------------------------------------- base check
 

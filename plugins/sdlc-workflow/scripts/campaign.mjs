@@ -27,6 +27,13 @@
  *   done    <root> <source> <packet-key> [--trunk t] [--no-push]  close the packet: merge the trunk, move its end branch,
  *                                                   base-branch back to the trunk, push (stacked: gh stack sync and submit)
  *   close   <root> <source> <packet-key> done|dropped  close a routed packet, or drop a packet (packet file and board)
+ *   merge   <root> <source> <packet-key> [--trunk t] [--no-push]  land a done packet of the landed shape: push and ready its PR,
+ *                                                   read its CI, merge it on the person's yes, record merged-at
+ *   ci-findings <root> <source> <packet-key>        put each failed CI check of the packet's PR in its findings ledger
+ *   fidelity-fix <root> <source> <packet-key>       put each fidelity row that is not honored in the findings ledger, for a fix run
+ *   reshape <root> <source> landed [--dry-run] [--trunk t]  move a single list to the landed shape: one PR per done packet
+ *   propose <root> <source> --title t --goal g [--ac "a|b"] [--from slug] [--issue id]  propose a packet; the walk never builds it
+ *   confirm <root> <source> <n> (--ux none|visual|flow|new-surface [--try-out yes|no] | --drop)  the person adds proposal n to the list, or drops it
  *   slice-order <checkout> <slug> add --slice s --after t [--why w]   a plan's order as a depends-on edge
  *   migrate <root> <source> report|apply|regroup|finish [--trunk t] [--dry-run]  the migration of an old campaign (section 12);
  *                                                   regroup gives each shared kept decision one home
@@ -46,7 +53,8 @@ import { moveSlice } from '../lib/slice-ops.mjs';
 
 import { limitsOf } from '../lib/limits.mjs';
 import { openSlices as openOf, packetSteps, rosterEntries, totalSlices } from '../lib/roster.mjs';
-import { checkList, writeList, readWorkFiles, listBranch, endBranch, BUILD_FORMS, PACKET_STATES, DEFAULT_FILES, IDEATE_FILES } from '../lib/packets.mjs';
+import { checkList, writeList, readWorkFiles, listBranch, endBranch, BUILD_FORMS, PACKET_STATES, DEFAULT_FILES, IDEATE_FILES, proposePacket, readProposals, setProposal } from '../lib/packets.mjs';
+const UX_IMPACTS_OK = ['none', 'visual', 'flow', 'new-surface'];
 import { archiveBoard, docCheck, mergeArchive } from '../lib/brainstorm-archive.mjs';
 import { ROSTER_DOC, closesCycle, rosterOf, rosterWalkOrder, setFrontmatterValue, setRosterEntry } from '../lib/roster-edit.mjs';
 import { pairOf } from '../lib/slice-files.mjs';
@@ -62,9 +70,9 @@ import { commitRecords } from '../lib/records-sync.mjs';
 import { INDEX_HEADER, INDEX_NAME, META_FILE, hasDoc, readDoc, setFields as setRecordFields, writeDoc } from '../lib/records.mjs';
 import { closeWorkflow } from '../lib/closing.mjs';
 import { sheetChanges, takeSheets, takeUpText } from '../lib/design-taken.mjs';
-import { baseCheck, defaultRun, prShapeOf, readShipPlan } from '../lib/last-mile.mjs';
+import { PR_SHAPES, baseCheck, defaultRun, planMethodOf, readShipPlan } from '../lib/last-mile.mjs';
 import { STALE_FLOOR_MS, parseJsonLines } from '../lib/live-events.mjs';
-import { readLedger, verdictOf } from '../lib/findings.mjs';
+import { mergeRun, readLedger, updateLedger, verdictOf, writeLedger } from '../lib/findings.mjs';
 import { lastRunEndAt } from '../lib/stop-request.mjs';
 import { aggregateCost, readCostRows, rebookedEntries } from '../lib/cost-ledger.mjs';
 import { agentFix, failureOf, fixLines, personFix, refuse, withFix } from '../lib/fix.mjs';
@@ -75,9 +83,9 @@ import { issueKeyOf, issueQuestionKey, issueRecordOf } from '../lib/issue-place.
 import { importPacketIssues, packetIssuesFile, readPacketIssues } from '../lib/issue-apply.mjs';
 
 /** The sub-commands of this script: a fix names only these. */
-export const COMMANDS = Object.freeze(['check', 'write', 'archive', 'status', 'next', 'plan', 'skip', 'unskip', 'ahead', 'digest', 'open', 'split', 'land', 'start', 'built', 'reopen', 'done', 'close', 'accept', 'slice-order', 'migrate', 'remove-worktree']);
+export const COMMANDS = Object.freeze(['check', 'write', 'archive', 'status', 'next', 'plan', 'skip', 'unskip', 'ahead', 'digest', 'open', 'split', 'land', 'start', 'built', 'reopen', 'done', 'close', 'accept', 'merge', 'ci-findings', 'fidelity-fix', 'reshape', 'propose', 'confirm', 'slice-order', 'migrate', 'remove-worktree']);
 
-const USAGE ='Usage: campaign.mjs <check|write|archive> <source-dir|board-file> | <status|next|plan|digest|open|split|land|start|built|reopen|done|close|accept|skip|unskip|ahead|migrate|remove-worktree> <projectRoot> <source> ... | slice-order <checkout> <slug> add ...';
+const USAGE ='Usage: campaign.mjs <check|write|archive> <source-dir|board-file> | <status|next|plan|digest|open|split|land|start|built|reopen|done|close|accept|merge|ci-findings|fidelity-fix|reshape|propose|confirm|skip|unskip|ahead|migrate|remove-worktree> <projectRoot> <source> ... | slice-order <checkout> <slug> add ...';
 // A usage error names its repair like every other failure.
 const USAGE_FIX = fixLines(agentFix('Run the command again with a sub-command and the arguments that the usage line names.')).join('\n');
 
@@ -176,8 +184,26 @@ function dirtyOutsideAi(cwd, { tracked = false } = {}) {
 }
 
 const gh = (root, args) => defaultRun('gh', args, { cwd: root });
-/** The PR shape of the walk, from the ship plan: `single` (one PR for the list) or `stacked`. */
-const shapeOf = (root) => prShapeOf(readShipPlan(root));
+/**
+ * The PR shape of a list: `landed` (each packet merges into the trunk through its own PR before
+ * the walk moves far ahead of it), `single` (one PR for the list) or `stacked` (a gh-stack stack).
+ * The ship plan's `pr-shape` wins when it names one. Else the list's own `pr-shape`: `write`
+ * gives a new list `landed`, and `reshape` changes it. A list with neither is `single`.
+ */
+function shapeOf(root, src = null) {
+  const planned = readShipPlan(root)?.['pr-shape'];
+  if (PR_SHAPES.includes(planned)) return planned;
+  if (src) {
+    const own = readFm(join(workDir(root, src), 'index.md'))?.['pr-shape'];
+    if (PR_SHAPES.includes(own)) return own;
+  }
+  return 'single';
+}
+/** The landed shape: how many built or done packets may wait for their merge while a later packet starts (`max-unmerged` of the ship plan, default 1). */
+function maxUnmergedOf(root) {
+  const n = readShipPlan(root)?.['max-unmerged'];
+  return Number.isInteger(n) && n >= 0 ? n : 1;
+}
 
 function appendHistory(dir, text, stage = 'campaign') {
   mkdirSync(dir, { recursive: true });
@@ -337,6 +363,8 @@ export function decisionFidelity(root, slug, carriedKeys = []) {
   const section = text.slice(at).split(/\n## /)[0];
   const decisions = decisionsOf(dir);
   const approved = (key) => decisions.some((e) => !e['superseded-by'] && e.kind === 'approval' && e.key === key && e.answer === 'approved' && e.by === 'person');
+  // A packet opened with outcome checks: a decision is honored only against its check.
+  const checks = recordFm(dir, INDEX_NAME)?.['outcome-checks'] === 'required' ? outcomeChecks(root, slug) : null;
   const seen = new Set();
   const rows = [];
   for (const line of section.split(/\r?\n/)) {
@@ -347,6 +375,10 @@ export function decisionFidelity(root, slug, carriedKeys = []) {
     seen.add(key);
     const verdict = plainCell(cells[2]).toLowerCase();
     // "honored in part" and "honored? no" are not honored.
+    if (/^honored[.!]?$/.test(verdict) && checks && !checks.has(key)) {
+      if (!approved(key)) rows.push({ key, verdict: 'honored with no outcome check', evidence: cells[3] ?? '' });
+      continue;
+    }
     if (/^honored[.!]?$/.test(verdict)) continue;
     if (!approved(key)) rows.push({ key, verdict: verdict || 'no verdict', evidence: cells[3] ?? '' });
   }
@@ -406,6 +438,10 @@ function nextStep(root, src, packet) {
       .map((q) => ({ key: q.key, question: q.question ?? q.key }));
     const questions = held.length ? { questions: held } : {};
     if (!hasDoc(wfDir(root, slug), ROSTER_DOC)) return { step: 'slice', ...questions };
+    // A packet opened with outcome checks: each carried decision has a check in the roster, and
+    // the person approved the table, before the driver builds anything.
+    const checks = checksGate(root, packet);
+    if (checks) return { ...checks, ...questions };
     return { step: 'yolo', ...questions };
   }
   // built. A fix slice that is not built yet sends the packet back to the driver (6.1 step 13).
@@ -415,9 +451,66 @@ function nextStep(root, src, packet) {
   const fid = decisionFidelity(root, slug, (packet['carried-decisions'] ?? []).map((d) => d.key));
   if (!fid.table) return { step: 'fidelity', reason: '07-review.md has no ## Decision Fidelity table: run the review again' };
   if (fid.missing.length) return { step: 'fidelity', reason: `the ## Decision Fidelity table has no row for ${fid.missing.join(', ')}: run the review again`, missing: fid.missing };
-  if (fid.rows.length) return { step: 'fidelity', rows: fid.rows };
+  if (fid.rows.length) {
+    // A row that is not honored goes to a fix run first, up to FIDELITY_FIX_RUNS times; the
+    // person sees only the rows that the fix runs could not bring to honored.
+    const fixes = packet['fidelity-fixes'] ?? {};
+    const toFix = fid.rows.filter((r) => (Number(fixes[r.key]) || 0) < FIDELITY_FIX_RUNS);
+    if (toFix.length) return { step: 'fidelity-fix', rows: toFix };
+    return { step: 'fidelity', rows: fid.rows.map((r) => ({ ...r, fixRuns: Number(fixes[r.key]) || 0 })) };
+  }
   if (packet['try-out'] === 'yes' && !tryOutRecorded(root, slug)) return { step: 'try-out' };
   return { step: 'done' };
+}
+
+/** How many fix runs a fidelity row gets before it goes to the person, one item at a time. */
+export const FIDELITY_FIX_RUNS = 2;
+/** The line that records the person's approval of <key> in the workflow <slug>. */
+const approvalLine = (root, slug, key, question) => wfLine(root, 'decide add', slug, '--kind approval --by person --key', key, '--question', shellQuote(question), '--answer', 'approved');
+const CHECKS_QUESTION = 'Do these outcome checks say what each carried decision must do, so the review can hold the build to them?';
+const MERGE_QUESTION = 'CI passed: merge the PR of this packet into the trunk?';
+/** The approval key of the outcome checks of a packet: the person approved the table once. */
+export const CHECKS_KEY = 'outcome-checks';
+const CHECKS_HEADING = 'Outcome Checks';
+
+/**
+ * The outcome checks of a workflow: the `## Outcome Checks` table of its roster (03-slice.md),
+ * one row per carried decision: `| Key | Check | Slice |`. Null when the roster has no such table.
+ */
+export function outcomeChecks(root, slug) {
+  const body = readDoc(wfDir(root, slug), ROSTER_DOC)?.body ?? '';
+  const at = body.search(new RegExp(`^## ${CHECKS_HEADING}\\s*$`, 'm'));
+  if (at < 0) return null;
+  const rows = new Map();
+  for (const line of body.slice(at).split(/\n## /)[0].split(/\r?\n/)) {
+    if (!line.trim().startsWith('|')) continue;
+    const cells = line.split('|').map((c) => c.trim());
+    const key = plainCell(cells[1]);
+    if (!key || /^:?-+:?$/.test(key) || /^key$/i.test(key)) continue;
+    const check = String(cells[2] ?? '').trim();
+    if (check && check !== '—') rows.set(key, { check, slice: plainCell(cells[3]) || null });
+  }
+  return rows;
+}
+
+/**
+ * The step that a packet opened with outcome checks (`outcome-checks: required` in its index)
+ * owes before its run: `checks` when a carried decision has no check, an ask of the person when
+ * the table is not approved, else null. Packets opened before outcome checks owe nothing.
+ */
+function checksGate(root, packet) {
+  const slug = packet['packet-slug'];
+  const dir = wfDir(root, slug);
+  if (recordFm(dir, INDEX_NAME)?.['outcome-checks'] !== 'required') return null;
+  const keys = (packet['carried-decisions'] ?? []).map((d) => String(d.key));
+  if (!keys.length) return null;
+  const table = outcomeChecks(root, slug);
+  const missing = keys.filter((k) => !table?.has(k));
+  if (missing.length) return { step: 'checks', missing };
+  const approved = decisionsOf(dir).some((e) => !e['superseded-by'] && e.kind === 'approval' && e.key === CHECKS_KEY && e.by === 'person' && e.answer === 'approved');
+  if (approved) return null;
+  const carried = new Map((packet['carried-decisions'] ?? []).map((d) => [String(d.key), d.text ?? null]));
+  return { step: 'checks-approve', rows: keys.map((k) => ({ key: k, decision: carried.get(k) ?? null, ...table.get(k) })) };
 }
 
 /**
@@ -544,7 +637,12 @@ function statusCmd(root, src, f = {}) {
     ...(p.migrated ? { migrated: true } : {}), ...(p.skipped ? { skipped: p.skipped } : {}), ...(p['ahead-of']?.length ? { 'ahead-of': p['ahead-of'] } : {}),
     ...packetLoadOf(root, p, limits),
   }));
-  const { current, waiting, held } = walkPick(root, src, packets);
+  const { current, waiting, held, mergeHeld } = walkPick(root, src, packets);
+  const shape = shapeOf(root, src);
+  const proposed = readProposals(workDir(root, src)).filter((p) => p.state === 'proposed').map((p) => ({ n: p.n, title: p.title, from: p.from ?? null }));
+  const unmerged = shape === 'landed'
+    ? packets.filter((p) => isBuild(p) && p.state === 'done' && !isMerged(p)).map((p) => ({ key: p.key, slug: p['packet-slug'], pr: p['pr-number'] ?? null, url: p['pr-url'] ?? null }))
+    : [];
   const skipped = packets.filter((p) => p.skipped && !['done', 'dropped'].includes(p.state)).map((p) => ({ key: p.key, slug: p['packet-slug'], state: p.state, reason: p.skipped.reason ?? null }));
   const needDesign = packets
     .filter((p) => BUILD_FORMS.includes(p.form) && !['done', 'dropped'].includes(p.state))
@@ -569,7 +667,11 @@ function statusCmd(root, src, f = {}) {
     askLater,
     then,
     needDesign,
-    finished: packets.every((p) => ['done', 'dropped'].includes(p.state)),
+    shape,
+    ...(unmerged.length ? { unmerged } : {}),
+    ...(proposed.length ? { proposed } : {}),
+    ...(mergeHeld ? { mergeHeld } : {}),
+    finished: packets.every((p) => ['done', 'dropped'].includes(p.state)) && !unmerged.length,
   };
 }
 
@@ -585,16 +687,25 @@ function statusCmd(root, src, f = {}) {
  * person (`held`), never a guess.
  */
 function walkPick(root, src, packets) {
-  const stacked = shapeOf(root) === 'stacked';
+  const shape = shapeOf(root, src);
+  const stacked = shape === 'stacked';
   const live = packets.filter((x) => !['done', 'dropped'].includes(x.state));
   const waiting = [];
   const held = [];
   const passes = new Set();
   let current = null;
+  let mergeHeld = null;
+  const maxUnmerged = shape === 'landed' ? maxUnmergedOf(root) : Infinity;
   for (const p of live) {
     if (p.skipped) {
       if (p.state === 'built' && !stacked) passes.add(p.key);
       continue;
+    }
+    // The landed shape: a packet that has not been built starts only while at most max-unmerged
+    // earlier packets wait for their merge.
+    if (isBuild(p) && ['written', 'open'].includes(p.state)) {
+      const up = unmergedBefore(packets, p);
+      if (up.length > maxUnmerged) { mergeHeld = { key: p.key, slug: p['packet-slug'], waitsFor: up.map((u) => u.key), maxUnmerged }; break; }
     }
     const step = nextStep(root, src, p);
     if (!stacked && canWait(root, p, step)) { waiting.push({ key: p.key, slug: p['packet-slug'], ...step }); passes.add(p.key); continue; }
@@ -612,7 +723,7 @@ function walkPick(root, src, packets) {
     current = { packet: first, step: nextStep(root, src, first) };
     waiting.shift();
   }
-  return { current, waiting, held };
+  return { current, waiting, held, mergeHeld };
 }
 
 /**
@@ -716,6 +827,8 @@ export function packetFolderRecords({ src, packet, packetText, list, trunk, now,
     ...(ux === 'none' ? { 'design-skip-reason': 'ux-impact none' } : {}),
     'origin-packet': originPacket,
     'origin-items': decisions.map((d) => d.key),
+    // The slice writes one outcome check per carried decision, and the person approves the table once (campaign.md).
+    ...(decisions.length ? { 'outcome-checks': 'required' } : {}),
     ...(packet.amends || packet['target-slug'] ? { amends: packet['target-slug'] ?? packet.amends } : {}),
     // The person confirmed each risk at brainstorm done, and the walk runs no shape phase, so a
     // risk is carried to the slug-wide review. An `open` risk would block the ship gate.
@@ -1061,8 +1174,403 @@ export const carriedIssuesOf = (packet) => readPacketIssues(packetIssuesFile(car
 
 // ---------------------------------------------------------------- land, start, built, done (6.1, 6.2)
 
+// ---------------------------------------------------------------- the landed shape
+//
+// Each build packet has its own branch, its end branch, and its own PR into the trunk. A packet
+// starts from the trunk, or from the branch of the newest earlier packet that is built or done
+// and not merged yet (`max-unmerged` of them may wait). `merge` merges the PR on the person's yes
+// and records `merged-at`; the walk counts a packet as landed only then.
+
+const isBuild = (p) => BUILD_FORMS.includes(p.form);
+const isMerged = (p) => Boolean(p['merged-at']);
+
+/** The earlier build packets whose work is built or done and not merged into the trunk, in list order. */
+function unmergedBefore(packets, packet) {
+  return packets.filter((p) => isBuild(p) && (p.order ?? 0) < (packet.order ?? 0) && ['built', 'done'].includes(p.state) && !isMerged(p));
+}
+
+/** The branch a landed packet starts from: the end branch of the newest earlier packet that is not merged, else the trunk. */
+function landParent(root, src, packets, packet, trunk) {
+  const up = unmergedBefore(packets, packet).filter((p) => commitOf(root, `refs/heads/${endBranch(src, p.key)}`));
+  return up.length ? endBranch(src, up.at(-1).key) : trunk;
+}
+
+/** The review base of a landed packet: the branch it started from while that branch's packet is not merged, else the trunk. */
+function landedBase(root, src, packets, packet, trunk) {
+  const from = packet['land-base'];
+  if (!from || from === trunk) return trunk;
+  const parent = packets.find((p) => endBranch(src, p.key) === from);
+  if (!parent || isMerged(parent) || parent.state === 'dropped' || !commitOf(root, `refs/heads/${from}`)) return trunk;
+  return from;
+}
+
+/** The branch the walk stands on for a packet: the list branch (single), or the packet's own end branch (landed, stacked). */
+const walkBranchOf = (root, src, packet) => (shapeOf(root, src) === 'single' ? listBranch(src) : endBranch(src, packet.key));
+
+function landLanded(root, src, key, f) {
+  if (!key) return { ok: false, error: 'the landed shape lands on the branch of a packet: pass the packet key', fix: agentFix('Run land again with the key of the packet whose branch the walk needs.', campaignLine(root, 'land', src, '<packet-key>')) };
+  const { packets, packet } = packetOf(root, src, key);
+  const branch = endBranch(src, packet.key);
+  if (currentBranch(root) === branch) return { ok: true, branch, switched: false, shape: 'landed' };
+  if (commitOf(root, `refs/heads/${branch}`)) {
+    const r = git(root, ['switch', branch]);
+    if (r.status !== 0) return { ok: false, branch, error: `git switch failed: ${r.stderr}. Ask the person; do not stash and do not force.`, fix: gitFix(`The checkout cannot move to ${branch}.`, 'run land again') };
+    return { ok: true, branch, switched: true, shape: 'landed' };
+  }
+  const trunk = trunkOf(root, f);
+  const from = landParent(root, src, packets, packet, trunk);
+  if (from === trunk) {
+    // A branch is cut only from a trunk that matches its remote.
+    const bc = baseCheck(root, trunk);
+    if (bc.stop) return { ok: false, branch, base: bc, error: bc.reason, fix: bc.fix };
+  }
+  const r = git(root, ['switch', '-c', branch, from]);
+  if (r.status !== 0) return { ok: false, branch, error: `git switch failed: ${r.stderr}. Ask the person; do not stash and do not force.`, fix: gitFix(`The checkout cannot move to ${branch}.`, 'run land again') };
+  setFields(packet.path, { 'land-base': from });
+  return { ok: true, branch, switched: true, created: true, from, shape: 'landed' };
+}
+
+/** The text of the PR of a landed packet: its title, its acceptance criteria and its decision fidelity table. */
+function packetPrBody(root, packet) {
+  let text = '';
+  try { text = readFileSync(packet.path, 'utf8'); } catch { text = ''; }
+  const acs = sectionList(text, 'Acceptance criteria');
+  const review = readDoc(wfDir(root, packet['packet-slug']), '07-review.md')?.body ?? '';
+  const at = review.search(/^## Decision Fidelity\s*$/m);
+  const fidelity = at < 0 ? '' : review.slice(at).split(/\n## /)[0].trim();
+  return [
+    `${packet.title ?? packet.key}.`, '',
+    '## Acceptance criteria', '', ...(acs.length ? acs.map((a) => `- ${a}`) : ['- None listed.']), '',
+    ...(fidelity ? [fidelity, ''] : []),
+  ].join('\n');
+}
+
+/**
+ * Push the branch of a landed packet and keep its PR: open it as a draft once (base: the branch it
+ * started from, or the trunk), and at done write its body and mark it ready. A stored PR that
+ * closed is replaced; one that merged is reported.
+ */
+function publishPacket(root, src, packets, packet, trunk, f, { ready = false } = {}) {
+  if (f['no-push']) return { skipped: 'no-push' };
+  if (!hasRemote(root)) return { skipped: 'no remote' };
+  const branch = endBranch(src, packet.key);
+  const push = git(root, ['push', '--quiet', '-u', 'origin', `${branch}:${branch}`]);
+  if (push.status !== 0) return { pushed: false, error: push.stderr };
+  const base = landedBase(root, src, packets, packet, trunk);
+  let number = packet['pr-number'] ?? null;
+  let url = packet['pr-url'] ?? null;
+  if (number) {
+    const v = gh(root, ['pr', 'view', String(number), '--json', 'state']);
+    let state = '';
+    try { state = v.status === 0 ? String(JSON.parse(v.stdout).state ?? '').toUpperCase() : ''; } catch { state = ''; }
+    if (state === 'MERGED') return { pushed: true, pr: number, merged: true };
+    if (state === 'CLOSED') { number = null; url = null; }
+  }
+  let opened = false;
+  if (!number) {
+    let pr = null;
+    try { pr = JSON.parse(gh(root, ['pr', 'list', '--head', branch, '--state', 'open', '--json', 'number,url']).stdout || '[]')[0] ?? null; } catch { pr = null; }
+    if (!pr) {
+      const c = gh(root, ['pr', 'create', ...(ready ? [] : ['--draft']), '--base', base, '--head', branch, '--title', String(packet.title ?? packet.key), '--body', ready ? packetPrBody(root, packet) : 'Work in progress: this PR stays a draft until the work packet is done. Each push runs CI.']);
+      if (c.status !== 0) return { pushed: true, draft: false, error: c.stderr || c.stdout };
+      const link = c.stdout.split(/\s+/).find((w) => /^https?:\/\//.test(w)) ?? null;
+      pr = { number: Number(/\/pull\/(\d+)/.exec(link ?? '')?.[1]) || null, url: link };
+      opened = true;
+    }
+    number = pr.number;
+    url = pr.url;
+    if (number) setFields(packet.path, { 'pr-number': number, 'pr-url': url });
+  }
+  let readied = false;
+  if (ready && number && !opened) {
+    const e = gh(root, ['pr', 'edit', String(number), '--base', base, '--body', packetPrBody(root, packet)]);
+    const r = gh(root, ['pr', 'ready', String(number)]);
+    readied = e.status === 0 && r.status === 0;
+  }
+  return { pushed: true, pr: number, url, opened, base, ...(ready ? { ready: opened || readied } : {}) };
+}
+
+const FAILED = new Set(['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE']);
+const PENDING = new Set(['PENDING', 'EXPECTED', 'QUEUED', 'IN_PROGRESS', 'WAITING', 'REQUESTED']);
+
+/**
+ * Where the PR of a done landed packet stands, read from GitHub: `merged`, `closed`, `no-remote`,
+ * `no-pr`, `ahead` (the local branch has commits the PR lacks), `draft`, `conflict`, `failed`
+ * (with the failed checks), `pending`, `passed`, or `unknown` when gh cannot say.
+ */
+export function landState(root, src, packet) {
+  if (!hasRemote(root)) return { state: 'no-remote' };
+  const number = packet['pr-number'];
+  if (!number) return { state: 'no-pr' };
+  const v = gh(root, ['pr', 'view', String(number), '--json', 'state,isDraft,headRefOid,mergeable,statusCheckRollup,url']);
+  let pr = null;
+  try { pr = v.status === 0 ? JSON.parse(v.stdout) : null; } catch { pr = null; }
+  if (!pr) return { state: 'unknown', pr: number, error: v.stderr || v.stdout };
+  const base = { pr: number, url: pr.url ?? packet['pr-url'] ?? null };
+  const state = String(pr.state ?? '').toUpperCase();
+  if (state === 'MERGED') return { state: 'merged', ...base };
+  if (state === 'CLOSED') return { state: 'closed', ...base };
+  const local = commitOf(root, `refs/heads/${endBranch(src, packet.key)}`);
+  if (local && pr.headRefOid && local !== pr.headRefOid && !isAncestor(root, local, pr.headRefOid)) return { state: 'ahead', ...base };
+  if (pr.isDraft) return { state: 'draft', ...base };
+  if (String(pr.mergeable ?? '').toUpperCase() === 'CONFLICTING') return { state: 'conflict', ...base };
+  const checks = (Array.isArray(pr.statusCheckRollup) ? pr.statusCheckRollup : []).map((c) => ({
+    name: c.name ?? c.context ?? 'check',
+    result: String(c.conclusion || c.state || c.status || '').toUpperCase(),
+    done: c.status ? String(c.status).toUpperCase() === 'COMPLETED' : !PENDING.has(String(c.state ?? '').toUpperCase()),
+    link: c.detailsUrl ?? c.targetUrl ?? null,
+  }));
+  const failed = checks.filter((c) => c.done && FAILED.has(c.result));
+  if (failed.length) return { state: 'failed', ...base, failed };
+  const pending = checks.filter((c) => !c.done || PENDING.has(c.result));
+  if (pending.length) return { state: 'pending', ...base, pending: pending.map((c) => c.name) };
+  return { state: 'passed', ...base, checks: checks.length };
+}
+
+/** The merge key in the decision store of a packet: the person's yes to merge its PR. */
+export const MERGE_KEY = 'merge';
+/** The standing yes in the decision store of the source: merge each packet whose CI passed. */
+export const MERGE_ON_GREEN_KEY = 'merge-on-green';
+
+/** The person's live answer to the standing merge question of the list, or null. */
+function standingMergeAnswer(root, src) {
+  try { return decisionsOf(sourceDir(root, src)).filter((e) => !e['superseded-by'] && e.by === 'person' && e.key === MERGE_ON_GREEN_KEY).at(-1) ?? null; } catch { return null; }
+}
+
+/** True when the person said yes to the merge of this packet after its last run, or gave the standing yes of the list. */
+function mergeYes(root, src, packet) {
+  const live = (e) => !e['superseded-by'] && e.by === 'person';
+  const standing = standingMergeAnswer(root, src);
+  if (standing && !/^(no|off|false)\b/i.test(String(standing.answer ?? '').trim())) return true;
+  const dir = wfDir(root, packet['packet-slug']);
+  const ended = lastRunEndAt(join(dir, '.driver-journal.jsonl')) ?? 0;
+  return decisionsOf(dir).some((e) => live(e) && e.kind === 'approval' && e.key === MERGE_KEY && e.answer === 'approved' && Number.isFinite(Date.parse(e.at ?? '')) && Date.parse(e.at) >= ended);
+}
+
+/**
+ * Record that the PR of a landed packet merged: `merged-at`, the workflow closes, and each later
+ * packet that started from this packet's branch moves its base to the trunk (its record and its PR).
+ */
+function recordMerged(root, src, packets, packet, trunk) {
+  setFields(packet.path, { 'merged-at': nowIso() });
+  const closed = closeDone(root, packet['packet-slug']);
+  const from = endBranch(src, packet.key);
+  const moved = [];
+  for (const p of packets) {
+    if (p.key === packet.key || p['land-base'] !== from || isMerged(p)) continue;
+    setFields(p.path, { 'land-base': trunk });
+    const dir = wfDir(root, p['packet-slug']);
+    if (hasDoc(dir, INDEX_NAME)) setRecordFields(dir, INDEX_NAME, { 'base-branch': trunk, 'updated-at': nowIso() });
+    const retarget = p['pr-number'] && hasRemote(root) ? gh(root, ['pr', 'edit', String(p['pr-number']), '--base', trunk]).status === 0 : null;
+    moved.push({ key: p.key, base: trunk, ...(retarget === null ? {} : { retargeted: retarget }) });
+  }
+  return { ok: true, key: packet.key, merged: true, closed, ...(moved.length ? { moved } : {}) };
+}
+
+/**
+ * The land of a done packet: push and ready its PR when needed, read CI, and merge on the person's
+ * yes (a merge commit unless the ship plan names another method). Each refusal says what waits.
+ */
+function mergeCmd(root, src, [key], f) {
+  const { packets, packet } = packetOf(root, src, key);
+  if (shapeOf(root, src) !== 'landed') return { ok: false, error: `the list ${src} is not landed: merge lands one packet of the landed shape`, fix: agentFix('Ship the list as its shape says (campaign.md, "Ship").') };
+  if (isMerged(packet)) return { ok: true, key: packet.key, merged: true, changed: false };
+  if (packet.state !== 'done') return { ok: false, error: `${packet.key} is ${packet.state}; merge needs a done packet`, fix: nextFix(root, src, `${packet.key} is ${packet.state}: run next for its step.`) };
+  const trunk = trunkOf(root, f);
+  let ls = landState(root, src, packet);
+  if (ls.state === 'merged') return recordMerged(root, src, packets, packet, trunk);
+  if (['no-pr', 'ahead', 'draft', 'closed'].includes(ls.state)) {
+    const pub = publishPacket(root, src, packets, packet, trunk, f, { ready: true });
+    if (pub.merged) return recordMerged(root, src, packets, packet, trunk);
+    if (pub.error || pub.skipped) return { ok: false, key: packet.key, publish: pub, error: `the PR of ${packet.key} could not be pushed or opened: ${pub.error ?? pub.skipped}`, fix: personFix('Check that the repo has a GitHub remote and that gh is signed in (gh auth status), then run merge again.') };
+    ls = landState(root, src, readList(root, src).packets.find((p) => p.key === packet.key) ?? packet);
+  }
+  const out = { key: packet.key, pr: ls.pr ?? packet['pr-number'] ?? null, url: ls.url ?? packet['pr-url'] ?? null, land: ls.state };
+  if (ls.state === 'no-remote') return { ok: false, ...out, error: 'the landed shape merges through a PR, and the repo has no remote', fix: personFix('Give the repo a GitHub remote, or set pr-shape: single in .ai/ship-plan.md, then run next again.') };
+  if (ls.state === 'pending') return { ok: false, ...out, pending: ls.pending, error: `CI of PR #${out.pr} has not finished (${ls.pending.join(', ')})`, fix: waitFix(`PR #${out.pr}`, 'run merge again') };
+  if (ls.state === 'failed') return { ok: false, ...out, failed: ls.failed, error: `CI of PR #${out.pr} failed: ${ls.failed.map((c) => c.name).join(', ')}`, fix: agentFix('Run ci-findings: it puts each failed check in the findings ledger, and next gives the fix run.', campaignLine(root, 'ci-findings', src, packet.key)) };
+  if (ls.state === 'conflict') return { ok: false, ...out, error: `PR #${out.pr} conflicts with ${trunk}`, fix: mergeByHand(trunk, endBranch(src, packet.key), 'merge') };
+  if (ls.state !== 'passed') return { ok: false, ...out, error: `the PR of ${packet.key} is ${ls.state}${ls.error ? `: ${ls.error}` : ''}`, fix: personFix('Check the PR on GitHub and that gh is signed in, then run merge again.') };
+  if (!mergeYes(root, src, packet)) return { ok: false, ...out, needsYes: true, error: `CI of PR #${out.pr} passed; the merge waits for the person's yes`, fix: personFix(`Ask the person whether to merge PR #${out.pr}, and record the yes with decide add --kind approval --key ${MERGE_KEY} --answer approved in ${packet['packet-slug']}. Then run merge again.`) };
+  const method = planMethodOf(readShipPlan(root)) ?? 'merge';
+  const m = gh(root, ['pr', 'merge', String(out.pr), `--${method}`]);
+  if (m.status !== 0) return { ok: false, ...out, error: `gh pr merge failed: ${m.stderr || m.stdout}`, fix: personFix(`gh could not merge PR #${out.pr}: the person checks the PR on GitHub (a required review, a rule of the branch), then runs merge again.`) };
+  return { ...recordMerged(root, src, packets, packet, trunk), pr: out.pr, method };
+}
+
+/** Put each failed check of a landed packet's PR into its findings ledger, so the walk gives a fix run. */
+function ciFindingsCmd(root, src, [key]) {
+  const { packet } = packetOf(root, src, key);
+  const ls = landState(root, src, packet);
+  if (ls.state !== 'failed') return { ok: true, key: packet.key, land: ls.state, added: 0, reason: 'no failed check' };
+  const dir = wfDir(root, packet['packet-slug']);
+  const found = ls.failed.map((c) => ({
+    key: `ci-${String(c.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`, dimension: 'ci', severity: 'HIGH', file: null,
+    issue: `The CI check "${c.name}" failed on PR #${ls.pr}.`, fix: `Make the check pass. Read its log${c.link ? ` (${c.link})` : ''} with gh run view --log-failed.`,
+  }));
+  const r = updateLedger(dir, (ledger) => {
+    const merged = mergeRun(ledger, found, { source: 'review', dimensions: ['ci'] });
+    writeLedger(dir, merged.ledger);
+    return merged;
+  });
+  return { ok: true, key: packet.key, pr: ls.pr, added: r.added.length, findings: found.map((x) => x.key) };
+}
+
+/** The evidence cell of a fidelity row as a place: `file:line`, or the first path-like word. */
+function placeOf(evidence) {
+  const m = /([\w./\\-]+\.[\w]+):(\d+)/.exec(String(evidence ?? '').replace(/`/g, ''));
+  return m ? { file: m[1], line: Number(m[2]) } : { file: null, line: null };
+}
+
+/**
+ * A fidelity row that is not honored becomes a finding of the packet (`decision:<key>`, HIGH), and
+ * its fix count goes up, so the walk gives a fix run before the person sees the row. The fix run
+ * judges the row again in 07-review.md.
+ */
+function fidelityFixCmd(root, src, [key]) {
+  const { packet } = packetOf(root, src, key);
+  const step = nextStep(root, src, packet);
+  if (step.step !== 'fidelity-fix') return { ok: true, key: packet.key, changed: false, reason: `the packet is at ${step.step}, not at a fidelity fix` };
+  const dir = wfDir(root, packet['packet-slug']);
+  const carried = new Map((packet['carried-decisions'] ?? []).map((d) => [String(d.key), d.text ?? '']));
+  const found = step.rows.map((r) => ({
+    key: `decision:${r.key}`, dimension: 'intent-fidelity', severity: 'HIGH', ...placeOf(r.evidence),
+    issue: `The carried decision ${r.key} is ${r.verdict}: "${carried.get(String(r.key)) ?? r.key}". The review gave: ${String(r.evidence ?? '').trim() || 'no evidence'}.`,
+    fix: `Build the decision as its text says, word for word. Then judge its row again in ## Decision Fidelity of 07-review.md, with evidence.`,
+  }));
+  updateLedger(dir, (ledger) => {
+    const merged = mergeRun(ledger, found, { source: 'review', dimensions: ['intent-fidelity'] });
+    writeLedger(dir, merged.ledger);
+    return merged;
+  });
+  const fixes = { ...(packet['fidelity-fixes'] ?? {}) };
+  for (const r of step.rows) fixes[r.key] = (Number(fixes[r.key]) || 0) + 1;
+  setFields(packet.path, { 'fidelity-fixes': fixes });
+  return { ok: true, key: packet.key, findings: found.map((x) => x.key), fixRuns: fixes, then: { next: campaignLine(root, 'next', src) } };
+}
+
+/**
+ * A packet proposed for the list: the walk never builds it. `--title`, `--goal` and `--ac` (one
+ * criterion per `|`) describe it; `--from` and `--issue` name the run and the issue it came from.
+ */
+function proposeCmd(root, src, _rest, f) {
+  const { index } = readList(root, src);
+  if (index?.type !== 'list') throw refuse(`${src} has no list: run campaign.mjs write first`, noListFix(src));
+  if (!String(f.title ?? '').trim() || !String(f.goal ?? '').trim()) return { ok: false, error: 'propose needs --title and --goal', fix: agentFix('Run propose again with --title, --goal and --ac (criteria split by |).', campaignLine(root, 'propose', src, '--title', '"<title>"', '--goal', '"<goal>"', '--ac', '"<a>|<b>"')) };
+  const r = proposePacket(workDir(root, src), { title: f.title, goal: f.goal, ac: String(f.ac ?? '').split('|').map((s) => s.trim()).filter(Boolean), from: f.from ?? null, issue: f.issue ?? null });
+  return { ok: true, source: src, ...r, tell: `A packet is proposed for the list: "${f.title}". The walk does not build it until the person confirms it.` };
+}
+
+const keyOfTitle = (title) => String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'proposal';
+
+/**
+ * The person's answer to proposal n: `--drop` drops it; else it joins the board as the last build
+ * packet (its ux impact from `--ux`, confirmed by this answer), and the list is written again.
+ */
+function confirmCmd(root, src, [n], f) {
+  const workDirOf = workDir(root, src);
+  const prop = readProposals(workDirOf).find((p) => Number(p.n) === Number(n));
+  if (!prop) return { ok: false, error: `the list ${src} has no proposal ${n ?? ''}`.trim(), fix: agentFix('Run status: it lists the proposals of the list with their numbers.', campaignLine(root, 'status', src)) };
+  if (prop.state !== 'proposed') return { ok: true, n: prop.n, state: prop.state, changed: false };
+  if (!f.drop && !UX_IMPACTS_OK.includes(f.ux)) return { ok: false, error: `confirm needs --ux, the person's ux impact of the packet: ${UX_IMPACTS_OK.join(', ')}`, fix: personFix(`Ask the person for the ux impact of "${prop.title}" (${UX_IMPACTS_OK.join(', ')}), then run confirm with --ux.`) };
+  personOnly('confirm a proposed packet');
+  if (f.drop) {
+    setProposal(workDirOf, prop.n, { state: 'dropped', 'decided-at': nowIso() });
+    appendHistory(sourceDir(root, src), `The person dropped the proposed packet "${prop.title}".`);
+    return { ok: true, n: prop.n, state: 'dropped' };
+  }
+  const { dir, boardFile } = boardAt(sourceDir(root, src));
+  const boardPath = join(dir, boardFile);
+  const board = readJson(boardPath);
+  if (!board) return { ok: false, error: `no ${boardFile} in ${dir}`, fix: noBoardFix() };
+  const work = board.work ?? [];
+  const keys = new Set(work.map((w) => w.key));
+  let key = keyOfTitle(prop.title);
+  for (let i = 2; keys.has(key); i++) key = `${keyOfTitle(prop.title)}-${i}`;
+  const order = work.filter((w) => Number.isInteger(w.order)).reduce((m, w) => Math.max(m, w.order), 0) + 1;
+  const stem = String(board.slug ?? src).replace(/^brainstorm-/, '');
+  const ux = f.ux;
+  const entry = {
+    key, title: prop.title, shape: 'intake', slug: `${stem}-${key}`, entry: 'proposal', state: 'proposed', order,
+    'why-here': `An issue of ${prop.from ?? 'a run of the list'} that no packet held${prop.issue ? ` (${prop.issue})` : ''}.`,
+    items: [], goal: prop.goal, 'acceptance-criteria': prop.ac.length ? prop.ac : [prop.goal],
+    'ux-impact': ux, 'ux-impact-confirmed': true, 'try-out': f['try-out'] ?? (ux === 'none' ? 'no' : 'yes'),
+  };
+  board.work = [...work, entry];
+  writeFileAtomic(boardPath, `${JSON.stringify(board, null, 2)}\n`);
+  const w = writeCmd(sourceDir(root, src), {});
+  if (!w.ok) {
+    board.work = work;
+    writeFileAtomic(boardPath, `${JSON.stringify(board, null, 2)}\n`);
+    return { ...w, ok: false, n: prop.n, fix: w.fix };
+  }
+  setProposal(workDirOf, prop.n, { state: 'confirmed', key, 'decided-at': nowIso() });
+  appendHistory(sourceDir(root, src), `The person confirmed the proposed packet "${prop.title}" as ${key}, order ${order}.`);
+  return { ok: true, n: prop.n, state: 'confirmed', key, order, revision: w.revision };
+}
+
+/**
+ * Move a list of the single shape to the landed shape (the person's choice). Each done build
+ * packet gets its PR from its end branch, oldest first: its `land-base` is the end branch of the
+ * done packet before it, so each PR shows only its own packet. A done packet whose end branch is
+ * in the trunk already is merged. An open or built packet gets its own branch at the head of the
+ * list branch, on top of the last done packet. The list branch and its PR stay; the person closes
+ * that PR once the packets landed. Nothing is pushed.
+ */
+function reshapeCmd(root, src, [to], f) {
+  if (to !== 'landed') return { ok: false, error: `reshape moves a list to the landed shape: reshape <root> <source> landed, not ${to ?? 'nothing'}`, fix: agentFix('Run reshape with the word landed.', campaignLine(root, 'reshape', src, 'landed')) };
+  const planned = readShipPlan(root)?.['pr-shape'];
+  if (PR_SHAPES.includes(planned) && planned !== 'landed') return { ok: false, error: `.ai/ship-plan.md names pr-shape: ${planned}, which wins over the list`, fix: personFix(`The ship plan names pr-shape: ${planned}: the person changes it to landed, or removes it, with /wf project ship-plan edit. Then run reshape again.`) };
+  const { index, packets } = readList(root, src);
+  if (index?.type !== 'list') throw refuse(`${src} has no list: run campaign.mjs write first`, noListFix(src));
+  const shape = shapeOf(root, src);
+  if (shape === 'stacked') return { ok: false, error: 'a stacked list keeps its layers: reshape moves a single list', fix: personFix('The list is stacked: the person ships its layers, or removes pr-shape: stacked from the ship plan first.') };
+  const running = runningDriver(root, packets);
+  if (running) return { ok: false, busy: true, running, error: `the driver of ${running} runs in this checkout: reshape after its run ends`, fix: waitFix(running, 'run reshape again') };
+  const trunk = trunkOf(root, f);
+  const trunkAt = hasRemote(root) && commitOf(root, `refs/remotes/origin/${trunk}`) ? `origin/${trunk}` : trunk;
+  const list = listBranch(src);
+  const listAt = commitOf(root, `refs/heads/${list}`);
+  const plan = [];
+  let prev = trunk;
+  for (const p of packets.filter((x) => isBuild(x) && x.state !== 'dropped')) {
+    const end = endBranch(src, p.key);
+    const endAt = commitOf(root, `refs/heads/${end}`);
+    if (p.state === 'done') {
+      if (!endAt) return { ok: false, error: `the done packet ${p.key} has no end branch ${end}`, fix: personFix(`The done packet ${p.key} has no end branch: the person makes ${end} at the commit where the packet was done (git branch ${end} <sha>), then runs reshape again.`) };
+      const inTrunk = isAncestor(root, end, trunkAt);
+      plan.push({ key: p.key, state: 'done', branch: end, 'land-base': inTrunk ? trunk : prev, merged: inTrunk });
+      if (!inTrunk) prev = end;
+      continue;
+    }
+    if (['open', 'built'].includes(p.state)) {
+      const at = endAt && p.state === 'built' ? endAt : listAt;
+      if (!at) return { ok: false, error: `the ${p.state} packet ${p.key} has no branch to start from: the list branch ${list} does not exist`, fix: personFix(`The person makes ${end} where the work of ${p.key} is, then runs reshape again.`) };
+      plan.push({ key: p.key, state: p.state, branch: end, 'land-base': prev, from: endAt && p.state === 'built' ? end : list });
+      prev = end;
+    }
+  }
+  const out = { ok: true, source: src, shape: 'landed', from: shape, trunk, packets: plan, ...(index['pr-number'] ? { listPr: index['pr-number'] } : {}) };
+  if (f['dry-run']) return { ...out, dryRun: true };
+  personOnly('change the shape of a list');
+  for (const r of plan) {
+    const p = packets.find((x) => x.key === r.key);
+    if (!commitOf(root, `refs/heads/${r.branch}`)) {
+      const b = git(root, ['branch', r.branch, listAt]);
+      if (b.status !== 0) return { ok: false, error: `git branch ${r.branch} failed: ${b.stderr}`, fix: gitFix(`git cannot make the branch ${r.branch}.`, 'run reshape again') };
+    }
+    setFields(p.path, { 'land-base': r['land-base'], ...(r.merged ? { 'merged-at': nowIso() } : {}) });
+    const dir = wfDir(root, p['packet-slug']);
+    if (r.state !== 'done' && hasDoc(dir, INDEX_NAME)) setRecordFields(dir, INDEX_NAME, { branch: r.branch, 'base-branch': r['land-base'], 'updated-at': nowIso() });
+  }
+  setFields(join(workDir(root, src), 'index.md'), { 'pr-shape': 'landed' });
+  appendHistory(sourceDir(root, src), `The list moved from the ${shape} shape to the landed shape: ${plan.filter((r) => r.state === 'done' && !r.merged).length} done packet(s) land one PR each, oldest first.`);
+  return { ...out, tell: index['pr-number'] ? `The list PR #${index['pr-number']} stays open. Close it after the packets have landed.` : null };
+}
+
 function landCmd(root, src, [key], f) {
-  if (shapeOf(root) === 'stacked') return landStacked(root, src, key, f);
+  if (shapeOf(root, src) === 'stacked') return landStacked(root, src, key, f);
+  if (shapeOf(root, src) === 'landed') return landLanded(root, src, key, f);
   const branch = listBranch(src);
   if (currentBranch(root) === branch) return { ok: true, branch, switched: false };
   const trunk = trunkOf(root, f);
@@ -1111,10 +1619,11 @@ function landStacked(root, src, key, f) {
  * single shape pushes the list branch and opens one draft PR for it; the stacked shape runs
  * `gh stack submit`, which opens one draft PR per layer.
  */
-function publish(root, src, trunk, f) {
+function publish(root, src, trunk, f, packet = null, opts = {}) {
+  if (shapeOf(root, src) === 'landed' && packet) return publishPacket(root, src, readList(root, src).packets, packet, trunk, f, opts);
   if (f['no-push']) return { skipped: 'no-push' };
   if (!hasRemote(root)) return { skipped: 'no remote' };
-  if (shapeOf(root) === 'stacked') {
+  if (shapeOf(root, src) === 'stacked') {
     const s = gh(root, ['stack', 'submit', '--auto', '--remote', 'origin']);
     return s.status === 0 ? { submitted: true } : { submitted: false, error: s.stderr || s.stdout };
   }
@@ -1149,7 +1658,7 @@ function publish(root, src, trunk, f) {
 
 /** The branch the walk must stand on for a packet: the list branch, or the layer of the packet. */
 function requireWalkBranch(root, src, packet) {
-  if (shapeOf(root) !== 'stacked') return requireListBranch(root, src);
+  if (shapeOf(root, src) === 'single') return requireListBranch(root, src);
   const layer = endBranch(src, packet.key);
   const cur = currentBranch(root);
   if (cur !== layer) throw refuse(`the walk's checkout is on ${cur ?? 'a detached HEAD'}, not on the layer ${layer}: run campaign.mjs land ${src} ${packet.key} first`, agentFix(`Run land: it puts the checkout on the layer ${layer}. Then run the command again.`, campaignLine(root, 'land', src, packet.key)));
@@ -1329,11 +1838,15 @@ function startNeeded(root, src, packets, packet, trunk) {
   if (packet.migrated?.['from-branch'] && !packet.migrated.merged) return `the work of the old unit ${packet.migrated['from-branch']} is not on the list branch yet`;
   const index = recordFm(wfDir(root, packet['packet-slug']), INDEX_NAME);
   if (!index) return null;
-  const base = reviewBase(root, src, packets, packet, trunk);
+  const base = baseOf(root, src, packets, packet, trunk);
   if (index['base-branch'] !== base) return `base-branch is ${index['base-branch'] ?? 'not set'}; start sets it to ${base}`;
-  if (index.branch !== listBranch(src)) return `branch is ${index.branch ?? 'not set'}; start sets it to ${listBranch(src)}`;
+  const branch = shapeOf(root, src) === 'landed' ? endBranch(src, packet.key) : listBranch(src);
+  if (index.branch !== branch) return `branch is ${index.branch ?? 'not set'}; start sets it to ${branch}`;
   return null;
 }
+
+/** The review base of a packet in its shape. */
+const baseOf = (root, src, packets, packet, trunk) => (shapeOf(root, src) === 'landed' ? landedBase(root, src, packets, packet, trunk) : reviewBase(root, src, packets, packet, trunk));
 
 function startCmd(root, src, [key], f) {
   const { packets, packet } = packetOf(root, src, key);
@@ -1347,10 +1860,11 @@ function startCmd(root, src, [key], f) {
     migration = landMigrated(root, src, packet);
     if (!migration.ok) return { ok: false, key: packet.key, ...migration, fix: migration.fix };
   }
-  const base = reviewBase(root, src, packets, packet, trunk);
+  const base = baseOf(root, src, packets, packet, trunk);
   const wdir = wfDir(root, packet['packet-slug']);
   if (!hasDoc(wdir, INDEX_NAME)) return { ok: false, error: `${posix(relative(root, join(wdir, INDEX_NAME)))} does not exist: run campaign.mjs open`, fix: personFix(`The packet ${packet.key} is open, and its workflow folder has no index: the person restores ${posix(relative(root, join(wdir, INDEX_NAME)))} from git, or says to drop the packet.`) };
-  setRecordFields(wdir, INDEX_NAME, { 'base-branch': base, branch: listBranch(src), 'updated-at': nowIso() });
+  const branch = shapeOf(root, src) === 'landed' ? endBranch(src, packet.key) : listBranch(src);
+  setRecordFields(wdir, INDEX_NAME, { 'base-branch': base, branch, 'updated-at': nowIso() });
   const sheets = takeUp(root, packet['packet-slug'], wdir);
   return { ok: true, key: packet.key, slug: packet['packet-slug'], base, ...(migration ? { migration } : {}), ...(sheets ? { sheets } : {}) };
 }
@@ -1393,8 +1907,8 @@ function builtCmd(root, src, [key], f = {}) {
   // waits reviews from it. done moves it again.
   let endAt = null;
   const end = endBranch(src, packet.key);
-  if (shapeOf(root) !== 'stacked' && currentBranch(root) !== end && git(root, ['branch', '-f', end, 'HEAD']).status === 0) endAt = end;
-  return { ok: true, key: packet.key, state: 'built', ...(endAt ? { endBranch: endAt } : {}), publish: publish(root, src, trunkOf(root, f), f) };
+  if (shapeOf(root, src) === 'single' && currentBranch(root) !== end && git(root, ['branch', '-f', end, 'HEAD']).status === 0) endAt = end;
+  return { ok: true, key: packet.key, state: 'built', ...(endAt ? { endBranch: endAt } : {}), publish: publish(root, src, trunkOf(root, f), f, packet) };
 }
 
 /**
@@ -1460,6 +1974,14 @@ function doneCmd(root, src, [key], f) {
   if (fid.missing.length) return { ok: false, error: `the ## Decision Fidelity table of ${slug} has no row for ${fid.missing.join(', ')}`, missing: fid.missing, fix: agentFix(`Add a row for each of ${fid.missing.join(', ')} to the ## Decision Fidelity table of ${slug}/07-review.md, as the review writes it. Then run done again.`) };
   if (fid.rows.length) return { ok: false, error: `${fid.rows.length} fidelity row(s) are not honored and not approved`, rows: fid.rows, fix: personFix(`Show the person each fidelity row that is not honored: the person approves it, or asks for a fix run. Then run done again.`) };
   if (packet['try-out'] === 'yes' && !tryOutRecorded(root, slug)) return { ok: false, error: `the try-out of ${packet.key} is not recorded: run wf.mjs decide add ${root} ${slug} --kind try-out --by person --key try-out --answer works`, fix: personFix(`The person tries ${packet.key} out and says whether it works; the answer is recorded with wf.mjs decide add --kind try-out --by person --key try-out. Then run done again.`) };
+  if (shapeOf(root, src) === 'landed') {
+    // The landed shape needs no checkout here: the packet's branch is pushed as it is, and its PR
+    // gets its body and leaves draft. The workflow stays open until the PR merges (merge).
+    if (!commitOf(root, `refs/heads/${endBranch(src, packet.key)}`)) return { ok: false, error: `${packet.key} has no branch ${endBranch(src, packet.key)}`, fix: agentFix(`Run land for ${packet.key}: it makes the branch of the packet. Then run done again.`, campaignLine(root, 'land', src, packet.key)) };
+    setPacketState(packet, 'done');
+    const fresh = readList(root, src).packets.find((p) => p.key === packet.key) ?? packet;
+    return { ok: true, key: packet.key, state: 'done', shape: 'landed', publish: publishPacket(root, src, packets, fresh, trunkOf(root, f), f, { ready: true }) };
+  }
   requireWalkBranch(root, src, packet);
   // The merge and the branch moves of done need a still checkout: a later packet's driver that
   // still runs edits and commits in it.
@@ -1468,10 +1990,10 @@ function doneCmd(root, src, [key], f) {
   // A file that is not committed blocks done only where the next git command needs it gone. The merge of
   // the single shape refuses by itself when it would write over one. The rebase of the stacked shape needs
   // the tracked files clean. An untracked file, or a changed file that the merge does not touch, blocks nothing.
-  const dirty = shapeOf(root) === 'stacked' ? dirtyOutsideAi(root, { tracked: true }) : [];
+  const dirty = shapeOf(root, src) === 'stacked' ? dirtyOutsideAi(root, { tracked: true }) : [];
   if (dirty?.length) return { ok: false, busy: true, dirty: dirty.slice(0, 20), error: `${dirty.length} uncommitted change(s) outside .ai/ in the checkout: run done after the running driver ends, or commit them`, fix: personFix(`The checkout has ${dirty.length} uncommitted change(s) outside .ai/ (dirty lists them): when no driver runs, the person commits them or says what to do with them. Then run done again.`) };
   const trunk = trunkOf(root, f);
-  if (shapeOf(root) === 'stacked') {
+  if (shapeOf(root, src) === 'stacked') {
     // The layer is the end branch. gh stack sync rebases the stack onto the trunk and pushes it
     // with --force-with-lease; no trunk merge enters a layer.
     const sync = f['no-push'] || !hasRemote(root) ? null : gh(root, ['stack', 'sync', '--remote', 'origin']);
@@ -1581,7 +2103,7 @@ function skipCmd(root, src, [key], f) {
   if (!reason) return { ok: false, error: 'skip needs --reason "<the person\'s words>"', fix: agentFix('Run skip again with the words of the person who asked for the skip.', campaignLine(root, 'skip', src, packet.key, '--reason', '"<the person\'s words>"')) };
   if (['done', 'dropped'].includes(packet.state)) return { ok: false, error: `${packet.key} is ${packet.state}: nothing waits on it`, fix: nextFix(root, src, `${packet.key} is ${packet.state}, so there is nothing to skip. Run next for the next step of the list.`) };
   if (packet.skipped) return { ok: true, key: packet.key, slug, state: packet.state, skipped: packet.skipped, changed: false };
-  if (shapeOf(root) === 'stacked') return { ok: false, error: `skip: ${STACKED_SKIP}`, fix: stackedSkipFix(packet.key) };
+  if (shapeOf(root, src) === 'stacked') return { ok: false, error: `skip: ${STACKED_SKIP}`, fix: stackedSkipFix(packet.key) };
   if (driverLive(root, slug)) return { ok: false, busy: true, error: `the driver of ${slug} runs: skip it after its run ends`, fix: waitFix(slug, 'run skip again') };
   if (packet.state === 'open' && walkPick(root, src, packets).current?.packet.key === packet.key) {
     const files = inFlightFiles(root, src, packets, trunkOf(root, f));
@@ -1623,7 +2145,7 @@ function unskipCmd(root, src, [key], f) {
 function aheadCmd(root, src, keys) {
   personOnly('let a packet run ahead');
   if (!keys.length) return { ok: false, error: 'ahead: name each packet that the person lets run ahead', fix: agentFix('Run ahead again with the key of each packet that the person lets run ahead.', campaignLine(root, 'ahead', src, '<packet-key>...')) };
-  if (shapeOf(root) === 'stacked') return { ok: false, error: `ahead: ${STACKED_SKIP}`, fix: stackedSkipFix(keys.join(', ')) };
+  if (shapeOf(root, src) === 'stacked') return { ok: false, error: `ahead: ${STACKED_SKIP}`, fix: stackedSkipFix(keys.join(', ')) };
   const { packets } = readList(root, src);
   const named = keys.map((k) => packetOf(root, src, k).packet);
   const { held } = walkPick(root, src, packets);
@@ -1685,13 +2207,13 @@ export function lastJournalLine(root, slug) {
 function freshFixes(root, slug) {
   const dir = wfDir(root, slug);
   const ended = lastRunEndAt(join(dir, '.driver-journal.jsonl')) ?? 0;
-  return readLedger(dir).findings.filter((e) => e.status === 'open' && ['intent-fidelity', 'try-out'].includes(e.dimension)
+  return readLedger(dir).findings.filter((e) => e.status === 'open' && ['intent-fidelity', 'try-out', 'ci'].includes(e.dimension)
     && (Date.parse(e['last-seen-at'] ?? '') || 0) > ended).map((e) => e.id);
 }
 
 /** True when the checkout stands on the branch the walk needs for a packet. */
 function onWalkBranch(root, src, packet) {
-  return currentBranch(root) === (shapeOf(root) === 'stacked' ? endBranch(src, packet.key) : listBranch(src));
+  return currentBranch(root) === walkBranchOf(root, src, packet);
 }
 
 /** The how-far answer as a count of packets: 1 for the next only, Infinity for the whole list, null when not given. */
@@ -1745,6 +2267,57 @@ function acceptCmd(root, src) {
   return { ok: true, source: src, accepted, owner: owner.owner, evidence: owner.evidence ?? null, then: { next: campaignLine(root, 'next', src) } };
 }
 
+/**
+ * The preparation of the build packet after the one whose driver runs: open it, slice it, write
+ * its outcome checks, and collect its questions (the ones left to the build, the approval of its
+ * checks). `action` is the one step to take now, else `ask` holds its questions, else null. A
+ * migrated packet waits for its turn: its start merges code. Nothing here touches the checkout.
+ */
+function prepareAhead(root, src, packets, runningSlug, f) {
+  const running = packets.find((p) => p['packet-slug'] === runningSlug);
+  if (!running) return null;
+  const m = packets.find((p) => isBuild(p) && (p.order ?? 0) > (running.order ?? 0) && !['done', 'dropped'].includes(p.state) && !p.skipped);
+  if (!m || m.migrated || m.state === 'built') return null;
+  const pkm = { key: m.key, slug: m['packet-slug'] };
+  if (m.state === 'written') return { action: { action: 'open', ...pkm, ahead: true, why: `prepare ahead: ${m.key} is written, and the run of ${runningSlug} works`, command: campaignLine(root, 'open', src, m.key, ...(f.trunk ? ['--trunk', f.trunk] : [])) } };
+  if (designBlock(root, m['packet-slug'])) return null;
+  const step = nextStep(root, src, m);
+  if (step.questions?.length) return { ask: [{ kind: 'carried', ...pkm, questions: step.questions }] };
+  if (step.step === 'slice') return { action: { action: 'slice', ...pkm, ahead: true, why: `prepare ahead: ${m.key} has no slice roster, and the run of ${runningSlug} works`, args: { slug: m['packet-slug'] } } };
+  if (step.step === 'checks') return { action: { action: 'checks', ...pkm, ahead: true, why: `prepare ahead: ${step.missing.length} carried decision(s) of ${m.key} have no outcome check`, missing: step.missing, args: { slug: m['packet-slug'], missing: step.missing } } };
+  if (step.step === 'checks-approve') return { ask: [{ kind: 'checks', ...pkm, rows: step.rows, question: CHECKS_QUESTION, record: approvalLine(root, m['packet-slug'], CHECKS_KEY, CHECKS_QUESTION) }] };
+  return null;
+}
+
+/** The phase of the walk that each action belongs to (campaign.md, "The four phases"). */
+export const PHASE_OF = Object.freeze({
+  migrate: 'prepare', 'ask-how-far': 'prepare', open: 'prepare', land: 'prepare', start: 'prepare', 'ask-carried': 'prepare', slice: 'prepare',
+  checks: 'prepare', 'design-stop': 'prepare', 'route-stop': 'prepare', close: 'prepare', 'closed-stop': 'prepare',
+  'launch-driver': 'drive', wait: 'drive', 'driver-stop': 'drive', 'place-issue': 'drive', 'fix-run': 'drive', 'fidelity-fix': 'drive', built: 'drive',
+  ask: 'accept', done: 'accept',
+  merge: 'land', 'ci-fail': 'land', 'ci-wait': 'land', 'land-stop': 'land', 'hand-off': 'land',
+  end: 'end',
+});
+
+/**
+ * The one line that the walk writes in chat at each change of phase: the source, the packet and
+ * its phase, its slices, how many packets are done and landed, and what comes next.
+ */
+function walkLine(root, src, packets, o) {
+  const builds = packets.filter((p) => isBuild(p) && p.state !== 'dropped');
+  const done = builds.filter((p) => p.state === 'done').length;
+  const landed = builds.filter(isMerged).length;
+  const p = o.key ? packets.find((x) => x.key === o.key) : null;
+  let slices = '';
+  if (p) {
+    const entries = rosterEntries(wfDir(root, p['packet-slug']));
+    if (entries) slices = ` · slices ${entries.length - openOf(entries).length}/${entries.length}`;
+  }
+  const lands = shapeOf(root, src) === 'landed' ? ` · landed ${landed}/${builds.length}` : '';
+  const props = readProposals(workDir(root, src)).filter((x) => x.state === 'proposed').length;
+  return `${src}${p ? ` · ${p.key}` : ''} · ${PHASE_OF[o.action] ?? o.action}${slices} · done ${done}/${builds.length}${lands}${props ? ` · proposed ${props}` : ''} · next: ${o.action}${o.why ? ` (${o.why})` : ''}`;
+}
+
 function nextCmd(root, src, f = {}) {
   const owner = ownerOf(root, src);
   if (owner?.owner) {
@@ -1774,18 +2347,57 @@ function nextCmd(root, src, f = {}) {
   const recordHowFar = howFarText && howFarText.toLowerCase() !== String(lastHowFar?.answer ?? '').trim().toLowerCase()
     ? wfLine(root, 'decide add', src, '--kind answer --key', HOW_FAR_KEY, '--question', shellQuote(HOW_FAR_QUESTION), '--answer', shellQuote(howFarText))
     : null;
-  const out = (o) => ({ ok: true, source: src, ...(st.skipped ? { skipped: st.skipped } : {}), ...(recordHowFar ? { recordHowFar } : {}), ...o, then: { next: nextLine, ...(o.then ?? {}) } });
   const { packets } = readList(root, src);
+  const out = (o) => ({
+    ok: true, source: src, ...(st.skipped ? { skipped: st.skipped } : {}), ...(recordHowFar ? { recordHowFar } : {}), ...o,
+    phase: PHASE_OF[o.action] ?? null, line: walkLine(root, src, packets, o), then: { next: nextLine, ...(o.then ?? {}) },
+  });
   const byKey = new Map(packets.map((p) => [p.key, p]));
   const trunk = trunkOf(root, f);
-  const stacked = shapeOf(root) === 'stacked';
+  const stacked = shapeOf(root, src) === 'stacked';
   const pk = (p) => ({ key: p.key, slug: p['packet-slug'] });
   const land = (p, why) => out({ action: 'land', ...pk(p), why, command: campaignLine(root, 'land', src, p.key, ...(f.trunk ? ['--trunk', f.trunk] : [])) });
 
+  // The landed shape: each done packet lands, oldest first. A merged PR is recorded, a failed CI
+  // becomes findings and a fix run, a passed CI merges on the person's yes. A pending CI holds the
+  // walk only when the next packet waits for this merge (mergeHeld). None of it needs the
+  // checkout, so it runs while the driver of a later packet works.
+  const ciWait = [];
+  if (st.shape === 'landed' && !end) {
+    for (const p of packets.filter((x) => isBuild(x) && x.state === 'done' && !isMerged(x))) {
+      const ls = landState(root, src, p);
+      const at = { ...pk(p), pr: ls.pr ?? p['pr-number'] ?? null, url: ls.url ?? p['pr-url'] ?? null };
+      const mergeLine = campaignLine(root, 'merge', src, p.key, ...(f.trunk ? ['--trunk', f.trunk] : []));
+      if (ls.state === 'merged') return out({ action: 'merge', ...at, why: `PR #${at.pr} of ${p.key} merged: record it`, command: mergeLine });
+      if (['no-pr', 'ahead', 'draft'].includes(ls.state)) {
+        const what = ls.state === 'no-pr' ? 'not open' : ls.state === 'ahead' ? 'behind its branch' : 'a draft';
+        return out({ action: 'merge', ...at, why: `the PR of ${p.key} is ${what}: merge pushes it and makes it ready`, command: mergeLine });
+      }
+      // The failed checks are in the ledger already: the fix run below takes them.
+      if (ls.state === 'failed' && freshFixes(root, p['packet-slug']).length) continue;
+      if (ls.state === 'failed') return out({ action: 'ci-fail', ...at, why: `CI of PR #${at.pr} failed: ${ls.failed.map((c) => c.name).join(', ')}`, failed: ls.failed, command: campaignLine(root, 'ci-findings', src, p.key) });
+      if (ls.state === 'passed' && mergeYes(root, src, p)) return out({ action: 'merge', ...at, why: `CI of PR #${at.pr} passed, and the person said yes`, command: mergeLine });
+      if (ls.state === 'passed') return out({ action: 'ask', ...at, why: `CI of PR #${at.pr} passed: the merge waits for the person's yes`, ask: [{ kind: 'merge', ...at, title: p.title ?? null, question: MERGE_QUESTION, record: approvalLine(root, p['packet-slug'], MERGE_KEY, MERGE_QUESTION) }], then: { merge: mergeLine } });
+      if (['no-remote', 'closed', 'conflict'].includes(ls.state)) {
+        const tell = ls.state === 'no-remote'
+          ? 'The landed shape merges each packet through a PR, and the repo has no remote. Give it a GitHub remote, or set pr-shape: single in .ai/ship-plan.md.'
+          : ls.state === 'closed'
+            ? `PR #${at.pr} of ${p.key} was closed without a merge. Say whether to reopen it, or to drop the packet.`
+            : `PR #${at.pr} of ${p.key} conflicts with ${trunk}. Merge ${trunk} into ${endBranch(src, p.key)} by hand, then type \`/wf campaign ${src}\`.`;
+        return out({ action: 'land-stop', ...at, why: `the PR of ${p.key} is ${ls.state}`, land: ls.state, tell });
+      }
+      ciWait.push({ ...at, land: ls.state, ...(ls.pending ? { pending: ls.pending } : {}) });
+    }
+  }
   // A driver runs in this checkout: ask what waits, else wait for its end.
   if (st.then.running) {
-    if (st.ask.length) return out({ action: 'ask', why: `the driver of ${st.then.running} runs: ask the questions that wait now`, ask: st.ask, then: st.then });
-    return out({ action: 'wait', slug: st.then.running, why: `the driver of ${st.then.running} runs: wait for its run to end` });
+    // While a run works, the next packet is prepared: opened, sliced, its checks written, and its
+    // questions asked with the ones that wait, in one batch.
+    const prep = prepareAhead(root, src, packets, st.then.running, f);
+    if (prep?.action) return out(prep.action);
+    const asks = [...st.ask, ...(prep?.ask ?? [])];
+    if (asks.length) return out({ action: 'ask', why: `the driver of ${st.then.running} runs: ask the questions that wait now`, ask: asks, then: st.then });
+    return out({ action: 'wait', slug: st.then.running, why: `the driver of ${st.then.running} runs: wait for its run to end`, stop: wfLine(root, 'control stop', st.then.running, '--after', 'current') });
   }
   // Open each written build packet, in list order.
   const written = end ? null : packets.find((p) => BUILD_FORMS.includes(p.form) && p.state === 'written');
@@ -1796,11 +2408,22 @@ function nextCmd(root, src, f = {}) {
     const lastAnswer = packets.map((p) => {
       try { return answeredBy(decisionsOf(wfDir(root, p['packet-slug'])), RUN_DECISIONS_KEY); } catch { return null; }
     }).filter(Boolean).sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? ''))).at(-1);
+    // The person answered both in an earlier call: the walk goes on with those answers and asks
+    // nothing, unless the person asks to change them (--ask-again).
+    const recorded = !f['ask-again'] && lastAnswer?.answer && lastHowFar?.answer && howFarOf(lastHowFar.answer) ? { howFar: String(lastHowFar.answer), runDecisions: String(lastAnswer.answer) } : null;
+    const mergeAsk = st.shape === 'landed' && !standingMergeAnswer(root, src);
     return out({
-      action: 'ask-how-far', why: 'a new call: show the plan, then ask how far to go and how the runs settle the person\'s decisions',
+      action: 'ask-how-far',
+      why: recorded ? 'a new call: the person answered how far and how the runs settle decisions before; go on with those answers' : 'a new call: show the plan, then ask how far to go and how the runs settle the person\'s decisions',
       command: campaignLine(root, 'plan', src), shipReady: wfLine(root, 'ship ready', src), since: at,
       runDecisions: lastAnswer ? { answer: lastAnswer.answer } : null, howFar: lastHowFar ? { answer: lastHowFar.answer } : null, needDesign: st.needDesign,
-      then: { next: campaignLine(root, 'next', src, '--how-far', '<next|all|N>', '--since', at, '--run-decisions', '"<answer>"', ...(f.trunk ? ['--trunk', f.trunk] : [])) },
+      ...(recorded ? { recorded } : {}),
+      ...(mergeAsk ? { mergeOnGreen: { key: MERGE_ON_GREEN_KEY, record: wfLine(root, 'decide add', src, '--kind steer --by person --key', MERGE_ON_GREEN_KEY, '--question', shellQuote('Merge each packet\'s PR when its CI passes, without asking each time?'), '--answer', '"<on|off>"') } } : {}),
+      then: {
+        next: recorded
+          ? campaignLine(root, 'next', src, '--how-far', recorded.howFar, '--since', at, '--run-decisions', shellQuote(recorded.runDecisions), ...(f.trunk ? ['--trunk', f.trunk] : []))
+          : campaignLine(root, 'next', src, '--how-far', '<next|all|N>', '--since', at, '--run-decisions', '"<answer>"', ...(f.trunk ? ['--trunk', f.trunk] : [])),
+      },
     });
   }
   const cur = st.current ? byKey.get(st.current.key) : null;
@@ -1837,18 +2460,28 @@ function nextCmd(root, src, f = {}) {
     if (!onWalkBranch(root, src, p)) return land(p, 'the fix run works on the walk branch');
     return out({ action: 'fix-run', ...pk(p), why: `the findings ${fixes.join(', ')} of ${p['packet-slug']} wait for a fix run`, findings: fixes, args: { slug: p['packet-slug'], reviewFindings: true } });
   }
+  if (st.mergeHeld && !st.current && !end) {
+    const first = ciWait[0] ?? null;
+    return out({
+      action: 'ci-wait', why: `${st.mergeHeld.key} starts when at most ${st.mergeHeld.maxUnmerged} earlier packet(s) wait for a merge: ${st.mergeHeld.waitsFor.join(', ')} wait`,
+      waitsFor: st.mergeHeld.waitsFor, ci: ciWait,
+      ...(first?.pr ? { command: `gh pr checks ${first.pr} --watch --interval 60` } : {}),
+    });
+  }
   const doneThisCall = since ? packets.filter((p) => p.state === 'done' && String(p['done-at'] ?? '') >= since).map((p) => p.key) : [];
   if (end || st.finished || (howFar !== null && doneThisCall.length >= howFar)) {
     const fin = end ? st : statusCmd(root, src, { end: true });
+    // Each proposed packet is a question for the person: add it to the list, or drop it.
+    const proposals = (fin.proposed ?? []).map((p) => ({ kind: 'proposal', ...p, confirm: campaignLine(root, 'confirm', src, String(p.n), '--ux', '<none|visual|flow|new-surface>'), drop: campaignLine(root, 'confirm', src, String(p.n), '--drop') }));
     if (fin.finished) {
       return out({
-        action: 'hand-off', why: 'every packet is done or dropped', ask: fin.ask, then: { ...fin.then, next: campaignLine(root, 'next', src, '--end') },
-        tell: stacked ? 'Ship each layer as its own PR, bottom first, or merge the whole stack with gh stack merge.' : `Type \`/wf ship packets/${src}\``,
+        action: 'hand-off', why: 'every packet is done or dropped', ask: [...(fin.ask ?? []), ...proposals], then: { ...fin.then, next: campaignLine(root, 'next', src, '--end') },
+        tell: stacked ? 'Ship each layer as its own PR, bottom first, or merge the whole stack with gh stack merge.' : st.shape === 'landed' ? 'Every packet of the list is merged into the trunk.' : `Type \`/wf ship packets/${src}\``,
       });
     }
     return out({
       action: 'end', why: end ? 'the call ends' : `${doneThisCall.length} packet(s) reached done in this call, as far as the person asked`,
-      ask: fin.ask, then: { ...fin.then, next: campaignLine(root, 'next', src, '--end') }, doneThisCall,
+      ask: [...(fin.ask ?? []), ...proposals], then: { ...fin.then, next: campaignLine(root, 'next', src, '--end') }, doneThisCall,
       nextPacket: fin.current ? { key: fin.current.key, slug: fin.current.slug, step: fin.current.step } : null, needDesign: fin.needDesign,
       tell: `Type \`/wf campaign ${src}\``,
     });
@@ -1921,6 +2554,15 @@ function nextCmd(root, src, f = {}) {
       ? wfLine(root, 'decide add', slug, '--kind steer --by person --key', RUN_DECISIONS_KEY, '--question', shellQuote(RUN_DECISIONS_QUESTION), '--answer', shellQuote(steer))
       : null;
     return out({ action: 'launch-driver', ...pk(cur), ...ahead, why: step.reason ?? `${slug} is sliced: the driver builds it`, ...(record ? { command: record } : {}), args });
+  }
+  if (step.step === 'checks') {
+    return out({ action: 'checks', ...pk(cur), ...ahead, why: `${step.missing.length} carried decision(s) of ${slug} have no outcome check`, missing: step.missing, args: { slug, missing: step.missing } });
+  }
+  if (step.step === 'checks-approve') {
+    return out({ action: 'ask', ...pk(cur), ...ahead, why: `the person approves the outcome checks of ${slug} once, before its run`, ask: [...st.ask, { kind: 'checks', ...pk(cur), rows: step.rows, question: CHECKS_QUESTION, record: approvalLine(root, slug, CHECKS_KEY, CHECKS_QUESTION) }], then: st.then });
+  }
+  if (step.step === 'fidelity-fix') {
+    return out({ action: 'fidelity-fix', ...pk(cur), why: `${step.rows.length} fidelity row(s) of ${slug} are not honored: a fix run takes them before the person sees them`, rows: step.rows, command: campaignLine(root, 'fidelity-fix', src, cur.key) });
   }
   if (step.step === 'fidelity' || step.step === 'try-out') {
     return out({ action: 'ask', ...pk(cur), why: step.step === 'fidelity' ? `${slug} has fidelity rows that the person has not approved` : `${slug} waits for its try-out`, ask: st.ask, then: st.then });
@@ -2064,7 +2706,7 @@ function planCmd(root, src, f = {}) {
   };
   const basis = { ...cost, ...(cost.excluded ? { excluded: cost.excluded.length, excludedWhy: [...new Set(cost.excluded.map((e) => e.reason.replace(/^[\d,]+ /, '')))] } : {}) };
   delete basis.from;
-  if (f.full) return { ok: true, source: src, shape: shapeOf(root), full: true, packets: rows, totals: { ...totals, costLine: costLine(totalCost) }, cost };
+  if (f.full) return { ok: true, source: src, shape: shapeOf(root, src), full: true, packets: rows, totals: { ...totals, costLine: costLine(totalCost) }, cost };
   // The next packets that will run: open, not skipped, in list order.
   const next = open.filter((r) => !r.skipped).slice(0, PLAN_NEXT).map((r) => ({
     ...r, title: r.title && r.title.length > PLAN_TITLE ? `${r.title.slice(0, PLAN_TITLE - 1)}…` : r.title,
@@ -2079,7 +2721,7 @@ function planCmd(root, src, f = {}) {
     return keys.length > PLAN_KEYS ? `${keys.slice(0, PLAN_KEYS).join(', ')} and ${keys.length - PLAN_KEYS} more` : list;
   };
   return {
-    ok: true, source: src, shape: shapeOf(root),
+    ok: true, source: src, shape: shapeOf(root, src),
     totals: {
       ...totals, unestimated: capped(totals.unestimated),
       stops: Object.fromEntries(Object.entries(totals.stops).map(([k, v]) => [k, { count: v.count, packets: capped(v.packets) }])),
@@ -2640,7 +3282,7 @@ function migrateCmd(root, src, [phase], f) {
 // ---------------------------------------------------------------- main
 
 function flags(args) {
-  const BOOLEAN = new Set(['dry-run', 'json', 'allow-ignored', 'no-push', 'end', 'full']);
+  const BOOLEAN = new Set(['dry-run', 'json', 'allow-ignored', 'no-push', 'end', 'full', 'ask-again', 'drop']);
   const pos = [];
   const f = {};
   for (let i = 0; i < args.length; i++) {
@@ -2710,6 +3352,12 @@ function dispatchCmd(cmd, pos, f) {
     case 'done': return doneCmd(root, second, rest, f);
     case 'close': return closeCmd(root, second, rest);
     case 'accept': return acceptCmd(root, second);
+    case 'merge': return mergeCmd(root, second, rest, f);
+    case 'ci-findings': return ciFindingsCmd(root, second, rest);
+    case 'fidelity-fix': return fidelityFixCmd(root, second, rest);
+    case 'reshape': return reshapeCmd(root, second, rest, f);
+    case 'propose': return proposeCmd(root, second, rest, f);
+    case 'confirm': return confirmCmd(root, second, rest, f);
     // `slice-order <checkout> <slug> add`: the second argument is the slug.
     case 'slice-order': return sliceOrder(root, second, rest, f);
     case 'migrate': return migrateCmd(root, second, rest, f);

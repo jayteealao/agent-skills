@@ -37,7 +37,7 @@ A stage that is given an issue and cannot take it replies `cannot: <why>` in the
 
 ## Held questions
 
-The question is `issue-<key>` in the decisions. The options are "Add a slice in this workflow", "Leave it to a later packet or workflow", and "Park it". When the person answers, the next `issue place` applies the answer: a slice from the proposal, the next packet, or a closed thread.
+The question is `issue-<key>` in the decisions. The options are "Add a slice in this workflow", "Leave it to a later packet or workflow", and "Park it". When the person answers, the next `issue place` applies the answer: a slice from the proposal, the next packet, or a closed thread. In a packet of a list, "a new packet", or a later packet when no packet is next, becomes a proposed packet of the list. The walk never builds a proposed packet. The person confirms it into the list, or drops it ([campaign.md](campaign.md), "Proposed packets").
 
 ## Once only
 

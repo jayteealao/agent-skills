@@ -29,11 +29,47 @@ export const PACKET_STATES = Object.freeze(['written', 'open', 'built', 'done', 
 // A packet in one of these states is never rewritten: the walk owns it.
 export const STARTED_STATES = Object.freeze(['open', 'built', 'done', 'dropped']);
 // The fields of a packet file that the walk writes besides `state`: a skip of the person, the
-// packets that the person let this packet run ahead of, and the time it reached done. A write
-// of the list keeps them.
-export const WALK_FIELDS = Object.freeze(['skipped', 'ahead-of', 'done-at']);
+// packets that the person let this packet run ahead of, the time it reached done, and in the
+// landed shape its PR, its merge, the branch it lands on and its fidelity fix runs. A write of
+// the list keeps them.
+export const WALK_FIELDS = Object.freeze(['skipped', 'ahead-of', 'done-at', 'pr-number', 'pr-url', 'merged-at', 'land-base', 'fidelity-fixes']);
+// The fields of work/index.md that a write of the list keeps: the PR shape of the list and its PR.
+export const LIST_KEPT_FIELDS = Object.freeze(['pr-shape', 'pr-number', 'pr-url']);
 /** The walk fields of a packet file's frontmatter that are set. */
 export const walkFieldsOf = (data) => Object.fromEntries(WALK_FIELDS.filter((k) => data?.[k] != null).map((k) => [k, data[k]]));
+// The packets that a run proposes for its list, from an issue no packet of the list holds:
+// work/proposed.json. The walk never builds a proposal; the person confirms it into the board
+// (campaign.mjs confirm), or drops it.
+export const PROPOSED_FILE = 'proposed.json';
+/** The proposals of a list, from its work folder: `[{ n, title, goal, ac, from, issue, record, state, at }]`. */
+export function readProposals(workDir) {
+  try { const d = JSON.parse(readFileSync(join(workDir, PROPOSED_FILE), 'utf8')); return Array.isArray(d.proposals) ? d.proposals : []; } catch { return []; }
+}
+/** Add a proposal to a list (state proposed). The same issue is proposed once. */
+export function proposePacket(workDir, row, { now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') } = {}) {
+  const all = readProposals(workDir);
+  const same = row.issue ? all.find((p) => p.issue === row.issue) : null;
+  if (same) return { proposed: false, n: same.n, existing: true };
+  const n = all.reduce((m, p) => Math.max(m, Number(p.n) || 0), 0) + 1;
+  const entry = {
+    n, state: 'proposed', title: String(row.title ?? '').trim() || `Proposal ${n}`, goal: String(row.goal ?? '').trim(),
+    ac: (Array.isArray(row.ac) ? row.ac : []).map(String).filter(Boolean),
+    ...(row.from ? { from: row.from } : {}), ...(row.issue ? { issue: row.issue } : {}), ...(row.record ? { record: row.record } : {}), at: now,
+  };
+  mkdirSync(workDir, { recursive: true });
+  writeFileAtomic(join(workDir, PROPOSED_FILE), `${JSON.stringify({ proposals: [...all, entry] }, null, 2)}\n`);
+  return { proposed: true, n };
+}
+/** Set the state of proposal n (confirmed, with the key of its packet, or dropped). */
+export function setProposal(workDir, n, fields) {
+  const all = readProposals(workDir);
+  const at = all.findIndex((p) => Number(p.n) === Number(n));
+  if (at < 0) return null;
+  all[at] = { ...all[at], ...fields };
+  writeFileAtomic(join(workDir, PROPOSED_FILE), `${JSON.stringify({ proposals: all }, null, 2)}\n`);
+  return all[at];
+}
+
 // The slice band of a packet by default: a target of 10, a band of 6 to 14. A project sets the
 // top of the band (slices.maxPerPacket) and the step limit (slices.maxSteps): lib/limits.mjs.
 export const SLICE_TARGET = DEFAULT_LIMITS.targetSlices;
@@ -569,7 +605,7 @@ export function renderPacket(board, packet, { revision = 1, generatedAt = null, 
 }
 
 /** The text of work/index.md: the list (4.1). `states` maps a packet key to its file's state. */
-export function renderListIndex(board, { revision = 1, generatedAt = null, files = DEFAULT_FILES, states = {} } = {}) {
+export function renderListIndex(board, { revision = 1, generatedAt = null, files = DEFAULT_FILES, states = {}, kept = {} } = {}) {
   const packets = ordered(board.work ?? []);
   const own = packets.filter(isPacket);
   const writeNow = packets.filter(isWriteNowPacket);
@@ -583,6 +619,7 @@ export function renderListIndex(board, { revision = 1, generatedAt = null, files
     slugs: own.map((p) => p.slug ?? p.key),
     written: writeNow.filter((p) => p.state === 'written').map((p) => p.key),
     ...(board.stack ? { stack: board.stack } : {}),
+    ...Object.fromEntries(LIST_KEPT_FIELDS.filter((k) => kept[k] != null && kept[k] !== '').map((k) => [k, kept[k]])),
     ...(generatedAt ? { 'generated-at': generatedAt } : {}),
   };
   const lines = ['---', dump(fm), '---', ''];
@@ -824,7 +861,9 @@ export function writeList(dir, { now = null, isIgnored = null, dryRun = false, b
     const changesPath = join(workDir, 'changes.md');
     if (!existsSync(changesPath)) writeFileAtomic(changesPath, '# List changes\n\nOne entry per revision of the list.\n\n');
     appendRecord(changesPath, entry);
-    writeFileAtomic(indexPath, renderListIndex(board, { revision: finalRevision, generatedAt: at, files, states }));
+    // A new list lands packet by packet; a list written before keeps its shape (single when it names none).
+    const kept = oldIndex.type === 'list' ? oldIndex : { 'pr-shape': 'landed' };
+    writeFileAtomic(indexPath, renderListIndex(board, { revision: finalRevision, generatedAt: at, files, states, kept }));
   }
 
   return { ok: true, revision: finalRevision, added, changed, kept, reordered, cut: cut.map((c) => c.key), pendingCut, writtenNow: writtenNow.map((p) => p.key), archivedPackets: oldPackets, warnings: check.warnings };

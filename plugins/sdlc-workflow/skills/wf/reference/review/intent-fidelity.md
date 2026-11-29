@@ -19,7 +19,7 @@ Read every section when the dispatch names no focus. When it names `focus: <alia
 
 ### Decision Fidelity table (origin work packet)
 Only when `00-index.md` records `origin-packet` and the review is slug-wide. Read the `carried-decisions` of the work packet file at that path. Each entry has a `key` and its `text`, word for word.
-1. For each carried key, give one verdict against the branch diff:
+1. For each carried key, give one verdict against the branch diff. When `03-slice.md` has `## Outcome Checks`, judge the key against its check: it is `honored` only when the code meets the check. A carried key with no check is not `honored`.
    - `honored`: the code does what the decision says. Give the evidence as `file:line`.
    - `narrowed`: the code does less than the decision says, or does it in a smaller form. Give the evidence as `file:line`.
    - `dropped`: the code does not do it. Give the evidence as the `file:line` where the decision belongs, or `—` when no such place exists.

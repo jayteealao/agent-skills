@@ -24,6 +24,7 @@ import { sliceRows } from './wf-status.mjs';
 import { holdQuestion } from './wf-ops.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { safeParseFrontmatter } from './frontmatter.mjs';
+import { proposePacket } from './packets.mjs';
 
 const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 
@@ -84,7 +85,7 @@ export function carryToPacket(packet, row) {
   return { packet: packet.key, carried: true, file };
 }
 
-const ANSWERS = { add: /add a slice/i, later: /later|packet|workflow/i, park: /park/i };
+const ANSWERS = { add: /add a slice/i, propose: /new packet|propose/i, later: /later|packet|workflow/i, park: /park/i };
 
 /**
  * Place the issue `issueId` of the workflow folder `dir`.
@@ -125,7 +126,7 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
   const steps = Number(fm.size?.steps) > 0 ? Number(fm.size.steps) : 0;
   const nextLoad = packet ? packetLoad(projectRoot, packet, limits) : 0;
   const nextPacketFull = packet && nextLoad + steps > limits.budgetSteps ? `it holds ${nextLoad} steps of its budget of ${limits.budgetSteps}` : null;
-  let p = answer ? fromAnswer(fm, answer, states, packet) : placeIssue(fm, {
+  let p = answer ? fromAnswer(fm, answer, states, packet, index) : placeIssue(fm, {
     slices: states, reporter: issue.by, reviewOpen, nextPacket: packet?.key ?? null, final, maxSteps: limits.maxSteps,
     room, budget: { steps: size.steps, limit: limits.budgetSteps }, nextPacketFull,
     above: refused && prior?.rung ? prior.rung : 0,
@@ -157,12 +158,19 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
     result = target && existsSync(target)
       ? { packet: packet.key, carried: true, posted: post(target, { by: 'driver', to: ['driver'], issue: true, text: `${row.text} (carried from ${row.issue}; its investigation is ${row.record})`, refs: [row.record] }).entry.id }
       : carryToPacket(packet, row);
+  } else if (p.action === 'propose') {
+    const prop = fm.proposal ?? {};
+    const workDir = dirname(resolve(projectRoot, String(index['origin-packet'])));
+    result = proposePacket(workDir, {
+      title: prop.title ?? fm.cause?.summary ?? issue.text, goal: prop.scope ?? fm.cause?.summary ?? issue.text, ac: prop.ac ?? [],
+      from: index.slug ?? null, issue: `${index.slug ?? ''}:${issueId}`, record: `${index.slug ?? ''}/${record}`,
+    });
   } else if (p.action === 'hold') {
     result = holdQuestion(dir, { key: issueQuestionKey(key), question: p.ask.question, stage: 'yolo', options: p.ask.options, recommended: p.ask.recommended });
   } else if (p.action === 'park') {
     result = { parked: true };
   }
-  const closes = ['carry', 'add', 'packet', 'park'].includes(p.action);
+  const closes = ['carry', 'add', 'packet', 'propose', 'park'].includes(p.action);
   if (p.action !== 'deliver') post(dir, { by: as, to: [issue.by], re: issueId, kind: 'info', text: `${line}. Investigation: ${record}.` });
   if (closes) close(dir, as, issueId, `${line}; ${record}`);
   setFields(dir, record, { placement: { ...placement, applied: true, 'applied-at': nowIso() } });
@@ -170,7 +178,7 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
 }
 
 /** The placement that an answer of the person to the held question of an issue gives. */
-function fromAnswer(fm, answer, states, packet) {
+function fromAnswer(fm, answer, states, packet, index = {}) {
   const a = String(answer.answer ?? '');
   const lower = [{ rung: 'person', failed: `the person answered: ${a}` }];
   if (ANSWERS.add.test(a)) {
@@ -178,6 +186,9 @@ function fromAnswer(fm, answer, states, packet) {
     if (!name) return { status: 'ask', rung: null, target: null, action: 'park', why: `the person chose a new slice, but the investigation proposes none (${answer.id}); add it with slice add --by person`, lower, gate: null };
     return { status: 'placed', rung: 5, target: name, action: 'add', why: `the person chose a new slice (${answer.id})`, lower, gate: { pass: true, failed: [], by: 'person' } };
   }
+  // A new packet, or a later packet when no packet of the list is next: the list gets a proposal,
+  // which the person confirms into the board (campaign.mjs confirm).
+  if (index?.['origin-packet'] && (ANSWERS.propose.test(a) || (ANSWERS.later.test(a) && !packet))) return { status: 'placed', rung: 7, target: 'proposal', action: 'propose', why: `the person sent it to a new packet of the list (${answer.id})`, lower, gate: null };
   if (ANSWERS.later.test(a) && packet) return { status: 'placed', rung: 6, target: packet.key, action: 'packet', why: `the person sent it to a later packet (${answer.id})`, lower, gate: null };
   return { status: 'placed', rung: null, target: null, action: 'park', why: `the person ${ANSWERS.park.test(a) ? 'parked it' : `answered "${a}"`} (${answer.id})`, lower, gate: null };
 }

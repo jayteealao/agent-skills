@@ -1711,8 +1711,12 @@
           "description": "Block K — security & supply-chain gates: sast, dependency-audit, secret-scanning, sbom, license-check. Read by build-pipeline (Audit P). Aligns to skills/review/reference/supply-chain.md."
         },
         "pr-shape": {
-          "enum": ["single", "stacked"],
-          "description": "How a list of work packets ships: one PR for the list (single, the default), or a gh-stack stack with one PR per work packet (stacked). Read by campaign.mjs and wf.mjs ship ready."
+          "enum": ["landed", "single", "stacked"],
+          "description": "How a list of work packets ships: one PR per packet, merged into the trunk on the person's yes before the next packet waits on it (landed), one PR for the list (single), or a gh-stack stack with one PR per work packet (stacked). Named here, it wins over the pr-shape of each list. Read by campaign.mjs and wf.mjs ship ready."
+        },
+        "max-unmerged": {
+          "type": "integer", "minimum": 0,
+          "description": "The landed shape: how many done packets may wait for their merge while the next packet builds on top of them (default 1). 0 waits for each merge."
         },
         "repo-topology": {
           "type": "object",
@@ -2414,6 +2418,11 @@
         "skipped": { "type": "object", "required": ["reason", "by"], "description": "campaign.mjs skip: the person told the walk to go on with a later packet. The packet keeps its state; campaign.mjs unskip removes the field.", "properties": { "reason": { "type": "string", "minLength": 1 }, "by": { "const": "person" }, "at": { "$ref": "#/$defs/iso8601" } } },
         "ahead-of": { "$ref": "#/$defs/stringArray", "description": "campaign.mjs ahead: the keys of the earlier packets that the person let this packet run ahead of." },
         "done-at": { "$ref": "#/$defs/iso8601", "description": "When campaign.mjs done or close set the state done." },
+        "pr-number": { "type": "integer", "minimum": 1, "description": "The landed shape: the PR of this packet's end branch." },
+        "pr-url": { "type": "string" },
+        "merged-at": { "$ref": "#/$defs/iso8601", "description": "The landed shape: when campaign.mjs merge recorded the merge of this packet's PR into the trunk." },
+        "land-base": { "type": "string", "description": "The landed shape: the branch this packet's branch was cut from and its PR targets, the trunk or the end branch of an unmerged earlier packet." },
+        "fidelity-fixes": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "campaign.mjs fidelity-fix: the fix runs given to each carried decision that the review did not find honored." },
         "generated-at": { "$ref": "#/$defs/iso8601" }
       }
     },
@@ -2429,6 +2438,9 @@
         "slugs": { "$ref": "#/$defs/stringArray" },
         "written": { "$ref": "#/$defs/stringArray", "description": "The write-now packets, by key." },
         "stack": { "type": "object" },
+        "pr-shape": { "enum": ["landed", "single", "stacked"], "description": "How this list ships: a new list is landed; a list written before this field is single until campaign.mjs reshape. The pr-shape of .ai/ship-plan.md wins." },
+        "pr-number": { "type": "integer", "minimum": 0 },
+        "pr-url": { "type": "string" },
         "generated-at": { "$ref": "#/$defs/iso8601" }
       }
     },

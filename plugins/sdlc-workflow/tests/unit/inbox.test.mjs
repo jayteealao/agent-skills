@@ -40,7 +40,7 @@ function fixture() {
   p.index(SRC, { 'workflow-type': 'brainstorm', status: 'complete' });
   p.file(SRC, 'work/index.md', p.md({ schema: 'sdlc/v1', type: 'list', slug: SRC }));
   p.file(SRC, 'work/demo-engine.md', p.md({ schema: 'sdlc/v1', type: 'packet', key: 'engine', 'packet-slug': 'demo-engine', title: 'Engine', form: 'intake', state: 'built', order: 1, 'try-out': 'yes', 'ux-impact': 'none', 'carried-decisions': [{ key: 'd-one', text: 'Decision d-one.' }] }, '## Acceptance criteria\n\n- **AC-1** — It runs.\n'));
-  p.file(SRC, 'work/demo-api.md', p.md({ schema: 'sdlc/v1', type: 'packet', key: 'api', 'packet-slug': 'demo-api', title: 'Api', form: 'intake', state: 'built', order: 2, 'try-out': 'no', 'ux-impact': 'none', 'carried-decisions': [{ key: 'd-two', text: 'Decision d-two.' }] }));
+  p.file(SRC, 'work/demo-api.md', p.md({ schema: 'sdlc/v1', type: 'packet', key: 'api', 'packet-slug': 'demo-api', title: 'Api', form: 'intake', state: 'built', order: 2, 'try-out': 'no', 'ux-impact': 'none', 'carried-decisions': [{ key: 'd-two', text: 'Decision d-two.' }], 'fidelity-fixes': { 'd-two': 2 } }));
   const table = (rows) => `# Review\n\n## Decision Fidelity\n\n| Key | Verdict | Evidence | Approval |\n|---|---|---|---|\n${rows.map((r) => `| ${r.join(' | ')} |`).join('\n')}\n`;
   p.index('demo-engine', { 'ux-impact': 'none', 'updated-at': '2026-10-05T00:00:00Z', 'next-invocation': '/wf campaign brainstorm-demo' });
   p.file('demo-engine', '07-review.md', table([['d-one', 'honored', 'app.txt:1', '—']]));

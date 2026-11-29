@@ -50,6 +50,7 @@ const SIBLING_ROWS = {
     | optimize status | optimize propose-context | optimize report | goal status | goal lifecycle | prototype status | prototype check
     | ideate-sources args | ideate-sources check | design-boards check`,
   wf_run: `campaign write | campaign archive | campaign next | campaign open | campaign split | campaign reopen | campaign close | campaign slice-order
+    | campaign ci-findings | campaign fidelity-fix | campaign propose
     | orchestrate contract put | orchestrate change propose | orchestrate path | orchestrate hold | orchestrate unproven | orchestrate milestones
     | orchestrate unit | orchestrate result | orchestrate scenario-wrong | orchestrate evidence | orchestrate scrub
     | optimize merge-consider | optimize idea-claim | optimize profile-record | optimize resume
@@ -57,11 +58,11 @@ const SIBLING_ROWS = {
   wf_job: `orchestrate dispatch | orchestrate measure | goal check
     | optimize metric-check | optimize baseline | optimize trial | optimize merge-trial | optimize checkpoint | optimize profile | optimize probe | optimize ablate`,
   wf_wait: 'orchestrate wait',
-  wf_act: `campaign land | campaign start | campaign built | campaign done | campaign migrate | campaign remove-worktree
+  wf_act: `campaign land | campaign start | campaign built | campaign done | campaign merge | campaign migrate | campaign remove-worktree
     | orchestrate send | orchestrate keys | orchestrate end | orchestrate take-over | orchestrate hand-back
     | optimize round-open | optimize round-close | optimize merge-close | optimize finish | optimize cleanup | optimize probe-open | optimize prune
     | prototype start | prototype decide | prototype cleanup | ideate-sources issues | design-boards ansi`,
-  wf_person: `campaign skip | campaign unskip | campaign ahead | campaign digest
+  wf_person: `campaign skip | campaign unskip | campaign ahead | campaign digest | campaign reshape | campaign confirm
     | orchestrate contract design | orchestrate contract approve | orchestrate change approve | orchestrate change refuse | orchestrate answer | orchestrate agents
     | prototype exit`,
 };
@@ -70,7 +71,7 @@ for (const [tool, list] of Object.entries(SIBLING_ROWS)) ROWS[tool] = `${ROWS[to
 // The flag with which an operation that writes only reads. The operation is listed once, in the
 // tool that writes; that tool's description names the flag (readFlagsOf). wf_query still runs it
 // with the flag, for the calls written before.
-const READ_WITH = { 'campaign write': 'dry-run', 'campaign archive': 'dry-run', 'campaign migrate': 'dry-run', index: 'check', 'record evidence': null, 'design track': 'check', 'design migrate': 'check', 'board render': 'check', receipt: 'check', modernize: 'check', 'decide tidy': null };
+const READ_WITH = { 'campaign write': 'dry-run', 'campaign archive': 'dry-run', 'campaign migrate': 'dry-run', 'campaign reshape': 'dry-run', index: 'check', 'record evidence': null, 'design track': 'check', 'design migrate': 'check', 'board render': 'check', receipt: 'check', modernize: 'check', 'decide tidy': null };
 
 // The operations that no agent calls by hand, each with its reason. Every other operation is
 // named in a reference or a driver (lib/ops/named.mjs, held by lint:drift).
@@ -84,7 +85,7 @@ export const INTERNAL = {
   'records rewrite backup': RECORDS_FIX, 'records rewrite export': RECORDS_FIX, 'records rewrite mirror': RECORDS_FIX,
   'gh flush': 'the GitHub layer runs it after a write; gh status prints it when a flush is due',
   'gh backfill': 'a one-time fill of the GitHub layer that gh status prints when items are missing',
-  'orchestrate contract get': SIBLING_NEXT, 'campaign reopen': SIBLING_NEXT, 'optimize checkpoint': SIBLING_NEXT,
+  'orchestrate contract get': SIBLING_NEXT, 'campaign reopen': SIBLING_NEXT, 'campaign ci-findings': SIBLING_NEXT, 'campaign fidelity-fix': SIBLING_NEXT, 'campaign merge': SIBLING_NEXT, 'optimize checkpoint': SIBLING_NEXT,
   'optimize merge-close': SIBLING_NEXT, 'ideate-sources reference': SIBLING_NEXT, 'ideate-sources issues': SIBLING_NEXT,
   'profile timebox': PRINTED, 'profile record': PRINTED, 'page check': PRINTED, 'record evidence': PRINTED,
   'talk claim': PRINTED, 'design comments add': PRINTED, 'rule list': PRINTED,
