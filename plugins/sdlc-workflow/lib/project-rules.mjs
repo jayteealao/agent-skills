@@ -5,7 +5,11 @@
 // each list grew until no agent could read it. A project rule is written once, and each brief of
 // each workflow prints the rules. Only the person sets a rule.
 //
-//   rules: [ { key, text, at } ]
+// A rule may carry a check: one sentence that a reviewer applies to a diff ("a decision value
+// in the match code comes from player or game state, never a literal"). The review runs the
+// project-rules rubric whenever a live rule has one, and each break is a finding of the ledger.
+//
+//   rules: [ { key, text, check?, at } ]
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -74,13 +78,35 @@ const keyOf = (rules, key) => {
   return `rule-${n}`;
 };
 
-/** Add a rule. A rule with the same key is replaced. Returns { rule, replaced }. */
-export function addRule(root, { key = null, text }, { now = nowIso() } = {}) {
+/** The check of a rule, trimmed: null when none is given, '' when it is given empty. One sentence on one line. */
+function checkOf(check) {
+  if (check == null) return null;
+  const c = check === true ? '' : String(check).trim();
+  if (/[\r\n]/.test(c)) throw refuse('a check is one sentence on one line', agentFix('Run the command again with a --check of one sentence that a reviewer can apply to a diff.'));
+  return c;
+}
+
+/**
+ * Add a rule. A rule with the same key is replaced. `check` is the sentence that a review applies
+ * to a diff. With the `key` of a live rule, a `check` and no `text`, the rule keeps its text and
+ * takes the check. Returns { rule, replaced }.
+ */
+export function addRule(root, { key = null, text, check = null }, { now = nowIso() } = {}) {
   personOnly('add a rule of the project');
-  if (!String(text ?? '').trim()) throw refuse('a rule needs its text', agentFix('Run the command again with --text "<the rule, in the words of the person>".'));
+  const chk = checkOf(check);
+  if (chk === '') throw refuse('a check needs its sentence', agentFix('Run the command again with --check "<one sentence that a reviewer applies to a diff>".'));
   if (key && !/^[a-z0-9][a-z0-9-]{0,60}$/.test(String(key))) throw refuse(`the key ${key} is not a short name`, agentFix('Run the command again with a --key of lowercase letters, digits and dashes.'));
+  if (!String(text ?? '').trim() && chk && key) {
+    return writeRules(root, (rules, at_) => {
+      const at = rules.findIndex((r) => r.key === String(key).trim() && !r.ended);
+      if (at < 0) throw refuse(`no rule ${key}`, agentFix('Run rule list to see the keys, then run the command again with one of them, or give --text for a new rule.'));
+      rules[at] = { ...rules[at], check: chk, 'check-at': at_ };
+      return { rule: rules[at], replaced: true };
+    }, now);
+  }
+  if (!String(text ?? '').trim()) throw refuse('a rule needs its text', agentFix('Run the command again with --text "<the rule, in the words of the person>".'));
   return writeRules(root, (rules) => {
-    const rule = { key: keyOf(rules, key), text: String(text).trim(), at: now };
+    const rule = { key: keyOf(rules, key), text: String(text).trim(), ...(chk ? { check: chk } : {}), at: now };
     // A rule with the key of an ended rule is a new rule: the ended one keeps its place in the history.
     const at = rules.findIndex((r) => r.key === rule.key && !r.ended);
     if (at >= 0) rules[at] = rule; else rules.push(rule);
@@ -104,6 +130,12 @@ export function endRule(root, key, why) {
 
 /** One line per rule, for a brief or a list. */
 export const ruleLine = (r) => `[${r.key}] ${r.text}`;
+
+/** The check line of a rule, printed under it; null when the rule has no check. */
+export const ruleCheckLine = (r) => (typeof r?.check === 'string' && r.check.trim() ? `check: ${r.check.trim()}` : null);
+
+/** The live rules that carry a check: the review runs the project-rules rubric when one exists. */
+export const checkedRules = (root) => readRules(root).filter((r) => ruleCheckLine(r));
 
 // ---------------------------------------------------------------- from steers
 
@@ -159,13 +191,13 @@ export function ruleCandidates(root, { min = 3 } = {}) {
  * Make one steer a rule of the project, and end each live steer of any workflow that says the
  * same thing. `from` is `<slug>:<id>`. Returns { rule, ended: [{ slug, id }] }.
  */
-export function adoptRule(root, { from, key = null }, { now = nowIso() } = {}) {
+export function adoptRule(root, { from, key = null, check = null }, { now = nowIso() } = {}) {
   const [slug, id] = String(from ?? '').split(':');
   const all = liveSteers(root);
   const src = all.find((s) => s.slug === slug && s.id === id);
   if (!src) throw refuse(`no live steer ${from}`, agentFix('Run rule candidates to see the steers, then run the command again with --from <slug>:<id> of one of them.'));
   const same = all.filter((s) => sameText(s.text) === sameText(src.text));
-  const { rule } = addRule(root, { key: key ?? src.key ?? null, text: src.text.replace(/\s*\(carried from[^)]*\)/gi, '') }, { now });
+  const { rule } = addRule(root, { key: key ?? src.key ?? null, text: src.text.replace(/\s*\(carried from[^)]*\)/gi, ''), check }, { now });
   const ended = [];
   for (const s of same) {
     endDecision(s.dir, s.id, `it is the project rule ${rule.key} now`, { now });

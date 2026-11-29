@@ -17,7 +17,7 @@ import { basename, join } from 'node:path';
 import { decisionShort, decisionsOf, liveDecisions } from './decisions.mjs';
 import { fitLines } from './output-budget.mjs';
 import { planDrift, planDriftLines } from './plan-drift.mjs';
-import { readRules, ruleLine } from './project-rules.mjs';
+import { readRules, ruleCheckLine, ruleLine } from './project-rules.mjs';
 import { STAGE_SUITES, SUITES, budgetLine, checkLimit, profileLines, readProfile, timeBox } from './test-profile.mjs';
 import { coverageLine, coveredAt } from './suite-runs.mjs';
 import { INDEX_NAME, readDoc, redirectOf } from './records.mjs';
@@ -245,7 +245,9 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   };
   const listRead = (kind) => `decide list${slice ? ` --slice ${slice}` : ''}${kind ? ` --kind ${kind}` : ''}`;
   const projectRules = readRules(projectRoot);
-  const ruleLines = projectRules.map((r) => `- RULE ${ruleLine(r)} (project rule)`);
+  // A rule with a check prints the check under it: the review applies it to the diff, so the
+  // builder reads the same sentence before writing the code.
+  const ruleLines = projectRules.map((r) => [`- RULE ${ruleLine(r)} (project rule)`, ...(ruleCheckLine(r) ? [`  ${ruleCheckLine(r)} (the review applies it to the diff)`] : [])].join('\n'));
   // The slice's own entries and the steers first, then the newest of the rest.
   const binding = [...newest(live.filter((e) => bind(e) && (e.kind === 'steer' || own(e)))), ...newest(live.filter((e) => bind(e) && !(e.kind === 'steer' || own(e))))];
   const boundFit = fit(binding,Math.max(0, BRIEF_RULES_BUDGET - ruleLines.join('\n').length));

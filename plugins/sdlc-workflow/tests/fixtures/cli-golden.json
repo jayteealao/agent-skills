@@ -1693,7 +1693,7 @@
    "err": ""
   }
  },
- "rule     add <root> --text t [--key k] [--json]": {
+ "rule     add <root> --text t [--key k] [--check-text c] [--json]": {
   "args": [
    "rule",
    "add",
@@ -1701,17 +1701,19 @@
    "--key",
    "one-shared-body",
    "--text",
-   "One body model for every player."
+   "One body model for every player.",
+   "--check-text",
+   "a player is drawn from the one shared body model"
   ],
   "exit": 0,
-  "out": "added [one-shared-body] One body model for every player.\n",
+  "out": "added [one-shared-body] One body model for every player.\n  check: a player is drawn from the one shared body model\n",
   "err": "",
   "changed": [
    "sdlc-config.json"
   ],
   "bare": {
    "exit": 0,
-   "out": "rule     add <root> --text t [--key k] [--json]\n         add a standing rule of the project (.ai/sdlc-config.json `rules`): each brief of each\n         workflow prints the rules, so a rule of the whole project is written once, not as a\n         steer of every workflow; a rule with the same key is replaced\n         Example: wf.mjs rule add . --key one-shared-body --text \"One body model for every player.\"\n",
+   "out": "rule     add <root> --text t [--key k] [--check-text c] [--json]\n         add a standing rule of the project (.ai/sdlc-config.json `rules`): each brief of each\n         workflow prints the rules, so a rule of the whole project is written once, not as a\n         steer of every workflow; a rule with the same key is replaced. --check-text is the\n         check of the rule, one sentence that the review applies to each diff; --key of a live\n         rule with --check-text and no --text sets the check of that rule\n         Example: wf.mjs rule add . --key one-shared-body --text \"One body model for every player.\" --check-text \"a player is drawn from the one shared body model\"\n",
    "err": ""
   }
  },
@@ -1722,7 +1724,7 @@
    "."
   ],
   "exit": 0,
-  "out": "[one-shared-body] One body model for every player.\n",
+  "out": "[one-shared-body] One body model for every player.\n  check: a player is drawn from the one shared body model\n",
   "err": "",
   "changed": [],
   "bare": {
@@ -1768,7 +1770,7 @@
    "err": ""
   }
  },
- "rule     adopt <root> --from <slug>:<id> [--key k] [--json]": {
+ "rule     adopt <root> --from <slug>:<id> [--key k] [--check-text c] [--json]": {
   "args": [
    "rule",
    "adopt",
@@ -1782,7 +1784,7 @@
   "changed": [],
   "bare": {
    "exit": 0,
-   "out": "rule     adopt <root> --from <slug>:<id> [--key k] [--json]\n         make one steer a rule of the project, and end each steer of any workflow that says the same\n         Example: wf.mjs rule adopt . --from demo:D-012\n",
+   "out": "rule     adopt <root> --from <slug>:<id> [--key k] [--check-text c] [--json]\n         make one steer a rule of the project, and end each steer of any workflow that says the same\n         Example: wf.mjs rule adopt . --from demo:D-012\n",
    "err": ""
   }
  },

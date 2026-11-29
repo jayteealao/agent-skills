@@ -87,8 +87,9 @@ const rank = (s) => SEVERITIES.indexOf(s);
 /**
  * Merge the findings of one run. `found` holds { dimension, severity, file, line, issue,
  * fix?, key?, confidence?, evidence?, preExisting?, refuted?, changesAcceptance?,
- * needsRuntimeEvidence? }. `needsRuntimeEvidence` names the experiment that settles a finding
- * that reading cannot settle.
+ * needsRuntimeEvidence?, rule? }. `needsRuntimeEvidence` names the experiment that settles a finding
+ * that reading cannot settle. `rule` is the key of the project rule whose check the diff breaks:
+ * the finding is fixed like any other, and it fails nothing else.
  * `refuted` is the refuter's reason. A finding with `changesAcceptance` has a fix that
  * changes an acceptance check: the review rewrites the check with the fix. A `preExisting`
  * finding is on lines that the change did not touch: it is debt, not a verdict input.
@@ -151,6 +152,7 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
       if (graver) old.severity = f.severity;
       if (f.issue) old.issue = f.issue;
       if (f.evidence) old.evidence = f.evidence;
+      if (typeof f.rule === 'string' && f.rule.trim()) old.rule = f.rule.trim();
       if (f.preExisting != null) old['pre-existing'] = Boolean(f.preExisting);
       if (f.changesAcceptance) old['changes-acceptance'] = true;
       if (f.refuted && old.status === 'open') { old.status = 'refuted'; old.reason = f.refuted; old['resolved-at'] = now; }
@@ -187,6 +189,7 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
       fix: f.fix ?? null,
       ...(f.changesAcceptance ? { 'changes-acceptance': true } : {}),
       ...(f.needsRuntimeEvidence ? { 'needs-runtime-evidence': f.needsRuntimeEvidence } : {}),
+      ...(typeof f.rule === 'string' && f.rule.trim() ? { rule: f.rule.trim() } : {}),
       status: f.refuted ? 'refuted' : 'open',
       reason: f.refuted ?? null,
       'surfaced-at': now,

@@ -122,7 +122,7 @@ async function configLoweringRefusal(filePath, toolInput, projectRoot) {
   // The rules of the project are the person's too: they bind every stage of every workflow.
   if (rulesChanged(prior, next)) {
     return `wf-validate: blocked a write to ${abs}: it changes the rules of the project.\n`
-      + 'Only the person sets a project rule. Offer it to the person; on a yes, run wf.mjs rule add (or rule end) with the person\'s words.\n';
+      + 'Only the person sets a project rule. Offer it to the person with a proposed check (one sentence that a reviewer applies to a diff); on a yes, run wf.mjs rule add (or rule end) with the person\'s words and --check-text with the check that the person confirmed.\n';
   }
   const lowered = guardLowerings(prior, next);
   if (!lowered.length) return null;

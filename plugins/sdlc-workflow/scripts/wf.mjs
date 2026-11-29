@@ -433,11 +433,13 @@
  *             steers left for the person; --apply makes the first two changes, --full lists
  *             the third
  *             Example: wf.mjs decide tidy . demo
- *   rule     add <root> --text t [--key k] [--json]
+ *   rule     add <root> --text t [--key k] [--check-text c] [--json]
  *            add a standing rule of the project (.ai/sdlc-config.json `rules`): each brief of each
  *            workflow prints the rules, so a rule of the whole project is written once, not as a
- *            steer of every workflow; a rule with the same key is replaced
- *            Example: wf.mjs rule add . --key one-shared-body --text "One body model for every player."
+ *            steer of every workflow; a rule with the same key is replaced. --check-text is the
+ *            check of the rule, one sentence that the review applies to each diff; --key of a live
+ *            rule with --check-text and no --text sets the check of that rule
+ *            Example: wf.mjs rule add . --key one-shared-body --text "One body model for every player." --check-text "a player is drawn from the one shared body model"
  *   rule     list <root> [--json]
  *            the standing rules of the project
  *            Example: wf.mjs rule list .
@@ -447,7 +449,7 @@
  *   rule     candidates <root> [--json]
  *            the steers that say the same in 3 or more workflows of the project
  *            Example: wf.mjs rule candidates .
- *   rule     adopt <root> --from <slug>:<id> [--key k] [--json]
+ *   rule     adopt <root> --from <slug>:<id> [--key k] [--check-text c] [--json]
  *            make one steer a rule of the project, and end each steer of any workflow that says the same
  *            Example: wf.mjs rule adopt . --from demo:D-012
  *   decide   answered <root> <slug> --key k [--packet p] [--slice s] [--files f,g] [--json]
@@ -822,7 +824,7 @@ import { orderReport, orderText, pairOf } from '../lib/slice-files.mjs';
 import { addDecision, answeredBy, applyTidy, decisionBrief, decisionLine, decisionShort, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
 import { rosterOf } from '../lib/roster-edit.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
-import { addRule, adoptRule, endRule, readRules, ruleCandidates, ruleLine } from '../lib/project-rules.mjs';
+import { addRule, adoptRule, endRule, readRules, ruleCandidates, ruleCheckLine, ruleLine } from '../lib/project-rules.mjs';
 import { SAFE_TOKEN, UNSAFE, diskFacts, dispatch, dispatchLine } from '../lib/dispatch.mjs';
 import { contractsFor, contractsLine, shortBaseOn, talkOpen } from '../lib/contracts.mjs';
 import { branchLine } from '../lib/intake-branch.mjs';
@@ -1347,7 +1349,7 @@ export function runDecide(pos, opt) {
         out(opt.rules ? { rules, decisions: list } : list);
         return 0;
       }
-      const lines = [...rules.map((r) => `RULE ${ruleLine(r)} (project rule)`), ...(dropped ? [tell] : []), ...rows.map(opt.full ? decisionLine : decisionShort)];
+      const lines = [...rules.map((r) => [`RULE ${ruleLine(r)} (project rule)`, ruleCheckLine(r)].filter(Boolean).join('\n  ')),...(dropped ? [tell] : []), ...rows.map(opt.full ? decisionLine : decisionShort)];
       out(lines.length ? lines.join('\n') : opt.since ? `no entries after ${opt.since}` : 'no decisions');
       return 0;
     }
@@ -2162,13 +2164,16 @@ function runWorktree(pos, opt) {
   throw usage('worktree: <add|remove|leftovers> is required');
 }
 
+// A rule and, on the next line, the check that the review applies to each diff.
+const ruleWithCheck = (r) => [ruleLine(r), ruleCheckLine(r)].filter(Boolean).join('\n  ');
+
 function runRule(pos, opt) {
   const [verb, root, key] = pos;
   if (!['add', 'list', 'end', 'candidates', 'adopt'].includes(verb) || !root) throw usage('rule: <add|list|end|candidates|adopt> <root> are required');
   const projectRoot = resolve(root);
   if (verb === 'list') {
     const rules = readRules(projectRoot);
-    out(opt.json ? rules : rules.length ? rules.map(ruleLine).join('\n') : 'no rules');
+    out(opt.json ? rules : rules.length ? rules.map(ruleWithCheck).join('\n') : 'no rules');
     return 0;
   }
   if (verb === 'candidates') {
@@ -2178,13 +2183,13 @@ function runRule(pos, opt) {
   }
   if (verb === 'adopt') {
     if (!opt.from) throw usage('rule adopt: --from <slug>:<id> is required');
-    const r = adoptRule(projectRoot, { from: opt.from, key: opt.key ?? null });
-    out(opt.json ? r : `added ${ruleLine(r.rule)}\nended ${r.ended.length} steer(s) that said the same in ${new Set(r.ended.map((e) => e.slug)).size} workflow(s)`);
+    const r = adoptRule(projectRoot, { from: opt.from, key: opt.key ?? null, check: opt['check-text'] ?? null });
+    out(opt.json ? r : `added ${ruleWithCheck(r.rule)}\nended ${r.ended.length} steer(s) that said the same in ${new Set(r.ended.map((e) => e.slug)).size} workflow(s)`);
     return 0;
   }
   if (verb === 'add') {
-    const r = addRule(projectRoot, { key: opt.key ?? key ?? null, text: opt.text });
-    out(opt.json ? r : `${r.replaced ? 'replaced' : 'added'} ${ruleLine(r.rule)}`);
+    const r = addRule(projectRoot, { key: opt.key ?? key ?? null, text: opt.text, check: opt['check-text'] ?? null });
+    out(opt.json ? r : `${r.replaced ? 'replaced' : 'added'} ${ruleWithCheck(r.rule)}`);
     return 0;
   }
   const r = endRule(projectRoot, key, opt.reason);

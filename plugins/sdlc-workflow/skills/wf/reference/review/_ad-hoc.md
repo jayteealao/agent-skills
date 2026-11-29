@@ -17,6 +17,7 @@ Load this file from `review.md` Step 00 branch 2 only. A stage run (a slug) neve
 | `observability` | `/wf review observability` | observability, logging |
 | `infra` | `/wf review infra` | infra, ci, release, dx |
 | `intent-fidelity` | `/wf review intent-fidelity` | intent-fidelity |
+| `project-rules` | `/wf review project-rules` | project-rules |
 
 **Alias keys** — each alias below is a valid dimension name. An alias resolves to its rubric with `focus: <alias>`: the reviewer reads that section plus [_severity.md](_severity.md), so `/wf review logging` reviews only that section. The 24 aliases: `/wf review testing`, `/wf review metric-gaming`, `/wf review data-integrity`, `/wf review backend-concurrency`, `/wf review reliability`, `/wf review infra-security`, `/wf review supply-chain`, `/wf review privacy`, `/wf review frontend-performance`, `/wf review scalability`, `/wf review cost`, `/wf review maintainability`, `/wf review overengineering`, `/wf review code-simplification`, `/wf review style-consistency`, `/wf review refactor-safety`, `/wf review migrations`, `/wf review frontend-accessibility`, `/wf review motion`, `/wf review ux-copy`, `/wf review logging`, `/wf review ci`, `/wf review release`, `/wf review dx`.
 
@@ -24,7 +25,7 @@ Load this file from `review.md` Step 00 branch 2 only. A stage run (a slug) neve
 
 | Aggregate | Rubrics |
 |---|---|
-| `all` | every rubric (11 sub-agents — broadest, most expensive) |
+| `all` | every rubric (12 sub-agents — broadest, most expensive) |
 | `architecture` | architecture, performance, api-contracts |
 | `infra` | infra, observability, api-contracts |
 | `pre-merge` | correctness, security, architecture |

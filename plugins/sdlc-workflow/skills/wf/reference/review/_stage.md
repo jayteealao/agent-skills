@@ -117,6 +117,7 @@ Extract:
 - `architecture` — boundaries, maintainability, overengineering, missed reuse, style consistency, refactor safety
 - `performance` — queries, loops over variable-size data, caches, render cost; its sections also cover scalability and cost
 - `intent-fidelity` — **always-on for lifecycle slugs** (`workflow-type: feature`, or unset), at both per-slice and slug-wide scope: does the diff advance the intake's product, or a simplified imitation of it? Joins `correctness` in the always-kept set and is **never suppressed by the user-focus override**. Ad-hoc reviews reach it by name (`/wf review intent-fidelity`). (Compressed/change-mode slugs may skip it; it is a lifecycle-slug gate.)
+- `project-rules` — **always-on when a live project rule has a check** (`rule list` prints a `check:` line under it), at both scopes and for every workflow type; never suppressed by the user-focus override. Each break is a HIGH finding with `rule: <key>`, fixed in the fix loop like any other.
 - `correctness` (focus metric-gaming) — **always-on for optimize slugs** (`workflow-type: optimize`): does the kept diff improve the code, or only the number? It is never suppressed by the user-focus override.
 
 ### Signal-driven rubrics
@@ -124,8 +125,8 @@ Load [_select.md](_select.md) and apply its rules: the backend and frontend alwa
 
 ### Selection Constraints
 - **Minimum**: 4 (`correctness` + `security` + `performance` + `architecture`); for lifecycle slugs (`workflow-type: feature`, or unset) `intent-fidelity` is also always-on (per-slice and slug-wide), so the floor is 5. Add every other rubric whose signal the change shows.
-- **Maximum**: 11 — one reviewer per rubric; a rubric never dispatches twice in one run
-- **User focus override**: include the named rubrics (an alias becomes its rubric with `focus: <alias>`) + `correctness` (+ `intent-fidelity` for lifecycle slugs — never suppressed by the focus filter); suppress unrelated rubrics
+- **Maximum**: 12 — one reviewer per rubric; a rubric never dispatches twice in one run
+- **User focus override**: include the named rubrics (an alias becomes its rubric with `focus: <alias>`) + `correctness` (+ `intent-fidelity` for lifecycle slugs, + `project-rules` when a rule has a check — never suppressed by the focus filter); suppress unrelated rubrics
 - **Config/docs-only**: drop `correctness`/`architecture`/`performance`; keep `security`, `docs`, and `infra` (focus ci, release) where relevant
 - **Test-only**: keep `correctness` (focus testing) and `architecture`; drop most others; keep `performance` only when the suite time changes
 - **When in doubt, include**: a false positive costs one sub-agent; a missed issue costs a production incident

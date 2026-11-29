@@ -1193,6 +1193,8 @@ const FINDINGS_SCHEMA = {
           fix: { type: 'string' },
           preExisting: { type: 'boolean' },
           changesAcceptance: { type: 'boolean' },
+          // The key of the project rule whose check the line breaks: the project-rules rubric only.
+          rule: { type: 'string' },
         },
       },
     },
@@ -3195,7 +3197,9 @@ async function driveReview(sliceArg, idx, extra = {}) {
     `then apply them to this change: read the index with ${wf(`${REC('get')} index`)} (workflow-type), the ` +
     `shape and slice records with ${wf(`${REC('get')} <name>`)}, and \`${GIT} diff --stat ${diffRange}\` plus the diff itself. Honor ` +
     `the core set (correctness, security, performance, architecture, and intent-fidelity for a lifecycle slug), ` +
-    `the signal-driven rules, and the selection constraints (minimum and maximum).` +
+    `the signal-driven rules, and the selection constraints (minimum and maximum). Read the project rules with ` +
+    `${wf(`${WF_CMD} rule list "${projectRoot}" --json`)}: when a live rule has a check, always include ` +
+    `project-rules (review/project-rules.md, the whole rubric); when none has one, leave it out.` +
     `${idx.reviewDimension ? ` Always include '${idx.reviewDimension}' (the forwarded RCA's recommended rubric).` : ''}` +
     `\n\n` +
     `Return affectedFiles: every file that \`${GIT} diff --name-only ${diffRange}\` prints, and each ` +
@@ -3226,7 +3230,8 @@ async function driveReview(sliceArg, idx, extra = {}) {
   if (!selection) log('review fan-out: rubric selection did not return — scouting the core set (correctness, security, performance, architecture)')
   // 1. Parallel read-only dimension scouts. Each returns findings in the shape of the ledger.
   const shape = `Return each finding as { id, dimension, severity (BLOCKER|HIGH|MED|LOW|NIT), confidence, file, line, ` +
-    `issue, evidence, fix, preExisting, changesAcceptance }, per ${referenceRoot}/review/_dispatch.md Step 3: ` +
+    `issue, evidence, fix, preExisting, changesAcceptance, rule }, per ${referenceRoot}/review/_dispatch.md Step 3 ` +
+    `(rule, the key of the broken project rule, only for the project-rules rubric): ` +
     `preExisting is true when the diff does not touch the flagged lines; changesAcceptance is true when the fix ` +
     `changes an acceptance check of the slice, a confirmed design board or a 02c-craft.md line. Write nothing.`
   const findingsOf = (s) => (s && Array.isArray(s.findings) ? s.findings : [])

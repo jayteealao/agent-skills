@@ -29,7 +29,7 @@ packet. `found.json` is `{ "dimensions": [...], "affectedFiles": [...], "finding
 drops a finding in any other file and counts it as `out-of-scope` in the `runs` entry. Each finding has
 `dimension` (required: a finding with no dimension is refused), `severity` (BLOCKER, HIGH, MED, LOW or NIT), `file`, `line`, `issue`, and can have
 `confidence`, `evidence`, `fix`, `key`, `preExisting`, `refuted` (the refuter's reason),
-`changesAcceptance` and `needsRuntimeEvidence` (the experiment that settles the finding). Write `found.json` to `<wf-dir>/.draft/found.json`; the next run
+`changesAcceptance`, `needsRuntimeEvidence` (the experiment that settles the finding) and `rule` (the project rule whose check it breaks). Write `found.json` to `<wf-dir>/.draft/found.json`; the next run
 replaces it. `dimensions` names every dimension that the run checked, also the clean ones: a
 dimension that is not named clears nothing.
 

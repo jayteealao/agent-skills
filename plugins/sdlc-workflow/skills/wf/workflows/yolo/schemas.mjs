@@ -342,6 +342,8 @@ export const FINDINGS_SCHEMA = {
           fix: { type: 'string' },
           preExisting: { type: 'boolean' },
           changesAcceptance: { type: 'boolean' },
+          // The key of the project rule whose check the line breaks: the project-rules rubric only.
+          rule: { type: 'string' },
         },
       },
     },
