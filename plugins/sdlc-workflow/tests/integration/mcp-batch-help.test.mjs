@@ -24,11 +24,14 @@ test('wf_step steps: several steps of a slice in one call, in order; the first f
     assert.equal(ok.data.length, 3);
     const rows = readSteps(p.dir).filter((r) => r.slice === 's3');
     assert.ok(rows.some((r) => r.event === 'done' && r.step === 4 && r.noChange), 'step 4 is done with no change');
-    const bad = await callTool('wf_step', { slug: SLUG, slice: 's3', steps: [{ op: 'start', n: 5, title: 'Tests' }, { op: 'nosuch', n: 5 }, { op: 'start', n: 6 }] }, { root: p.root });
+    // The plan of s3 has steps 1 to 4: the batch starts step 4 again, fails on its second step, and stops.
+    const starts = () => readSteps(p.dir).filter((r) => r.slice === 's3' && r.event === 'start' && r.step === 4).length;
+    const before = starts();
+    const bad = await callTool('wf_step', { slug: SLUG, slice: 's3', steps: [{ op: 'start', n: 4, title: 'Docs again' }, { op: 'nosuch', n: 4 }, { op: 'start', n: 4 }] }, { root: p.root });
     assert.equal(bad.ok, false);
     assert.match(bad.error.message, /^step 2 of steps/);
     assert.equal(bad.done.length, 1, 'the step before the failure is kept');
-    assert.ok(!readSteps(p.dir).some((r) => r.step === 6), 'no step runs after the failure');
+    assert.equal(starts(), before + 1, 'no step runs after the failure');
   } finally { p.done(); }
 });
 

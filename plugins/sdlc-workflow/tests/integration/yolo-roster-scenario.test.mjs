@@ -81,11 +81,14 @@ test('scenario, records: carry, an issue over budget, a split, a stop after a st
     json(cli(['step', 'start', p.root, 'demo', 'two', '3', '--json']));
     assert.match(json(cli(['step', 'done', p.root, 'demo', 'two', '3', '--no-change', '--json'])).next, /do not start step 4/);
 
-    // Status counts from the roster: four open slices of five.
-    const st = json(cli(['status', p.root, 'demo', '--json']));
-    const open = st.slices.filter((s) => !['complete', 'deferred', 'skipped', 'dropped'].includes(String(s.roster ?? s.status)));
+    // Status counts from the roster: four open slices of five. The default lists the open slices;
+    // --full lists every slice.
+    const isOpen = (s) => !['complete', 'deferred', 'skipped', 'dropped'].includes(String(s.roster ?? s.status));
+    const st = json(cli(['status', p.root, 'demo', '--full', '--json']));
     assert.equal(st.slices.length, 5);
-    assert.equal(open.length, 4);
+    assert.equal(st.slices.filter(isOpen).length, 4);
+    const summary = json(cli(['status', p.root, 'demo', '--json']));
+    assert.deepEqual(summary.slices.map((s) => s.slice), ['two', 'three', 'four', 'four-b']);
   } finally { p.done(); }
 });
 

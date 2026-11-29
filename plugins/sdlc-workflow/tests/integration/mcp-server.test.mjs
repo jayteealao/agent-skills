@@ -84,10 +84,15 @@ test('the server reads without a change, writes like the CLI, and keeps the pers
     const agentAnswer = await s.call('wf_decide', { op: 'add', slug: SLUG, key: 'q2', answer: 'sqs', by: 'person' });
     assert.equal(agentAnswer.ok, false);
     assert.match(agentAnswer.error.message, /in the name of the person/);
-    const stage = await s.call('wf_decide', { op: 'add', slug: SLUG, key: 'q2', question: 'Which queue?', answer: 'sqs', by: 'stage' });
+    const held = await s.call('wf_decide', { op: 'add', slug: SLUG, key: 'q2', question: 'Which queue?', answer: 'sqs', by: 'stage' });
+    assert.equal(held.ok, false, 'a stage answer does not settle a question held for the person');
+    assert.match(held.error.message, /held for the person/);
+    const stage = await s.call('wf_decide', { op: 'add', slug: SLUG, key: 'cache', question: 'Which cache?', answer: 'redis', by: 'stage' });
     assert.equal(stage.ok, true, JSON.stringify(stage));
-    const person = await s.call('wf_person', { op: 'decide add', slug: SLUG, key: 'q5', question: 'Which region?', answer: 'eu-west-1', by: 'person' });
+    const person = await s.call('wf_person', { op: 'decide add', slug: SLUG, key: 'q2', question: 'Which queue?', answer: 'sqs', by: 'person' });
     assert.equal(person.ok, true, JSON.stringify(person));
+    const other = await s.call('wf_person', { op: 'decide add', slug: SLUG, key: 'q5', question: 'Which region?', answer: 'eu-west-1', by: 'person' });
+    assert.equal(other.ok, true, JSON.stringify(other));
 
     const wrong = await s.call('wf_query', { op: 'record set', slug: SLUG, name: 'index', path: ['current-stage=verify'] });
     assert.match(wrong.error.message, /belongs to wf_run/);

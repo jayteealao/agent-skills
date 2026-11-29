@@ -245,7 +245,7 @@ test('design next names the one next action at each step, and design status has 
     assert.equal(n.step, 'fix');
     assert.deepEqual([n.groups.length, n.groups[0].move, n.groups[0].check], [1, 'colorize', 'contrast']);
     const status = (await design(['status', p.root, 'w1'])).out;
-    assert.deepEqual(Object.keys(status).sort(), ['check', 'contract', 'drift', 'next', 'ok', 'question', 'review', 'round', 'screens', 'slug', 'threads', 'unsaved', 'version']);
+    assert.deepEqual(Object.keys(status).sort(), ['check', 'contract', 'counts', 'drift', 'next', 'ok', 'question', 'review', 'round', 'screens', 'slug', 'threads', 'unsaved', 'version']);
     assert.deepEqual([status.check.passed, status.check.failures, status.check.stale, status.next.step], [false, 1, false, 'fix']);
     assert.deepEqual(status.contract, { exists: false, approved: false, reopened: false, restored: null, problems: [] });
     const text = (await design(['status', p.root, 'w1'], {})).out;

@@ -24,7 +24,8 @@ before(() => {
 after(() => {
   for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
   Object.assign(process.env, saved);
-  rmSync(top, { recursive: true, force: true, maxRetries: 5 });
+  // Windows can hold a handle in the temp folder for a moment after a child process ends.
+  try { rmSync(top, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the OS cleans its temp folder */ }
 });
 
 let n = 0;
@@ -95,9 +96,9 @@ test('wf_read runs short items together, and one bad item fails alone', async ()
 test('writers at the same time lose no change', async () => {
   const f = fresh();
   const slices = ['s1', 's2', 's3', 's4', 's5', 's6'];
-  const rs = await Promise.all(slices.map((s) => callTool('wf_run', { op: 'record set', slug: SLUG, name: '03-slice', path: `slices[${s}].status=deferred` }, { root: f.root })));
+  const rs = await Promise.all(slices.map((s) => callTool('wf_run', { op: 'record set', slug: SLUG, name: '03-slice', path: `slices[${s}].status=dropped` }, { root: f.root })));
   assert.ok(rs.every((r) => r.ok), JSON.stringify(rs.find((r) => !r.ok)));
-  assert.deepEqual(slices.map((s) => status(f, s)), slices.map(() => 'deferred'));
+  assert.deepEqual(slices.map((s) => status(f, s)), slices.map(() => 'dropped'));
 
   const keys = ['k1', 'k2', 'k3', 'k4', 'k5'];
   const held = await Promise.all(keys.map((key) => callTool('wf_decide', { op: 'hold', slug: SLUG, key, question: `Which ${key}?`, stage: 'plan' }, { root: f.root })));
@@ -113,12 +114,12 @@ test('a code run that keeps nothing does not undo a write of another writer', { 
   const deadline = Date.now() + 30_000;
   while (status(f, 's4') !== 'in-progress' && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
   assert.equal(status(f, 's4'), 'in-progress', 'the code wrote first');
-  const other = cli(f, ['record', 'set', '.', SLUG, '03-slice', 'slices[s5].status=deferred']);
+  const other = cli(f, ['record', 'set', '.', SLUG, '03-slice', 'slices[s5].status=skipped']);
   assert.equal(other.status, 0, other.stderr);
   const r = await running;
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.applied, false);
-  assert.equal(status(f, 's5'), 'deferred', 'the write of the other writer stays');
+  assert.equal(status(f, 's5'), 'skipped', 'the write of the other writer stays');
   assert.ok(r.kept?.length && r.warnings.length, JSON.stringify(r));
 
   const alone = await callTool('wf_run', { slug: SLUG, dryRun: true, code: "wf.records.set('03-slice', 'slices[s6].status', 'in-progress'); return 1" }, { root: f.root });
