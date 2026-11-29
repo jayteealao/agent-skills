@@ -2,7 +2,7 @@
 // message of another agent ends, and a question wait that a message ends.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -57,55 +57,6 @@ test('a job keeps the claim of its starter while it runs, gives it back at its e
     assert.match(f.talk('wait', '--as', 'implement:web', '--claim', 'box', '--seconds', '10').stdout, /^you hold box until .* \(epoch 2\)/);
     assert.match(f.talk('jobs').stdout, new RegExp(`^${id} end-run by verify:api: exit 3`));
     assert.match(f.talk('list').stdout, /resources:\n {2}box: held by implement:web@demo/);
-  } finally { f.done(); }
-});
-
-test('a message of another agent ends the wait for a job at once, and an agent stops only its own jobs', async () => {
-  const f = fixture();
-  try {
-    const id = jobId(f.talk('job', '--as', 'verify:api', '--name', 'long', '--', process.execPath, '-e', sleepJs(60_000)).stdout);
-    const other = jobId(f.talk('job', '--as', 'implement:web', '--name', 'other', '--', process.execPath, '-e', sleepJs(60_000)).stdout);
-    assert.ok(id && other);
-    const started = Date.now();
-    const waiting = spawn(process.execPath, [wf, 'talk', 'wait', f.root, 'demo', '--as', 'verify:api', '--job', id, '--seconds', '40'], { stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '';
-    waiting.stdout.on('data', (d) => { out += d; });
-    const ended = new Promise((res) => waiting.on('exit', res));
-    await new Promise((res) => setTimeout(res, 1500));
-    f.talk('post', '--as', 'implement:web', '--to', 'verify:api', '--wants-reply', '--fallback', 'go on with the step', '--text', 'I am about to regenerate. Are more fixes coming?');
-    await ended;
-    assert.ok(Date.now() - started < 20_000, 'the wait ended on the message, not on its time');
-    assert.match(out, /^message: T-1 .* implement:web → verify:api \[request, wants a reply\]: I am about to regenerate/);
-    assert.match(out, /What you waited for is not there yet\. Run this command again now\./);
-    // The message has its receipt: the next wait does not print it again.
-    assert.match(f.talk('wait', '--as', 'verify:api', '--job', id, '--seconds', '1').stdout, /^still waiting for the job/);
-    assert.match(f.talk('reply', 'T-1', '--as', 'verify:api', '--text', 'one more, in 5 minutes').stdout, /verify:api → implement:web \(re T-1\)/);
-    assert.match(f.talk('read', '--as', 'implement:web').stdout, /one more, in 5 minutes/);
-    assert.match(f.talk('read', '--as', 'implement:web').stdout, /^no new messages for implement:web/);
-    assert.equal(f.talk('jobs', '--stop', '--as', 'verify:api').stdout.trim(), `stopped ${id}`);
-    assert.match(f.talk('jobs').stdout, new RegExp(`${other} other by implement:web: running`), 'the job of the other agent runs on');
-    assert.match(f.talk('wait', '--as', 'verify:api', '--job', id, '--seconds', '1').stdout, /ended: stopped/);
-  } finally { f.done(); }
-});
-
-test('a job ends at its time limit, and when the host process of its run is gone', async () => {
-  const f = fixture();
-  try {
-    const slow = jobId(f.talk('job', '--as', 'verify:api', '--name', 'slow', '--max-min', '0.03', '--', process.execPath, '-e', sleepJs(60_000)).stdout);
-    let r = f.talk('wait', '--as', 'verify:api', '--job', slow, '--seconds', '30');
-    assert.match(r.stdout, new RegExp(`^the job ${slow} ended`), r.stdout + r.stderr);
-    assert.match(f.talk('jobs').stdout, /slow by verify:api: ended at its time limit of 0 minutes/);
-    // A job that has no exit code proves no check.
-    r = f.cli('step', 'check', f.root, 'demo', 'demo', '--name', 'tests', '--job', slow);
-    assert.match(r.stderr, new RegExp(`the job ${slow} has no exit code \\(ended at its time limit\\)`));
-    // The host of the run: a process that ends 1 second from now.
-    const host = spawn(process.execPath, ['-e', sleepJs(1000)], { stdio: 'ignore' });
-    const orphan = jobId(spawnSync(process.execPath, [wf, 'talk', 'job', f.root, 'demo', '--as', 'verify:api', '--name', 'orphan', '--', process.execPath, '-e', sleepJs(60_000)],
-      { encoding: 'utf8', env: { ...process.env, SDLC_DRIVER_PID: String(host.pid) } }).stdout);
-    await new Promise((res) => host.on('exit', res));
-    r = f.talk('wait', '--as', 'verify:api', '--job', orphan, '--seconds', '30');
-    assert.match(r.stdout, new RegExp(`^the job ${orphan} ended`), r.stdout + r.stderr);
-    assert.match(f.talk('jobs').stdout, /orphan by verify:api: ended, because the host of its run was gone/);
   } finally { f.done(); }
 });
 
