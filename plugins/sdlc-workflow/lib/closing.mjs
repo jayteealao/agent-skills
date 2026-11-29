@@ -31,7 +31,7 @@ function writeCache(cache) {
 
 const isOpen = (fm) => {
   const s = String(fm?.status ?? '');
-  return !TERMINAL_WORKFLOW_STATUSES.has(s) && s !== 'shipped';
+  return !TERMINAL_WORKFLOW_STATUSES.has(s);
 };
 
 /** Why the branch of one workflow counts as merged, or null. */

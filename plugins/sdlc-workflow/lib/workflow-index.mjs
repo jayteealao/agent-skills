@@ -9,6 +9,7 @@ import { workflowsRoot } from './records-root.mjs';
 // tolerates legacy or hand-edited 00-index.md files using `completed`,
 // `abandoned`, or `cancelled` as terminal markers.
 export const TERMINAL_WORKFLOW_STATUSES = new Set([
+  'shipped',
   'complete',
   'completed',
   'closed',

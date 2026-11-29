@@ -19,9 +19,10 @@
 // what is wrong in; an empty list means that nothing is.
 
 import { needsPictures } from './design-boards.mjs';
+import { DESIGN_UX_IMPACT, UX_IMPACT } from './enums.mjs';
 
-export const UX_IMPACT_VALUES = Object.freeze(['none', 'visual', 'flow', 'new-surface']);
-const NEEDS_DESIGN = new Set(['visual', 'flow', 'new-surface']);
+export const UX_IMPACT_VALUES = UX_IMPACT;
+const NEEDS_DESIGN = DESIGN_UX_IMPACT;
 
 /**
  * Does this workflow need the design stage?

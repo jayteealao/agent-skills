@@ -170,7 +170,7 @@
         "type":   { "const": "index" },
         "slug":   { "$ref": "#/$defs/slug" },
         "title":  { "type": "string" },
-        "status": { "enum": ["active", "complete", "closed"] },
+        "status": { "enum": ["active", "complete", "closed", "shipped"] },
         "current-stage": {
           "enum": [
             "intake", "shape", "design", "slice", "plan", "implement",

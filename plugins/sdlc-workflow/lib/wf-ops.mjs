@@ -7,6 +7,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addDecision, decisionsOf, liveDecisions } from './decisions.mjs';
 import { callerActor } from './actor.mjs';
+import { SLICE_CLOSED } from './enums.mjs';
 import { limitsOf } from './limits.mjs';
 import { PATH_FORMS, applySet, enumAt, parseSetArg } from './record-path.mjs';
 import { putChecked } from './record-put.mjs';
@@ -245,8 +246,8 @@ export function refuseNoteToDoneSlice(dir, a) {
   if (a.kind === 'note' && a.slice && a.slice !== 'slug-wide') {
     let status = null;
     try { status = rosterOf(dir).find((s) => s.slug === a.slice)?.status ?? null; } catch { status = null; }
-    if (status === 'complete') {
-      throw refuse(`decide add: the slice ${a.slice} is complete, so it reads no note`, agentFix('Fix the matter in your own slice. A red test that your slice turned red is yours to make green. When it cannot be fixed there, hold a question for the person with decide hold.'));
+    if (SLICE_CLOSED.has(status)) {
+      throw refuse(`decide add: the slice ${a.slice} is ${status}, so it reads no note`, agentFix('Fix the matter in your own slice. A red test that your slice turned red is yours to make green. When it cannot be fixed there, hold a question for the person with decide hold.'));
     }
   }
 }

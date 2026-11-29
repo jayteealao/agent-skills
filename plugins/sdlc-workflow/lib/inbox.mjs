@@ -46,7 +46,7 @@ export const INBOX_NOT_ON_DISK = [
   'a deferred finding: it waits for evidence, not for the person',
 ];
 
-const DONE = new Set([...TERMINAL_WORKFLOW_STATUSES, 'shipped']);
+const DONE = TERMINAL_WORKFLOW_STATUSES;
 const iso = (v) => {
   if (v == null || v === '') return null;
   const t = Date.parse(String(v));

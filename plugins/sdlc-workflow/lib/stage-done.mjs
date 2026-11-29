@@ -12,6 +12,7 @@ import { bestFirstOf } from './derive.mjs';
 import { syncRosterCopies } from './roster.mjs';
 import { verifyRosterStatus } from './verify-gate.mjs';
 import { decisionsOf } from './decisions.mjs';
+import { DESIGN_UX_IMPACT, PROGRESS_VALUES, SLICE_CLOSED, SLICE_DONE } from './enums.mjs';
 
 // The nine stages and the files each one writes, in order. Intake writes the brief and the
 // shape; ship writes the PR package, then its runs.
@@ -34,16 +35,13 @@ export const SMALL_STAGE_FILES = {
 };
 export const SLICE_STAGES = [['plan', '04-plan'], ['implement', '05-implement'], ['verify', '06-verify'], ['review', '07-review']];
 const PER_SLICE = new Set(SLICE_STAGES.map(([s]) => s));
-const DESIGN_IMPACT = new Set(['visual', 'flow', 'new-surface']);
 // A `deferred` slice is built and verified except for the runtime evidence of an open deferral:
-// the walk goes past it, and ship blocks on the deferral.
-const SLICE_DONE = new Set(['complete', 'deferred', 'skipped', 'dropped']);
-/** The values of `progress.<stage>` (the schema enum). */
-export const PROGRESS_VALUES = Object.freeze(['not-started', 'in-progress', 'complete', 'skipped']);
+// the walk goes past it, and ship blocks on the deferral (SLICE_DONE, lib/enums.mjs).
+export { PROGRESS_VALUES };
 // The stages whose end code gates: a skip of one needs the word of the person.
 const GATED_STAGES = new Set(['design', 'implement', 'verify', 'review', 'ship']);
 // The roster statuses that stage-done never changes.
-const ROSTER_FIXED = new Set(['complete', 'skipped', 'dropped']);
+const ROSTER_FIXED = SLICE_CLOSED;
 
 /**
  * Whether a workflow keeps un-suffixed per-slice stage files (`04-plan.md`, `05-implement.md`,
@@ -131,7 +129,7 @@ export function defaultRoute(dir, stage, slice = null) {
   const index = frontmatterOfDoc(dir, INDEX_NAME) ?? {};
   switch (stage) {
     case 'intake': {
-      const design = DESIGN_IMPACT.has(String(index['ux-impact'] ?? '')) && !['complete', 'skipped'].includes(String(index.progress?.design ?? ''));
+      const design = DESIGN_UX_IMPACT.has(String(index['ux-impact'] ?? '')) && !['complete', 'skipped'].includes(String(index.progress?.design ?? ''));
       return { stage: design ? 'design' : 'slice' };
     }
     case 'design': return { stage: 'slice' };

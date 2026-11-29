@@ -16,6 +16,7 @@ import { DEFAULT_LIMITS, limitsOr } from './limits.mjs';
 import { setFrontmatterValue } from './roster-edit.mjs';
 import { validateBrainstormBoard, validateFrontmatter } from './schema-validator.mjs';
 import { appendRecord, writeFileAtomic } from './atomic-write.mjs';
+import { UX_IMPACT } from './enums.mjs';
 
 // The forms that open or extend a workflow slug get a packet file.
 export const PACKET_FORMS = Object.freeze(['intake', 'investigate', 'discover', 'rca', 'fix', 'hotfix', 'task', 'extension']);
@@ -38,7 +39,7 @@ export const walkFieldsOf = (data) => Object.fromEntries(WALK_FIELDS.filter((k) 
 export const SLICE_TARGET = DEFAULT_LIMITS.targetSlices;
 export const SLICE_MIN = DEFAULT_LIMITS.minSlices;
 export const SLICE_MAX = DEFAULT_LIMITS.maxSlices;
-export const UX_IMPACTS = Object.freeze(['none', 'visual', 'flow', 'new-surface']);
+export const UX_IMPACTS = UX_IMPACT;
 
 // A citation of a gitignored scratch path. `.scratch/` is the plugin's own scratch
 // folder; a citation of it breaks on another machine and in a worktree.

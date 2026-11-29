@@ -15,7 +15,9 @@
 //
 // No import of the record layer: records.mjs calls this on every write.
 
-const DONE = new Set(['complete', 'deferred', 'skipped', 'dropped']);
+import { SLICE_DONE } from './enums.mjs';
+
+const DONE = SLICE_DONE;
 const PLAN = /^04-plan(-[^.]+)?\.md$/;
 
 const entryOf = (s) => (typeof s === 'string' ? { slug: s, status: 'defined' } : s && typeof s === 'object' ? s : null);

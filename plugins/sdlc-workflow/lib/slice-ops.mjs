@@ -10,6 +10,7 @@ import { bestFirstOf, complexityOf as deriveComplexity } from './derive.mjs';
 import { planStepCount, rosterLimitProblems, syncRosterCopies } from './roster.mjs';
 import { DEFAULT_MAX_STEPS, limitsOr } from './limits.mjs';
 import { readSteps } from './steps.mjs';
+import { COMPLEXITY, SLICE_DONE, UX_IMPACT } from './enums.mjs';
 
 const ROSTER = '03-slice.md';
 const sliceRecord = (slice) => `03-slice-${slice}.md`;
@@ -39,7 +40,7 @@ function markSlice(dir, slice, change) {
   }
   // The selected slice moves to the next open slice of the roster, or is cleared.
   if (index['selected-slice'] === slice) {
-    const next = roster.find((s) => s.slug !== slice && !['complete', 'deferred', 'skipped', 'dropped'].includes(String(s.status)));
+    const next = roster.find((s) => s.slug !== slice && !SLICE_DONE.has(String(s.status)));
     fields['selected-slice'] = next?.slug ?? null;
   }
   // A route that names a slice that left the roster names the best open slice instead.
@@ -206,10 +207,10 @@ export function addSlice(dir, input, { decisions = [] } = {}) {
   const limits = rosterLimitProblems(dir, [...roster, { slug: slice, status: 'defined', ...(estimate ? { 'estimated-steps': estimate } : {}) }], limitsOr(input.limits ?? null), { stored: roster, decisions, override: frontmatterOfDoc(dir, ROSTER)?.['limit-override'] ?? null });
   if (limits.length) throw new Error(`the roster would break its limits: ${limits.join('; ')}`);
   // The size comes from the investigation; with no size given, a step estimate sets it.
-  const complexity = ['xs', 's', 'm', 'l', 'xl'].includes(String(input.complexity)) ? String(input.complexity) : complexityOf(estimate);
+  const complexity = COMPLEXITY.includes(String(input.complexity)) ? String(input.complexity) : complexityOf(estimate);
   // The ux-impact comes from the investigation; one it does not give is unknown and is left out, so
   // the driver reads it as not settled and does not drive the slice past an open design.
-  const uxImpact = ['none', 'visual', 'flow', 'new-surface'].includes(String(input.uxImpact)) ? String(input.uxImpact) : null;
+  const uxImpact = UX_IMPACT.includes(String(input.uxImpact)) ? String(input.uxImpact) : null;
   const files = listOf(input.files);
   writeDoc(dir, sliceRecord(slice), {
     frontmatter: {

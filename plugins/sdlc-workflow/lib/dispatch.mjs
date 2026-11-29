@@ -120,7 +120,7 @@ export function diskFacts(projectRoot, { git = defaultGit } = {}) {
       }
       return {
         invocation: fm['next-invocation'] ?? fm['recommended-next-invocation'] ?? null,
-        closed: TERMINAL_WORKFLOW_STATUSES.has(status) || status === 'shipped',
+        closed: TERMINAL_WORKFLOW_STATUSES.has(status),
       };
     },
   };

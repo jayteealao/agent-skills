@@ -18,9 +18,9 @@ import { missingDesignFiles } from './design-surface.mjs';
 import { designNeeded, designSettled } from './design-lane.mjs';
 import { frontmatterOfDoc, hasDoc, listDocs } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
+import { CHANGE_MODES } from './enums.mjs';
 
-/** The change modes: one slice, un-suffixed stage files. */
-export const CHANGE_MODES = Object.freeze(['fix', 'hotfix', 'refactor']);
+export { CHANGE_MODES };
 
 /**
  * Workflow types whose lifecycle a driver does not run: each one has its own key or

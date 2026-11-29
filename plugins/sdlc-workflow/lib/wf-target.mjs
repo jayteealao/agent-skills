@@ -12,7 +12,7 @@ import { defaultRun } from './last-mile.mjs';
 import { workflowsRoot } from './records-root.mjs';
 import { TERMINAL_WORKFLOW_STATUSES, scanWorkflowIndexes } from './workflow-index.mjs';
 
-const DONE = new Set([...TERMINAL_WORKFLOW_STATUSES, 'shipped']);
+const DONE = TERMINAL_WORKFLOW_STATUSES;
 const PR = /^(?:pr)?#?(\d+)$/i;
 
 /** The rows of INDEX.md: { slug, status, type, branch, updatedAt }. */

@@ -11,6 +11,7 @@ import { packetSteps, rosterEntries } from './roster.mjs';
 import { SLICE_STAGES, SMALL_STAGE_FILES, STAGE_FILES, stageFileOf } from './stage-done.mjs';
 import { gitSteps, lastSlice, planDocOf, readSteps, whereLine, whereOf } from './steps.mjs';
 import { TERMINAL_WORKFLOW_STATUSES, scanWorkflowIndexes } from './workflow-index.mjs';
+import { SLICE_DONE } from './enums.mjs';
 
 // A record by its old file name, in either layout.
 const frontmatterOf = (dir, name) => frontmatterOfDoc(dir, name);
@@ -19,7 +20,7 @@ const frontmatterOf = (dir, name) => frontmatterOfDoc(dir, name);
 export const stepGit = (projectRoot, dir) => gitSteps(projectRoot, { base: frontmatterOfDoc(dir, INDEX_NAME)?.['base-branch'] ?? null });
 
 const STALE_DAYS = 7;
-const DONE = new Set([...TERMINAL_WORKFLOW_STATUSES, 'shipped']);
+const DONE = TERMINAL_WORKFLOW_STATUSES;
 
 // An index of an older workflow names a stage that is now a phase of another stage.
 const OLD_STAGE_FILE = { shape: '02-shape.md', handoff: '08-handoff.md' };
@@ -140,7 +141,7 @@ function sizeOf(root, dir) {
   const entries = rosterEntries(dir);
   if (!entries) return { ...limits, steps: null, open: null, unknown: [] };
   const s = packetSteps(dir, entries, limits);
-  return { maxSteps: limits.maxSteps, maxSlices: limits.maxSlices, budgetSteps: limits.budgetSteps, steps: s.steps, open: entries.filter((e) => !['complete', 'deferred', 'skipped', 'dropped'].includes(String(e.status))).length, unknown: s.unknown };
+  return { maxSteps: limits.maxSteps, maxSlices: limits.maxSlices, budgetSteps: limits.budgetSteps, steps: s.steps, open: entries.filter((e) => !SLICE_DONE.has(String(e.status))).length, unknown: s.unknown };
 }
 
 /** The slug-wide review (its verdict and the commit it reviewed) and the issues already investigated. */

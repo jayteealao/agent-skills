@@ -652,10 +652,26 @@ export function lintWholeReads(root = PLUGIN_ROOT) {
 /**
  * The drivers are Workflow scripts and cannot import, so they keep copies of lib functions and
  * constants. Each entry names the lib module, the driver, the functions whose bodies must be the
- * same text, and the constants whose values must be equal.
+ * same text, the constants whose values must be equal (an export name, or a function of the
+ * module that gives the value), the one-line arrows (`const f = (x) => ...`) whose text must
+ * be the same, and the lists that the driver spells out inline (`['a', 'b'].includes(x)`), so that
+ * a function that a test runs alone needs no constant around it.
  */
+const YOLO = 'skills/wf/workflows/yolo.js';
 export const DRIVER_COPY_TABLE = [
-  { lib: 'lib/verify-gate.mjs', driver: 'skills/wf/workflows/yolo.js', functions: 'DRIVER_COPIES' },
+  { lib: 'lib/verify-gate.mjs', driver: YOLO, functions: 'DRIVER_COPIES' },
+  { lib: 'lib/steps.mjs', driver: YOLO, constants: { SPLIT_AFTER_STOPS: 'SPLIT_AFTER_STOPS' } },
+  { lib: 'lib/lifecycle-done.mjs', driver: YOLO, spelled: ['REVIEW_CLEAN_VERDICTS'] },
+  { lib: 'lib/enums.mjs', driver: YOLO, spelled: ['SLICE_DONE'] },
+  { lib: 'lib/issue-place.mjs', driver: YOLO, arrows: ['issueKeyOf', 'issueRecordOf'] },
+  {
+    lib: 'lib/optimize.mjs', driver: 'skills/wf/workflows/optimize.js',
+    constants: {
+      DEFAULT_TRIALS: (m) => m.DEFAULT_SPEC.budget.trials,
+      DEFAULT_ROUNDS: (m) => m.DEFAULT_SPEC['branch-rounds'].at.length + m.DEFAULT_SPEC['branch-rounds']['max-extra'],
+      DEFAULT_BRANCHES: (m) => m.DEFAULT_SPEC['branch-rounds'].branches,
+    },
+  },
 ];
 
 /** The source of top-level function `name` in `src`, from `function` to its closing brace, or null. */
@@ -684,6 +700,12 @@ export function constantValue(src, name) {
 
 const norm = (v) => JSON.stringify(v instanceof Set ? [...v] : v);
 
+/** The text of a one-line `const NAME = ...` (export and a closing semicolon left out), or null. */
+export function arrowSource(src, name) {
+  const m = new RegExp(`(?:^|\\n)(?:export\\s+)?const ${name} = ([^\\n]+)`).exec(src);
+  return m ? m[1].replace(/;\s*$/, '').trim() : null;
+}
+
 export async function lintCopies(root = PLUGIN_ROOT, table = DRIVER_COPY_TABLE) {
   const out = [];
   for (const row of table) {
@@ -700,8 +722,76 @@ export async function lintCopies(root = PLUGIN_ROOT, table = DRIVER_COPY_TABLE) 
     }
     for (const [name, exported] of Object.entries(row.constants ?? {})) {
       const got = constantValue(drvSrc, name);
-      if (got === undefined) out.push({ check: 'copies', file: row.driver, line: 1, message: `has no constant ${name} (a copy of ${exported} of ${row.lib})` });
-      else if (norm(got) !== norm(mod[exported])) out.push({ check: 'copies', file: row.driver, line: lineOf(drvSrc, drvSrc.indexOf(`const ${name} =`)), message: `${name} differs from ${exported} of ${row.lib}` });
+      const what = typeof exported === 'function' ? 'its value' : exported;
+      const want = typeof exported === 'function' ? exported(mod) : mod[exported];
+      if (got === undefined) out.push({ check: 'copies', file: row.driver, line: 1, message: `has no constant ${name} (a copy of ${what} of ${row.lib})` });
+      else if (norm(got) !== norm(want)) out.push({ check: 'copies', file: row.driver, line: lineOf(drvSrc, drvSrc.indexOf(`const ${name} =`)), message: `${name} differs from ${what} of ${row.lib}` });
+    }
+    for (const name of row.spelled ?? []) {
+      const list = `[${[...mod[name]].map((v) => `'${v}'`).join(', ')}]`;
+      if (!drvSrc.includes(`${list}.includes(`)) out.push({ check: 'copies', file: row.driver, line: 1, message: `does not spell ${name} of ${row.lib} as ${list}` });
+    }
+    for (const name of row.arrows ?? []) {
+      const a = arrowSource(libSrc, name);
+      const b = arrowSource(drvSrc, name);
+      if (!a) out.push({ check: 'copies', file: row.lib, line: 1, message: `has no const ${name}` });
+      else if (!b) out.push({ check: 'copies', file: row.driver, line: 1, message: `has no copy of ${name} from ${row.lib}` });
+      else if (a !== b) out.push({ check: 'copies', file: row.driver, line: lineOf(drvSrc, drvSrc.indexOf(`const ${name} =`)), message: `the copy of ${name} differs from ${row.lib}: copy the lib text` });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- enums
+
+/** The enums of lib/enums.mjs that the schema holds: an enum of the schema that has the marks is that enum. */
+const SCHEMA_ENUMS = [
+  { name: 'ROSTER_STATUSES', marks: ['defined', 'deferred'] },
+  { name: 'PROGRESS_VALUES', marks: ['not-started'] },
+  { name: 'WORKFLOW_STATUSES', marks: ['active', 'closed'] },
+  { name: 'COMPLEXITY', marks: ['xs', 'xl'] },
+  { name: 'UX_IMPACT', marks: ['visual', 'new-surface'] },
+];
+
+/** Each enum array of a JSON schema value, with its JSON pointer. */
+function schemaEnums(node, at = '', out = []) {
+  if (Array.isArray(node)) node.forEach((v, i) => schemaEnums(v, `${at}/${i}`, out));
+  else if (node && typeof node === 'object') {
+    for (const [k, v] of Object.entries(node)) {
+      if (k === 'enum' && Array.isArray(v)) out.push({ at, values: v });
+      else schemaEnums(v, `${at}/${k}`, out);
+    }
+  }
+  return out;
+}
+
+/** A literal list of three or more roster statuses: a copy of a set of lib/enums.mjs. */
+const STATUS_LIST = /(?:new Set\(|Set\(|\b)\[((?:\s*'(?:defined|in-progress|complete|deferred|skipped|dropped)'\s*,){2,}\s*'(?:defined|in-progress|complete|deferred|skipped|dropped)'\s*,?\s*)\]/g;
+
+/**
+ * The schema enums equal the lists of lib/enums.mjs, and no module of lib or scripts spells out a
+ * set of roster statuses again: it imports SLICE_DONE, SLICE_CLOSED or ROSTER_STATUSES.
+ */
+export async function lintEnums(root = PLUGIN_ROOT) {
+  const out = [];
+  const enumsFile = join(root, 'lib', 'enums.mjs');
+  const schemaFile = join(root, 'schemas', 'frontmatter.schema.json');
+  if (!existsSync(enumsFile) || !existsSync(schemaFile)) return out;
+  const enums = await import(pathToFileURL(enumsFile).href);
+  const schema = JSON.parse(readFileSync(schemaFile, 'utf8'));
+  for (const e of schemaEnums(schema)) {
+    const own = SCHEMA_ENUMS.find((x) => x.marks.every((m) => e.values.includes(m)));
+    if (own && JSON.stringify(e.values) !== JSON.stringify([...enums[own.name]])) {
+      out.push({ check: 'enums', file: 'schemas/frontmatter.schema.json', line: 1, message: `the enum at ${e.at} is not ${own.name} of lib/enums.mjs (${[...enums[own.name]].join(', ')})` });
+    }
+  }
+  for (const dir of ['lib', 'scripts']) {
+    if (!existsSync(join(root, dir))) continue;
+    for (const f of readdirSync(join(root, dir)).filter((n) => n.endsWith('.mjs') && n !== 'enums.mjs')) {
+      const src = readFileSync(join(root, dir, f), 'utf8');
+      for (const m of src.matchAll(STATUS_LIST)) {
+        out.push({ check: 'enums', file: `${dir}/${f}`, line: lineOf(src, m.index), message: 'a list of roster statuses: import SLICE_DONE, SLICE_CLOSED or ROSTER_STATUSES from lib/enums.mjs' });
+      }
     }
   }
   return out;
@@ -726,6 +816,7 @@ export async function lintDrift(root = PLUGIN_ROOT) {
     ...lintWfDir(root),
     ...lintWholeReads(root),
     ...(await lintCopies(root)),
+    ...(await lintEnums(root)),
   ];
   return findings;
 }

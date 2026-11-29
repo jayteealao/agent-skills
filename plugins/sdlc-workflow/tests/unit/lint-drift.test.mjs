@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-import { PUBLIC_SKIP, WFDIR_SKIP, checkForm, commentsOf, formsIn, hasStep, headingSlugs, lintCopies, lintDrift, lintWfDir, lintWholeReads, planIdsIn, publicFiles, testTitlesOf } from '../../scripts/lint-drift.mjs';
+import { PUBLIC_SKIP, WFDIR_SKIP, checkForm, commentsOf, formsIn, hasStep, headingSlugs, lintCopies, lintDrift, lintEnums, lintWfDir, lintWholeReads, planIdsIn, publicFiles, testTitlesOf } from '../../scripts/lint-drift.mjs';
 import { loadRegistry } from '../../lib/registry.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -122,6 +122,30 @@ test('copies: a driver copy of a lib function or constant that differs is drift'
       'the copy of twice differs from lib/m.mjs: copy the lib body',
       'MODES differs from MODES of lib/m.mjs',
     ]);
+    writeFileSync(path.join(root, 'lib', 'n.mjs'), 'export const keyOf = (id) => `t${id}`;\nexport const SPEC = { n: 3 };\n');
+    writeFileSync(path.join(root, 'driver.js'), 'const keyOf = (id) => `t${id}`\nconst N = 3\n');
+    const more = [{ lib: 'lib/n.mjs', driver: 'driver.js', arrows: ['keyOf'], constants: { N: (m) => m.SPEC.n } }];
+    assert.deepEqual(await lintCopies(root, more), []);
+    writeFileSync(path.join(root, 'driver.js'), 'const keyOf = (id) => `k${id}`\nconst N = 4\n');
+    assert.equal((await lintCopies(root, more)).length, 2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('enums: a schema enum that is not the list of lib/enums.mjs, and a spelled-out set of roster statuses, are drift', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'sdlc-enums-'));
+  try {
+    mkdirSync(path.join(root, 'lib'));
+    mkdirSync(path.join(root, 'schemas'));
+    writeFileSync(path.join(root, 'lib', 'enums.mjs'), (await import('node:fs')).readFileSync(path.join(pluginRoot, 'lib', 'enums.mjs'), 'utf8'));
+    const schema = (status) => JSON.stringify({ properties: { status: { enum: status }, complexity: { enum: ['xs', 's', 'm', 'l', 'xl'] } } });
+    writeFileSync(path.join(root, 'schemas', 'frontmatter.schema.json'), schema(['active', 'complete', 'closed', 'shipped']));
+    writeFileSync(path.join(root, 'lib', 'a.mjs'), "import { SLICE_DONE } from './enums.mjs';\n");
+    assert.deepEqual(await lintEnums(root), []);
+    writeFileSync(path.join(root, 'schemas', 'frontmatter.schema.json'), schema(['active', 'complete', 'closed']));
+    writeFileSync(path.join(root, 'lib', 'a.mjs'), "const DONE = new Set(['complete', 'skipped', 'dropped']);\n");
+    assert.deepEqual((await lintEnums(root)).map((f) => f.file), ['schemas/frontmatter.schema.json', 'lib/a.mjs']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

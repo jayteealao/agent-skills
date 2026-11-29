@@ -591,7 +591,8 @@ function evaluateGate(stage, res) {
   if (stage === 'review') {
     // The review fixes every finding itself: only a BLOCKER that it could not fix stops the run.
     if (typeof t.couldNotFixBlockers === 'number') return t.couldNotFixBlockers === 0 ? 'proceed' : 'hard-stop'
-    return (t.verdict === 'ship' || t.verdict === 'ship-with-caveats') && (t.blockerCount || 0) === 0 ? 'proceed' : 'hard-stop'
+    // REVIEW_CLEAN_VERDICTS of lib/lifecycle-done.mjs, spelled out: lint:drift compares the list.
+    return ['ship', 'ship-with-caveats'].includes(t.verdict) && (t.blockerCount || 0) === 0 ? 'proceed' : 'hard-stop'
   }
   return res && res.status === 'complete' ? 'proceed' : 'hard-stop'   // plan / implement / shape
 }
@@ -916,7 +917,8 @@ function rewalk(left, fresh, known, { designSettled = false } = {}) {
   for (const r of rows) {
     if (known.has(r.slice)) continue
     const deps = Array.isArray(r.dependsOn) ? r.dependsOn.map(String) : []
-    const closed = ['complete', 'skipped', 'dropped', 'deferred'].includes(String(r.roster))
+    // SLICE_DONE of lib/enums.mjs, spelled out: lint:drift compares the list.
+    const closed = ['complete', 'deferred', 'skipped', 'dropped'].includes(String(r.roster))
     const designOk = r.uxImpact === 'none' || designSettled === true
     const depsOk = deps.every(d => at.has(d))
     if (r.fresh === true && !closed && designOk && depsOk) {
@@ -3074,7 +3076,9 @@ async function rosterNow(afterSlice) {
 // the person. The rung is chosen in code (lib/issue-place.mjs), never by an agent.
 const ISSUE_MAX_PARALLEL = Number.isInteger(OPT.issues && OPT.issues.maxParallel) && OPT.issues.maxParallel > 0 ? OPT.issues.maxParallel : 3
 const ISSUE_MAX_PER_RUN = Number.isInteger(OPT.issues && OPT.issues.maxPerRun) && OPT.issues.maxPerRun > 0 ? OPT.issues.maxPerRun : 12
-const issueKeyOf = (id) => `t${String(id || '').replace(/\D/g, '')}`
+// Copies of lib/issue-place.mjs: lint:drift compares them.
+const issueKeyOf = (talkId) => `t${String(talkId ?? '').replace(/\D/g, '')}`
+const issueRecordOf = (key) => `05i-issue-${key}.md`
 // The slices whose plan is written again before their implement: issues were carried in after it.
 const CARRIED_ISSUES = new Set()
 const INVESTIGATED = {
@@ -3104,7 +3108,7 @@ const PLACED = {
 // The investigation of one issue: a read-only agent that writes only the record 05i-issue-<key>.md.
 async function investigateIssue(issue, final) {
   const key = issueKeyOf(issue.id)
-  const record = `05i-issue-${key}.md`
+  const record = issueRecordOf(key)
   return await spawnAgent(
     `ISSUE INVESTIGATION for slug '${slug}', issue ${issue.id}${final ? ' (SECOND INVESTIGATION: the first one left facts out)' : ''}. ` +
     `READ-ONLY on the code: edit no source file, make no commit, switch no branch. The project root is ${projectRoot} ` +
@@ -3899,8 +3903,8 @@ if (idx.workflowType === 'update-deps') {
       if (issueRuns.has(i.id) || i.placed) continue
       // An earlier run investigated it: its record is placed, not written again.
       if ((idx.issueRecords || []).includes(issueKeyOf(i.id))) {
-        issueRuns.set(i.id, { done: true, final: false, issue: i, reused: true, result: { record: `05i-issue-${issueKeyOf(i.id)}.md` } })
-        log(`issue ${i.id} has an investigation from an earlier run (05i-issue-${issueKeyOf(i.id)}.md) — placing it, not investigating it again`)
+        issueRuns.set(i.id, { done: true, final: false, issue: i, reused: true, result: { record: issueRecordOf(issueKeyOf(i.id)) } })
+        log(`issue ${i.id} has an investigation from an earlier run (${issueRecordOf(issueKeyOf(i.id))}) — placing it, not investigating it again`)
         continue
       }
       if (issuesStarted >= ISSUE_MAX_PER_RUN) {

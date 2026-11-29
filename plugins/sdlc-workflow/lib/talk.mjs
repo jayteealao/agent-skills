@@ -20,6 +20,7 @@ import { withFileLock } from './file-lock.mjs';
 import { agentFix, refuse } from './fix.mjs';
 import { appendRecord } from './atomic-write.mjs';
 import { historyOf, readJsonLines, rotateJsonLines } from './history.mjs';
+import { SLICE_CLOSED } from './enums.mjs';
 
 export const TALK_FILE = 'talk.jsonl';
 /** What a message is: news, a request, work handed over (for example fix commits), or an end. */
@@ -200,7 +201,7 @@ export function post(dir, m, { now = Date.now(), statusOf = () => null, pingMs =
       if (t === 'person') throw redo('talk post: a question for the person is not a message', 'Hold the question with decide hold and wait for the answer. The person does not read the talk for questions.');
       const slice = t.includes(':') ? sliceOf(t) : ['all', 'driver', 'session'].includes(t) ? null : t;
       const status = slice ? statusOf(slice) : null;
-      if (status === 'complete' || status === 'skipped' || status === 'dropped') {
+      if (SLICE_CLOSED.has(status)) {
         throw redo(`talk post: the slice ${slice} is ${status}, so nobody reads a message to it`, 'Fix the matter in your own slice, or post to the slice that owns the area now. When no open slice owns it, post to driver.');
       }
     }

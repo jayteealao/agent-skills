@@ -19,6 +19,7 @@
 // An issue outside the confirmed scope is never placed: it is a question to the person.
 
 import { DEFAULT_MAX_STEPS } from './limits.mjs';
+import { SLICE_DONE } from './enums.mjs';
 
 /** The step limit of a slice by default; a project sets `slices.maxSteps` and the caller passes it as `maxSteps`. */
 export const SLICE_STEP_LIMIT = DEFAULT_MAX_STEPS;
@@ -29,7 +30,7 @@ export const issueRecordOf = (key) => `05i-issue-${key}.md`;
 /** The key of the question to the person about an issue. */
 export const issueQuestionKey = (key) => `issue-${key}`;
 
-const DONE_ROSTER = new Set(['complete', 'deferred', 'skipped', 'dropped']);
+const DONE_ROSTER = SLICE_DONE;
 const str = (v) => (v === undefined || v === null ? '' : String(v).trim());
 const numOr = (v, d = null) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : d);
 

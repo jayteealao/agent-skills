@@ -32,6 +32,7 @@ import { parse, stringify } from './yaml.mjs';
 import { agentFix, refuse } from './fix.mjs';
 import { callerActor, personOnly } from './actor.mjs';
 import { clip, compact } from './output-budget.mjs';
+import { SLICE_CLOSED } from './enums.mjs';
 
 export const DECISIONS_FILE = 'decisions.yaml';
 export const KINDS = ['answer', 'steer', 'approval', 'try-out', 'delegate', 'note', 'settled'];
@@ -369,7 +370,8 @@ export function rescopeDecisions(slugDir, from, pick, why, { now = nowIso() } = 
   });
 }
 
-const DONE_SLICE = ['complete', 'skipped', 'dropped'];
+// A deferred slice still runs a verify: its steers and notes stay (SLICE_CLOSED).
+const DONE_SLICE = [...SLICE_CLOSED];
 
 /**
  * The tidy of the steers and notes of a store, against the roster (`statusOf`: slice → status).

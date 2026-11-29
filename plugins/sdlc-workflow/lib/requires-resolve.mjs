@@ -21,6 +21,7 @@ import { workflowDir, workflowsRoot } from './records-root.mjs';
 import { parseRequires, stageKeyOf } from './requires-tables.mjs';
 import { agentFix, personFix } from './fix.mjs';
 import { isOpenDeferral } from './deferrals.mjs';
+import { CHANGE_MODES } from './enums.mjs';
 
 /** The total size of the content that one call returns whole, in bytes. */
 export const REQUIRES_MAX_BYTES = 16 * 1024;
@@ -43,7 +44,7 @@ export const storeRead = (name) => STORE_READS[posix.basename(String(name).repla
 
 const bytes = (s) => Buffer.byteLength(String(s ?? ''), 'utf8');
 const RECORD_NAME = /^\d{2}[a-z]?-[^/]+\.md$/;
-const CHANGE_TYPES = new Set(['fix', 'hotfix', 'refactor']);
+const CHANGE_TYPES = new Set(CHANGE_MODES);
 
 /** The reference file of a stage or an intake mode: `plan`, `plan.md`, `intake:fix`, `intake/fix`, `fix`, `augment:profile`. Null when none has a table. */
 export function referenceOf(referenceDir, stage) {

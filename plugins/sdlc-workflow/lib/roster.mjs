@@ -13,8 +13,9 @@ import { complexityOf, deriveFields } from './derive.mjs';
 export { complexityOf };
 
 export const ROSTER = '03-slice.md';
-/** A slice whose roster status is one of these is done: no stage of it is left to run. */
-export const SLICE_DONE = Object.freeze(new Set(['complete', 'deferred', 'skipped', 'dropped']));
+import { SLICE_DONE } from './enums.mjs';
+
+export { SLICE_DONE };
 
 /**
  * The moves of a roster status that a write of the roster may make (record set, record put and the

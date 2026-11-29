@@ -102,6 +102,11 @@ function wfCall(cli) {
 /** A call of wf in a prompt: `<tool call>` (CLI: `<line>`) on Claude, else `<line>`. */
 const wf = (cli) => { const c = wfCall(cli); return c ? `\`${c}\` (CLI: \`${cli}\`)` : `\`${cli}\`` }
 // --- end of wf calls ---
+// The default budget of lib/optimize.mjs DEFAULT_SPEC (trials; rounds = the branch rounds plus
+// max-extra; branches): lint:drift compares the copies.
+const DEFAULT_TRIALS = 60
+const DEFAULT_ROUNDS = 5
+const DEFAULT_BRANCHES = 4
 const HYP_DIR = `${projectRoot}/.scratch/optimize/${slug}`
 const RUN = OPT.runId || `${slug}-optimize`
 const cmd = (sub, rest = '') => `node "${SCRIPT}" ${sub} "${projectRoot}" ${slug}${rest ? ` ${rest}` : ''}`
@@ -390,10 +395,10 @@ if (!st || st.ok === false) return { ok: false, stopped: true, slug, reason: `st
 if (!CEILING_ARG) {
   // One launch covers at most 60 trials. A run with more trials, or with no trial count, stops at the
   // ceiling with stoppedAt 'agent-ceiling', and the session launches the driver again.
-  const trials = Math.min(60, Number(st.budget && st.budget.trials) || 60)
-  const rounds = Number(st.budget && st.budget.roundsMax) || 5
+  const trials = Math.min(DEFAULT_TRIALS, Number(st.budget && st.budget.trials) || DEFAULT_TRIALS)
+  const rounds = Number(st.budget && st.budget.roundsMax) || DEFAULT_ROUNDS
   // The merge step adds one consider agent and at most branches - 1 merge trials for each round.
-  const branches = Number(st.budget && st.budget.branches) || 4
+  const branches = Number(st.budget && st.budget.branches) || DEFAULT_BRANCHES
   // A profile before the first trial and before each round adds one profiler agent and one status agent each.
   // A prune adds one bookkeeping agent and one status agent; at most 2 for each round are counted.
   CEILING = 3 * trials + 2 * rounds + 10 + branches * rounds + 2 * (rounds + 1) + 4 * rounds

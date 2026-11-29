@@ -109,7 +109,7 @@ export function layerOf(root) {
 }
 
 // The issue stays open through ship: `shipped` work still has its retro and its close.
-const isClosed = (fm) => TERMINAL_WORKFLOW_STATUSES.has(String(fm?.status ?? ''));
+const isClosed = (fm) => { const s = String(fm?.status ?? ''); return s !== 'shipped' && TERMINAL_WORKFLOW_STATUSES.has(s); };
 
 /** The status block of a workflow: the JSON at the end of its issue body, which other projects parse. */
 export function statusBlock(project, slug, fm) {
