@@ -41,7 +41,7 @@ Run this check before any read or write. Its result is your first visible output
    - `first-input:`: the reference reads this file first.
    - `reason: ask sub-key`: render the `sub-key:` rows and ask which one the person wants. STOP.
    - `reason: host gap: …`: tell the person that the key does not run on this host and why. STOP.
-   - `contracts:`: the contracts of this call (Role). Read them before the reference.
+   - `contracts:`: the contracts of this call (Role). Read them before the reference. With `short base` on the line, read the brief of the stage first: its `## Short base` section states the rules of the contracts that the line leaves out.
    - `host-note:`: a part of the key that runs in another form, or does not run, on this host. Apply it.
    - `alias-of: <key>`: the key is an old name that stays for this release only. Tell the person in one line to use `/wf <key>` from now on, then run the reference.
    - `next-of: <slug> → /wf <step>`: the person typed only a slug. Say in one line that the next step of `<slug>` is `/wf <step>`, then run it. The `args=` of the first line are the arguments of that step. When the line ends with a reason in brackets, the workflow has no next step to run: run `/wf status <slug>` and give the reason.

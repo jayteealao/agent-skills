@@ -820,7 +820,7 @@ import { rosterOf } from '../lib/roster-edit.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
 import { addRule, adoptRule, endRule, readRules, ruleCandidates, ruleLine } from '../lib/project-rules.mjs';
 import { SAFE_TOKEN, UNSAFE, diskFacts, dispatch, dispatchLine } from '../lib/dispatch.mjs';
-import { contractsFor, contractsLine, talkOpen } from '../lib/contracts.mjs';
+import { contractsFor, contractsLine, shortBaseOn, talkOpen } from '../lib/contracts.mjs';
 import { branchLine } from '../lib/intake-branch.mjs';
 import { checkDeferrals, deferralLine, shipStops } from '../lib/deferrals.mjs';
 import { OPEN_STATUSES, findingsTable, mergeRun, metricsOf, readLedger, setStatus, updateLedger, verdictOf, writeLedger } from '../lib/findings.mjs';
@@ -1020,7 +1020,7 @@ async function runDispatch(pos, opt) {
   if (!readOnly && layer && (target || readOutbox().length)) flushInBackground(target ? [projectRoot, target] : []);
   r.skillDir = SKILL_DIR;
   // The contracts that this call reads before its reference (SKILL.md, Role).
-  r.contracts = contractsFor({ key: r.reference === 'reference/route.md' ? null : r.key, references: [r.reference, r.branch?.reference].filter(Boolean), host: opt.host ?? null, talk: talkOpen(r.wfDir) });
+  r.contracts = contractsFor({ key: r.reference === 'reference/route.md' ? null : r.key, references: [r.reference, r.branch?.reference].filter(Boolean), host: opt.host ?? null, talk: talkOpen(r.wfDir), shortBase: shortBaseOn() });
   if (opt.json) { out({ ...r, line: dispatchLine(r, safe) }); return 0; }
   const lines = [dispatchLine(r, safe)];
   if (r.reason) lines.push(`reason: ${r.reason}`);

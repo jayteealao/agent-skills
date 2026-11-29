@@ -22,6 +22,7 @@ import { STAGE_SUITES, SUITES, budgetLine, checkLimit, profileLines, readProfile
 import { coverageLine, coveredAt } from './suite-runs.mjs';
 import { INDEX_NAME, readDoc, redirectOf } from './records.mjs';
 import { resolveRequires } from './requires-resolve.mjs';
+import { onShortBase, shortBaseOn } from './contracts.mjs';
 import { workflowDir } from './records-root.mjs';
 import { skillDirLine, skillDirOf } from './skill-dir.mjs';
 import { unmetLines } from './slice-checks.mjs';
@@ -130,7 +131,26 @@ export function absoluteLinks(text, referenceRoot) {
  * Build the brief. Returns { text, parts, missing }: `parts` holds each part as text (or null),
  * `missing` names each part that the stage needs and the records do not hold.
  */
-export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = null, wfCli = null }) {
+/**
+ * The rules of the base that a stage on the short base reads here, not in the contracts of
+ * SKILL.md: the dispatch names only _records.md for it (lib/contracts.mjs SHORT_BASE_KEYS).
+ * Each rule keeps a pointer to the file that owns it.
+ */
+export function shortBaseText(referenceRoot) {
+  const ref = String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '');
+  return [
+    'This brief stands in for the contracts that the dispatch left out. Read the stage reference and _records.md; read another contract only where the reference sends you for a case that it names.',
+    `- Grounded progress (${ref}/_grounded-progress.md): report only work that a tool result of this run shows. A check that fails is reported as failing, with its output.`,
+    `- Early stop (${ref}/_autonomy-guards.md): when your last paragraph is a plan, a question or a promise of work not done, do that work first.`,
+    `- The person (${ref}/_decisions.md): ask an open question with the host question tool, per ${ref}/_gate-question.md. Record an answer picked in the question tool with \`wf_decide { "op": "decide add", "by": "person" }\` and the question as asked. An answer typed in the chat, a steer or an approval goes to \`wf_person\` in the main session; a sub-agent never writes one.`,
+    `- Commits (${ref}/_workflow-rules.md): stage each file by its path (\`git add -- <path>\`), never \`git add -A\`, \`git add .\` or \`git commit -a\`, and check \`git diff --cached --stat\` first. The code of another commit runs only in a scratch worktree of \`wf_act { "op": "worktree add" }\`, removed before the stage ends.`,
+    `- Sub-agents (${ref}/_subagents.md): give each one the \`skill-dir:\` and \`wf-dir:\` lines and the entries of ## Rules, steers and notes that bear on its work. Read the section of your host there before you start one.`,
+    `- Host (${ref}/_host-invocation.md): when a call names a tool that your host does not have, read "Every host" and the section of your host.`,
+    `- Chat return (${ref}/_chat-return.md): end with the block of SKILL.md Step 2: \`wf <key> complete: <scope>\`, the narrative, \`Deltas:\`, \`Artifacts:\` and one \`Next:\`.`,
+  ].join('\n');
+}
+
+export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = null, wfCli = null, shortBase = shortBaseOn() }) {
   const dir = workflowDir(projectRoot, slug);
   if (!existsSync(dir)) throw new Error(`no workflow folder ${dir}`);
   const wfDir = dir.replace(/\\/g, '/');
@@ -275,6 +295,7 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
     head,
     `## Card\n\n${card ?? `(none: reference/${stage}.md has no ## ${CARD_HEADING})`}`,
     `## Context\n\n${contextText}`,
+    ...(onShortBase(stage, shortBase) ? [`## Short base\n\n${shortBaseText(referenceRoot)}`] : []),
     `## ${slice ? `Slice ${slice}` : 'Workflow'}\n\n${sliceText ?? '(none)'}`,
     ...(want ? [`## Plan\n\n${planText ?? '(none)'}`] : []),
     ...(drift.length ? [`## Changed since the plan\n\nThis plan was written before these. Bring the plan to them first, then build.\n\n${drift.join('\n')}`] : []),

@@ -104,10 +104,22 @@ export function needsOf({ key = null, references = [], talk = false } = {}) {
 }
 
 /**
- * The contracts of one call, in reading order: `[{ file, sections }]`, where `sections` is empty
- * for the whole file.
+ * The stages that can run on the short base: the brief of the stage states the rules of the
+ * contracts that it leaves out, so the agent reads the brief, the reference and _records.md.
+ * The switch is off unless SDLC_SHORT_BASE is 1, until an eval shows that the short base does
+ * no worse (tests/evals/wf-short-base.mjs).
  */
-export function contractsFor({ key = null, references = [], host = null, talk = false } = {}) {
+export const SHORT_BASE_KEYS = ['implement', 'verify', 'review'];
+export const shortBaseOn = (env = process.env) => env.SDLC_SHORT_BASE === '1';
+/** Whether a call of a key runs on the short base. */
+export const onShortBase = (key, on = shortBaseOn()) => Boolean(on) && SHORT_BASE_KEYS.includes(String(key ?? '').split(' ')[0]);
+
+/**
+ * The contracts of one call, in reading order: `[{ file, sections }]`, where `sections` is empty
+ * for the whole file. On the short base, only _records.md: the brief states the rest.
+ */
+export function contractsFor({ key = null, references = [], host = null, talk = false, shortBase = false } = {}) {
+  if (onShortBase(key, shortBase)) return [{ file: '_records.md', sections: [], shortBase: true }];
   const needs = needsOf({ key, references, talk });
   return CONTRACTS
     .filter((c) => c.when === 'always' || needs.has(c.when))
@@ -116,7 +128,8 @@ export function contractsFor({ key = null, references = [], host = null, talk = 
 
 /** The `contracts:` line of the dispatch. */
 export function contractsLine(list) {
-  return `contracts: ${list.map((c) => `reference/${c.file}${c.sections.length ? ` (${c.sections.join('; ')})` : ''}`).join(', ')}`;
+  const short = list.some((c) => c.shortBase) ? ' · short base: read the brief of the stage first; it states the rules of the other contracts' : '';
+  return `contracts: ${list.map((c) => `reference/${c.file}${c.sections.length ? ` (${c.sections.join('; ')})` : ''}`).join(', ')}${short}`;
 }
 
 /** Whether the talk log of a workflow folder holds any message. */
