@@ -69,7 +69,7 @@ test('the build refuses an impure import, a statement at load and a name declare
     'lib/impure.mjs': "import { readFileSync } from 'node:fs';\nexport const x = 1;\n",
     'lib/loud.mjs': 'export const y = 1;\nconsole.log(y);\n',
     'skills/wf/workflows/d/meta.mjs': META,
-    'skills/wf/workflows/d/run.js': "import { x } from '../../../../lib/impure.mjs';\nconst N = 1\n",
+    'skills/wf/workflows/d/run.js': "import { a } from './a.mjs';\nconst N = 1\n",
     'skills/wf/workflows/d/a.mjs': "import { readFileSync } from 'node:fs';\nimport { y } from '../../../../lib/loud.mjs';\nimport { x } from '../../../../lib/impure.mjs';\nexport function a() { return x + y }\nlog('loaded')\nexport const N = 2\n",
     'skills/wf/workflows/d/main.js': 'return a()\n',
   });
@@ -80,7 +80,7 @@ test('the build refuses an impure import, a statement at load and a name declare
     has(/lib\/impure\.mjs:1 imports node:fs/);
     has(/lib\/loud\.mjs:2 runs a statement at load/);
     has(/d\/a\.mjs:5 runs a statement at load/);
-    has(/d\/run\.js:1 imports: a fragment/);
+    has(/d\/run\.js:1 imports a module of the driver: a fragment/);
     has(/^N is declared in .*run\.js and in .*a\.mjs/);
     assert.deepEqual(buildDrivers({ root, write: false, specs: [SPEC] }).changed, []);
   } finally { rmSync(root, { recursive: true, force: true }); }

@@ -20,15 +20,12 @@
 
 import { DEFAULT_MAX_STEPS } from './limits.mjs';
 import { SLICE_DONE } from './enums.mjs';
+import { issueKeyOf, issueQuestionKey, issueRecordOf } from './issue-keys.mjs';
 
 /** The step limit of a slice by default; a project sets `slices.maxSteps` and the caller passes it as `maxSteps`. */
 export const SLICE_STEP_LIMIT = DEFAULT_MAX_STEPS;
 
-/** The record of the investigation of an issue, by its talk id: `T-12` → `05i-issue-t12.md`. */
-export const issueKeyOf = (talkId) => `t${String(talkId ?? '').replace(/\D/g, '')}`;
-export const issueRecordOf = (key) => `05i-issue-${key}.md`;
-/** The key of the question to the person about an issue. */
-export const issueQuestionKey = (key) => `issue-${key}`;
+export { issueKeyOf, issueQuestionKey, issueRecordOf };
 
 const DONE_ROSTER = SLICE_DONE;
 const str = (v) => (v === undefined || v === null ? '' : String(v).trim());

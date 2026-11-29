@@ -1,9 +1,11 @@
+import { acKey, notRuntimeAcs, probeGaps, runtimeDeferralCount, verifyClean } from '../../../../lib/verify-gate.mjs'
+
 // driveVerify() — verify gets up to N=2 autonomous fix rounds (the reference
 // does one fix round per invocation; a second invocation is round 2). A slice
 // that is clean — including one whose only residual is environment-DEFERRED
 // evidence — proceeds. Still-substantively-escalated after round 2 → HARD-STOP.
 // An answered verify can accept the slice on the answer, or route back.
-async function driveVerify(sliceArg, idx, extra = {}) {
+export async function driveVerify(sliceArg, idx, extra = {}) {
   let last
   let probeCorrection = null   // set when a prior round was clean but its deferrals lacked probe receipts
   for (let round = 1; round <= 2; round++) {
@@ -39,12 +41,7 @@ async function driveVerify(sliceArg, idx, extra = {}) {
       // left → ONE corrective re-run that demands the receipt (or the evidence, if the wall
       // fell). Still probe-less after that → hard-stop: the law is not optional, and re-running
       // is cheap because resume skips completed stages.
-      // A slice whose open deferrals the PO already authorized (ship-override-
-      // authorization on the 00-index entry) is settled — demanding fresh probe
-      // receipts there re-walls a run the PO explicitly unblocked.
-      const sliceAuthorized = Array.isArray(idx.priorDeferrals) &&
-        idx.priorDeferrals.some(p => p && p.slice === sliceArg && p.authorized === true)
-      const gaps = sliceAuthorized ? [] : probeGaps(t, last.residual, notRuntimeAcs(last, idx.priorDeferrals))
+      const gaps = probeGaps(t, last.residual, notRuntimeAcs(last, idx.priorDeferrals))
       // A missing receipt first gets the wall probe: one short agent. When every wall of the
       // gap still stands, its fresh receipts go on the deferrals and the clean result stands.
       // Only a wall that fell, or a probe that did not answer, earns the full verify again.
@@ -93,38 +90,6 @@ async function driveVerify(sliceArg, idx, extra = {}) {
   return last
 }
 
-// `fresh` names the deferrals that a verify of this run recorded with no probe receipt; without
-// it, the probe re-challenges the open deferrals of earlier runs.
-async function driveWallProbe(sliceArg, idx, fresh = null) {
-  const open = Array.isArray(fresh) && fresh.length
-    ? fresh.map(d => ({ slice: sliceArg, ac: d.ac, reason: d.reason }))
-    : (idx.priorDeferrals || []).filter(d => d && d.slice === sliceArg && d.authorized !== true)
-  const lines = open.map(d => `    • ${d.ac ? `${d.ac} — ` : ''}${d.reason || '(no reason recorded)'}` +
-    `${d.clearingEvent ? ` [clearing event: ${d.clearingEvent}]` : ''}` +
-    `${d.clearingProbe ? ` [clearing probe: ${d.clearingProbe}]` : ''}`).join('\n')
-  return await spawnAgent(
-    `WALL RE-CHALLENGE for slug '${slug}', slice '${sliceArg}'. This slice is already built, verified, and (where ` +
-    `applicable) reviewed — its ONLY residue is open runtime-evidence deferral(s). Your job is NOT to re-verify ` +
-    `the slice. It is to answer one question per wall: **does this wall still stand?**\n\n` +
-    `${EOB}\n\n` +
-    `Open deferrals recorded for this slice in the index (00-index.md):\n${lines || '    (none)'}\n\n` +
-    `1. Run ${wf(`${WF_CMD} defer check "${projectRoot}" ${slug} --next ${sliceArg} --json`)} once. It runs the ` +
-    `recorded clearing-probe of each open deferral in code; exit 1 only means that a deferral is needed now. For ` +
-    `each entry of this slice: 'unchanged' → stands: true, with the probe and its output tail as the receipt, ` +
-    `and do not probe it again; 'changed' → stands: false.\n` +
-    `2. Only for an entry with state 'no-probe': run the capability probe named in its defer-reason once, and ` +
-    `record the literal command plus a one-line output tail. Report stands: true when the wall is still there, ` +
-    `stands: false when it has fallen.\n` +
-    `Read-only: run the commands, write NOTHING — no artifacts, no index edits, no commits.` + steer('context') + `\n\n` +
-    `Set escalateReason ONLY if you find something that genuinely warrants re-running the whole verify stage — ` +
-    `the artifacts contradict the index, or a wall fell and its acceptance criterion now needs real evidence ` +
-    `collected. Name it in one line; the driver records your reason as a decision so a later audit can see why ` +
-    `the run chose bookkeeping over new work. If every wall still stands, leave escalateReason empty.` +
-    WORK_RULES + talkClause('wall-probe', sliceArg) + heartbeatClause(`wall-probe:${sliceArg}`, 'Drive', 'wall-probe', sliceArg),
-    { schema: WALL_PROBE_RESULT, label: `wall-probe:${sliceArg}`, phase: 'Drive', ...SONNET }
-  )
-}
-
 // ---------------------------------------------------------------------------
 // CORRECTIVE CLASSIFICATION ROUND. A decision with no `class` stamp is a
 // hole in the run's headline guarantee ("intent-bearing escapes: 0"), and ~25% of
@@ -135,7 +100,7 @@ async function driveWallProbe(sliceArg, idx, fresh = null) {
 // agent reads the artifact the stage already wrote and classifies what it left bare.
 // Anything it still cannot classify stays `unclassified` and is reported as SUSPECT.
 // ---------------------------------------------------------------------------
-async function classifyDecisions(res, idx) {
+export async function classifyDecisions(res, idx) {
   if (!res || !Array.isArray(res.decisions)) return res
   const bare = res.decisions.filter(d => d && !(d.class && String(d.class).trim()))
   if (!bare.length) return res

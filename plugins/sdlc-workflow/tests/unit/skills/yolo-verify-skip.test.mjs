@@ -2,20 +2,17 @@
 // implement that made no commit, keeps the clean result of the slice. A clean verify whose
 // deferrals carry no probe receipt gets the short wall probe, not a second full verify.
 //
-// yolo.js is a Workflow script, not a module, so the functions are extracted by brace-matching
-// and run against stub agents.
+// The functions come from the modules of the driver and run against stub agents.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { extractFn as extractFrom } from '../../helpers/extract-fn.mjs';
-import { driverSource } from '../../helpers/driver-source.mjs';
+import { scope } from '../../helpers/yolo-scope.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const src = driverSource('yolo.js');
-const extractFn = (name) => extractFrom(src, name);
+const wf = (cli) => `\`${cli}\``;
 
 const CLEAN = (stage) => ({ stage, status: 'complete', artifactPath: `x/${stage}.md`, terminal: { statusField: 'complete', convergence: 'converged', result: 'pass' } });
 
@@ -25,34 +22,17 @@ function chainHarness(heads, { selfVerifyResult = CLEAN('verify') } = {}) {
   const calls = [];
   const verifyArgs = [];
   const logs = [];
-  const build = new Function('stubs', `
-    const { runStage, driveVerify, driveReview, driveWallProbe, classifyDecisions, writeBackSliceStatus, log, slug, ANSWERED } = stubs
-    const projectRoot = '/r'
-    const WF_CMD = 'node "/p/scripts/wf.mjs"'
-    let codeMoved = 0
-    // No earlier run built a slice.
-    const PRIOR_BUILD = null
-    const planOlderThanBuild = () => false
-    const planFreshness = async () => ({ fresh: true })
-    const SPLIT_AFTER_STOPS = 2
-    const MAX_ROUTE_BACKS = 2
-    const CHAIN_ORDER = ['plan', 'implement', 'verify', 'review']
-    const SELF_VERIFY_SIZES = ['xs', 's']
-    const CARRIED_BRANCHES = new Map()
-    const implementSlice = (slice, idx, entry, answered, selfVerify) => runStage('implement', slice, idx, { stopCheck: true, answered, selfVerify })
-    ${extractFn('verifyClean')}
-    ${extractFn('evaluateGate')}
-    ${extractFn('sliceOf')}
-    ${extractFn('questionsOf')}
-    ${extractFn('questionsText')}
-    ${extractFn('stopOut')}
-    ${extractFn('settle')}
-    ${extractFn('questionStop')}
-    ${extractFn('answeredFor')}
-    ${extractFn('fixRoundLeft')}
-    ${extractFn('driveChain')}
-    return driveChain
-  `);
+  // No earlier run built a slice.
+  const build = (stubs) => {
+    const values = {
+      projectRoot: '/r', WF_CMD: 'node "/p/scripts/wf.mjs"', wf, codeMoved: 0, PRIOR_BUILD: null, CARRIED_BRANCHES: new Map(), WF_BUGS: [],
+      planOlderThanBuild: () => false, planFreshness: async () => ({ fresh: true }),
+      implementSlice: (slice, idx, entry, answered, selfVerify) => stubs.runStage('implement', slice, idx, { stopCheck: true, answered, selfVerify }),
+      ...stubs,
+    };
+    const { driveChain } = scope(values);
+    return (...a) => { scope(values); return driveChain(...a); };
+  };
   const [headStart, headEnd = headStart] = heads;
   const driveChain = build({
     slug: 'demo',
@@ -104,8 +84,7 @@ test('an implement that returns no HEAD ids runs verify after a route back', asy
 });
 
 test('the implement clause carries the HEAD read and the step commands of the slice', () => {
-  const clause = new Function(`const WF_CMD = 'node "/p/wf.mjs"', projectRoot = '/r', slug = 'demo', GIT = 'git -C "/r"'
-    ${extractFn('implementStepsClause')}; return implementStepsClause`)();
+  const { implementStepsClause: clause } = scope({ WF_CMD: 'node "/p/wf.mjs"', projectRoot: '/r', slug: 'demo', GIT: 'git -C "/r"', wf });
   const plain = clause('auth', false);
   for (const cmd of ['git -C "/r" rev-parse HEAD', 'node "/p/wf.mjs" step where "/r" demo auth', 'node "/p/wf.mjs" step complete "/r" demo auth --sha HEAD']) {
     assert.ok(plain.includes(cmd), cmd);
@@ -124,19 +103,11 @@ test('a slice that never verified clean runs verify after a route back with no c
 // driveVerify with the verify stage and the wall probe stubbed.
 function verifyHarness(rounds, wall) {
   const calls = { verify: 0, wall: [] };
-  const build = new Function('stubs', `
-    const { runStage, driveWallProbe, log } = stubs
-    ${extractFn('acKey')}
-    ${extractFn('verifyClean')}
-    ${extractFn('personAccepted')}
-    ${extractFn('probeGaps')}
-    ${extractFn('notRuntimeAcs')}
-    ${extractFn('runtimeDeferralCount')}
-    ${extractFn('isRuntimeEvidenceClass')}
-    ${extractFn('fixRoundLeft')}
-    ${extractFn('driveVerify')}
-    return driveVerify
-  `);
+  const build = (stubs) => {
+    const values = { wf, ...stubs };
+    const { driveVerify } = scope(values);
+    return (...a) => { scope(values); return driveVerify(...a); };
+  };
   const driveVerify = build({
     log: () => {},
     runStage: async () => { const r = rounds[Math.min(calls.verify, rounds.length - 1)]; calls.verify += 1; return r; },
@@ -208,16 +179,13 @@ test('an xs implement that returns no verify gets a verify agent', async () => {
 
 test('driveVerify: a self-verify that did not converge stops without a verify agent', async () => {
   const runs = [];
-  const build = new Function('stubs', `
-    const { runStage, log, probeGaps, driveWallProbe, acKey, notRuntimeAcs, runtimeDeferralCount } = stubs
-    ${extractFn('verifyClean')}
-    ${extractFn('fixRoundLeft')}
-    ${extractFn('driveVerify')}
-    return driveVerify
-  `);
+  const build = (stubs) => {
+    const { driveVerify } = scope({ wf, ...stubs });
+    return driveVerify;
+  };
   const driveVerify = build({
     runStage: async (...a) => { runs.push(a); return CLEAN('verify'); },
-    log: () => {}, probeGaps: () => [], driveWallProbe: async () => null, acKey: (x) => x, notRuntimeAcs: () => new Set(), runtimeDeferralCount: () => 0,
+    log: () => {}, driveWallProbe: async () => null,
   });
   const failed = { status: 'complete', terminal: { convergence: 'escalated', result: 'fail', substantiveResidual: true } };
   const r = await driveVerify('auth', { priorDeferrals: [] }, { first: failed });
@@ -238,7 +206,7 @@ test('an answered verify that lists items with by person passes on the answer, a
   const res = await h.driveVerify('auth', { priorDeferrals: [] }, { answered: { key: 'verify:auth', answer: 'accept it', by: 'person' } });
   assert.equal(res.accepted, true);
   assert.equal(h.calls.verify, 1, 'no fix round after the accept');
-  const acceptedResiduals = new Function(`${extractFn('stageResults')}\n${extractFn('acceptedResiduals')}\nreturn acceptedResiduals`)();
+  const { acceptedResiduals } = scope();
   assert.deepEqual(acceptedResiduals({ ran: [res] }), [{ slice: 'auth', item: 'AC-3 loads under 2 s', by: 'person' }]);
 });
 

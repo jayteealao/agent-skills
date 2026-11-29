@@ -14,11 +14,11 @@ import { frontmatterOfDoc } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
 import { readLedger, verdictOf } from './findings.mjs';
 import { decisionsOf, liveDecisions } from './decisions.mjs';
+import { isOpenDeferral } from './verify-gate.mjs';
+
+export { isOpenDeferral };
 
 export const PROBE_TIMEOUT_MS = 30000;
-
-/** A deferral entry is open while its cleared-by names nothing (absent, null or blank). */
-export const isOpenDeferral = (d) => Boolean(d && typeof d === 'object' && String(d['cleared-by'] ?? '').trim() === '');
 
 /** The open deferrals of a workflow (cleared-by is empty). */
 export function openDeferrals(slugDir) {

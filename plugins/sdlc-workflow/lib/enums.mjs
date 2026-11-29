@@ -1,9 +1,10 @@
 // The values that the records, the commands and the drivers share. Each module imports them
 // from here. The schema (schemas/frontmatter.schema.json) holds the same enums, and
-// `npm run lint:drift` checks that they are equal; the drivers are Workflow scripts that cannot
-// import, so they keep copies that lint:drift compares too.
+// `npm run lint:drift` checks that they are equal. The build of the yolo driver
+// (scripts/build-drivers.mjs) inlines this module.
 //
-// No import here: records.mjs and derive.mjs read these on every write.
+// No import here, and nothing but declarations: records.mjs and derive.mjs read these on every
+// write, and the driver build refuses an impure module.
 
 /** The statuses of a slice in the roster (03-slice.md). */
 export const ROSTER_STATUSES = Object.freeze(['defined', 'in-progress', 'complete', 'deferred', 'skipped', 'dropped']);
@@ -35,3 +36,9 @@ export const DESIGN_UX_IMPACT = Object.freeze(new Set(['visual', 'flow', 'new-su
 
 /** The change modes (a fix, a hotfix or a refactor): one slice, and stage files with no slice suffix. */
 export const CHANGE_MODES = Object.freeze(['fix', 'hotfix', 'refactor']);
+
+/** The verdicts of a review that let a workflow ship. */
+export const REVIEW_CLEAN_VERDICTS = Object.freeze(['ship', 'ship-with-caveats']);
+
+/** A slice whose implement failed this many times since the last retry is a split question. */
+export const SPLIT_AFTER_STOPS = 2;

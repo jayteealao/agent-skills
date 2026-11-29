@@ -3,7 +3,7 @@
 // file convention, branch posture, and the per-slice resume point (which stages
 // are already terminal-clean on disk, so a killed run resumes for free).
 // ---------------------------------------------------------------------------
-async function orient() {
+export async function orient() {
   const res = await spawnAgent(
     `You are the ORIENT step of an autonomous SDLC driver. READ-ONLY — do not write, edit, commit, or switch ` +
     `anything; just report. The project root is ${projectRoot} (absolute) — resolve every path under it and run ` +
@@ -30,8 +30,7 @@ async function orient() {
     `branch, and base-branch. ALSO parse the \`runtime-evidence-deferrals\` list (if present): capture every entry ` +
     `whose \`cleared-by\` is null/absent (STILL OPEN) into priorDeferrals as ` +
     `{ slice, reason (verbatim), deferredAt (= deferred-at), clearedBy (= cleared-by, null if open), repeatOf ` +
-    `(= repeat-of, omit if absent), authorized (true iff the entry carries ship-override-authorization — the PO ` +
-    `risk-acceptance stamp; omit otherwise), ac (the acceptance criterion the entry names, when its reason names ` +
+    `(= repeat-of, omit if absent), ac (the acceptance criterion the entry names, when its reason names ` +
     `one), wallOwnership (= wall-ownership), clearingEvent (= clearing-event), clearingProbe (= clearing-probe) }. ` +
     `Omit already-cleared entries. Empty/absent list → priorDeferrals: [].\n` +
     `   ALSO parse the \`charter\` list (if present) into charter as { id, commitment (verbatim), status }. ` +
@@ -104,10 +103,8 @@ async function orient() {
     `AND are terminal-clean, marking each 'done' | 'todo':\n` +
     `   - plan: artifact present AND frontmatter status: complete\n` +
     `   - implement: artifact present AND status: complete\n` +
-    `   - verify: artifact present AND convergence ∈ {not-needed, converged} AND (result: pass, OR result: partial ` +
-    `where EVERY open runtime-evidence-deferral for this slice in priorDeferrals has authorized=true — a ` +
-    `PO-authorized deferral is settled and needs no re-verify; a partial with any open UN-authorized deferral stays ` +
-    `'todo' so the next verify re-challenges the wall)\n` +
+    `   - verify: artifact present AND convergence ∈ {not-needed, converged} AND result: pass (a partial with an ` +
+    `open runtime-evidence deferral stays 'todo' so the next verify re-challenges the wall)\n` +
     `     ALSO 'done', whatever its convergence: artifact present AND accepted-items is not empty AND result is not ` +
     `blocked-runtime-evidence-missing AND every failing or residual item that the artifact names is in ` +
     `accepted-items. A decision accepted those items and the verify gate cleared the slice on them; a new verify ` +
@@ -124,7 +121,7 @@ async function orient() {
     `   - 'new-work' — any of plan/implement/review is 'todo', OR verify is 'todo' because it was never run, ` +
     `is not converged, or has a SUBSTANTIVE residual (an AC failing for a code reason). This is real work.\n` +
     `   - 'deferral-rechallenge' — every stage is otherwise terminal-clean and the ONLY reason verify is 'todo' ` +
-    `is that its result: partial carries an open UN-authorized runtime-evidence deferral. This is bookkeeping: ` +
+    `is that its result: partial carries an open runtime-evidence deferral. This is bookkeeping: ` +
     `the code is built and reviewed; what is missing is fresh proof about an environment wall.\n` +
     `   - 'none' — every stage is 'done' or 'n-a'.\n` +
     `6c. Copy issueRecords from the status output as it is ([] when it has none). Set slugReview: 'done' when the ` +
@@ -168,7 +165,7 @@ async function orient() {
 // when no base-branch is recorded). Never stash or force — a switch/create that git
 // refuses because it would clobber uncommitted work HARD-STOPs (ok:false), exactly
 // as the manual flow refuses. Read-only otherwise: no commits, no other writes.
-async function ensureBranch(idx) {
+export async function ensureBranch(idx) {
   const target = idx.branch.target
   const base = idx.branch.base || ''
   const createCmd = base
@@ -221,7 +218,7 @@ async function ensureBranch(idx) {
 // yolo inherits every future improvement to plan/implement/verify/review for
 // free, with zero duplicated stage logic.
 // ---------------------------------------------------------------------------
-async function runStage(stage, sliceArg, idx, extra = {}) {
+export async function runStage(stage, sliceArg, idx, extra = {}) {
   const sliceClause = sliceArg ? `, slice '${sliceArg}'` : ''
   const roundClause = clauseIn('round', stage) && extra.round > 1
     ? ` This is autonomous verify ROUND ${extra.round} of 2: a prior round already ran one fix pass; ` +
@@ -442,7 +439,7 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
   )
 }
 
-async function writeBackSliceStatus(sliceArg, idx, stagesRun) {
+export async function writeBackSliceStatus(sliceArg, idx, stagesRun) {
   return await spawnAgent(
     `SLICE-COMPLETE BOOKKEEPING for slug '${slug}', slice '${sliceArg}'. The autonomous driver just drove this ` +
     `slice through ${stagesRun.join(' → ')} and every gate cleared. Mirror the recorded outcome into the control ` +
@@ -483,6 +480,81 @@ async function writeBackSliceStatus(sliceArg, idx, stagesRun) {
 }
 
 // One implement agent for the whole slice. A re-run resumes after the last committed step.
-async function implementSlice(sliceArg, idx, entry, answered, selfVerify = false, more = {}) {
+export async function implementSlice(sliceArg, idx, entry, answered, selfVerify = false, more = {}) {
   return await runStage('implement', sliceArg, idx, { stopCheck: true, answered, selfVerify, ...more })
+}
+
+export async function planFreshness(sliceArg, since = null) {
+  const r = await spawnAgent(
+    `PLAN FRESHNESS CHECK for slice '${sliceArg}' of slug '${slug}'. READ-ONLY — write, edit and commit nothing. ` +
+    `The project root ${projectRoot} is ABSOLUTE; run git as \`${GIT} …\`.\n\n${EOB}\n\n` +
+    (since ? `0. Run ${wf(`${WF_CMD} slice-files "${projectRoot}" ${slug} ${sliceArg} ${since} --json`)}. Slice '${since}' was built after ` +
+      `this plan was written. When the output has "known": true and an empty "shared" list, the two slices change no ` +
+      `common file: return stale: [] at once, and skip the steps below.\n` : '') +
+    `1. Read the plan IN FULL with \`${REC('get', `04-plan-${sliceArg}.md`)}\`. Its frontmatter carries ` +
+    `\`files:\` and \`edges:\`.\n` +
+    `2. Find the commits since the plan was last written: \`${GIT} log --oneline <the last commit ` +
+    `that changed ${WF_DIR}/slice-${sliceArg}.yaml>..HEAD\`, or the last 20 commits ` +
+    `when that file is not committed.\n` +
+    `3. Read the files and interfaces that the plan names, as they are at HEAD.\n` +
+    `4. The plan is stale only when the code at HEAD contradicts it, so an implement would follow wrong steps: ` +
+    `a file it edits moved or changed shape, an interface it calls changed, or work it plans already exists. ` +
+    `New code that the plan does not touch does not make it stale. Return stale: [{ slice: '${sliceArg}', ` +
+    `reason }] when it is stale, and stale: [] when it still fits.` + steer('context') +
+    heartbeatClause(`plan-check:${sliceArg}`, 'Drive', 'plan-check', sliceArg),
+    { schema: PLAN_CHECK_RESULT, label: `plan-check:${sliceArg}`, phase: 'Drive', ...SONNET }
+  )
+  const s = ((r && r.stale) || []).find(x => x && x.slice === sliceArg)
+  return s ? { fresh: false, reason: s.reason || 'the code changed under the plan' } : { fresh: true }
+}
+
+// rosterNow() — the roster as it is now, between two slices. A person or a campaign can
+// change the order (campaign slice-order), retire a slice, or add one while a slice runs, and
+// orient read the roster only once, at the start. This script reads no file itself, so a
+// small agent runs the status command, and rewalk() takes the order from its answer. The same
+// agent reads the open issues of the talk, for the placement of issues (issueBoundary).
+export async function rosterNow(afterSlice) {
+  return await spawnAgent(
+    `ROSTER RE-READ for slug '${slug}', after slice '${afterSlice}'. READ-ONLY — write, edit and commit nothing.\n\n` +
+    `1. Run ${wf(`${WF_CMD} status "${projectRoot}" ${slug} --full --json`)} once. Return its slices[] in the order of the ` +
+    `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt } with the values ` +
+    `copied as they are. Do not reorder, add or leave out an entry. When the command fails, return { slices: [] }.\n` +
+    `2. Run ${wf(`${WF_CMD} talk read "${projectRoot}" ${slug} --as driver --issues --open --json`)} once. Return its ` +
+    `issues[] as issues, each as { id, by, text, refs, placed, refused } copied as they are ([] when it fails).\n` +
+    `Read no other file.` +
+    heartbeatClause(`roster:${afterSlice}`, 'Drive', 'roster', afterSlice),
+    { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...SONNET }
+  )
+}
+
+// `fresh` names the deferrals that a verify of this run recorded with no probe receipt; without
+// it, the probe re-challenges the open deferrals of earlier runs.
+export async function driveWallProbe(sliceArg, idx, fresh = null) {
+  const open = Array.isArray(fresh) && fresh.length
+    ? fresh.map(d => ({ slice: sliceArg, ac: d.ac, reason: d.reason }))
+    : (idx.priorDeferrals || []).filter(d => d && d.slice === sliceArg)
+  const lines = open.map(d => `    • ${d.ac ? `${d.ac} — ` : ''}${d.reason || '(no reason recorded)'}` +
+    `${d.clearingEvent ? ` [clearing event: ${d.clearingEvent}]` : ''}` +
+    `${d.clearingProbe ? ` [clearing probe: ${d.clearingProbe}]` : ''}`).join('\n')
+  return await spawnAgent(
+    `WALL RE-CHALLENGE for slug '${slug}', slice '${sliceArg}'. This slice is already built, verified, and (where ` +
+    `applicable) reviewed — its ONLY residue is open runtime-evidence deferral(s). Your job is NOT to re-verify ` +
+    `the slice. It is to answer one question per wall: **does this wall still stand?**\n\n` +
+    `${EOB}\n\n` +
+    `Open deferrals recorded for this slice in the index (00-index.md):\n${lines || '    (none)'}\n\n` +
+    `1. Run ${wf(`${WF_CMD} defer check "${projectRoot}" ${slug} --next ${sliceArg} --json`)} once. It runs the ` +
+    `recorded clearing-probe of each open deferral in code; exit 1 only means that a deferral is needed now. For ` +
+    `each entry of this slice: 'unchanged' → stands: true, with the probe and its output tail as the receipt, ` +
+    `and do not probe it again; 'changed' → stands: false.\n` +
+    `2. Only for an entry with state 'no-probe': run the capability probe named in its defer-reason once, and ` +
+    `record the literal command plus a one-line output tail. Report stands: true when the wall is still there, ` +
+    `stands: false when it has fallen.\n` +
+    `Read-only: run the commands, write NOTHING — no artifacts, no index edits, no commits.` + steer('context') + `\n\n` +
+    `Set escalateReason ONLY if you find something that genuinely warrants re-running the whole verify stage — ` +
+    `the artifacts contradict the index, or a wall fell and its acceptance criterion now needs real evidence ` +
+    `collected. Name it in one line; the driver records your reason as a decision so a later audit can see why ` +
+    `the run chose bookkeeping over new work. If every wall still stands, leave escalateReason empty.` +
+    WORK_RULES + talkClause('wall-probe', sliceArg) + heartbeatClause(`wall-probe:${sliceArg}`, 'Drive', 'wall-probe', sliceArg),
+    { schema: WALL_PROBE_RESULT, label: `wall-probe:${sliceArg}`, phase: 'Drive', ...SONNET }
+  )
 }

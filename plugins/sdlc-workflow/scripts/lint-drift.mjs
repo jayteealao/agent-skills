@@ -27,8 +27,8 @@
 //             (decisions.yaml, findings.yaml, talk.jsonl, ...) whole; it names the wf read
 //   drivers   each driver script that is built from modules (scripts/build-drivers.mjs) is the
 //             build of its modules, and the build has no impure import
-//   copies    each function and constant that a driver (a Workflow script, which cannot import)
-//             copies from lib/ has the same body or value as the lib export
+//   copies    each function and constant that a driver that is not built from modules copies
+//             from lib/ has the same body or value as the lib export
 //   load      the words that each /wf call loads stay within scripts/load-budget.json
 //             (scripts/lint-load.mjs measures them)
 //   holds     every `decide hold` command that a card, a driver or a script writes names the class
@@ -661,22 +661,15 @@ export function lintWholeReads(root = PLUGIN_ROOT) {
 // ---------------------------------------------------------------- copies
 
 /**
- * The drivers are Workflow scripts and cannot import, so they keep copies of lib functions and
- * constants. Each entry names the lib module, the driver, the functions whose bodies must be the
- * same text, the constants whose values must be equal (an export name, or a function of the
- * module that gives the value), the one-line arrows (`const f = (x) => ...`) whose text must
- * be the same, and the lists that the driver spells out inline (`['a', 'b'].includes(x)`), so that
- * a function that a test runs alone needs no constant around it.
+ * A driver that is not built from modules (scripts/build-drivers.mjs) cannot import, so it keeps
+ * copies of lib functions and constants. Each entry names the lib module, the driver, the
+ * functions whose bodies must be the same text, the constants whose values must be equal (an
+ * export name, or a function of the module that gives the value), the one-line arrows
+ * (`const f = (x) => ...`) whose text must be the same, and the lists that the driver spells out
+ * inline (`['a', 'b'].includes(x)`). The yolo driver imports lib instead: its build inlines the modules.
  */
-const YOLO = 'skills/wf/workflows/yolo.js';
 export const DRIVER_COPY_TABLE = [
-  { lib: 'lib/verify-gate.mjs', driver: YOLO, functions: 'DRIVER_COPIES' },
-  { lib: 'lib/steps.mjs', driver: YOLO, constants: { SPLIT_AFTER_STOPS: 'SPLIT_AFTER_STOPS' } },
-  { lib: 'lib/lifecycle-done.mjs', driver: YOLO, spelled: ['REVIEW_CLEAN_VERDICTS'] },
-  { lib: 'lib/enums.mjs', driver: YOLO, spelled: ['SLICE_DONE'] },
-  { lib: 'lib/issue-place.mjs', driver: YOLO, arrows: ['issueKeyOf', 'issueRecordOf'] },
-  { lib: 'lib/skill-dir.mjs', driver: YOLO, constants: { ENV_RULES: 'ENV_RULES' } },
-  { lib: 'lib/skill-dir.mjs', driver: 'skills/wf/workflows/optimize.js', constants: { ENV_RULES: 'ENV_RULES' } },
+  { lib: 'lib/env-rules.mjs', driver: 'skills/wf/workflows/optimize.js', constants: { ENV_RULES: 'ENV_RULES' } },
   {
     lib: 'lib/optimize.mjs', driver: 'skills/wf/workflows/optimize.js',
     constants: {

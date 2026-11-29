@@ -3,16 +3,13 @@
 // the next stage reads it, does no work, and returns status 'stopped'; the driver
 // ends cleanly with stoppedAt 'stop-request' and the resume command as its route.
 //
-// yolo.js is a Workflow script, not a module, so the functions are extracted by
-// brace-matching (as yolo-gates.test.mjs does) and run against stub agents.
+// The functions come from the modules of the driver and run against stub agents.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { extractFn as extractFrom } from '../../helpers/extract-fn.mjs';
-import { driverSource } from '../../helpers/driver-source.mjs';
+import { scope } from '../../helpers/yolo-scope.mjs';
 
-const src = driverSource('yolo.js');
-const extractFn = (name) => extractFrom(src, name);
+const wf = (cli) => `\`${cli}\``;
 
 // driveChain with every dispatch stubbed: `answers` maps a stage to the result its
 // agent returns. The stubs record each dispatch and the extra options it carried.
@@ -22,37 +19,18 @@ function chainHarness(answers, answered = []) {
   const calls = [];
   const logs = [];
   const writeBacks = [];
-  const build = new Function('stubs', `
-    const { runStage, driveVerify, driveReview, driveWallProbe, classifyDecisions, writeBackSliceStatus, log, slug, ANSWERED } = stubs
-    const projectRoot = '/r'
-    const WF_CMD = 'node "/p/scripts/wf.mjs"'
-    // No implement ran before this chain, so it runs no plan check.
-    let codeMoved = 0
-    // No earlier run built a slice.
-    const PRIOR_BUILD = null
-    const planOlderThanBuild = () => false
-    const planFreshness = async () => ({ fresh: true })
-    // The split threshold that driveChain reads.
-    const SPLIT_AFTER_STOPS = 2
-    const MAX_ROUTE_BACKS = 2
-    const CHAIN_ORDER = ['plan', 'implement', 'verify', 'review']
-    // Implement runs through implementSlice, which dispatches runStage with the stop check.
-    const SELF_VERIFY_SIZES = ['xs', 's']
-    const CARRIED_BRANCHES = new Map()
-    const implementSlice = (slice, idx, entry, answered, selfVerify) => runStage('implement', slice, idx, { stopCheck: true, answered, selfVerify })
-    ${extractFn('verifyClean')}
-    ${extractFn('evaluateGate')}
-    ${extractFn('sliceOf')}
-    ${extractFn('questionsOf')}
-    ${extractFn('questionsText')}
-    ${extractFn('stopOut')}
-    ${extractFn('settle')}
-    ${extractFn('questionStop')}
-    ${extractFn('answeredFor')}
-    ${extractFn('fixRoundLeft')}
-    ${extractFn('driveChain')}
-    return driveChain
-  `);
+  // No implement ran before this chain and no earlier run built a slice, so it runs no plan check.
+  const build = (stubs) => {
+    const values = {
+      projectRoot: '/r', WF_CMD: 'node "/p/scripts/wf.mjs"', wf, codeMoved: 0, PRIOR_BUILD: null, CARRIED_BRANCHES: new Map(), WF_BUGS: [],
+      planOlderThanBuild: () => false, planFreshness: async () => ({ fresh: true }),
+      // Implement runs through implementSlice, which dispatches runStage with the stop check.
+      implementSlice: (slice, idx, entry, answered, selfVerify) => stubs.runStage('implement', slice, idx, { stopCheck: true, answered, selfVerify }),
+      ...stubs,
+    };
+    const { driveChain } = scope(values);
+    return (...a) => { scope(values); return driveChain(...a); };
+  };
   const count = {};
   const answer = (stage) => {
     count[stage] = (count[stage] || 0) + 1;
@@ -99,7 +77,7 @@ test('plan and implement dispatch with the stop check; a chain with no request r
 });
 
 test('the stop check carries the stop-check command it is given', () => {
-  const clause = new Function(`${extractFn('stopCheckClause')}; return stopCheckClause`)()('node "/p/scripts/yolo-watch.mjs" stop-check "/r" s');
+  const clause = scope().stopCheckClause('node "/p/scripts/yolo-watch.mjs" stop-check "/r" s');
   assert.ok(clause.includes('node "/p/scripts/yolo-watch.mjs" stop-check "/r" s'));
 });
 
@@ -181,20 +159,11 @@ test('a route back without an answer is ignored, and a route back that repeats s
 // in order.
 function slugWideHarness(reviews, { opt = {}, answered = [] } = {}) {
   const calls = { review: [], stage: [], chain: [], classify: [] };
-  const build = new Function('stubs', `
-    const { driveReview, runStage, driveChain, classifyDecisions, log, slug, ANSWERED, OPT } = stubs
-    ${extractFn('verifyClean')}
-    ${extractFn('evaluateGate')}
-    ${extractFn('sliceOf')}
-    ${extractFn('questionsOf')}
-    ${extractFn('questionsText')}
-    ${extractFn('stopOut')}
-    ${extractFn('settle')}
-    ${extractFn('questionStop')}
-    ${extractFn('answeredFor')}
-    ${extractFn('slugWideReview')}
-    return slugWideReview
-  `);
+  const build = (stubs) => {
+    const values = { wf, codeMoved: 0, ...stubs };
+    const { slugWideReview } = scope(values);
+    return (...a) => { scope(values); return slugWideReview(...a); };
+  };
   let n = 0;
   const next = () => { const r = reviews[n]; n += 1; return r === undefined ? CLEAN_REVIEW : r; };
   const fn = build({
@@ -240,16 +209,7 @@ test('with findings from the walk, the review fixes the ledger and runs no scan'
 });
 
 test('an answered verify carries the small-change clause; the review and implement do not', () => {
-  const build = new Function(`
-    const referenceRoot = '/plugin/skills/wf/reference'
-    const WF_CMD = 'node "/p/scripts/wf.mjs"'
-    const projectRoot = '/repo'
-    const slug = 'demo'
-    ${extractFn('sliceOf')}
-    ${extractFn('smallChangeClause')}
-    ${extractFn('answeredClause')}
-    return { answeredClause, smallChangeClause }
-  `);
+  const build = () => scope({ referenceRoot: '/plugin/skills/wf/reference', WF_CMD: 'node "/p/scripts/wf.mjs"', projectRoot: '/repo', slug: 'demo', wf });
   const { answeredClause, smallChangeClause } = build();
   const a = { key: 'verify:auth', question: 'Rename the button?', answer: 'Cancel sign-in', by: 'person' };
   assert.ok(answeredClause(a, 'verify', 'auth').includes(smallChangeClause('verify')));
@@ -262,29 +222,15 @@ test('an answered verify carries the small-change clause; the review and impleme
 // 'found' the findings of each scout.
 function reviewHarness(selection, found = [], opt = {}) {
   const calls = { agents: [], stages: [], classified: [], batches: [] };
-  const build = new Function('stubs', `
-    const { agent, parallel, runStage, classifyDecisions, log, OPT } = stubs
-    const spawnAgent = agent
-    const slug = 'demo'
-    const projectRoot = '/repo'
-    const GIT = 'git -C "/repo"'
-    const referenceRoot = '/plugin/skills/wf/reference'
-    const EOB = 'EOB'
-    const SONNET = {}
-    const RUBRIC_SELECTION = {}
-    const FINDINGS_SCHEMA = {}
-    const REFUTE_GROUP = {}
-    const REFUTE_GROUP_SIZE = 4
-    const phase = () => {}
-    const heartbeatClause = () => ''
-    const steer = () => ''
-    const stopCheck = () => ''
-    const REC = (verb) => 'wf record ' + verb
-    ${extractFn('repoPath')}
-    ${extractFn('refuteGroups')}
-    ${extractFn('driveReview')}
-    return driveReview
-  `);
+  const build = (stubs) => {
+    const values = {
+      spawnAgent: stubs.agent, slug: 'demo', projectRoot: '/repo', GIT: 'git -C "/repo"', referenceRoot: '/plugin/skills/wf/reference',
+      EOB: 'EOB', SONNET: {}, RUBRIC_SELECTION: {}, FINDINGS_SCHEMA: {}, REFUTE_GROUP: {}, phase: () => {}, heartbeatClause: () => '',
+      steer: () => '', stopCheck: () => '', REC: (verb) => 'wf record ' + verb, wf, ...stubs,
+    };
+    const { driveReview } = scope(values);
+    return (...a) => { scope(values); return driveReview(...a); };
+  };
   const fn = build({
     log: () => {},
     OPT: opt,
@@ -323,8 +269,7 @@ test('the steering scout starts in the same batch as the rubric scouts', async (
 });
 
 test('refuteGroups chunks the findings of each rubric by REFUTE_GROUP_SIZE', () => {
-  const refuteGroups = new Function(`const REFUTE_GROUP_SIZE = 4
-    ${extractFn('refuteGroups')}; return refuteGroups`)();
+  const { refuteGroups } = scope();
   const f = (rubric, n) => Array.from({ length: n }, (_, i) => ({ id: `${rubric}${i}`, rubric }));
   const groups = refuteGroups([...f('a', 9), ...f('b', 2), { id: 'x' }]);
   assert.deepEqual(groups.map((g) => g.map((x) => x.id)), [

@@ -1,6 +1,8 @@
+import { isRuntimeEvidenceClass } from '../../../../lib/verify-gate.mjs'
+
 // The step record of implement, through `wf.mjs step` (implement/_steps.md). The agent also
 // returns HEAD before and after its work, so the driver sees a route back that made no commit.
-function implementStepsClause(slice, retry) {
+export function implementStepsClause(slice, retry) {
   const step = (rest) => `${wf(`${WF_CMD} step ${rest}`)}`
   return `\n\nHEAD. Before any other work, run \`${GIT} rev-parse HEAD\` and return the commit id ` +
     `that it prints as headStart. Immediately before you return, run it again and return that commit id as headEnd.` +
@@ -39,7 +41,7 @@ function implementStepsClause(slice, retry) {
 // Bookkeeping agents (branch, write-back, index write-back, run end) get no
 // clause: they change no code and judge nothing a steering entry governs.
 // ---------------------------------------------------------------------------
-function steeringClause(role, slice = null) {
+export function steeringClause(role, slice = null) {
   const head = `\n\nSTANDING STEERING. The user keeps standing instructions for this workflow in its decision ` +
     `store, and standing rules for the project. Run \`${steerCmdOf(slice)}\` NOW and read every line it prints: ` +
     `do not send it to a file and search the file. Never use a copy in a prompt or from an earlier run: the user can add an ` +
@@ -102,7 +104,7 @@ function steeringClause(role, slice = null) {
 // verify of the last slice, the implement of this one) read the notes again before each step,
 // so a note is also how one tells the other what it changed.
 // ---------------------------------------------------------------------------
-function handoffClause(stage, slice) {
+export function handoffClause(stage, slice) {
   if (!slice || slice === 'slug-wide') return ''
   const add = `${WF_CMD} decide add "${projectRoot}" ${slug}`
   return `\n\nHAND-OFFS. ` +
@@ -123,7 +125,7 @@ function handoffClause(stage, slice) {
 }
 
 // talkClause() — the talk of the run: how a stage agent reads, posts and waits. Every slice stage gets it.
-function talkClause(stage, slice) {
+export function talkClause(stage, slice) {
   // A stage with no slice (the slug-wide review) has a name too: a post to all, or one of the session, reaches it.
   const me = `${stage}:${slice && slice !== 'slug-wide' ? slice : 'slug-wide'}`
   const talk = `${WF_CMD} talk`
@@ -154,7 +156,7 @@ function talkClause(stage, slice) {
 // verify and review runs, procedure files in 3–58%. Nothing in the run noticed. The
 // stage reference's `## Requires` table now names every input. No hook checks the
 // reads, so the prompt asks the agent to read the table before it writes.
-function requiresClause(refPath) {
+export function requiresClause(refPath) {
   return `\n\nREQUIRED READS. The \`## Requires\` table in ${refPath} is a CHECKLIST, defined by ` +
     `${referenceRoot}/_requires.md. Before you write the stage artifact, read every row whose When value applies ` +
     `to this run — each whole-file input from its first line to its last, each named section in full — yourself, ` +
@@ -168,13 +170,13 @@ function requiresClause(refPath) {
 
 // A dispatch prompt that carries the full text of a Requires input names it, so the
 // writer of the named output path counts it as read.
-function promptFedLine(inputs, outputPath) {
+export function promptFedLine(inputs, outputPath) {
   const list = (inputs || []).filter(Boolean)
   if (!list.length) return ''
   return `\n\nPrompt-fed inputs: ${list.join(', ')}\nOutput artifact: ${outputPath}`
 }
 
-function deadDriverClause(priorRun) {
+export function deadDriverClause(priorRun) {
   if (priorRun && priorRun.present === true && priorRun.clockUnknown === true && priorRun.presumedDead !== true) {
     return `\n\nLIVENESS UNKNOWN. A previous driver for this slug left a journal (last entry ${priorRun.lastEntryAt || 'at an unknown time'}), ` +
       `but orient returned no clock, so no one knows whether it is still running. Re-read each record you touch with ` +
@@ -196,7 +198,7 @@ function deadDriverClause(priorRun) {
 // that hold them; the stage reference still points to them for a person. requiresClause
 // restates _requires.md (all but its Modes table), steeringClause restates _decisions.md,
 // and the question contract below replaces every gate question (_gate-question.md).
-function preambleClause() {
+export function preambleClause() {
   return `- PREAMBLE GIVEN HERE: this prompt states the grounded-progress rule, the early-stop guard, the ` +
     `required-reads checklist, the steering contract and the question contract; you ask the person nothing ` +
     `yourself; and your return is the schema below, not a chat message. When the ` +
@@ -208,7 +210,7 @@ function preambleClause() {
 
 // An answered stage runs again with the answer. A verify can accept the slice on the answer;
 // a verify, review or implement whose answer needs a new plan or new code routes back.
-function answeredClause(a, stage, sliceArg = null) {
+export function answeredClause(a, stage, sliceArg = null) {
   if (!a) return ''
   const by = a.by || 'person'
   const quote = (s) => JSON.stringify(String(s || '').slice(0, 600))
@@ -253,7 +255,7 @@ function answeredClause(a, stage, sliceArg = null) {
 
 // An answered verify fixes a small change itself. Only a change that is not small routes back,
 // so a label or one screen row does not run plan, implement and verify again.
-function smallChangeClause(stage) {
+export function smallChangeClause(stage) {
   return ` First decide the size of the change that the answer asks for. The change is SMALL when all five ` +
     `criteria hold: (1) it changes only files that the slug's diff already changes, plus their tests; (2) it adds ` +
     `no schema change, no migration, no new dependency and no new module; (3) it changes no public contract: no ` +
@@ -269,12 +271,12 @@ function smallChangeClause(stage) {
 
 // A decided question: the Decisions of the brief list each live answer with its key, and say
 // when a question is answered.
-function sameQuestionClause() {
+export function sameQuestionClause() {
   return `Before you ask, run ${wf(`${WF_CMD} decide answered "${projectRoot}" ${slug} --key <key>`)}: a live answer settles it. `
 }
 
 // A failing item that a live decision already settles is accepted, in every mode.
-function settledItemsClause(sliceArg) {
+export function settledItemsClause(sliceArg) {
   const scope = sliceArg ? ` --slice ${sliceArg}` : ''
   return `\n\nSETTLED ITEMS. Before you fix or report a failing acceptance criterion or residual item, run ` +
     `${wf(`${WF_CMD} decide list "${projectRoot}" ${slug}${scope} --json`)}. When a live decision of the person, a ` +
@@ -287,7 +289,7 @@ function settledItemsClause(sliceArg) {
 
 // Delegate mode, last verify round: a failing item is accepted and goes to the review as a finding.
 // `when` names that round: a verify agent's second round, or the self verify of an implement agent.
-function delegateAcceptClause(sliceArg, when = 'this is the last verify round of a delegate run', reviewScope = null) {
+export function delegateAcceptClause(sliceArg, when = 'this is the last verify round of a delegate run', reviewScope = null) {
   const s = sliceArg || slug
   const sliceOpt = sliceArg ? ` --slice ${sliceArg}` : ''
   // A slug-wide review reads the findings of the whole workflow: the residual goes there with no slice.
@@ -304,7 +306,7 @@ function delegateAcceptClause(sliceArg, when = 'this is the last verify round of
 }
 
 // Delegate mode: the person delegated the intent-bearing decisions of this run.
-function delegateClause(stage) {
+export function delegateClause(stage) {
   return `\n\nDELEGATE MODE. The person delegated the intent-bearing decisions of this run. ` +
     sameQuestionClause() +
     `Otherwise settle it by the option you would recommend, record it with ${wf(`${WF_CMD} decide add "${projectRoot}" ${slug} --kind answer --by delegate --key <key> --question "<the question>" --answer "<your choice>" --stage <stage>`)}, and continue. When your own slice moves a measured product behaviour ` +
@@ -324,7 +326,11 @@ function delegateClause(stage) {
     `kept: hold it and wait as (1) says.`
 }
 
-function heartbeatClause(label, phaseName, stageName, sliceArg) {
+// The journal line of an agent, as the `line` command of yolo-watch with the fields as flags.
+export const lineFlags = (o) => Object.entries(o).map(([k, v]) => `--${k} "${String(v).replace(/"/g, '')}"`).join(' ')
+export const lineCmd = (o) => `node "${WATCH}" line "${projectRoot}" ${slug} ${lineFlags(o)}`
+
+export function heartbeatClause(label, phaseName, stageName, sliceArg) {
   const seq = ++AGENT_SEQ
   const start = { run: RUN_ID, seq, event: 'agent-start', agent: label, phase: phaseName, ...(stageName ? { stage: stageName } : {}), ...(sliceArg ? { slice: sliceArg } : {}) }
   return `\n\nDRIVER HEARTBEAT (do this FIRST and LAST). A background driver that dies leaves no ` +
@@ -341,7 +347,7 @@ function heartbeatClause(label, phaseName, stageName, sliceArg) {
 // is not gated by a name of this table goes to every stage. The plan runs no build or test (no suite of the test
 // profile is a plan suite) and writes no outside text, so it gets neither the output, the
 // resource nor the boundary rules.
-function clauseStages() {
+export function clauseStages() {
   return {
     boundary: ['implement', 'verify', 'review'],
     output: ['implement', 'verify', 'review'],
@@ -353,20 +359,20 @@ function clauseStages() {
     scope: ['review'], scan: ['review'],
   }
 }
-function clauseIn(name, stage) {
+export function clauseIn(name, stage) {
   const stages = clauseStages()[name]
   if (!stages) throw new Error(`clauseIn: no clause named '${name}'`)
   return stages.includes(stage)
 }
 
 // The rules of work of one stage, in the order of WORK_RULES.
-function workRulesFor(stage) {
+export function workRulesFor(stage) {
   return CONTEXT_RULE + (clauseIn('output', stage) ? OUTPUT_RULE : '') + LONG_RULE +
     (clauseIn('resources', stage) ? RESOURCE_RULE : '') + JOBS_RULE
 }
 
 // The terminal fields that one stage returns.
-function terminalFieldsOf(stage) {
+export function terminalFieldsOf(stage) {
   if (stage === 'verify') return `convergence + result + deferrals ([{ac, reason, probe}]; [] if none) + substantiveResidual + ` +
     `acceptedItems + failingItems (every item that still fails after the fix rounds, accepted or not; [] when none)`
   if (stage === 'review') return 'verdict + blockerCount (= metric-findings-blocker, OPEN) + couldNotFixBlockers'
@@ -375,7 +381,7 @@ function terminalFieldsOf(stage) {
 
 // The command reads the stop request and the journal, so the rule lives in code (yolo-watch stopCheck),
 // and the check finds the request wherever the records live.
-function stopCheckClause(cmd) {
+export function stopCheckClause(cmd) {
   return `\n\nSTOP-REQUEST CHECK (the FIRST thing you do, before the start heartbeat of this prompt). Run ` +
     `\`${cmd}\` now. It prints one JSON line. When it prints "stop": false, continue normally: write the start ` +
     `heartbeat next, and do not mention the check. When it prints "stop": true, stop: do no stage work, write no ` +
@@ -398,7 +404,7 @@ function stopCheckClause(cmd) {
 // that does not depend on it, and blocks in `decide wait` until the answer comes. Both modes use
 // it. In delegate mode it is for the questions that the person kept: a steer, a rule or a note
 // that says "ask me first" outranks the delegation, and a return of 'questions' would end the run.
-function holdAndWaitClause(stage) {
+export function holdAndWaitClause(stage) {
   return `Hold the question: run ${wf(`${WF_CMD} decide hold "${projectRoot}" ${slug} --key <key> --question "<the question>" --stage ${stage} --options "<a>|<b>" --recommended "<a>" --class intent`)}, with --slice <your slice> when you run on a slice. ` +
     `Give --class intent to a question of intent, and --class default:<key> to a question that a key of ` +
     `\`standing list\` covers. When the hold prints "settled ... by standing rule", the person chose that answer before: ` +
@@ -429,7 +435,7 @@ function holdAndWaitClause(stage) {
     `main session asks them, and the next run carries the answers.`
 }
 
-function questionContract(stage) {
+export function questionContract(stage) {
   return `\n\nQUESTION CONTRACT. Wherever the reference asks the user (AskUserQuestion) or pauses for a human, ` +
     `DO NOT ask. Settle an implementation-detail decision yourself by the card of your brief, and record it. ` +
     `An intent-bearing decision (per ${referenceRoot}/_decision-classes.md) is a question. ` +
@@ -471,13 +477,8 @@ function questionContract(stage) {
 // mocked 0-issues verify) is exactly what this stops. Empty list → '' (no clause).
 // The check is code: `wf.mjs defer check` runs each recorded clearing-probe, and an entry it
 // reports `unchanged` is not probed again (verify/_deferrals.md).
-function reChallengeClause(priorDeferrals, deferCmd) {
+export function reChallengeClause(priorDeferrals, deferCmd) {
   if (!Array.isArray(priorDeferrals) || !priorDeferrals.length) return ''
-  // A PO-authorized deferral (ship-override-authorization on the index entry) is a
-  // settled human decision — re-challenging it re-litigates what the PO already
-  // accepted and re-walls a run the PO explicitly unblocked (bot-backend 2026-07-12:
-  // accepted deferrals forced hand-crafted slice-mode workarounds). Exclude them.
-  priorDeferrals = priorDeferrals.filter(d => !(d && d.authorized === true))
   // A wall that the code owns is no runtime-evidence deferral: no probe of the environment clears it.
   priorDeferrals = priorDeferrals.filter(d => !d || isRuntimeEvidenceClass(d.classification || d.wallOwnership))
   if (!priorDeferrals.length) return ''
@@ -500,16 +501,16 @@ function reChallengeClause(priorDeferrals, deferCmd) {
 
 // An xs or s slice pays for no separate verify agent: its implement agent runs the verify
 // procedure in the same session. The slug-wide review, with its refuters, stays the independent check.
-const SELF_VERIFY_SIZES = ['xs', 's']
+export const SELF_VERIFY_SIZES = ['xs', 's']
 
 // The self verify ends with an agent-end line of stage verify, as a verify agent does: a stop
 // request "after verify" waits for that line.
-function selfVerifyEndClause(sliceArg) {
+export function selfVerifyEndClause(sliceArg) {
   return `\nWhen the self verify is done, before your own agent-end line, run: \`${lineCmd({ run: RUN_ID, event: 'agent-end', agent: `verify:${sliceArg}`, phase: 'Drive', stage: 'verify', slice: sliceArg })} ` +
     `--status <the status of the verify>\`.`
 }
 
-function selfVerifyClause(sliceArg, idx, deferCmd) {
+export function selfVerifyClause(sliceArg, idx, deferCmd) {
   return `\n\nSELF VERIFY (slice '${sliceArg}' is complexity xs or s, so no separate verify agent runs). After the ` +
     `test receipt, run the verify stage for slice '${sliceArg}' in this session: run ${wf(`${WF_CMD} brief "${projectRoot}" ${slug} verify ${sliceArg}`)}, then read ${referenceRoot}/verify.md IN FULL and follow it ` +
     `VERBATIM: the AC gate, the runtime checks with the evidence reuse of verify/_runtime-evidence.md, the deferral ` +
@@ -536,7 +537,7 @@ function selfVerifyClause(sliceArg, idx, deferCmd) {
 // The verify agent does the mirror as its last step. Verify is the
 // one writer of a roster `complete`, so the mirror is its own state, not another slice's.
 // This agent runs only as the fallback, when no verify agent of the chain confirmed it.
-function sliceStatusClause(sliceArg) {
+export function sliceStatusClause(sliceArg) {
   return `\n\nLAST STEP — SLICE STATUS MIRROR (only for slice '${sliceArg}'). After you write the verify artifact, ` +
     `take <status>: complete when it records \`result: pass\`; deferred when it records \`result: partial\` and its ` +
     `only residue is open runtime-evidence deferrals. Then, when the roster does not hold it already, set it with ` +

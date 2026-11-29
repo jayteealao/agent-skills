@@ -1,9 +1,9 @@
-const CHECKPOINT_EVERY = 3   // the default K
+export const CHECKPOINT_EVERY = 3   // the default K
 
 // charterCheckpoint() — every K slices, a cheap read-only subagent reads the charter
 // and the last K implement artifacts and asks "is the build still advancing each commitment?".
 // A `broken` verdict is a stop; at-risk is surfaced. Read-only — it never writes.
-async function charterCheckpoint(idx, throughSlice, { charterTouched = true } = {}) {
+export async function charterCheckpoint(idx, throughSlice, { charterTouched = true } = {}) {
   // The charter commitments are checked when a decision of the window touched them; otherwise the
   // check is the acceptance criteria of the slices that were built.
   const charterList = charterTouched ? (idx.charter || []).map(c => `${c.id}: ${c.commitment}`).join('\n    ') : ''
@@ -34,11 +34,11 @@ async function charterCheckpoint(idx, throughSlice, { charterTouched = true } = 
 // The last agent of every run that has a run id. It writes
 // the run-end line with the stop and its reason. The `end` command appends nothing when the run has a run-end line
 // already, so the main session's own `end` after the Workflow returns is harmless.
-function shellText(s) {
+export function shellText(s) {
   const t = String(s ?? '').replace(/\s+/g, ' ').replace(/[`$"\\]/g, "'").slice(0, 300)
   return '"' + t + '"'
 }
-async function runEnd(stoppedAt = null, reason = null, progress = null, bugs = []) {
+export async function runEnd(stoppedAt = null, reason = null, progress = null, bugs = []) {
   const endCmd = `node "${WATCH}" end "${projectRoot}" ${slug} --run ${shellText(RUN_ID)} --agent run-end` +
     `${stoppedAt ? ` --stopped-at ${shellText(stoppedAt)}` : ''}${reason ? ` --reason ${shellText(reason)}` : ''}`
   const p = progress || { status: stoppedAt ? 'stopped' : 'done' }

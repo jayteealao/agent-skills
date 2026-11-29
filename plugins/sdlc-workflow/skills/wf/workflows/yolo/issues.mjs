@@ -1,9 +1,7 @@
-// Copies of lib/issue-place.mjs: lint:drift compares them.
-const issueKeyOf = (talkId) => `t${String(talkId ?? '').replace(/\D/g, '')}`
-const issueRecordOf = (key) => `05i-issue-${key}.md`
+import { issueKeyOf, issueRecordOf } from '../../../../lib/issue-keys.mjs'
 
 // The investigation of one issue: a read-only agent that writes only the record 05i-issue-<key>.md.
-async function investigateIssue(issue, final) {
+export async function investigateIssue(issue, final) {
   const key = issueKeyOf(issue.id)
   const record = issueRecordOf(key)
   return await spawnAgent(
@@ -25,7 +23,7 @@ async function investigateIssue(issue, final) {
 }
 
 // One agent applies the placements of a boundary: `issue place --apply` for each issue.
-async function placeIssues(ids, { after, running = [], reviewOpen = false, final = [] } = {}) {
+export async function placeIssues(ids, { after, running = [], reviewOpen = false, final = [] } = {}) {
   const lines = ids.map(id => `- ${wf(`${WF_CMD} issue place "${projectRoot}" ${slug} ${id} --apply${running.length ? ` --running ${running.join(',')}` : ''}${reviewOpen ? ' --review-open' : ''}${final.includes(id) ? ' --final' : ''} --json`)}`).join('\n')
   return await spawnAgent(
     `ISSUE PLACEMENT for slug '${slug}', after slice '${after}'. Run each command below once, in this order, and change ` +
@@ -35,4 +33,67 @@ async function placeIssues(ids, { after, running = [], reviewOpen = false, final
     heartbeatClause(`place:${after}`, 'Drive', 'place', after),
     { schema: PLACED, label: `place:${after}`, phase: 'Drive', ...SONNET }
   )
+}
+
+// The investigations of the issues of one run (id → { done, final, issue, result, placedOnce }),
+// held to two caps: at most `maxParallel` at once, and `maxPerRun` in all (a second investigation,
+// for the facts that the first left out, counts too). `investigate(issue, final)` starts one
+// agent and returns its promise. `earlier` names the issue keys that an earlier run investigated:
+// their records are placed, not written again. `finished` holds the slices that ended in this run:
+// an issue delivered to one of their stages and not closed is placed again.
+export function issueInvestigations({ maxParallel, maxPerRun, investigate, log = () => {}, earlier = [], answered = [] }) {
+  const runs = new Map()
+  const finished = new Set()
+  const report = { investigated: [], placed: [], held: [], notStarted: [] }
+  let started = 0
+  const active = () => [...runs.values()].filter(r => !r.done).length
+  const canStart = () => started < maxPerRun && active() < maxParallel
+
+  function start(open) {
+    for (const i of open) {
+      if (runs.has(i.id) || i.placed) continue
+      // An earlier run investigated it: its record is placed, not written again.
+      if (earlier.includes(issueKeyOf(i.id))) {
+        runs.set(i.id, { done: true, final: false, issue: i, reused: true, result: { record: issueRecordOf(issueKeyOf(i.id)) } })
+        log(`issue ${i.id} has an investigation from an earlier run (${issueRecordOf(issueKeyOf(i.id))}) — placing it, not investigating it again`)
+        continue
+      }
+      if (started >= maxPerRun) {
+        if (!report.notStarted.includes(i.id)) { report.notStarted.push(i.id); log(`issue ${i.id} is not investigated in this run: ${maxPerRun} were (issues.maxPerRun); the next run takes it`) }
+        continue
+      }
+      if (active() >= maxParallel) break
+      startOne(i, false)
+    }
+  }
+  // Each run counts against issues.maxPerRun, the second run for the facts left out too.
+  function startOne(issue, final) {
+    started++
+    const run = { done: false, final, issue }
+    run.promise = investigate(issue, final).catch(() => null).then(r => { run.done = true; run.result = r; return r })
+    runs.set(issue.id, run)
+    log(`yolo → investigate issue ${issue.id} (from ${issue.by})${final ? ' again, for the facts that were left out' : ''}, alongside the next slice`)
+  }
+
+  // The issues to place now: each finished investigation, each refused delivery, each delivery
+  // to a stage that ended without it, and each issue held for the person (an answer may be in).
+  function toPlace(open) {
+    const ids = []
+    for (const i of open) {
+      const run = runs.get(i.id)
+      if (run && !run.done) continue
+      if (run && run.done && !run.placedOnce) { ids.push(i.id); continue }
+      if (!i.placed) continue
+      const text = String(i.placed.text || '')
+      const target = (text.match(/→ (\S+:\S+)/) || [])[1]
+      const ended = target && target !== 'review:slug-wide' && finished.has(target.split(':')[1])
+      // A held issue waits for its answer: it is placed again only when the person answered it.
+      const held = /held for the person/.test(text)
+      const isAnswered = held && answered.some(a => a && a.key === `issue-${issueKeyOf(i.id)}`)
+      if ((i.refused || []).length || ended || isAnswered) ids.push(i.id)
+    }
+    return ids
+  }
+
+  return { runs, finished, report, active, canStart, start, startOne, toPlace, started: () => started }
 }

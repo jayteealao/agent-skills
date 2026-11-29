@@ -8,10 +8,9 @@ let AGENT_SEQ = 0
 // yolo-watch, never as text it builds by hand. The command writes the line through
 // JSON.stringify and stamps `at`, so a Windows path always parses. The fields go as flags, not
 // as one JSON argument: Windows PowerShell 5.1 strips the inner double quotes of an argument.
+// The command (lineCmd of prompts.mjs) names the workflow, not a file, so the line reaches the
+// journal wherever the records live.
 const WATCH = `${SKILL_DIR}/scripts/yolo-watch.mjs`
-const lineFlags = (o) => Object.entries(o).map(([k, v]) => `--${k} "${String(v).replace(/"/g, '')}"`).join(' ')
-// The command names the workflow, not a file, so the line reaches the journal wherever the records live.
-const lineCmd = (o) => `node "${WATCH}" line "${projectRoot}" ${slug} ${lineFlags(o)}`
 // The agent-end line says why the agent stopped.
 const END_FLAGS = `--status <the status you return> --errors <the number of tool errors, rejected writes and schema ` +
   `retries you RECOVERED from, 0 if none>. When your status is not complete, add --reason "<one line: why you ` +

@@ -3,8 +3,8 @@
 // The unit review and the wave fidelity are the intent checks of their levels.
 // One refuter checks up to REFUTE_GROUP_SIZE findings of one rubric, so it pays its cold start
 // once for several findings.
-const REFUTE_GROUP_SIZE = 4
-function refuteGroups(raw) {
+export const REFUTE_GROUP_SIZE = 4
+export function refuteGroups(raw) {
   const byRubric = new Map()
   for (const f of raw) byRubric.set(f.rubric || '?', [...(byRubric.get(f.rubric || '?') || []), f])
   return [...byRubric.values()].flatMap(list => Array.from({ length: Math.ceil(list.length / REFUTE_GROUP_SIZE) },
@@ -12,7 +12,7 @@ function refuteGroups(raw) {
 }
 
 // A path of a finding or of the work packet: relative to the project root, with forward slashes.
-function repoPath(p) {
+export function repoPath(p) {
   const root = String(projectRoot).replace(/\\/g, '/').replace(/\/+$/, '')
   let s = String(p || '').trim().replace(/\\/g, '/')
   if (root && s.toLowerCase().startsWith(`${root.toLowerCase()}/`)) s = s.slice(root.length + 1)
@@ -29,7 +29,7 @@ function repoPath(p) {
 // ledger: the writer fixes them and nothing scans the work packet.
 // Every path gives the decisions of the review writer their classes here, so each walk that
 // runs a review (a slice chain, the slug-wide review, update-deps) classifies them the same way.
-async function driveReview(sliceArg, idx, extra = {}) {
+export async function driveReview(sliceArg, idx, extra = {}) {
   if (extra.ledgerOnly) {
     return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, ledgerOnly: true }), idx)
   }
@@ -146,34 +146,4 @@ async function driveReview(sliceArg, idx, extra = {}) {
     ...(extra.answered ? { answered: extra.answered } : {}),
   })
   return await classifyDecisions(res, idx)
-}
-
-// The slug-wide review, the run's target after every slice verified. The review runs once: it
-// fixes every finding itself, one step and one commit at a time, and stops. It asks nothing,
-// sends nothing back, and does not scan its own fix commits again; the person runs /wf review
-// again to review further. Returns the slug outcome.
-async function slugWideReview(idx, results) {
-  // A review of an earlier run cleared this code, and this run built nothing on it.
-  if (idx.slugReview === 'done' && codeMoved === 0) {
-    log(`review ${slug} (slug-wide) skipped — 07-review.md cleared this HEAD in an earlier run, and this run built nothing`)
-    return { ok: true, mode: 'slug', reviewScope: 'slug-wide', stopped: false, results, slugWide: { skipped: true }, route: `/wf ship ${slug}` }
-  }
-  log(`yolo → review ${slug} (slug-wide)`)
-  // The walk put the defects of a fidelity row or a try-out in the ledger: the review fixes
-  // them and does not scan the work packet again.
-  const dispatched = await driveReview(null, idx, OPT.reviewFindings === true
-    ? { ledgerOnly: true }
-    : { answered: answeredFor(ANSWERED, 'review', null) })
-  const out = (at, reason, extra = {}) => stopOut(at, reason, { mode: 'slug', reviewScope: 'slug-wide', results, ...extra })
-  // A null return = the review subagent was skipped or died on a transient error: a re-run retries it.
-  if (!dispatched) {
-    return out('review', 'the slug-wide review did not return (subagent skipped or hit a transient API error) — re-run to retry it; resume skips completed stages', { transient: true, route: `/wf yolo ${slug}` })
-  }
-  const { res: rev, stop } = await settle(dispatched, idx, null)
-  if (stop === 'stop-request') return out('stop-request', `${rev.stopReason || 'stop request'} — stopped before the slug-wide review`, { route: `/wf yolo ${slug}` })
-  if (stop === 'questions') return { mode: 'slug', reviewScope: 'slug-wide', ...questionStop(rev), results, slugWide: rev }
-  if (rev.status === 'hard-stop' || evaluateGate('review', rev) === 'hard-stop') {
-    return out('review', rev.hardStopReason || ((rev.terminal || {}).couldNotFixBlockers ? `the review could not fix ${rev.terminal.couldNotFixBlockers} BLOCKER finding(s)` : 'slug-wide review did not clear the gate'), { slugWide: rev, route: `address the review blockers, then re-run /wf yolo ${slug}` })
-  }
-  return { ok: true, mode: 'slug', reviewScope: 'slug-wide', stopped: false, results, slugWide: rev, route: `/wf ship ${slug}` }
 }

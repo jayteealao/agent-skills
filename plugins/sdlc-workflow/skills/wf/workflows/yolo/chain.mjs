@@ -1,58 +1,16 @@
+import { SPLIT_AFTER_STOPS } from '../../../../lib/enums.mjs'
+
 // Implement commits each plan step and records it with `wf.mjs step` in the slug's
 // steps.jsonl; a re-run resumes after the last committed step. One implement agent runs
 // the whole slice. A slice whose implement hard-stopped SPLIT_AFTER_STOPS times stops with
 // a split question.
-const SPLIT_AFTER_STOPS = 2
 // An answered stage can send the slice back to its plan or its implement at most this often in one run.
-const MAX_ROUTE_BACKS = 2
+export const MAX_ROUTE_BACKS = 2
 
 // The stages of a slice, in walk order. A route back runs its target and every later stage again.
-const CHAIN_ORDER = ['plan', 'implement', 'verify', 'review']
+export const CHAIN_ORDER = ['plan', 'implement', 'verify', 'review']
 
-async function planFreshness(sliceArg, since = null) {
-  const r = await spawnAgent(
-    `PLAN FRESHNESS CHECK for slice '${sliceArg}' of slug '${slug}'. READ-ONLY — write, edit and commit nothing. ` +
-    `The project root ${projectRoot} is ABSOLUTE; run git as \`${GIT} …\`.\n\n${EOB}\n\n` +
-    (since ? `0. Run ${wf(`${WF_CMD} slice-files "${projectRoot}" ${slug} ${sliceArg} ${since} --json`)}. Slice '${since}' was built after ` +
-      `this plan was written. When the output has "known": true and an empty "shared" list, the two slices change no ` +
-      `common file: return stale: [] at once, and skip the steps below.\n` : '') +
-    `1. Read the plan IN FULL with \`${REC('get', `04-plan-${sliceArg}.md`)}\`. Its frontmatter carries ` +
-    `\`files:\` and \`edges:\`.\n` +
-    `2. Find the commits since the plan was last written: \`${GIT} log --oneline <the last commit ` +
-    `that changed ${WF_DIR}/slice-${sliceArg}.yaml>..HEAD\`, or the last 20 commits ` +
-    `when that file is not committed.\n` +
-    `3. Read the files and interfaces that the plan names, as they are at HEAD.\n` +
-    `4. The plan is stale only when the code at HEAD contradicts it, so an implement would follow wrong steps: ` +
-    `a file it edits moved or changed shape, an interface it calls changed, or work it plans already exists. ` +
-    `New code that the plan does not touch does not make it stale. Return stale: [{ slice: '${sliceArg}', ` +
-    `reason }] when it is stale, and stale: [] when it still fits.` + steer('context') +
-    heartbeatClause(`plan-check:${sliceArg}`, 'Drive', 'plan-check', sliceArg),
-    { schema: PLAN_CHECK_RESULT, label: `plan-check:${sliceArg}`, phase: 'Drive', ...SONNET }
-  )
-  const s = ((r && r.stale) || []).find(x => x && x.slice === sliceArg)
-  return s ? { fresh: false, reason: s.reason || 'the code changed under the plan' } : { fresh: true }
-}
-
-// rosterNow() — the roster as it is now, between two slices. A person or a campaign can
-// change the order (campaign slice-order), retire a slice, or add one while a slice runs, and
-// orient read the roster only once, at the start. This script reads no file itself, so a
-// small agent runs the status command, and rewalk() takes the order from its answer. The same
-// agent reads the open issues of the talk, for the placement of issues (issueBoundary).
-async function rosterNow(afterSlice) {
-  return await spawnAgent(
-    `ROSTER RE-READ for slug '${slug}', after slice '${afterSlice}'. READ-ONLY — write, edit and commit nothing.\n\n` +
-    `1. Run ${wf(`${WF_CMD} status "${projectRoot}" ${slug} --full --json`)} once. Return its slices[] in the order of the ` +
-    `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt } with the values ` +
-    `copied as they are. Do not reorder, add or leave out an entry. When the command fails, return { slices: [] }.\n` +
-    `2. Run ${wf(`${WF_CMD} talk read "${projectRoot}" ${slug} --as driver --issues --open --json`)} once. Return its ` +
-    `issues[] as issues, each as { id, by, text, refs, placed, refused } copied as they are ([] when it fails).\n` +
-    `Read no other file.` +
-    heartbeatClause(`roster:${afterSlice}`, 'Drive', 'roster', afterSlice),
-    { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...SONNET }
-  )
-}
-
-async function driveChain(stages, sliceArg, idx, opts = {}) {
+export async function driveChain(stages, sliceArg, idx, opts = {}) {
   const entry = idx.slices.find(s => s.slice === sliceArg)
   const done = (entry && entry.stages) || {}
   const ran = []
@@ -142,7 +100,7 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
     if (opts.bounded === true && stage === 'verify' && !forced.has('verify')) {
       // Orient ran the clearing probe of every open deferral in code: when none of them cleared, no
       // wall can have fallen, and the probe agent would only say so again.
-      const openHere = (idx.priorDeferrals || []).filter(d => d && d.slice === sliceArg && !d.clearedBy && d.authorized !== true)
+      const openHere = (idx.priorDeferrals || []).filter(d => d && d.slice === sliceArg && !d.clearedBy)
       if (openHere.length && openHere.every(d => d.clearingProbeHit === false)) {
         log(`wall-probe:${sliceArg} skipped — the clearing probe of each of its ${openHere.length} open deferral(s) found no change`)
         ran.push({ stage: 'wall-probe', slice: sliceArg, status: 'complete', artifactPath: '', terminal: {}, walls: [],
@@ -307,4 +265,34 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
     else log(`slice '${sliceArg}' complete but the status write-back did not confirm${wb && wb.note ? `: ${wb.note}` : ''} — /wf ship will self-repair the index`)
   }
   return { stopped: false, slice: sliceArg, ran, headEnd: implHead }
+}
+
+// The slug-wide review, the run's target after every slice verified. The review runs once: it
+// fixes every finding itself, one step and one commit at a time, and stops. It asks nothing,
+// sends nothing back, and does not scan its own fix commits again; the person runs /wf review
+// again to review further. Returns the slug outcome.
+export async function slugWideReview(idx, results) {
+  // A review of an earlier run cleared this code, and this run built nothing on it.
+  if (idx.slugReview === 'done' && codeMoved === 0) {
+    log(`review ${slug} (slug-wide) skipped — 07-review.md cleared this HEAD in an earlier run, and this run built nothing`)
+    return { ok: true, mode: 'slug', reviewScope: 'slug-wide', stopped: false, results, slugWide: { skipped: true }, route: `/wf ship ${slug}` }
+  }
+  log(`yolo → review ${slug} (slug-wide)`)
+  // The walk put the defects of a fidelity row or a try-out in the ledger: the review fixes
+  // them and does not scan the work packet again.
+  const dispatched = await driveReview(null, idx, OPT.reviewFindings === true
+    ? { ledgerOnly: true }
+    : { answered: answeredFor(ANSWERED, 'review', null) })
+  const out = (at, reason, extra = {}) => stopOut(at, reason, { mode: 'slug', reviewScope: 'slug-wide', results, ...extra })
+  // A null return = the review subagent was skipped or died on a transient error: a re-run retries it.
+  if (!dispatched) {
+    return out('review', 'the slug-wide review did not return (subagent skipped or hit a transient API error) — re-run to retry it; resume skips completed stages', { transient: true, route: `/wf yolo ${slug}` })
+  }
+  const { res: rev, stop } = await settle(dispatched, idx, null)
+  if (stop === 'stop-request') return out('stop-request', `${rev.stopReason || 'stop request'} — stopped before the slug-wide review`, { route: `/wf yolo ${slug}` })
+  if (stop === 'questions') return { mode: 'slug', reviewScope: 'slug-wide', ...questionStop(rev), results, slugWide: rev }
+  if (rev.status === 'hard-stop' || evaluateGate('review', rev) === 'hard-stop') {
+    return out('review', rev.hardStopReason || ((rev.terminal || {}).couldNotFixBlockers ? `the review could not fix ${rev.terminal.couldNotFixBlockers} BLOCKER finding(s)` : 'slug-wide review did not clear the gate'), { slugWide: rev, route: `address the review blockers, then re-run /wf yolo ${slug}` })
+  }
+  return { ok: true, mode: 'slug', reviewScope: 'slug-wide', stopped: false, results, slugWide: rev, route: `/wf ship ${slug}` }
 }

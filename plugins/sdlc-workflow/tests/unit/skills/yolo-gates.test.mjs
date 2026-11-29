@@ -4,22 +4,14 @@
 // state), and collectDeferrals (gather the runtime-evidence deferrals /wf ship will block
 // on). A false "clean" here silently ships an unverified acceptance criterion.
 //
-// workflows/yolo.js is a Workflow SCRIPT, not an importable ES module — it has top-level
-// `return`/`await` and references injected globals (agent, log, phase, args). So we can't
-// import it. Instead we EXTRACT each named function's exact source text by brace-matching
-// and evaluate it in isolation. This tests the SHIPPED code (no drift-prone copy) while
-// touching none of the async orchestration around it.
+// The functions come from the modules of the driver (skills/wf/workflows/yolo/), with the run
+// state that the built script defines given as globals (tests/helpers/yolo-scope.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { extractFn } from '../../helpers/extract-fn.mjs';
-import { driverSource } from '../../helpers/driver-source.mjs';
+import { scope } from '../../helpers/yolo-scope.mjs';
 
-const yoloSrc = driverSource('yolo.js');
-
-// evaluateGate calls verifyClean, so build them together in one scope and hand them back.
-// probeGaps, reChallengeClause and deferralPressure are also pure top-level fns, so
-// they extract by the same brace-matching — testing the SHIPPED code with no drift-prone copy.
+const wf = (cli) => `\`${cli}\``;
 const {
   verifyClean, evaluateGate, collectDeferrals, probeGaps, reChallengeClause, deferralPressure,
   decisionDigest, acKey, notRuntimeAcs, runtimeDeferralCount,
@@ -27,30 +19,7 @@ const {
   classificationIndex, isRuntimeEvidenceClass, reconcileDeferrals,
   collectSubstantiveFailures, collectSubagentErrors, clearingTripwire, judgeLiveness,
   stageResults, acceptedResiduals,
-} = new Function(
-  [
-    extractFn(yoloSrc, 'stageResults'),
-    extractFn(yoloSrc, 'acceptedResiduals'),
-    extractFn(yoloSrc, 'acKey'),
-    extractFn(yoloSrc, 'verifyClean'),
-    extractFn(yoloSrc, 'evaluateGate'),
-    extractFn(yoloSrc, 'collectDeferrals'),
-    extractFn(yoloSrc, 'probeGaps'),
-    extractFn(yoloSrc, 'notRuntimeAcs'),
-    extractFn(yoloSrc, 'runtimeDeferralCount'),
-    extractFn(yoloSrc, 'reChallengeClause'),
-    extractFn(yoloSrc, 'deferralPressure'),
-    extractFn(yoloSrc, 'decisionDigest'),
-    extractFn(yoloSrc, 'classificationIndex'),
-    extractFn(yoloSrc, 'isRuntimeEvidenceClass'),
-    extractFn(yoloSrc, 'reconcileDeferrals'),
-    extractFn(yoloSrc, 'collectSubstantiveFailures'),
-    extractFn(yoloSrc, 'collectSubagentErrors'),
-    extractFn(yoloSrc, 'clearingTripwire'),
-    extractFn(yoloSrc, 'judgeLiveness'),
-    'return { verifyClean, evaluateGate, collectDeferrals, probeGaps, notRuntimeAcs, runtimeDeferralCount, reChallengeClause, deferralPressure, decisionDigest, acKey, classificationIndex, isRuntimeEvidenceClass, reconcileDeferrals, collectSubstantiveFailures, collectSubagentErrors, clearingTripwire, judgeLiveness, stageResults, acceptedResiduals };',
-  ].join('\n')
-)();
+} = scope({ slug: 'demo', wf });
 
 // Convenience builders for verify terminal states.
 const converged = (over = {}) => ({ convergence: 'converged', result: 'partial', substantiveResidual: false, ...over });
@@ -168,10 +137,9 @@ test('reChallengeClause: lists each open prior deferral', () => {
   assert.match(clause, /repeat-of: s0/);
 });
 
-test('reChallengeClause: carries the defer check command, and an authorized deferral gives no clause', () => {
+test('reChallengeClause: carries the defer check command', () => {
   const clause = reChallengeClause([{ slice: 's1', reason: 'no device' }], 'node "/p/wf.mjs" defer check "/r" demo --next s1');
   assert.ok(clause.includes('node "/p/wf.mjs" defer check "/r" demo --next s1'));
-  assert.equal(reChallengeClause([{ slice: 's1', reason: 'r', authorized: true }], 'x'), '', 'an authorized deferral is settled');
 });
 
 // ---------------------------------------------------------------------------
@@ -281,7 +249,7 @@ test('decisionDigest: a whitespace-only class stamp counts as unclassified, not 
 });
 
 // ---------------------------------------------------------------------------
-// acKey normalization + authorized deferrals (9.138.0)
+// acKey normalization
 // ---------------------------------------------------------------------------
 
 
@@ -307,17 +275,15 @@ test('deferralPressure: run deferrals with differently-labeled copies of one ac 
   assert.equal(p.open, 1);
 });
 
-test('reChallengeClause: PO-authorized deferrals are excluded from the re-challenge block', () => {
+// One override ships open deferrals: the answer of the person with the key ship-override:<slug>
+// (lib/deferrals.mjs). A flag on an index entry settles nothing.
+test('reChallengeClause: an entry with an authorized flag is challenged like any other', () => {
   const clause = reChallengeClause([
     { slice: 's1', reason: 'no live voice env', authorized: true },
     { slice: 's2', reason: 'no staging DB' },
   ]);
-  assert.doesNotMatch(clause, /no live voice env/);
+  assert.match(clause, /no live voice env/);
   assert.match(clause, /no staging DB/);
-});
-
-test('reChallengeClause: all-authorized prior deferrals ⇒ no clause at all', () => {
-  assert.equal(reChallengeClause([{ slice: 's1', reason: 'accepted wall', authorized: true }]), '');
 });
 
 // ---------------------------------------------------------------------------
@@ -468,8 +434,8 @@ test('clearingTripwire: a satisfied clearing event is surfaced with what would c
   assert.match(hits[0].clearingEvent, /device available/);
 });
 
-test('clearingTripwire: a PO-authorized deferral is settled — no tripwire noise for it', () => {
-  assert.equal(clearingTripwire([{ slice: 's1', ac: 'AC1', clearingProbeHit: true, authorized: true }]), null);
+test('clearingTripwire: an authorized flag on the entry does not hide a probe that cleared', () => {
+  assert.equal(clearingTripwire([{ slice: 's1', ac: 'AC1', clearingProbeHit: true, authorized: true }]).length, 1);
 });
 
 // ---------------------------------------------------------------------------
@@ -540,7 +506,7 @@ test('liveness: only the newest prior run is judged', () => {
 // ---------------------------------------------------------------------------
 
 test('touchesCharter: a decision touches the charter when it is intent-bearing or names a charter id', () => {
-  const touchesCharter = new Function(`${extractFn(yoloSrc, 'touchesCharter')}; return touchesCharter;`)();
+  const { touchesCharter } = scope();
   const charter = [{ id: 'C2' }];
   assert.equal(touchesCharter([{ decisions: [{ class: 'implementation-detail', decision: 'a helper' }] }], charter), false);
   assert.equal(touchesCharter([{ decisions: [{ class: 'intent-bearing', decision: 'x' }] }], charter), true);
@@ -555,16 +521,12 @@ test('touchesCharter: a decision touches the charter when it is intent-bearing o
 // ---------------------------------------------------------------------------
 const STEER = 'node "/plugin/skills/wf/scripts/wf.mjs" decide list "/repo" demo --kind steer';
 const CONTRACT = '/plugin/skills/wf/reference/_decisions.md';
-const { steeringClause, steeringDigest } = new Function(
-  [
-    `const STEER_CMD = ${JSON.stringify(STEER)}, referenceRoot = '/plugin/skills/wf/reference'`,
-    `const steerCmdOf = (slice) => STEER_CMD + (slice ? ' --slice ' + slice : '') + ' --rules', WF_CMD = 'wf', projectRoot = '/repo', slug = 'demo', DRAFT_DIR = '/repo/.draft'`,
-    extractFn(yoloSrc, 'stageResults'),
-    extractFn(yoloSrc, 'steeringClause'),
-    extractFn(yoloSrc, 'steeringDigest'),
-    'return { steeringClause, steeringDigest };',
-  ].join('\n')
-)();
+const steeringScope = () => scope({
+  STEER_CMD: STEER, referenceRoot: '/plugin/skills/wf/reference', WF_CMD: 'wf', projectRoot: '/repo', slug: 'demo', DRAFT_DIR: '/repo/.draft', wf,
+  steerCmdOf: (slice) => STEER + (slice ? ' --slice ' + slice : '') + ' --rules',
+});
+const steeringClause = (...a) => steeringScope().steeringClause(...a);
+const { steeringDigest } = steeringScope();
 
 test('steering: every role names the command and the decision contract', () => {
   for (const role of ['writer', 'scout', 'refute', 'classify', 'checkpoint', 'context']) {
@@ -595,8 +557,7 @@ test('steeringDigest: gathers honored, conflicts, the slug-wide review, and chec
 
 test('settle: a stop request joins nothing; other results are classified, join ran, and questions stop', async () => {
   const classified = [];
-  const settle = new Function('classifyDecisions', `${extractFn(yoloSrc, 'settle')}; return settle;`)(
-    async (r) => { classified.push(r.stage); return { ...r, classifiedNow: true }; });
+  const { settle } = scope({ classifyDecisions: async (r) => { classified.push(r.stage); return { ...r, classifiedNow: true }; } });
   const ran = [];
   const stopped = await settle({ stage: 'plan', status: 'stopped' }, {}, ran);
   assert.deepEqual([stopped.stop, ran.length, classified.length], ['stop-request', 0, 0]);
@@ -611,22 +572,15 @@ test('settle: a stop request joins nothing; other results are classified, join r
 });
 
 test('stopOut: every stop has one shape, with its stop point in stoppedAt', () => {
-  const stopOut = new Function(`${extractFn(yoloSrc, 'stopOut')}; return stopOut;`)();
+  const { stopOut } = scope();
   assert.deepEqual(stopOut('review', 'blocked', { slice: 'a', ran: [] }), { ok: false, stopped: true, stoppedAt: 'review', reason: 'blocked', slice: 'a', ran: [] });
 });
 
 test('hand-offs: a stage agent of a slice gets the hand-off and talk clauses under its own name', () => {
-  const src = yoloSrc;
-  const at = src.indexOf('function handoffClause(stage, slice) {');
-  assert.ok(at > 0, 'the driver has the hand-off clause');
-  const body = src.slice(at, src.indexOf('\n}\n', at) + 3);
-  const handoffClause = new Function('WF_CMD', 'projectRoot', 'slug', 'DRAFT_DIR', `${body}; return handoffClause`)('wf', '/repo', 'demo', '/repo/.draft');
+  const { handoffClause, talkClause } = scope({ WF_CMD: 'wf', projectRoot: '/repo', slug: 'demo', DRAFT_DIR: '/repo/.draft', wf });
   assert.equal(handoffClause('implement', null), '');
   assert.equal(handoffClause('review', 'slug-wide'), '');
   assert.ok(handoffClause('implement', 'api').includes('--slice api'), 'the clause names its own slice');
-  const tAt = src.indexOf('function talkClause(stage, slice) {');
-  assert.ok(tAt > 0, 'the driver has the talk clause');
-  const talkClause = new Function('WF_CMD', 'projectRoot', 'slug', `${src.slice(tAt, src.indexOf('\n}\n', tAt) + 3)}; return talkClause`)('wf', '/repo', 'demo');
   // A stage with no slice has a name too, so a post to all or one of the session reaches it.
   assert.ok(talkClause('review', 'slug-wide').includes('`review:slug-wide`'));
   assert.ok(talkClause('review', null).includes('`review:slug-wide`'));

@@ -1,3 +1,5 @@
+import { skillDirLineOf } from '../../../../lib/env-rules.mjs'
+
 // The wf-dir: the one folder of this workflow, its drafts included. A linked project keeps it in
 // the records clone: the staging step prints the folder of all workflows as recordsRoot.
 const RECORDS_ROOT = typeof OPT.recordsRoot === 'string' && OPT.recordsRoot.trim()
@@ -42,14 +44,10 @@ const JOURNAL_PATH = `${WF_DIR}/.driver-journal.jsonl`
 // The folder of the skill, the `<skill-dir>` of every reference. A stage agent did not load the
 // skill, so a reference that says `node "<skill-dir>/scripts/wf.mjs"` gives it no folder, and an
 // agent with no folder searched the whole disk for wf.mjs. Every agent() call of this script goes
-// through spawnAgent, which puts SKILL_DIR_LINE first in the prompt. The text is skillDirLine of
-// lib/skill-dir.mjs (this script cannot import it); tests/unit/skill-dir.test.mjs holds them together.
+// through spawnAgent, which puts SKILL_DIR_LINE first in the prompt: the line of lib/env-rules.mjs,
+// with the rules of the environment.
 const SKILL_DIR = String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '').replace(/\/reference$/, '')
-// The rules of the environment: ENV_RULES of lib/skill-dir.mjs (lint:drift compares the copies).
-const ENV_RULES = 'ENV: search with `fd` and `rg`, never `find` or `grep` (a hook blocks them). Never `sleep`: wait with `wf_wait`, or run a long command as a job (`talk job`). Make each wf call with the wf tools; the shell form is the fallback. `update_plan` and `TodoWrite` belong to the main session. Start no more sub-agents at a time than your brief allows (6 when it names no number).'
-const SKILL_DIR_LINE = `skill-dir: ${SKILL_DIR}\n` +
-  `Each \`<skill-dir>\` in a file you read is this folder, and each \`wf.mjs\` command runs as \`node "${SKILL_DIR}/scripts/wf.mjs" …\`. ` +
-  'Never search the disk for wf.mjs, a script or the plugin folder.' + `\n${ENV_RULES}`
+const SKILL_DIR_LINE = skillDirLineOf(SKILL_DIR)
 // The deterministic workflow commands: brief, decide, step, progress, defer, findings.
 const WF_CMD = `node "${SKILL_DIR}/scripts/wf.mjs"`
 // --- wf calls: the same text in yolo.js and optimize.js (tests/unit/driver-wf-calls.test.mjs) ---

@@ -1,11 +1,10 @@
 // The rules of a clean verify and of its deferrals, in one place: `record stage-done verify`
 // (lib/stage-gates.mjs) runs them for a hand-run verify, and the yolo driver runs the same
-// functions for a driven one. The driver is a Workflow script that cannot import, so it keeps
-// copies of these functions: `npm run lint:drift` checks that each copy has the same body.
-import { isOpenDeferral } from './deferrals.mjs';
+// functions for a driven one: the build of the driver (scripts/build-drivers.mjs) inlines this
+// module. So it stays pure: no import, and nothing but declarations.
 
-/** The functions that skills/wf/workflows/yolo.js copies; lint:drift compares their bodies. */
-export const DRIVER_COPIES = Object.freeze(['isRuntimeEvidenceClass', 'acKey', 'stageResults', 'classificationIndex', 'reconcileDeferrals', 'notRuntimeAcs', 'runtimeDeferralCount', 'probeGaps', 'verifyClean']);
+/** A deferral entry is open while its cleared-by names nothing (absent, null or blank). */
+export const isOpenDeferral = (d) => Boolean(d && typeof d === 'object' && String(d['cleared-by'] ?? '').trim() === '');
 
 /** True when a classification says runtime evidence (runtime-evidence, environment-negotiable, external), or says nothing. */
 export function isRuntimeEvidenceClass(cls) {

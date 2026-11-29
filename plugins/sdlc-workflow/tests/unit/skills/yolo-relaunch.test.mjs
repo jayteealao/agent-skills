@@ -8,17 +8,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { extractFn } from '../../helpers/extract-fn.mjs';
-import { driverSource } from '../../helpers/driver-source.mjs';
+import { scope } from '../../helpers/yolo-scope.mjs';
 import { writeDoc } from '../../../lib/records.mjs';
 import { sliceRows } from '../../../lib/wf-status.mjs';
 
-const src = driverSource('yolo.js');
-const { newestBuild, planOlderThanBuild, sliceRange } = new Function(
-  "const WF_CMD = 'wf.mjs';\n" +
-  [extractFn(src, 'newestBuild'), extractFn(src, 'planOlderThanBuild'), extractFn(src, 'sliceRange')].join('\n') +
-  '\nreturn { newestBuild, planOlderThanBuild, sliceRange };',
-)();
+const { newestBuild, planOlderThanBuild, sliceRange } = scope({ WF_CMD: 'wf.mjs' });
 
 const built = (slice, at) => ({ slice, implementAt: at, stages: { implement: 'done' } });
 

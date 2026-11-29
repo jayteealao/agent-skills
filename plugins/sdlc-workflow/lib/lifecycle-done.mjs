@@ -18,7 +18,7 @@ import { missingDesignFiles } from './design-surface.mjs';
 import { designNeeded, designSettled } from './design-lane.mjs';
 import { frontmatterOfDoc, hasDoc, listDocs } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
-import { CHANGE_MODES } from './enums.mjs';
+import { CHANGE_MODES, REVIEW_CLEAN_VERDICTS } from './enums.mjs';
 
 export { CHANGE_MODES };
 
@@ -40,7 +40,7 @@ export const NOT_DRIVEN = Object.freeze({
 });
 
 export const VERIFY_CLEAN_CONVERGENCE = Object.freeze(['not-needed', 'converged']);
-export const REVIEW_CLEAN_VERDICTS = Object.freeze(['ship', 'ship-with-caveats']);
+export { REVIEW_CLEAN_VERDICTS };
 
 const str = (v) => String(v ?? '').trim();
 

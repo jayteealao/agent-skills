@@ -8,6 +8,292 @@ export const meta = {
   ],
 }
 // Built from skills/wf/workflows/yolo/ by `npm run generate` (scripts/build-drivers.mjs): edit the modules, not this file.
+// --- module: lib/env-rules.mjs ---
+// The rules of the environment that every agent meets, and the skill-dir line that carries them.
+// lib/skill-dir.mjs gives the line its own folder; the yolo driver gives it the folder of its
+// reference root. The build of the driver (scripts/build-drivers.mjs) inlines this module, so it
+// stays pure: no import, and nothing but declarations.
+
+/**
+ * The rules of the environment that every agent meets: the blocks of the hooks, the waits, the
+ * tools of the main session. An agent that no brief built gets them from the SubagentStart hook.
+ * skills/wf/workflows/optimize.js copies the text; lint:drift compares the copy.
+ */
+const ENV_RULES = 'ENV: search with `fd` and `rg`, never `find` or `grep` (a hook blocks them). Never `sleep`: wait with `wf_wait`, or run a long command as a job (`talk job`). Make each wf call with the wf tools; the shell form is the fallback. `update_plan` and `TodoWrite` belong to the main session. Start no more sub-agents at a time than your brief allows (6 when it names no number).';
+
+/** The line that binds `<skill-dir>` to the folder `d` (forward slashes) for an agent that did not load the skill, then the rules of the environment. */
+function skillDirLineOf(d) {
+  return `skill-dir: ${d}\n` +
+    `Each \`<skill-dir>\` in a file you read is this folder, and each \`wf.mjs\` command runs as \`node "${d}/scripts/wf.mjs" …\`. ` +
+    'Never search the disk for wf.mjs, a script or the plugin folder.' + `\n${ENV_RULES}`;
+}
+// --- module: lib/enums.mjs ---
+// The values that the records, the commands and the drivers share. Each module imports them
+// from here. The schema (schemas/frontmatter.schema.json) holds the same enums, and
+// `npm run lint:drift` checks that they are equal. The build of the yolo driver
+// (scripts/build-drivers.mjs) inlines this module.
+//
+// No import here, and nothing but declarations: records.mjs and derive.mjs read these on every
+// write, and the driver build refuses an impure module.
+
+/** The statuses of a slice in the roster (03-slice.md). */
+const ROSTER_STATUSES = Object.freeze(['defined', 'in-progress', 'complete', 'deferred', 'skipped', 'dropped']);
+
+/** A slice whose roster status is one of these is done: no stage of it is left to run. */
+const SLICE_DONE = Object.freeze(new Set(['complete', 'deferred', 'skipped', 'dropped']));
+
+/**
+ * A slice whose roster status is one of these is closed: nobody reads a note or a message to it,
+ * and stage-done never changes its status. A deferred slice is done but not closed: it still waits
+ * on the evidence of its deferral, and a verify of it runs again.
+ */
+const SLICE_CLOSED = Object.freeze(new Set(['complete', 'skipped', 'dropped']));
+
+/** The values of `progress.<stage>` in the index. */
+const PROGRESS_VALUES = Object.freeze(['not-started', 'in-progress', 'complete', 'skipped']);
+
+/** The `status` of the index of a workflow. `ship finish` writes `shipped`. */
+const WORKFLOW_STATUSES = Object.freeze(['active', 'complete', 'closed', 'shipped']);
+
+/** The size of a slice, from its estimated steps (lib/derive.mjs complexityOf). */
+const COMPLEXITY = Object.freeze(['xs', 's', 'm', 'l', 'xl']);
+
+/** The `ux-impact` of a change or a slice. */
+const UX_IMPACT = Object.freeze(['none', 'visual', 'flow', 'new-surface']);
+
+/** The ux-impact values that need a design stage. */
+const DESIGN_UX_IMPACT = Object.freeze(new Set(['visual', 'flow', 'new-surface']));
+
+/** The change modes (a fix, a hotfix or a refactor): one slice, and stage files with no slice suffix. */
+const CHANGE_MODES = Object.freeze(['fix', 'hotfix', 'refactor']);
+
+/** The verdicts of a review that let a workflow ship. */
+const REVIEW_CLEAN_VERDICTS = Object.freeze(['ship', 'ship-with-caveats']);
+
+/** A slice whose implement failed this many times since the last retry is a split question. */
+const SPLIT_AFTER_STOPS = 2;
+// --- module: lib/verify-gate.mjs ---
+// The rules of a clean verify and of its deferrals, in one place: `record stage-done verify`
+// (lib/stage-gates.mjs) runs them for a hand-run verify, and the yolo driver runs the same
+// functions for a driven one: the build of the driver (scripts/build-drivers.mjs) inlines this
+// module. So it stays pure: no import, and nothing but declarations.
+
+/** A deferral entry is open while its cleared-by names nothing (absent, null or blank). */
+const isOpenDeferral = (d) => Boolean(d && typeof d === 'object' && String(d['cleared-by'] ?? '').trim() === '');
+
+/** True when a classification says runtime evidence (runtime-evidence, environment-negotiable, external), or says nothing. */
+function isRuntimeEvidenceClass(cls) {
+  const s = String(cls || '').trim().toLowerCase()
+  if (!s) return true
+  return s === 'runtime-evidence' || s === 'environment-negotiable' || s === 'external'
+}
+
+/** The canonical identity of an acceptance criterion: the leading AC token (AC2, AC-7a, AC 3.1) without case or separators, else the trimmed label. A labeled and a bare copy of one AC count once. */
+function acKey(ac) {
+  const s = String(ac ?? '').trim()
+  const m = s.match(/^AC[-\s]?[\w.]+/i)
+  return (m ? m[0] : s).replace(/[-\s]/g, '').toUpperCase()
+}
+
+/** The stage results of a driver outcome: each chain of a slug run, or the one chain of a slice run, and the slug-wide review once. */
+function stageResults(o) {
+  if (!o) return []
+  const chains = Array.isArray(o.results) ? o.results : (o.ran ? [{ ran: o.ran }] : [])
+  const out = chains.flatMap(c => (c && c.ran) || [])
+  if (o.slugWide && !out.includes(o.slugWide)) out.push(o.slugWide)
+  return out
+}
+
+/** acKey → { classification, source } of the run: a classification that a stage decision recorded outranks the one of the index ledger. */
+function classificationIndex(o, priorDeferrals) {
+  const map = new Map()   // acKey → { classification, source }
+  // Lower precedence: the index ledger read at orientation.
+  for (const d of (priorDeferrals || [])) {
+    if (!d || !d.ac) continue
+    const cls = d.classification || d.wallOwnership
+    if (cls) map.set(acKey(d.ac), { classification: String(cls), source: 'index-ledger' })
+  }
+  // Higher precedence: a classification this run's own stage decisions recorded.
+  for (const r of stageResults(o)) {
+    for (const d of (r && r.decisions) || []) {
+      if (!d || !d.ac || !d.classification) continue
+      map.set(acKey(d.ac), { classification: String(d.classification), source: 'recorded-decision' })
+    }
+  }
+  return map
+}
+
+/** Move each deferral that a recorded classification names other than runtime evidence out of the ship-block list, into `reconciled`, with a note. */
+function reconcileDeferrals(o, deferrals, priorDeferrals) {
+  const map = classificationIndex(o, priorDeferrals)
+  if (!map.size) return { deferrals, reconciled: [] }
+  const kept = []
+  const reconciled = []
+  for (const d of deferrals) {
+    const rec = map.get(acKey(d && d.ac))
+    if (!rec || isRuntimeEvidenceClass(rec.classification)) { kept.push(d); continue }
+    reconciled.push({
+      ...d,
+      driverDerived: 'runtime-evidence',
+      recordedClassification: rec.classification,
+      source: rec.source,
+      note: `the run's ${rec.source === 'recorded-decision' ? 'own recorded decision' : 'index deferral ledger'} classifies this as '${rec.classification}', not a runtime-evidence deferral — the recorded classification is canonical and this entry is NOT in the /wf ship block list`,
+    })
+  }
+  return { deferrals: kept, reconciled }
+}
+
+/** The acKeys that a recorded classification (the index ledger, then the decisions of the result) names other than runtime evidence: they owe no probe receipt. */
+function notRuntimeAcs(res, priorDeferrals) {
+  const out = new Set()
+  for (const p of (priorDeferrals || [])) {
+    const cls = p && p.ac && (p.classification || p.wallOwnership)
+    if (cls && !isRuntimeEvidenceClass(cls)) out.add(acKey(p.ac))
+  }
+  for (const d of ((res && res.decisions) || [])) {
+    if (!d || !d.ac || !d.classification) continue
+    if (isRuntimeEvidenceClass(d.classification)) out.delete(acKey(d.ac))
+    else out.add(acKey(d.ac))
+  }
+  return out
+}
+
+/** The runtime-evidence deferrals of one verify result, each AC once, receipted or not. */
+function runtimeDeferralCount(t, residual, notRuntime = null) {
+  const keys = new Set()
+  for (const arr of [t && t.deferrals, residual]) {
+    if (!Array.isArray(arr)) continue
+    for (const d of arr) {
+      if (!d || !d.ac) continue
+      if (d.classification && !isRuntimeEvidenceClass(d.classification)) continue
+      if (notRuntime && notRuntime.has(acKey(d.ac))) continue
+      keys.add(acKey(d.ac))
+    }
+  }
+  return keys.size
+}
+
+/** The runtime-evidence deferrals (across `t.deferrals` and `residual`, each AC once) that carry no probe receipt: a non-empty `probe` on any copy of the AC credits it. */
+function probeGaps(t, residual, notRuntime = null) {
+  const probed = new Set()       // acKey → some copy carries a non-empty probe
+  const gapEntry = new Map()     // acKey → first probe-less entry seen (dedupe by acKey)
+  const scan = (arr) => {
+    if (!Array.isArray(arr)) return
+    for (const d of arr) {
+      if (!d || !d.ac) continue   // ac-less notes are not deferrals — ignored (matches collectDeferrals)
+      // A recorded classification other than runtime-evidence is canonical: no receipt is owed.
+      if (d.classification && !isRuntimeEvidenceClass(d.classification)) continue
+      if (notRuntime && notRuntime.has(acKey(d.ac))) continue
+      if (typeof d.probe === 'string' && d.probe.trim() !== '') probed.add(acKey(d.ac))
+      else if (!gapEntry.has(acKey(d.ac))) gapEntry.set(acKey(d.ac), d)
+    }
+  }
+  scan(t && t.deferrals)
+  scan(residual)
+  const gaps = []
+  for (const [ac, entry] of gapEntry) if (!probed.has(ac)) gaps.push(entry)
+  return gaps
+}
+
+/**
+ * Is a verify clean enough to go on? A pass, or a partial whose only residue is ac-bearing
+ * deferrals, on a converged (or not-needed) loop with no substantive residual; or an accept
+ * that names every failing item. Unknown residual is not clean.
+ */
+function verifyClean(t, residual) {
+  if (!t) return false
+  // An item that a live decision accepts is cleared, whatever its kind: a decision of the person, a
+  // standing answer, or a delegate accept. The verify agent lists it in acceptedItems with the id of
+  // that decision, and keeps it out of substantiveResidual. Missing evidence that is not deferred is
+  // never accepted this way. The accept clears the slice only when the agent named its failing
+  // items (failingItems) and each of them is accepted: an accept of one item never clears another.
+  // A substantiveResidual the agent left out is read as true: unknown is not clean.
+  const residualKnown = t.substantiveResidual === false
+  if (Array.isArray(t.acceptedItems) && t.acceptedItems.length > 0 && residualKnown &&
+    t.result !== 'blocked-runtime-evidence-missing' && Array.isArray(t.failingItems)) {
+    const accepted = new Set(t.acceptedItems.map(a => acKey(a && a.item)))
+    if (t.failingItems.every(i => accepted.has(acKey(i)))) return true
+  }
+  const converged = t.convergence === 'converged' || t.convergence === 'not-needed'
+  if (!converged || t.substantiveResidual === true) return false
+  if (t.result === 'pass') return true
+  if (!residualKnown) return false
+  const hasAc = (arr) => Array.isArray(arr) && arr.some((d) => d && d.ac)
+  return t.result === 'partial' && (hasAc(t.deferrals) || hasAc(residual))
+}
+
+// ---------------------------------------------------------------- the verify record
+
+/** The open deferral entries of the index that a slice recorded or absorbed, each with its position in the list. */
+function sliceDeferrals(index, slice) {
+  const list = Array.isArray(index?.['runtime-evidence-deferrals']) ? index['runtime-evidence-deferrals'] : [];
+  return list.map((d, at) => ({ d, at }))
+    .filter(({ d }) => isOpenDeferral(d))
+    .filter(({ d }) => d.slice === slice || (Array.isArray(d['absorbed-by']) && d['absorbed-by'].includes(slice)));
+}
+
+/**
+ * The verify record of a slice in the shape of a driver's verify terminal, for verifyClean and
+ * probeGaps: `result` and `convergence` of the record, its open deferrals (an index entry with no
+ * `ac` is keyed by its reason), and `substantiveResidual`. The residue is known from the
+ * acceptance counts (an AC that is neither met nor a runtime-evidence deferral is residue), or,
+ * with no counts, from `interactive-verification: deferred`; else it is unknown.
+ */
+function recordTerminal(verify, index, slice) {
+  const deferrals = sliceDeferrals(index, slice).map(({ d, at }) => ({
+    ac: String(d.ac ?? d.reason ?? `${d.slice}#${at}`),
+    reason: d.reason ?? null,
+    at,
+    ...(typeof d.probe === 'string' ? { probe: d.probe } : {}),
+    ...(d.classification || d['wall-ownership'] ? { classification: String(d.classification ?? d['wall-ownership']) } : {}),
+    own: d.slice === slice,
+    clearingProbe: typeof d['clearing-probe'] === 'string' ? d['clearing-probe'] : null,
+  }));
+  const t = { result: String(verify?.result ?? ''), convergence: String(verify?.convergence ?? ''), deferrals };
+  const met = verify?.['metric-acceptance-met'];
+  const total = verify?.['metric-acceptance-total'];
+  if (typeof met === 'number' && typeof total === 'number') t.substantiveResidual = total - met > runtimeDeferralCount(t, []);
+  else if (verify?.['interactive-verification'] === 'deferred') t.substantiveResidual = false;
+  return t;
+}
+
+/**
+ * The contradictions of a verify record that says pass: a mock rung counted as evidence, an AC
+ * that is not met, or a deferred interactive check. [] when the record does not say pass.
+ */
+function verifyResultProblems(fm) {
+  if (!fm || fm.result !== 'pass') return [];
+  const out = [];
+  const mock = fm['metric-acceptance-mock-rung'];
+  if (typeof mock === 'number' && mock > 0) out.push(`result: pass but metric-acceptance-mock-rung is ${mock}: a mock, static or asserted rung does not evidence a user-observable AC. Climb to a live rung (for a task AC: re-read the system of record, live, or record a cited attestation, attested), or defer the AC (interactive-verification: deferred and a runtime-evidence-deferrals entry) and write result: partial`);
+  const met = fm['metric-acceptance-met'];
+  const total = fm['metric-acceptance-total'];
+  if (typeof met === 'number' && typeof total === 'number' && total > 0 && met < total) out.push(`result: pass but metric-acceptance-met (${met}) < metric-acceptance-total (${total}): evidence each unmet AC, or write result: partial or fail`);
+  if (fm['interactive-verification'] === 'deferred') out.push('result: pass but interactive-verification: deferred: a deferred AC has no runtime evidence, so write result: partial');
+  return out;
+}
+
+/**
+ * Where a verify leaves its slice in the roster: `complete` for a pass, `deferred` for a clean
+ * partial whose only residue is open runtime-evidence deferrals, and `in-progress` for each other
+ * outcome.
+ */
+function verifyRosterStatus(verify, index, slice) {
+  const t = recordTerminal(verify, index, slice);
+  if (t.result === 'pass') return 'complete';
+  if (t.result === 'partial' && runtimeDeferralCount(t, []) > 0 && verifyClean(t, [])) return 'deferred';
+  return 'in-progress';
+}
+// --- module: lib/issue-keys.mjs ---
+// The names of the issue records and questions, by the talk id of the issue. lib/issue-place.mjs
+// and the yolo driver use them; the build of the driver (scripts/build-drivers.mjs) inlines this
+// module, so it stays pure: no import, and nothing but declarations.
+
+/** The record of the investigation of an issue, by its talk id: `T-12` → `05i-issue-t12.md`. */
+const issueKeyOf = (talkId) => `t${String(talkId ?? '').replace(/\D/g, '')}`;
+const issueRecordOf = (key) => `05i-issue-${key}.md`;
+/** The key of the question to the person about an issue. */
+const issueQuestionKey = (key) => `issue-${key}`;
 // --- module: args ---
 // ===========================================================================
 // /wf yolo — the autonomous lifecycle driver.
@@ -183,14 +469,10 @@ const JOURNAL_PATH = `${WF_DIR}/.driver-journal.jsonl`
 // The folder of the skill, the `<skill-dir>` of every reference. A stage agent did not load the
 // skill, so a reference that says `node "<skill-dir>/scripts/wf.mjs"` gives it no folder, and an
 // agent with no folder searched the whole disk for wf.mjs. Every agent() call of this script goes
-// through spawnAgent, which puts SKILL_DIR_LINE first in the prompt. The text is skillDirLine of
-// lib/skill-dir.mjs (this script cannot import it); tests/unit/skill-dir.test.mjs holds them together.
+// through spawnAgent, which puts SKILL_DIR_LINE first in the prompt: the line of lib/env-rules.mjs,
+// with the rules of the environment.
 const SKILL_DIR = String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '').replace(/\/reference$/, '')
-// The rules of the environment: ENV_RULES of lib/skill-dir.mjs (lint:drift compares the copies).
-const ENV_RULES = 'ENV: search with `fd` and `rg`, never `find` or `grep` (a hook blocks them). Never `sleep`: wait with `wf_wait`, or run a long command as a job (`talk job`). Make each wf call with the wf tools; the shell form is the fallback. `update_plan` and `TodoWrite` belong to the main session. Start no more sub-agents at a time than your brief allows (6 when it names no number).'
-const SKILL_DIR_LINE = `skill-dir: ${SKILL_DIR}\n` +
-  `Each \`<skill-dir>\` in a file you read is this folder, and each \`wf.mjs\` command runs as \`node "${SKILL_DIR}/scripts/wf.mjs" …\`. ` +
-  'Never search the disk for wf.mjs, a script or the plugin folder.' + `\n${ENV_RULES}`
+const SKILL_DIR_LINE = skillDirLineOf(SKILL_DIR)
 // The deterministic workflow commands: brief, decide, step, progress, defer, findings.
 const WF_CMD = `node "${SKILL_DIR}/scripts/wf.mjs"`
 // --- wf calls: the same text in yolo.js and optimize.js (tests/unit/driver-wf-calls.test.mjs) ---
@@ -280,10 +562,9 @@ let AGENT_SEQ = 0
 // yolo-watch, never as text it builds by hand. The command writes the line through
 // JSON.stringify and stamps `at`, so a Windows path always parses. The fields go as flags, not
 // as one JSON argument: Windows PowerShell 5.1 strips the inner double quotes of an argument.
+// The command (lineCmd of prompts.mjs) names the workflow, not a file, so the line reaches the
+// journal wherever the records live.
 const WATCH = `${SKILL_DIR}/scripts/yolo-watch.mjs`
-const lineFlags = (o) => Object.entries(o).map(([k, v]) => `--${k} "${String(v).replace(/"/g, '')}"`).join(' ')
-// The command names the workflow, not a file, so the line reaches the journal wherever the records live.
-const lineCmd = (o) => `node "${WATCH}" line "${projectRoot}" ${slug} ${lineFlags(o)}`
 // The agent-end line says why the agent stopped.
 const END_FLAGS = `--status <the status you return> --errors <the number of tool errors, rejected writes and schema ` +
   `retries you RECOVERED from, 0 if none>. When your status is not complete, add --reason "<one line: why you ` +
@@ -498,11 +779,6 @@ const ORIENT_RESULT = {
           // The brief asks for null on an open deferral, so null and a string both pass.
           clearedBy: { type: ['string', 'null'] },     // null/absent = still open
           repeatOf: { type: ['string', 'null'] },      // earlier slice with the same wall
-          // true iff the index entry carries ship-override-authorization — the PO's
-          // explicit risk-acceptance (recorded via ship step 6.5 route c, never by
-          // yolo). An authorized deferral is settled: no re-challenge, no probe-
-          // receipt escalation, and a partial verify walled only by it counts done.
-          authorized: { type: 'boolean' },
           // The LEDGER's own classification of this wall. The index is the
           // authoritative record of what a deferral IS; when the driver's end-of-run
           // re-derivation disagrees, the ledger wins and the disagreement is reported
@@ -575,7 +851,7 @@ const ORIENT_RESULT = {
           // WHY this slice still has work. The distinction decides scheduling:
           // 'new-work' (a stage was never run, or is not terminal) is the work a run
           // exists for; 'deferral-rechallenge' (every stage terminal-clean, the only
-          // residue an open un-authorized deferral) is BOOKKEEPING. A driver launched
+          // residue an open deferral) is BOOKKEEPING. A driver launched
           // for a slug-wide review once spent its whole life on the second kind and
           // died before starting the first, so the two are scheduled separately.
           reverifyReason: { type: 'string' },   // new-work | deferral-rechallenge | none
@@ -1010,133 +1286,10 @@ const RUN_END_RESULT = {
   properties: { ended: { type: 'boolean' }, worktreesKept: { type: 'array', items: { type: 'string' } } },
 }
 // --- module: gates ---
-// stageResults() — every stage result of an outcome, in one list, for each hand-back roll-up.
-// Slug mode keeps them in results[].ran, slice mode and update-deps in ran; the slug-wide
-// review rides in slugWide and is added once (update-deps also has it in ran). A null entry
-// (an agent that returned nothing) stays in the list: the error count reads it as fatal.
-function stageResults(o) {
-  if (!o) return []
-  const chains = Array.isArray(o.results) ? o.results : (o.ran ? [{ ran: o.ran }] : [])
-  const out = chains.flatMap(c => (c && c.ran) || [])
-  if (o.slugWide && !out.includes(o.slugWide)) out.push(o.slugWide)
-  return out
-}
-
-// verifyClean() — the SINGLE source of truth for "verify cleared the gate so the
-// chain may proceed". Two ways to be clean:
-//   1. result: pass — every AC met (code-only via tests, user-observable via evidence).
-//   2. result: partial whose ONLY residual is user-observable AC the environment
-//      genuinely could not evidence and that were therefore DEFERRED (recorded in
-//      00-index runtime-evidence-deferrals; /wf ship will block on them later).
-// Both require a converged/not-needed loop and NO substantive residual. A bare
-// blocked-runtime-evidence-missing (un-evidenced AND un-deferred), a substantive
-// fail/partial, or an escalated loop is NOT clean. driveVerify and evaluateGate
-// share this so the in-loop decision and the defensive gate can never drift.
-//
-// The deferral is CONTRACT-authored into terminal.deferrals[], but verify subagents
-// routinely park a plan-authorized deferral in the sibling residual[] instead (with
-// substantiveResidual:false) — the driver, which can't see residual[] via terminal
-// alone, then false-stopped a converged, defect-free slice as "did not converge"
-// (~500k tokens per recurrence on any secret/live-service-gated AC). The guard that
-// matters is NOT which array holds it — a substantive residual already returned false
-// above, so by here any recorded entry is a non-substantive deferral/note. So accept
-// the deferral from EITHER terminal.deferrals[] OR the residual[] the caller passes in.
-//
-// But "something was recorded" is NOT enough on its own: residual[] is the broader
-// "deferred / could-not-fix" bucket, and a could-not-fix note need carry no `ac`. The
-// collectDeferrals (the ship-block hand-back) surfaces a deferral only when it carries an
-// `ac` — its push() guard drops any ac-less entry from BOTH arrays. So "something was
-// recorded" is not enough on its own: residual[] is the broader "deferred / could-not-fix"
-// bucket and a could-not-fix note need carry no `ac`. If this gate proceeded on a bare
-// `.length > 0`, a partial whose only residual is an ac-less note would pass here yet
-// record NOTHING for /wf ship to block on — the exact silently-dropped AC this function
-// exists to stop. So the clean signal must MATCH the collector: a partial is clean only
-// when at least one ac-bearing deferral exists in EITHER array.
-function verifyClean(t, residual) {
-  if (!t) return false
-  // An item that a live decision accepts is cleared, whatever its kind: a decision of the person, a
-  // standing answer, or a delegate accept. The verify agent lists it in acceptedItems with the id of
-  // that decision, and keeps it out of substantiveResidual. Missing evidence that is not deferred is
-  // never accepted this way. The accept clears the slice only when the agent named its failing
-  // items (failingItems) and each of them is accepted: an accept of one item never clears another.
-  // A substantiveResidual the agent left out is read as true: unknown is not clean.
-  const residualKnown = t.substantiveResidual === false
-  if (Array.isArray(t.acceptedItems) && t.acceptedItems.length > 0 && residualKnown &&
-    t.result !== 'blocked-runtime-evidence-missing' && Array.isArray(t.failingItems)) {
-    const accepted = new Set(t.acceptedItems.map(a => acKey(a && a.item)))
-    if (t.failingItems.every(i => accepted.has(acKey(i)))) return true
-  }
-  const converged = t.convergence === 'converged' || t.convergence === 'not-needed'
-  if (!converged || t.substantiveResidual === true) return false
-  if (t.result === 'pass') return true
-  if (!residualKnown) return false
-  const hasAc = (arr) => Array.isArray(arr) && arr.some((d) => d && d.ac)
-  return t.result === 'partial' && (hasAc(t.deferrals) || hasAc(residual))
-}
-
 // The answer of the person accepted the slice with its failing items: verify lists each of them
 // in terminal.acceptedItems with by 'person'.
 function personAccepted(t) {
   return !!t && Array.isArray(t.acceptedItems) && t.acceptedItems.some(a => a && a.by === 'person')
-}
-
-// acKey() — canonical AC identity for deferral dedupe/matching. Verify subagents
-// routinely emit the SAME deferral in two shapes: fully-labeled in
-// terminal.deferrals[] ("AC2 — three consecutive turns …", with a probe receipt)
-// and bare in the sibling residual[] ("AC2", no receipt). Exact-string keying
-// treats those as two different ACs — the bare copy then looks un-probed and
-// probeGaps false-HARD-STOPs a compliant slice (Playster 2026-07-15: one 79-min
-// resume plus a second run lost to exactly this). Extract the leading AC token
-// when one exists (AC2, AC-7a, AC 3.1 …) and normalize case/separators; fall
-// back to the trimmed string for free-form labels so unrelated labels never
-// collide into one key.
-function acKey(ac) {
-  const s = String(ac ?? '').trim()
-  const m = s.match(/^AC[-\s]?[\w.]+/i)
-  return (m ? m[0] : s).replace(/[-\s]/g, '').toUpperCase()
-}
-
-// probeGaps() — the deferral-LAW compliance check that verifyClean deliberately does
-// NOT enforce. verifyClean's accept condition is untouched (the v9.114 lesson: never
-// hard-gate a converged, defect-free slice on a formatting technicality — that cost
-// ~500k tokens per recurrence). But section "Attempt before declare" of verify/_deferrals.md requires a
-// PROBE RECEIPT on every deferral — the literal capability-probe command + output tail
-// executed THIS run. probeGaps returns the ac-bearing deferral entries (deduped by ac,
-// across BOTH terminal.deferrals[] and the sibling residual[]) that carry no non-empty
-// `probe`. Dedupe credits EITHER array: if any copy of an ac records a probe, that ac is
-// compliant. driveVerify turns a non-empty result into ONE corrective re-run (soft),
-// then a hard-stop (the law is not optional) — never a first-round hard gate.
-// `res` is the verify result (its `decisions`) and `priorDeferrals` the index ledger: an AC that
-// a recorded classification names other than runtime-evidence (build-capability, scope, …) is
-// no deferral, so it needs no capability-probe receipt — the same precedence as reconcileDeferrals.
-function notRuntimeAcs(res, priorDeferrals) {
-  const out = new Set()
-  for (const p of (priorDeferrals || [])) {
-    const cls = p && p.ac && (p.classification || p.wallOwnership)
-    if (cls && !isRuntimeEvidenceClass(cls)) out.add(acKey(p.ac))
-  }
-  for (const d of ((res && res.decisions) || [])) {
-    if (!d || !d.ac || !d.classification) continue
-    if (isRuntimeEvidenceClass(d.classification)) out.delete(acKey(d.ac))
-    else out.add(acKey(d.ac))
-  }
-  return out
-}
-
-// The runtime-evidence deferrals of one verify result, each AC once: the entries that probeGaps
-// would ask a receipt of, receipted or not.
-function runtimeDeferralCount(t, residual, notRuntime = null) {
-  const keys = new Set()
-  for (const arr of [t && t.deferrals, residual]) {
-    if (!Array.isArray(arr)) continue
-    for (const d of arr) {
-      if (!d || !d.ac) continue
-      if (d.classification && !isRuntimeEvidenceClass(d.classification)) continue
-      if (notRuntime && notRuntime.has(acKey(d.ac))) continue
-      keys.add(acKey(d.ac))
-    }
-  }
-  return keys.size
 }
 
 // What did not pass in a verify result, for the verify that runs after it: its residual items and
@@ -1149,27 +1302,6 @@ function failedItems(raw) {
   ].slice(0, 20)
 }
 
-function probeGaps(t, residual, notRuntime = null) {
-  const probed = new Set()       // acKey → some copy carries a non-empty probe
-  const gapEntry = new Map()     // acKey → first probe-less entry seen (dedupe by acKey)
-  const scan = (arr) => {
-    if (!Array.isArray(arr)) return
-    for (const d of arr) {
-      if (!d || !d.ac) continue   // ac-less notes are not deferrals — ignored (matches collectDeferrals)
-      // A recorded classification other than runtime-evidence is canonical: no receipt is owed.
-      if (d.classification && !isRuntimeEvidenceClass(d.classification)) continue
-      if (notRuntime && notRuntime.has(acKey(d.ac))) continue
-      if (typeof d.probe === 'string' && d.probe.trim() !== '') probed.add(acKey(d.ac))
-      else if (!gapEntry.has(acKey(d.ac))) gapEntry.set(acKey(d.ac), d)
-    }
-  }
-  scan(t && t.deferrals)
-  scan(residual)
-  const gaps = []
-  for (const [ac, entry] of gapEntry) if (!probed.has(ac)) gaps.push(entry)
-  return gaps
-}
-
 // evaluateGate() — defensive double-check that a 'complete' status is backed by
 // terminal fields that actually clear the gate (catches a subagent mis-report).
 function evaluateGate(stage, res) {
@@ -1180,8 +1312,7 @@ function evaluateGate(stage, res) {
   if (stage === 'review') {
     // The review fixes every finding itself: only a BLOCKER that it could not fix stops the run.
     if (typeof t.couldNotFixBlockers === 'number') return t.couldNotFixBlockers === 0 ? 'proceed' : 'hard-stop'
-    // REVIEW_CLEAN_VERDICTS of lib/lifecycle-done.mjs, spelled out: lint:drift compares the list.
-    return ['ship', 'ship-with-caveats'].includes(t.verdict) && (t.blockerCount || 0) === 0 ? 'proceed' : 'hard-stop'
+    return REVIEW_CLEAN_VERDICTS.includes(t.verdict) && (t.blockerCount || 0) === 0 ? 'proceed' : 'hard-stop'
   }
   return res && res.status === 'complete' ? 'proceed' : 'hard-stop'   // plan / implement / shape
 }
@@ -1218,74 +1349,6 @@ function collectDeferrals(o) {
     if (Array.isArray(r.residual)) for (const d of r.residual) if (d && d.ac) push(r.slice || d.slice, d.ac, d.reason, d.probe)
   }
   return out
-}
-
-// ---------------------------------------------------------------------------
-// THE AGGREGATE MAY NOT CONTRADICT ITS INPUTS.
-//
-// The run report is a re-derivation: collectDeferrals walks the stage returns and
-// decides what counts as a runtime-evidence deferral. When that re-derivation
-// disagreed with what was actually RECORDED, the re-derivation won silently — and
-// once told the user that an AC was a runtime-evidence deferral while the run's own
-// recorded decision said the opposite ("stays a build-capability deferral, NOT
-// runtime-evidence"). The user was steered into a `/wf probe` that could not
-// possibly help.
-//
-// The rule is precedence, not cleverness: a classification RECORDED by a stage
-// decision, or carried by the index's deferral ledger, is canonical over anything
-// the driver re-derives. Where they disagree the ledger's answer is reported,
-// annotated `reconciled` — never a silent re-label. Where they agree, nothing
-// happens and nothing is reported.
-//
-// `runtimeEvidence` is the only classification that belongs in
-// outcome.runtimeEvidenceDeferrals (that list is what /wf ship blocks on). Anything
-// a decision classified otherwise — build-capability, scope, external-dependency —
-// moves out of it and into `reconciled`, where it is still visible but no longer
-// pointing the user at the wrong command.
-// ---------------------------------------------------------------------------
-function classificationIndex(o, priorDeferrals) {
-  const map = new Map()   // acKey → { classification, source }
-  // Lower precedence: the index ledger read at orientation.
-  for (const d of (priorDeferrals || [])) {
-    if (!d || !d.ac) continue
-    const cls = d.classification || d.wallOwnership
-    if (cls) map.set(acKey(d.ac), { classification: String(cls), source: 'index-ledger' })
-  }
-  // Higher precedence: a classification this run's own stage decisions recorded.
-  for (const r of stageResults(o)) {
-    for (const d of (r && r.decisions) || []) {
-      if (!d || !d.ac || !d.classification) continue
-      map.set(acKey(d.ac), { classification: String(d.classification), source: 'recorded-decision' })
-    }
-  }
-  return map
-}
-
-// A classification counts as "this is a runtime-evidence deferral" only when it
-// says so. Absent classification = no disagreement = leave the entry alone.
-function isRuntimeEvidenceClass(cls) {
-  const s = String(cls || '').trim().toLowerCase()
-  if (!s) return true
-  return s === 'runtime-evidence' || s === 'environment-negotiable' || s === 'external'
-}
-
-function reconcileDeferrals(o, deferrals, priorDeferrals) {
-  const map = classificationIndex(o, priorDeferrals)
-  if (!map.size) return { deferrals, reconciled: [] }
-  const kept = []
-  const reconciled = []
-  for (const d of deferrals) {
-    const rec = map.get(acKey(d && d.ac))
-    if (!rec || isRuntimeEvidenceClass(rec.classification)) { kept.push(d); continue }
-    reconciled.push({
-      ...d,
-      driverDerived: 'runtime-evidence',
-      recordedClassification: rec.classification,
-      source: rec.source,
-      note: `the run's ${rec.source === 'recorded-decision' ? 'own recorded decision' : 'index deferral ledger'} classifies this as '${rec.classification}', not a runtime-evidence deferral — the recorded classification is canonical and this entry is NOT in the /wf ship block list`,
-    })
-  }
-  return { deferrals: kept, reconciled }
 }
 
 // ---------------------------------------------------------------------------
@@ -1379,7 +1442,7 @@ function deferralPressure(priorDeferrals, runDeferrals) {
 // quietly come true gets NOTICED, instead of an AC shipping uncleared while its
 // emulator sat booted on the same screen.
 function clearingTripwire(priorDeferrals) {
-  const hits = (priorDeferrals || []).filter(d => d && d.clearingProbeHit === true && d.authorized !== true)
+  const hits = (priorDeferrals || []).filter(d => d && d.clearingProbeHit === true)
   if (!hits.length) return null
   return hits.map(d => ({
     slice: d.slice || null,
@@ -1456,7 +1519,7 @@ function steeringDigest(o) {
 // recorded (across all chains) by its class stamp (`class: implementation-detail`), so the
 // human's post-run inspection is one structured section, not twelve artifacts. An
 // intent-bearing stamp on an autonomous record is the tell that the policy overstepped —
-// surfaced under `intentBearing` so it can't hide. Pure + extractable like the other rollups.
+// surfaced under `intentBearing` so it can't hide. Pure, like the other rollups.
 // `unclassified` IS A GAP, NOT A CLASS. The old shape defaulted a missing
 // stamp to 'unclassified', counted it as just another bucket, and let the headline
 // "intent-bearing: 0" absorb it. But an unclassified decision is precisely a
@@ -1645,8 +1708,7 @@ function rewalk(left, fresh, known, { designSettled = false } = {}) {
   for (const r of rows) {
     if (known.has(r.slice)) continue
     const deps = Array.isArray(r.dependsOn) ? r.dependsOn.map(String) : []
-    // SLICE_DONE of lib/enums.mjs, spelled out: lint:drift compares the list.
-    const closed = ['complete', 'deferred', 'skipped', 'dropped'].includes(String(r.roster))
+    const closed = SLICE_DONE.has(String(r.roster))
     const designOk = r.uxImpact === 'none' || designSettled === true
     const depsOk = deps.every(d => at.has(d))
     if (r.fresh === true && !closed && designOk && depsOk) {
@@ -2100,6 +2162,10 @@ function delegateClause(stage) {
     `kept: hold it and wait as (1) says.`
 }
 
+// The journal line of an agent, as the `line` command of yolo-watch with the fields as flags.
+const lineFlags = (o) => Object.entries(o).map(([k, v]) => `--${k} "${String(v).replace(/"/g, '')}"`).join(' ')
+const lineCmd = (o) => `node "${WATCH}" line "${projectRoot}" ${slug} ${lineFlags(o)}`
+
 function heartbeatClause(label, phaseName, stageName, sliceArg) {
   const seq = ++AGENT_SEQ
   const start = { run: RUN_ID, seq, event: 'agent-start', agent: label, phase: phaseName, ...(stageName ? { stage: stageName } : {}), ...(sliceArg ? { slice: sliceArg } : {}) }
@@ -2249,11 +2315,6 @@ function questionContract(stage) {
 // reports `unchanged` is not probed again (verify/_deferrals.md).
 function reChallengeClause(priorDeferrals, deferCmd) {
   if (!Array.isArray(priorDeferrals) || !priorDeferrals.length) return ''
-  // A PO-authorized deferral (ship-override-authorization on the index entry) is a
-  // settled human decision — re-challenging it re-litigates what the PO already
-  // accepted and re-walls a run the PO explicitly unblocked (bot-backend 2026-07-12:
-  // accepted deferrals forced hand-crafted slice-mode workarounds). Exclude them.
-  priorDeferrals = priorDeferrals.filter(d => !(d && d.authorized === true))
   // A wall that the code owns is no runtime-evidence deferral: no probe of the environment clears it.
   priorDeferrals = priorDeferrals.filter(d => !d || isRuntimeEvidenceClass(d.classification || d.wallOwnership))
   if (!priorDeferrals.length) return ''
@@ -2355,8 +2416,7 @@ async function orient() {
     `branch, and base-branch. ALSO parse the \`runtime-evidence-deferrals\` list (if present): capture every entry ` +
     `whose \`cleared-by\` is null/absent (STILL OPEN) into priorDeferrals as ` +
     `{ slice, reason (verbatim), deferredAt (= deferred-at), clearedBy (= cleared-by, null if open), repeatOf ` +
-    `(= repeat-of, omit if absent), authorized (true iff the entry carries ship-override-authorization — the PO ` +
-    `risk-acceptance stamp; omit otherwise), ac (the acceptance criterion the entry names, when its reason names ` +
+    `(= repeat-of, omit if absent), ac (the acceptance criterion the entry names, when its reason names ` +
     `one), wallOwnership (= wall-ownership), clearingEvent (= clearing-event), clearingProbe (= clearing-probe) }. ` +
     `Omit already-cleared entries. Empty/absent list → priorDeferrals: [].\n` +
     `   ALSO parse the \`charter\` list (if present) into charter as { id, commitment (verbatim), status }. ` +
@@ -2429,10 +2489,8 @@ async function orient() {
     `AND are terminal-clean, marking each 'done' | 'todo':\n` +
     `   - plan: artifact present AND frontmatter status: complete\n` +
     `   - implement: artifact present AND status: complete\n` +
-    `   - verify: artifact present AND convergence ∈ {not-needed, converged} AND (result: pass, OR result: partial ` +
-    `where EVERY open runtime-evidence-deferral for this slice in priorDeferrals has authorized=true — a ` +
-    `PO-authorized deferral is settled and needs no re-verify; a partial with any open UN-authorized deferral stays ` +
-    `'todo' so the next verify re-challenges the wall)\n` +
+    `   - verify: artifact present AND convergence ∈ {not-needed, converged} AND result: pass (a partial with an ` +
+    `open runtime-evidence deferral stays 'todo' so the next verify re-challenges the wall)\n` +
     `     ALSO 'done', whatever its convergence: artifact present AND accepted-items is not empty AND result is not ` +
     `blocked-runtime-evidence-missing AND every failing or residual item that the artifact names is in ` +
     `accepted-items. A decision accepted those items and the verify gate cleared the slice on them; a new verify ` +
@@ -2449,7 +2507,7 @@ async function orient() {
     `   - 'new-work' — any of plan/implement/review is 'todo', OR verify is 'todo' because it was never run, ` +
     `is not converged, or has a SUBSTANTIVE residual (an AC failing for a code reason). This is real work.\n` +
     `   - 'deferral-rechallenge' — every stage is otherwise terminal-clean and the ONLY reason verify is 'todo' ` +
-    `is that its result: partial carries an open UN-authorized runtime-evidence deferral. This is bookkeeping: ` +
+    `is that its result: partial carries an open runtime-evidence deferral. This is bookkeeping: ` +
     `the code is built and reviewed; what is missing is fresh proof about an environment wall.\n` +
     `   - 'none' — every stage is 'done' or 'n-a'.\n` +
     `6c. Copy issueRecords from the status output as it is ([] when it has none). Set slugReview: 'done' when the ` +
@@ -2811,6 +2869,81 @@ async function writeBackSliceStatus(sliceArg, idx, stagesRun) {
 async function implementSlice(sliceArg, idx, entry, answered, selfVerify = false, more = {}) {
   return await runStage('implement', sliceArg, idx, { stopCheck: true, answered, selfVerify, ...more })
 }
+
+async function planFreshness(sliceArg, since = null) {
+  const r = await spawnAgent(
+    `PLAN FRESHNESS CHECK for slice '${sliceArg}' of slug '${slug}'. READ-ONLY — write, edit and commit nothing. ` +
+    `The project root ${projectRoot} is ABSOLUTE; run git as \`${GIT} …\`.\n\n${EOB}\n\n` +
+    (since ? `0. Run ${wf(`${WF_CMD} slice-files "${projectRoot}" ${slug} ${sliceArg} ${since} --json`)}. Slice '${since}' was built after ` +
+      `this plan was written. When the output has "known": true and an empty "shared" list, the two slices change no ` +
+      `common file: return stale: [] at once, and skip the steps below.\n` : '') +
+    `1. Read the plan IN FULL with \`${REC('get', `04-plan-${sliceArg}.md`)}\`. Its frontmatter carries ` +
+    `\`files:\` and \`edges:\`.\n` +
+    `2. Find the commits since the plan was last written: \`${GIT} log --oneline <the last commit ` +
+    `that changed ${WF_DIR}/slice-${sliceArg}.yaml>..HEAD\`, or the last 20 commits ` +
+    `when that file is not committed.\n` +
+    `3. Read the files and interfaces that the plan names, as they are at HEAD.\n` +
+    `4. The plan is stale only when the code at HEAD contradicts it, so an implement would follow wrong steps: ` +
+    `a file it edits moved or changed shape, an interface it calls changed, or work it plans already exists. ` +
+    `New code that the plan does not touch does not make it stale. Return stale: [{ slice: '${sliceArg}', ` +
+    `reason }] when it is stale, and stale: [] when it still fits.` + steer('context') +
+    heartbeatClause(`plan-check:${sliceArg}`, 'Drive', 'plan-check', sliceArg),
+    { schema: PLAN_CHECK_RESULT, label: `plan-check:${sliceArg}`, phase: 'Drive', ...SONNET }
+  )
+  const s = ((r && r.stale) || []).find(x => x && x.slice === sliceArg)
+  return s ? { fresh: false, reason: s.reason || 'the code changed under the plan' } : { fresh: true }
+}
+
+// rosterNow() — the roster as it is now, between two slices. A person or a campaign can
+// change the order (campaign slice-order), retire a slice, or add one while a slice runs, and
+// orient read the roster only once, at the start. This script reads no file itself, so a
+// small agent runs the status command, and rewalk() takes the order from its answer. The same
+// agent reads the open issues of the talk, for the placement of issues (issueBoundary).
+async function rosterNow(afterSlice) {
+  return await spawnAgent(
+    `ROSTER RE-READ for slug '${slug}', after slice '${afterSlice}'. READ-ONLY — write, edit and commit nothing.\n\n` +
+    `1. Run ${wf(`${WF_CMD} status "${projectRoot}" ${slug} --full --json`)} once. Return its slices[] in the order of the ` +
+    `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt } with the values ` +
+    `copied as they are. Do not reorder, add or leave out an entry. When the command fails, return { slices: [] }.\n` +
+    `2. Run ${wf(`${WF_CMD} talk read "${projectRoot}" ${slug} --as driver --issues --open --json`)} once. Return its ` +
+    `issues[] as issues, each as { id, by, text, refs, placed, refused } copied as they are ([] when it fails).\n` +
+    `Read no other file.` +
+    heartbeatClause(`roster:${afterSlice}`, 'Drive', 'roster', afterSlice),
+    { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...SONNET }
+  )
+}
+
+// `fresh` names the deferrals that a verify of this run recorded with no probe receipt; without
+// it, the probe re-challenges the open deferrals of earlier runs.
+async function driveWallProbe(sliceArg, idx, fresh = null) {
+  const open = Array.isArray(fresh) && fresh.length
+    ? fresh.map(d => ({ slice: sliceArg, ac: d.ac, reason: d.reason }))
+    : (idx.priorDeferrals || []).filter(d => d && d.slice === sliceArg)
+  const lines = open.map(d => `    • ${d.ac ? `${d.ac} — ` : ''}${d.reason || '(no reason recorded)'}` +
+    `${d.clearingEvent ? ` [clearing event: ${d.clearingEvent}]` : ''}` +
+    `${d.clearingProbe ? ` [clearing probe: ${d.clearingProbe}]` : ''}`).join('\n')
+  return await spawnAgent(
+    `WALL RE-CHALLENGE for slug '${slug}', slice '${sliceArg}'. This slice is already built, verified, and (where ` +
+    `applicable) reviewed — its ONLY residue is open runtime-evidence deferral(s). Your job is NOT to re-verify ` +
+    `the slice. It is to answer one question per wall: **does this wall still stand?**\n\n` +
+    `${EOB}\n\n` +
+    `Open deferrals recorded for this slice in the index (00-index.md):\n${lines || '    (none)'}\n\n` +
+    `1. Run ${wf(`${WF_CMD} defer check "${projectRoot}" ${slug} --next ${sliceArg} --json`)} once. It runs the ` +
+    `recorded clearing-probe of each open deferral in code; exit 1 only means that a deferral is needed now. For ` +
+    `each entry of this slice: 'unchanged' → stands: true, with the probe and its output tail as the receipt, ` +
+    `and do not probe it again; 'changed' → stands: false.\n` +
+    `2. Only for an entry with state 'no-probe': run the capability probe named in its defer-reason once, and ` +
+    `record the literal command plus a one-line output tail. Report stands: true when the wall is still there, ` +
+    `stands: false when it has fallen.\n` +
+    `Read-only: run the commands, write NOTHING — no artifacts, no index edits, no commits.` + steer('context') + `\n\n` +
+    `Set escalateReason ONLY if you find something that genuinely warrants re-running the whole verify stage — ` +
+    `the artifacts contradict the index, or a wall fell and its acceptance criterion now needs real evidence ` +
+    `collected. Name it in one line; the driver records your reason as a decision so a later audit can see why ` +
+    `the run chose bookkeeping over new work. If every wall still stands, leave escalateReason empty.` +
+    WORK_RULES + talkClause('wall-probe', sliceArg) + heartbeatClause(`wall-probe:${sliceArg}`, 'Drive', 'wall-probe', sliceArg),
+    { schema: WALL_PROBE_RESULT, label: `wall-probe:${sliceArg}`, phase: 'Drive', ...SONNET }
+  )
+}
 // --- module: verify ---
 // driveVerify() — verify gets up to N=2 autonomous fix rounds (the reference
 // does one fix round per invocation; a second invocation is round 2). A slice
@@ -2853,12 +2986,7 @@ async function driveVerify(sliceArg, idx, extra = {}) {
       // left → ONE corrective re-run that demands the receipt (or the evidence, if the wall
       // fell). Still probe-less after that → hard-stop: the law is not optional, and re-running
       // is cheap because resume skips completed stages.
-      // A slice whose open deferrals the PO already authorized (ship-override-
-      // authorization on the 00-index entry) is settled — demanding fresh probe
-      // receipts there re-walls a run the PO explicitly unblocked.
-      const sliceAuthorized = Array.isArray(idx.priorDeferrals) &&
-        idx.priorDeferrals.some(p => p && p.slice === sliceArg && p.authorized === true)
-      const gaps = sliceAuthorized ? [] : probeGaps(t, last.residual, notRuntimeAcs(last, idx.priorDeferrals))
+      const gaps = probeGaps(t, last.residual, notRuntimeAcs(last, idx.priorDeferrals))
       // A missing receipt first gets the wall probe: one short agent. When every wall of the
       // gap still stands, its fresh receipts go on the deferrals and the clean result stands.
       // Only a wall that fell, or a probe that did not answer, earns the full verify again.
@@ -2905,38 +3033,6 @@ async function driveVerify(sliceArg, idx, extra = {}) {
     }
   }
   return last
-}
-
-// `fresh` names the deferrals that a verify of this run recorded with no probe receipt; without
-// it, the probe re-challenges the open deferrals of earlier runs.
-async function driveWallProbe(sliceArg, idx, fresh = null) {
-  const open = Array.isArray(fresh) && fresh.length
-    ? fresh.map(d => ({ slice: sliceArg, ac: d.ac, reason: d.reason }))
-    : (idx.priorDeferrals || []).filter(d => d && d.slice === sliceArg && d.authorized !== true)
-  const lines = open.map(d => `    • ${d.ac ? `${d.ac} — ` : ''}${d.reason || '(no reason recorded)'}` +
-    `${d.clearingEvent ? ` [clearing event: ${d.clearingEvent}]` : ''}` +
-    `${d.clearingProbe ? ` [clearing probe: ${d.clearingProbe}]` : ''}`).join('\n')
-  return await spawnAgent(
-    `WALL RE-CHALLENGE for slug '${slug}', slice '${sliceArg}'. This slice is already built, verified, and (where ` +
-    `applicable) reviewed — its ONLY residue is open runtime-evidence deferral(s). Your job is NOT to re-verify ` +
-    `the slice. It is to answer one question per wall: **does this wall still stand?**\n\n` +
-    `${EOB}\n\n` +
-    `Open deferrals recorded for this slice in the index (00-index.md):\n${lines || '    (none)'}\n\n` +
-    `1. Run ${wf(`${WF_CMD} defer check "${projectRoot}" ${slug} --next ${sliceArg} --json`)} once. It runs the ` +
-    `recorded clearing-probe of each open deferral in code; exit 1 only means that a deferral is needed now. For ` +
-    `each entry of this slice: 'unchanged' → stands: true, with the probe and its output tail as the receipt, ` +
-    `and do not probe it again; 'changed' → stands: false.\n` +
-    `2. Only for an entry with state 'no-probe': run the capability probe named in its defer-reason once, and ` +
-    `record the literal command plus a one-line output tail. Report stands: true when the wall is still there, ` +
-    `stands: false when it has fallen.\n` +
-    `Read-only: run the commands, write NOTHING — no artifacts, no index edits, no commits.` + steer('context') + `\n\n` +
-    `Set escalateReason ONLY if you find something that genuinely warrants re-running the whole verify stage — ` +
-    `the artifacts contradict the index, or a wall fell and its acceptance criterion now needs real evidence ` +
-    `collected. Name it in one line; the driver records your reason as a decision so a later audit can see why ` +
-    `the run chose bookkeeping over new work. If every wall still stands, leave escalateReason empty.` +
-    WORK_RULES + talkClause('wall-probe', sliceArg) + heartbeatClause(`wall-probe:${sliceArg}`, 'Drive', 'wall-probe', sliceArg),
-    { schema: WALL_PROBE_RESULT, label: `wall-probe:${sliceArg}`, phase: 'Drive', ...SONNET }
-  )
 }
 
 // ---------------------------------------------------------------------------
@@ -3158,36 +3254,6 @@ async function driveReview(sliceArg, idx, extra = {}) {
   })
   return await classifyDecisions(res, idx)
 }
-
-// The slug-wide review, the run's target after every slice verified. The review runs once: it
-// fixes every finding itself, one step and one commit at a time, and stops. It asks nothing,
-// sends nothing back, and does not scan its own fix commits again; the person runs /wf review
-// again to review further. Returns the slug outcome.
-async function slugWideReview(idx, results) {
-  // A review of an earlier run cleared this code, and this run built nothing on it.
-  if (idx.slugReview === 'done' && codeMoved === 0) {
-    log(`review ${slug} (slug-wide) skipped — 07-review.md cleared this HEAD in an earlier run, and this run built nothing`)
-    return { ok: true, mode: 'slug', reviewScope: 'slug-wide', stopped: false, results, slugWide: { skipped: true }, route: `/wf ship ${slug}` }
-  }
-  log(`yolo → review ${slug} (slug-wide)`)
-  // The walk put the defects of a fidelity row or a try-out in the ledger: the review fixes
-  // them and does not scan the work packet again.
-  const dispatched = await driveReview(null, idx, OPT.reviewFindings === true
-    ? { ledgerOnly: true }
-    : { answered: answeredFor(ANSWERED, 'review', null) })
-  const out = (at, reason, extra = {}) => stopOut(at, reason, { mode: 'slug', reviewScope: 'slug-wide', results, ...extra })
-  // A null return = the review subagent was skipped or died on a transient error: a re-run retries it.
-  if (!dispatched) {
-    return out('review', 'the slug-wide review did not return (subagent skipped or hit a transient API error) — re-run to retry it; resume skips completed stages', { transient: true, route: `/wf yolo ${slug}` })
-  }
-  const { res: rev, stop } = await settle(dispatched, idx, null)
-  if (stop === 'stop-request') return out('stop-request', `${rev.stopReason || 'stop request'} — stopped before the slug-wide review`, { route: `/wf yolo ${slug}` })
-  if (stop === 'questions') return { mode: 'slug', reviewScope: 'slug-wide', ...questionStop(rev), results, slugWide: rev }
-  if (rev.status === 'hard-stop' || evaluateGate('review', rev) === 'hard-stop') {
-    return out('review', rev.hardStopReason || ((rev.terminal || {}).couldNotFixBlockers ? `the review could not fix ${rev.terminal.couldNotFixBlockers} BLOCKER finding(s)` : 'slug-wide review did not clear the gate'), { slugWide: rev, route: `address the review blockers, then re-run /wf yolo ${slug}` })
-  }
-  return { ok: true, mode: 'slug', reviewScope: 'slug-wide', stopped: false, results, slugWide: rev, route: `/wf ship ${slug}` }
-}
 // --- module: update-deps ---
 // runUpdateDepsExec() — the self-managed execution stage for workflow-type
 // update-deps. update-deps does NOT decompose into /wf implement + /wf verify (those
@@ -3289,55 +3355,11 @@ async function driveUpdateDeps(idx) {
 // steps.jsonl; a re-run resumes after the last committed step. One implement agent runs
 // the whole slice. A slice whose implement hard-stopped SPLIT_AFTER_STOPS times stops with
 // a split question.
-const SPLIT_AFTER_STOPS = 2
 // An answered stage can send the slice back to its plan or its implement at most this often in one run.
 const MAX_ROUTE_BACKS = 2
 
 // The stages of a slice, in walk order. A route back runs its target and every later stage again.
 const CHAIN_ORDER = ['plan', 'implement', 'verify', 'review']
-
-async function planFreshness(sliceArg, since = null) {
-  const r = await spawnAgent(
-    `PLAN FRESHNESS CHECK for slice '${sliceArg}' of slug '${slug}'. READ-ONLY — write, edit and commit nothing. ` +
-    `The project root ${projectRoot} is ABSOLUTE; run git as \`${GIT} …\`.\n\n${EOB}\n\n` +
-    (since ? `0. Run ${wf(`${WF_CMD} slice-files "${projectRoot}" ${slug} ${sliceArg} ${since} --json`)}. Slice '${since}' was built after ` +
-      `this plan was written. When the output has "known": true and an empty "shared" list, the two slices change no ` +
-      `common file: return stale: [] at once, and skip the steps below.\n` : '') +
-    `1. Read the plan IN FULL with \`${REC('get', `04-plan-${sliceArg}.md`)}\`. Its frontmatter carries ` +
-    `\`files:\` and \`edges:\`.\n` +
-    `2. Find the commits since the plan was last written: \`${GIT} log --oneline <the last commit ` +
-    `that changed ${WF_DIR}/slice-${sliceArg}.yaml>..HEAD\`, or the last 20 commits ` +
-    `when that file is not committed.\n` +
-    `3. Read the files and interfaces that the plan names, as they are at HEAD.\n` +
-    `4. The plan is stale only when the code at HEAD contradicts it, so an implement would follow wrong steps: ` +
-    `a file it edits moved or changed shape, an interface it calls changed, or work it plans already exists. ` +
-    `New code that the plan does not touch does not make it stale. Return stale: [{ slice: '${sliceArg}', ` +
-    `reason }] when it is stale, and stale: [] when it still fits.` + steer('context') +
-    heartbeatClause(`plan-check:${sliceArg}`, 'Drive', 'plan-check', sliceArg),
-    { schema: PLAN_CHECK_RESULT, label: `plan-check:${sliceArg}`, phase: 'Drive', ...SONNET }
-  )
-  const s = ((r && r.stale) || []).find(x => x && x.slice === sliceArg)
-  return s ? { fresh: false, reason: s.reason || 'the code changed under the plan' } : { fresh: true }
-}
-
-// rosterNow() — the roster as it is now, between two slices. A person or a campaign can
-// change the order (campaign slice-order), retire a slice, or add one while a slice runs, and
-// orient read the roster only once, at the start. This script reads no file itself, so a
-// small agent runs the status command, and rewalk() takes the order from its answer. The same
-// agent reads the open issues of the talk, for the placement of issues (issueBoundary).
-async function rosterNow(afterSlice) {
-  return await spawnAgent(
-    `ROSTER RE-READ for slug '${slug}', after slice '${afterSlice}'. READ-ONLY — write, edit and commit nothing.\n\n` +
-    `1. Run ${wf(`${WF_CMD} status "${projectRoot}" ${slug} --full --json`)} once. Return its slices[] in the order of the ` +
-    `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt } with the values ` +
-    `copied as they are. Do not reorder, add or leave out an entry. When the command fails, return { slices: [] }.\n` +
-    `2. Run ${wf(`${WF_CMD} talk read "${projectRoot}" ${slug} --as driver --issues --open --json`)} once. Return its ` +
-    `issues[] as issues, each as { id, by, text, refs, placed, refused } copied as they are ([] when it fails).\n` +
-    `Read no other file.` +
-    heartbeatClause(`roster:${afterSlice}`, 'Drive', 'roster', afterSlice),
-    { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...SONNET }
-  )
-}
 
 async function driveChain(stages, sliceArg, idx, opts = {}) {
   const entry = idx.slices.find(s => s.slice === sliceArg)
@@ -3429,7 +3451,7 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
     if (opts.bounded === true && stage === 'verify' && !forced.has('verify')) {
       // Orient ran the clearing probe of every open deferral in code: when none of them cleared, no
       // wall can have fallen, and the probe agent would only say so again.
-      const openHere = (idx.priorDeferrals || []).filter(d => d && d.slice === sliceArg && !d.clearedBy && d.authorized !== true)
+      const openHere = (idx.priorDeferrals || []).filter(d => d && d.slice === sliceArg && !d.clearedBy)
       if (openHere.length && openHere.every(d => d.clearingProbeHit === false)) {
         log(`wall-probe:${sliceArg} skipped — the clearing probe of each of its ${openHere.length} open deferral(s) found no change`)
         ran.push({ stage: 'wall-probe', slice: sliceArg, status: 'complete', artifactPath: '', terminal: {}, walls: [],
@@ -3595,11 +3617,37 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
   }
   return { stopped: false, slice: sliceArg, ran, headEnd: implHead }
 }
-// --- module: issues ---
-// Copies of lib/issue-place.mjs: lint:drift compares them.
-const issueKeyOf = (talkId) => `t${String(talkId ?? '').replace(/\D/g, '')}`
-const issueRecordOf = (key) => `05i-issue-${key}.md`
 
+// The slug-wide review, the run's target after every slice verified. The review runs once: it
+// fixes every finding itself, one step and one commit at a time, and stops. It asks nothing,
+// sends nothing back, and does not scan its own fix commits again; the person runs /wf review
+// again to review further. Returns the slug outcome.
+async function slugWideReview(idx, results) {
+  // A review of an earlier run cleared this code, and this run built nothing on it.
+  if (idx.slugReview === 'done' && codeMoved === 0) {
+    log(`review ${slug} (slug-wide) skipped — 07-review.md cleared this HEAD in an earlier run, and this run built nothing`)
+    return { ok: true, mode: 'slug', reviewScope: 'slug-wide', stopped: false, results, slugWide: { skipped: true }, route: `/wf ship ${slug}` }
+  }
+  log(`yolo → review ${slug} (slug-wide)`)
+  // The walk put the defects of a fidelity row or a try-out in the ledger: the review fixes
+  // them and does not scan the work packet again.
+  const dispatched = await driveReview(null, idx, OPT.reviewFindings === true
+    ? { ledgerOnly: true }
+    : { answered: answeredFor(ANSWERED, 'review', null) })
+  const out = (at, reason, extra = {}) => stopOut(at, reason, { mode: 'slug', reviewScope: 'slug-wide', results, ...extra })
+  // A null return = the review subagent was skipped or died on a transient error: a re-run retries it.
+  if (!dispatched) {
+    return out('review', 'the slug-wide review did not return (subagent skipped or hit a transient API error) — re-run to retry it; resume skips completed stages', { transient: true, route: `/wf yolo ${slug}` })
+  }
+  const { res: rev, stop } = await settle(dispatched, idx, null)
+  if (stop === 'stop-request') return out('stop-request', `${rev.stopReason || 'stop request'} — stopped before the slug-wide review`, { route: `/wf yolo ${slug}` })
+  if (stop === 'questions') return { mode: 'slug', reviewScope: 'slug-wide', ...questionStop(rev), results, slugWide: rev }
+  if (rev.status === 'hard-stop' || evaluateGate('review', rev) === 'hard-stop') {
+    return out('review', rev.hardStopReason || ((rev.terminal || {}).couldNotFixBlockers ? `the review could not fix ${rev.terminal.couldNotFixBlockers} BLOCKER finding(s)` : 'slug-wide review did not clear the gate'), { slugWide: rev, route: `address the review blockers, then re-run /wf yolo ${slug}` })
+  }
+  return { ok: true, mode: 'slug', reviewScope: 'slug-wide', stopped: false, results, slugWide: rev, route: `/wf ship ${slug}` }
+}
+// --- module: issues ---
 // The investigation of one issue: a read-only agent that writes only the record 05i-issue-<key>.md.
 async function investigateIssue(issue, final) {
   const key = issueKeyOf(issue.id)
@@ -3633,6 +3681,69 @@ async function placeIssues(ids, { after, running = [], reviewOpen = false, final
     heartbeatClause(`place:${after}`, 'Drive', 'place', after),
     { schema: PLACED, label: `place:${after}`, phase: 'Drive', ...SONNET }
   )
+}
+
+// The investigations of the issues of one run (id → { done, final, issue, result, placedOnce }),
+// held to two caps: at most `maxParallel` at once, and `maxPerRun` in all (a second investigation,
+// for the facts that the first left out, counts too). `investigate(issue, final)` starts one
+// agent and returns its promise. `earlier` names the issue keys that an earlier run investigated:
+// their records are placed, not written again. `finished` holds the slices that ended in this run:
+// an issue delivered to one of their stages and not closed is placed again.
+function issueInvestigations({ maxParallel, maxPerRun, investigate, log = () => {}, earlier = [], answered = [] }) {
+  const runs = new Map()
+  const finished = new Set()
+  const report = { investigated: [], placed: [], held: [], notStarted: [] }
+  let started = 0
+  const active = () => [...runs.values()].filter(r => !r.done).length
+  const canStart = () => started < maxPerRun && active() < maxParallel
+
+  function start(open) {
+    for (const i of open) {
+      if (runs.has(i.id) || i.placed) continue
+      // An earlier run investigated it: its record is placed, not written again.
+      if (earlier.includes(issueKeyOf(i.id))) {
+        runs.set(i.id, { done: true, final: false, issue: i, reused: true, result: { record: issueRecordOf(issueKeyOf(i.id)) } })
+        log(`issue ${i.id} has an investigation from an earlier run (${issueRecordOf(issueKeyOf(i.id))}) — placing it, not investigating it again`)
+        continue
+      }
+      if (started >= maxPerRun) {
+        if (!report.notStarted.includes(i.id)) { report.notStarted.push(i.id); log(`issue ${i.id} is not investigated in this run: ${maxPerRun} were (issues.maxPerRun); the next run takes it`) }
+        continue
+      }
+      if (active() >= maxParallel) break
+      startOne(i, false)
+    }
+  }
+  // Each run counts against issues.maxPerRun, the second run for the facts left out too.
+  function startOne(issue, final) {
+    started++
+    const run = { done: false, final, issue }
+    run.promise = investigate(issue, final).catch(() => null).then(r => { run.done = true; run.result = r; return r })
+    runs.set(issue.id, run)
+    log(`yolo → investigate issue ${issue.id} (from ${issue.by})${final ? ' again, for the facts that were left out' : ''}, alongside the next slice`)
+  }
+
+  // The issues to place now: each finished investigation, each refused delivery, each delivery
+  // to a stage that ended without it, and each issue held for the person (an answer may be in).
+  function toPlace(open) {
+    const ids = []
+    for (const i of open) {
+      const run = runs.get(i.id)
+      if (run && !run.done) continue
+      if (run && run.done && !run.placedOnce) { ids.push(i.id); continue }
+      if (!i.placed) continue
+      const text = String(i.placed.text || '')
+      const target = (text.match(/→ (\S+:\S+)/) || [])[1]
+      const ended = target && target !== 'review:slug-wide' && finished.has(target.split(':')[1])
+      // A held issue waits for its answer: it is placed again only when the person answered it.
+      const held = /held for the person/.test(text)
+      const isAnswered = held && answered.some(a => a && a.key === `issue-${issueKeyOf(i.id)}`)
+      if ((i.refused || []).length || ended || isAnswered) ids.push(i.id)
+    }
+    return ids
+  }
+
+  return { runs, finished, report, active, canStart, start, startOne, toPlace, started: () => started }
 }
 // --- module: merge ---
 async function pairCheck(a, b) {
@@ -4049,57 +4160,11 @@ if (idx.workflowType === 'update-deps') {
   // the next slice; their placement is applied at the boundary after it. `finished` holds the
   // slices that ended in this run: an issue delivered to one of their stages and not closed is
   // placed again, one rung higher.
-  const issueRuns = new Map()
-  const finished = new Set()
-  const issueReport = { investigated: [], placed: [], held: [], notStarted: [] }
-  let issuesStarted = 0
-  const activeInvestigations = () => [...issueRuns.values()].filter(r => !r.done).length
-
-  function startInvestigations(open) {
-    for (const i of open) {
-      if (issueRuns.has(i.id) || i.placed) continue
-      // An earlier run investigated it: its record is placed, not written again.
-      if ((idx.issueRecords || []).includes(issueKeyOf(i.id))) {
-        issueRuns.set(i.id, { done: true, final: false, issue: i, reused: true, result: { record: issueRecordOf(issueKeyOf(i.id)) } })
-        log(`issue ${i.id} has an investigation from an earlier run (${issueRecordOf(issueKeyOf(i.id))}) — placing it, not investigating it again`)
-        continue
-      }
-      if (issuesStarted >= ISSUE_MAX_PER_RUN) {
-        if (!issueReport.notStarted.includes(i.id)) { issueReport.notStarted.push(i.id); log(`issue ${i.id} is not investigated in this run: ${ISSUE_MAX_PER_RUN} were (issues.maxPerRun); the next run takes it`) }
-        continue
-      }
-      if (activeInvestigations() >= ISSUE_MAX_PARALLEL) break
-      startOne(i, false)
-    }
-  }
-  // Each run counts against issues.maxPerRun, the second run for the facts left out too.
-  function startOne(issue, final) {
-    issuesStarted++
-    const run = { done: false, final, issue }
-    run.promise = investigateIssue(issue, final).catch(() => null).then(r => { run.done = true; run.result = r; return r })
-    issueRuns.set(issue.id, run)
-    log(`yolo → investigate issue ${issue.id} (from ${issue.by})${final ? ' again, for the facts that were left out' : ''}, alongside the next slice`)
-  }
-
-  // The issues to place now: each finished investigation, each refused delivery, each delivery
-  // to a stage that ended without it, and each issue held for the person (an answer may be in).
-  function issuesToPlace(open) {
-    const ids = []
-    for (const i of open) {
-      const run = issueRuns.get(i.id)
-      if (run && !run.done) continue
-      if (run && run.done && !run.placedOnce) { ids.push(i.id); continue }
-      if (!i.placed) continue
-      const text = String(i.placed.text || '')
-      const target = (text.match(/→ (\S+:\S+)/) || [])[1]
-      const ended = target && target !== 'review:slug-wide' && finished.has(target.split(':')[1])
-      // A held issue waits for its answer: it is placed again only when the person answered it.
-      const held = /held for the person/.test(text)
-      const answered = held && ANSWERED.some(a => a && a.key === `issue-${issueKeyOf(i.id)}`)
-      if ((i.refused || []).length || ended || answered) ids.push(i.id)
-    }
-    return ids
-  }
+  const issueWork = issueInvestigations({
+    maxParallel: ISSUE_MAX_PARALLEL, maxPerRun: ISSUE_MAX_PER_RUN, investigate: investigateIssue, log,
+    earlier: idx.issueRecords || [], answered: ANSWERED,
+  })
+  const { runs: issueRuns, finished, report: issueReport } = issueWork
 
   // issueBoundary() — between two slices: place what is ready, then start new investigations.
   // Returns the roster read to walk on (read again when a placement changed it).
@@ -4110,7 +4175,7 @@ if (idx.workflowType === 'update-deps') {
       await Promise.all(waiting.map(r => r.promise))
     }
     const open = (fresh && fresh.issues) || []
-    const ids = issuesToPlace(open)
+    const ids = issueWork.toPlace(open)
     let changed = false
     if (ids.length) {
       const finals = ids.filter(id => (issueRuns.get(id) || {}).final)
@@ -4122,7 +4187,7 @@ if (idx.workflowType === 'update-deps') {
         if (r.error) { log(`issue ${r.id} is not placed: ${r.error}`); continue }
         if (r.already && !r.waiting) continue
         if (r.status === 'incomplete') {
-          if (run && !run.final && issuesStarted < ISSUE_MAX_PER_RUN && activeInvestigations() < ISSUE_MAX_PARALLEL) { startOne(run.issue, true); continue }
+          if (run && !run.final && issueWork.canStart()) { issueWork.startOne(run.issue, true); continue }
           log(`issue ${r.id}: the investigation left facts out — ${r.why || 'no detail'}`)
           continue
         }
@@ -4136,7 +4201,7 @@ if (idx.workflowType === 'update-deps') {
       }
       if (changed) fresh = await rosterNow(after)
     }
-    if (!drain) startInvestigations(((fresh && fresh.issues) || []))
+    if (!drain) issueWork.start(((fresh && fresh.issues) || []))
     for (const [id, run] of issueRuns) if (run.done && run.result && run.result.ok && !issueReport.investigated.includes(id)) issueReport.investigated.push(id)
     return fresh
   }

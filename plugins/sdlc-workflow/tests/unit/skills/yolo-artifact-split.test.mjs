@@ -3,10 +3,9 @@
 // loop: a stage returns questions, the run stops as waiting, and a relaunch carries the
 // answers in args.answered.
 //
-// workflows/yolo.js is a Workflow SCRIPT (top-level return/await, injected globals).
-// The pure helpers are extracted by brace-matching, as in yolo-gates.test.mjs. The
-// control flow is exercised by running the whole script body as an async function with
-// a mock `agent` that answers by label, so the tests watch the real dispatch order.
+// The control flow is exercised by running the whole built script (workflows/yolo.js) as an
+// async function with a mock `agent` that answers by label, so the tests watch the real
+// dispatch order.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

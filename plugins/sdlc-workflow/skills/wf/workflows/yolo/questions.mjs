@@ -2,7 +2,7 @@
 // QUESTIONS. A stage returns an intent-bearing decision as a question; the run stops and
 // the main session asks it. questionsOf() keeps the entries that name a key and a question.
 // ---------------------------------------------------------------------------
-function questionsOf(res) {
+export function questionsOf(res) {
   const list = res && Array.isArray(res.questions) ? res.questions : []
   return list
     .filter(q => q && typeof q === 'object' && String(q.key || '').trim() && String(q.question || '').trim())
@@ -10,12 +10,12 @@ function questionsOf(res) {
 }
 
 // A slug-wide stage has no slice. An agent sometimes names its scope as the slice.
-function sliceOf(s) {
+export function sliceOf(s) {
   return !s || s === 'slug-wide' ? null : s
 }
 
 // The questions as one line each, for the stop reason.
-function questionsText(list) {
+export function questionsText(list) {
   return (list || []).map(q => `${q.key}: ${String(q.question).slice(0, 200)}` +
     `${q.recommended ? ` (recommended: ${String(q.recommended).slice(0, 80)})` : ''}`).join('; ')
 }
@@ -23,7 +23,7 @@ function questionsText(list) {
 // The answers that reach this stage of this slice: the entries of args.answered whose stage
 // and slice match (an entry with no stage or no slice matches any), the newest per key.
 // One stage can stop on several questions, so it gets every answer in `all`.
-function answeredFor(answered, stage, sliceArg) {
+export function answeredFor(answered, stage, sliceArg) {
   const hits = (answered || []).filter(a => a && (!a.stage || a.stage === stage) && (!sliceOf(a.slice) || sliceOf(a.slice) === sliceArg))
   const byKey = new Map(hits.map((a, i) => [a.key || `#${i}`, a]))
   const list = [...byKey.values()]
@@ -33,8 +33,8 @@ function answeredFor(answered, stage, sliceArg) {
 }
 // The stops that ask the person what the work is for; every other stop guards the work (safety),
 // or is a fault of wf (wf-bug), or a stop that the person asked for (request).
-const INTENT_STOPS = new Set(['charter-checkpoint', 'steering-checkpoint'])
-function stopClassOf(o, bugs) {
+export const INTENT_STOPS = new Set(['charter-checkpoint', 'steering-checkpoint'])
+export function stopClassOf(o, bugs) {
   if (!o || !o.stopped) return null
   if ((Array.isArray(o.questions) && o.questions.length) || INTENT_STOPS.has(o.stoppedAt)) return 'intent'
   if (o.stoppedAt === 'stop-request') return 'request'
@@ -43,13 +43,13 @@ function stopClassOf(o, bugs) {
 
 // stopOut() — the one shape of a stop. `at` is the stop point (a stage, 'stop-request', 'exec',
 // a checkpoint); `extra` carries the fields of the walk that stopped (mode, slice, ran, route).
-function stopOut(at, reason, extra) {
+export function stopOut(at, reason, extra) {
   return { ok: false, stopped: true, stoppedAt: at, reason, ...extra }
 }
 
 // bothStops() — a walk returns one stop. When a second stop came at the same boundary (a fix branch
 // that is not merged, beside a stage that stopped), its reason joins the first: no stop is lost.
-function bothStops(first, second) {
+export function bothStops(first, second) {
   if (!first) return second || null
   if (!second) return first
   return { ...first, reason: `${first.reason} ALSO, at '${second.stoppedAt}': ${second.reason}`, alsoStopped: { at: second.stoppedAt, reason: second.reason, route: second.route || null } }
@@ -60,7 +60,7 @@ function bothStops(first, second) {
 // corrective round; driveReview classifies a review itself), the result joins `ran` when the
 // walk keeps one, and status 'questions' stops the walk. Returns { res, stop }, where stop is
 // 'stop-request', 'questions' or null.
-async function settle(res, idx, ran) {
+export async function settle(res, idx, ran) {
   if (res && res.status === 'stopped') return { res, stop: 'stop-request' }
   if (res && res.stage !== 'review') res = await classifyDecisions(res, idx)
   if (ran) ran.push(res)
@@ -68,7 +68,7 @@ async function settle(res, idx, ran) {
 }
 
 // The stop of a stage that returned questions: the run stops, and the main session asks them.
-function questionStop(res) {
+export function questionStop(res) {
   const questions = questionsOf(res)
   const at = (res && res.stage) || 'stage'
   return stopOut(at,

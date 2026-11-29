@@ -3,16 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { extractFn } from '../../helpers/extract-fn.mjs';
-import { driverSource } from '../../helpers/driver-source.mjs';
+import { yolo } from '../../helpers/yolo-scope.mjs';
 
-const yolo = driverSource('yolo.js');
-
-// yolo.js is a Workflow script, not a module: take each pure function by its braces.
-const { verifyClean, decisionDigest, acceptedResiduals } = new Function(
-  ['stageResults', 'personAccepted', 'acKey', 'verifyClean', 'decisionDigest', 'acceptedResiduals'].map((n) => extractFn(yolo, n)).join('\n') +
-  '\nreturn { verifyClean, decisionDigest, acceptedResiduals };',
-)();
+const { verifyClean, decisionDigest, acceptedResiduals } = yolo;
 
 test('verifyClean: an item that a live decision accepts is cleared, whatever its kind', () => {
   const missed = { convergence: 'escalated', result: 'partial', substantiveResidual: true };

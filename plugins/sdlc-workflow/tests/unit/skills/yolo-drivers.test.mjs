@@ -1,20 +1,19 @@
 // The verify fix rounds, the self verify, the roster walk and the journal lines of the driver.
 //
-// yolo.js is a Workflow script, not a module: single functions are extracted by brace-matching
-// and run against stub agents, and the whole script runs with a stub `agent`.
+// The functions come from the modules of the driver (skills/wf/workflows/yolo/) and run against
+// stub agents; the whole script runs with a stub `agent`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { extractFn as extractFrom } from '../../helpers/extract-fn.mjs';
+import { scope } from '../../helpers/yolo-scope.mjs';
 import { driveArgs } from '../../../lib/drive.mjs';
 import { appendJournalLine, appendRunEnd, controlPath, journalPath, stopCheck, writeControl } from '../../../scripts/yolo-watch.mjs';
-import { driverSource } from '../../helpers/driver-source.mjs';
 
-const src = driverSource('yolo.js');
-const extractFn = (name) => extractFrom(src, name);
+const src = readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'skills', 'wf', 'workflows', 'yolo.js'), 'utf8');
+const wf = (cli) => `\`${cli}\``;
 
 // ---- driveVerify with a stubbed verify stage ----------------------------------
 
@@ -23,25 +22,10 @@ const CODE_FAIL = { stage: 'verify', slice: 'auth', status: 'hard-stop', artifac
 
 function verifyHarness(rounds) {
   const calls = [];
-  const build = new Function('stubs', `
-    const { runStage, driveWallProbe, log } = stubs
-    ${extractFn('acKey')}
-    ${extractFn('verifyClean')}
-    ${extractFn('personAccepted')}
-    ${extractFn('probeGaps')}
-    ${extractFn('notRuntimeAcs')}
-    ${extractFn('runtimeDeferralCount')}
-    ${extractFn('isRuntimeEvidenceClass')}
-    ${extractFn('fixRoundLeft')}
-    ${extractFn('driveVerify')}
-    return driveVerify
-  `);
-  const driveVerify = build({
-    log: () => {},
-    runStage: async (stage, slice, idx, extra) => { calls.push(extra); return rounds[Math.min(calls.length - 1, rounds.length - 1)]; },
-    driveWallProbe: async () => null,
-  });
-  return { driveVerify, calls };
+  const runStage = async (stage, slice, idx, extra) => { calls.push(extra); return rounds[Math.min(calls.length - 1, rounds.length - 1)]; };
+  const { driveVerify } = scope({ log: () => {}, runStage, driveWallProbe: async () => null });
+  // Each harness keeps its own stage stub, whichever harness was made last.
+  return { driveVerify: (...a) => { scope({ log: () => {}, runStage, driveWallProbe: async () => null }); return driveVerify(...a); }, calls };
 }
 
 test('a first verify round that stops for a code reason gets the second fix round', async () => {
@@ -99,28 +83,19 @@ test('the self verify returns its questions, and the question stop names them', 
   const asked = { stage: 'verify', slice: 'auth', status: 'questions', terminal: {}, questions: [{ key: 'copy', question: 'Which label?', options: ['a', 'b'] }] };
   const h = verifyHarness([CLEAN]);
   const res = await h.driveVerify('auth', { priorDeferrals: [] }, { first: asked });
-  const questionStop = new Function(`const slug = 'demo'
-    ${extractFn('sliceOf')}
-    ${extractFn('questionsOf')}
-    ${extractFn('questionsText')}
-    ${extractFn('stopOut')}
-    ${extractFn('questionStop')}
-    return questionStop`)();
+  const { questionStop } = scope({ slug: 'demo', wf });
   const stop = questionStop(res);
   assert.equal(stop.questions.length, 1);
   assert.match(stop.reason, /verify waits for the person: .*Which label\?/);
 });
 
 function selfVerifyText() {
-  return new Function(`const projectRoot = '/r', slug = 'demo', referenceRoot = '/p/skills/wf/reference', RUN_ID = 'r1', DELEGATE = false
-    const WF_CMD = 'node "/p/scripts/wf.mjs"'
-    const WATCH = '/p/scripts/yolo-watch.mjs'
-    const settledItemsClause = () => '', reChallengeClause = () => '', sliceStatusClause = () => ''
-    ${src.match(/^const lineFlags = .*$/m)[0]}
-    ${src.match(/^const lineCmd = .*$/m)[0]}
-    ${extractFn('selfVerifyEndClause')}
-    ${extractFn('selfVerifyClause')}
-    return selfVerifyClause`)()('auth', { priorDeferrals: [] }, 'defer');
+  const { selfVerifyClause } = scope({
+    projectRoot: '/r', slug: 'demo', referenceRoot: '/p/skills/wf/reference', RUN_ID: 'r1', DELEGATE: false, wf,
+    WF_CMD: 'node "/p/scripts/wf.mjs"', WATCH: '/p/scripts/yolo-watch.mjs',
+    REC: (verb, rest) => `node "/p/scripts/wf.mjs" record ${verb} "/r" demo${rest ? ` ${rest}` : ''}`,
+  });
+  return selfVerifyClause('auth', { priorDeferrals: [] }, 'defer');
 }
 
 test('the self verify writes the agent-end line of a verify agent', () => {
@@ -149,10 +124,7 @@ test('a journal line from flags equals the line from JSON', () => {
 });
 
 test('the journal command of a prompt passes the fields as flags', () => {
-  const lineCmd = new Function(`const projectRoot = '/r', slug = 'demo', WATCH = '/w.mjs'
-    ${src.match(/^const lineFlags = .*$/m)[0]}
-    ${src.match(/^const lineCmd = .*$/m)[0]}
-    return lineCmd`)();
+  const { lineCmd } = scope({ projectRoot: '/r', slug: 'demo', WATCH: '/w.mjs' });
   assert.equal(lineCmd({ seq: 0, event: 'agent-start', agent: 'orient', phase: 'Orient' }),
     'node "/w.mjs" line "/r" demo --seq "0" --event "agent-start" --agent "orient" --phase "Orient"');
 });
@@ -200,10 +172,7 @@ test('a staged stop request made before the last run ended is dropped; one made 
 // ---- the delegate accept ----------------------------------------------------------
 
 test('a delegate residual of a slug-wide review is a finding of the whole workflow', () => {
-  const clause = new Function(`const projectRoot = '/r', slug = 'demo', DRAFT_DIR = '/r/.draft'
-    const WF_CMD = 'node "/p/scripts/wf.mjs"'
-    ${extractFn('delegateAcceptClause')}
-    return delegateAcceptClause`)();
+  const { delegateAcceptClause: clause } = scope({ projectRoot: '/r', slug: 'demo', DRAFT_DIR: '/r/.draft', WF_CMD: 'node "/p/scripts/wf.mjs"', wf });
   const wide = clause('auth', undefined, 'slug-wide');
   assert.match(wide, /findings add "\/r" demo \/r\/\.draft\/residual-auth\.json --source review --dimensions residual/);
   assert.match(wide, /--stage verify --slice auth`/, 'the decision keeps its slice');

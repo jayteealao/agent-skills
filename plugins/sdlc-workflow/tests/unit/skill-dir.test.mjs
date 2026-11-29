@@ -22,7 +22,8 @@ import { writeShim } from '../../lib/wf-shim.mjs';
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const WF = path.join(pluginRoot, 'scripts', 'wf.mjs');
 const read = (rel) => readFileSync(path.join(pluginRoot, rel), 'utf8');
-const SCRIPTS = ['skills/wf/workflows/yolo.js', 'skills/wf/workflows/optimize.js'];
+// The yolo driver imports the line from lib/env-rules.mjs (its build inlines it); optimize.js keeps a copy.
+const SCRIPTS = ['skills/wf/workflows/optimize.js'];
 
 test('SKILL_DIR is the folder that holds scripts/wf.mjs and reference/', () => {
   assert.ok(path.isAbsolute(SKILL_DIR));

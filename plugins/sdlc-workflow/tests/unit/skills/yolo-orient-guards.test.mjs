@@ -5,14 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { extractFn } from '../../helpers/extract-fn.mjs';
-import { driverSource } from '../../helpers/driver-source.mjs';
-
-const src = driverSource('yolo.js');
-const { orientGaps, judgeLiveness, rewalk } = new Function(
-  [extractFn(src, 'orientGaps'), extractFn(src, 'judgeLiveness'), extractFn(src, 'walkOrder'), extractFn(src, 'rewalk')].join('\n') +
-  '\nreturn { orientGaps, judgeLiveness, rewalk };',
-)();
+import { orientGaps, judgeLiveness, rewalk } from '../../../skills/wf/workflows/yolo/roster.mjs';
 
 const idx = (branch, more = {}) => ({ branch: { current: 'feat', target: 'feat', match: true, base: 'main', strategy: 'dedicated', ...branch }, designSettled: true, ...more });
 

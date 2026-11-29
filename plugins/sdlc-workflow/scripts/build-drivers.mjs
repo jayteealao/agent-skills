@@ -14,7 +14,7 @@
 //     each `export` keyword. A name it does not import (the run state, the Workflow globals, the
 //     functions of the stage modules) is a free name that the joined script defines.
 //   - `.js`: a fragment of the run that reads `args` at load (the run state) or runs the walk. It is
-//     never imported.
+//     never imported, and it imports only pure lib modules.
 // A lib module that a driver module imports is inlined once, before the driver modules. It must be
 // pure: no `node:` import, no import of an impure module, and nothing but declarations at the top.
 //
@@ -128,10 +128,10 @@ export function buildDriver(spec, root = PLUGIN_ROOT) {
     const text = read(abs);
     const isModule = file.endsWith('.mjs');
     for (const imp of importsOf(text)) {
-      if (!isModule) { errors.push(`${spec.dir}/${file}:${imp.line} imports: a fragment (.js) of the run imports nothing`); continue; }
       if (!imp.from.startsWith('.')) { errors.push(`${spec.dir}/${file}:${imp.line} imports ${imp.from}: a driver module imports only its own modules and pure lib modules`); continue; }
       const target = resolve(dirname(abs), imp.from);
       if (toPosix(dirname(target)) === toPosix(dir)) {
+        if (!isModule) { errors.push(`${spec.dir}/${file}:${imp.line} imports a module of the driver: a fragment (.js) of the run imports only pure lib modules`); continue; }
         const other = toPosix(relative(dir, target));
         if (!spec.parts.includes(other)) errors.push(`${spec.dir}/${file}:${imp.line} imports ${imp.from}, which is not a module of the driver`);
         else if (!other.endsWith('.mjs')) errors.push(`${spec.dir}/${file}:${imp.line} imports the fragment ${other}`);

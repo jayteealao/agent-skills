@@ -1,27 +1,12 @@
 // The orient schema of the yolo driver accepts what the orient brief asks for: an open
 // deferral has `clearedBy: null`, and an absent optional field can come back as null.
 //
-// yolo.js is a Workflow script, not a module, so the schema object is extracted by
-// brace-matching and checked with a small type check of the JSON-schema `type` keyword.
+// The schema comes from the modules of the driver and is checked with a small type check of the
+// JSON-schema `type` keyword.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const src = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'workflows', 'yolo.js'), 'utf8');
-
-function extractConst(name) {
-  const at = src.indexOf(`const ${name} = {`);
-  assert.ok(at >= 0, `could not locate ${name} in yolo.js`);
-  let depth = 0;
-  for (let j = src.indexOf('{', at); j < src.length; j++) {
-    if (src[j] === '{') depth++;
-    else if (src[j] === '}' && --depth === 0) return new Function(`return ${src.slice(src.indexOf('{', at), j + 1)}`)();
-  }
-  throw new Error(`unbalanced braces extracting ${name}`);
-}
+import { ORIENT_RESULT } from '../../../skills/wf/workflows/yolo/schemas.mjs';
 
 // The errors of `value` against the `type` and `properties` keywords of `schema`.
 function typeErrors(schema, value, where = '$') {
@@ -39,7 +24,6 @@ function typeErrors(schema, value, where = '$') {
 }
 
 test('an orient result with an open deferral (clearedBy: null) passes the orient schema', () => {
-  const ORIENT_RESULT = extractConst('ORIENT_RESULT');
   const result = {
     ok: true, slug: 'demo', mode: 'slug', reviewScope: 'slug-wide', fileConvention: 'suffixed', branch: {}, slices: [],
     targetSlice: null, reviewDimension: null,
@@ -51,6 +35,5 @@ test('an orient result with an open deferral (clearedBy: null) passes the orient
 });
 
 test('the orient schema allows null for the clearedBy of an open deferral', () => {
-  const ORIENT_RESULT = extractConst('ORIENT_RESULT');
   assert.deepEqual(ORIENT_RESULT.properties.priorDeferrals.items.properties.clearedBy.type, ['string', 'null']);
 });

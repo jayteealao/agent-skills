@@ -1,3 +1,5 @@
+import { notRuntimeAcs, probeGaps } from '../../../../lib/verify-gate.mjs'
+
 // runUpdateDepsExec() — the self-managed execution stage for workflow-type
 // update-deps. update-deps does NOT decompose into /wf implement + /wf verify (those
 // references redirect back to intake); its intake reference SELF-AUTHORS 05/06 in tier
@@ -7,7 +9,7 @@
 // 06-verify.md, then STOPPING before review. Its terminal gate IS the verify gate, so
 // it returns stage:'verify' — evaluateGate('verify') and collectDeferrals then treat it
 // identically to a standard verify stage.
-async function runUpdateDepsExec(idx) {
+export async function runUpdateDepsExec(idx) {
   return await spawnAgent(
     `Execute the SELF-MANAGED update-deps execution for slug '${slug}', FULLY AUTONOMOUSLY (no human in the loop).\n\n` +
     `${EOB}${WORK_RULES}\n\n` +
@@ -51,7 +53,7 @@ async function runUpdateDepsExec(idx) {
 // exec stage (self-authors 05 + 06) then the standard slug-wide review. Resume is
 // free: a terminal-clean 05 AND 06 on disk skip the exec. The outcome mirrors the
 // slug-wide endpoint shape so the shared collectDeferrals / hand-back path applies.
-async function driveUpdateDeps(idx) {
+export async function driveUpdateDeps(idx) {
   const entry = idx.slices[0] || {}
   const done = entry.stages || {}
   const ran = []

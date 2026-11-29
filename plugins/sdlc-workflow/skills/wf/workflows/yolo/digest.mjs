@@ -1,4 +1,6 @@
-function touchesCharter(results, charter) {
+import { stageResults } from '../../../../lib/verify-gate.mjs'
+
+export function touchesCharter(results, charter) {
   const ids = (charter || []).map(c => c && c.id).filter(Boolean)
   return (results || []).some(r => ((r && r.decisions) || []).some(d => d && (d.class === 'intent-bearing' ||
     ids.some(id => String(d.decision || '').split(/[^A-Za-z0-9]+/).includes(id)))))
@@ -7,7 +9,7 @@ function touchesCharter(results, charter) {
 // sliceTable() — the run-end digest of the hand-back: a markdown table with one row per slice and
 // one cell per stage, the status of the stage and a link to its record. The slug-wide review is a
 // row of its own. Null when no stage ran.
-function sliceTable(o) {
+export function sliceTable(o) {
   const order = ['plan', 'implement', 'verify', 'review']
   const rows = new Map()
   for (const r of stageResults(o)) {
@@ -25,7 +27,7 @@ function sliceTable(o) {
 // steeringDigest() — the hand-back's steering line: what each stage said it honored,
 // the stages that stopped on a steering conflict, and the checkpoint violations.
 // Null when nothing in the run reported steering (no steer entry, or no entry applied).
-function steeringDigest(o) {
+export function steeringDigest(o) {
   const stages = stageResults(o)
   const honored = []
   const conflicts = []
@@ -48,7 +50,7 @@ function steeringDigest(o) {
 // recorded (across all chains) by its class stamp (`class: implementation-detail`), so the
 // human's post-run inspection is one structured section, not twelve artifacts. An
 // intent-bearing stamp on an autonomous record is the tell that the policy overstepped —
-// surfaced under `intentBearing` so it can't hide. Pure + extractable like the other rollups.
+// surfaced under `intentBearing` so it can't hide. Pure, like the other rollups.
 // `unclassified` IS A GAP, NOT A CLASS. The old shape defaulted a missing
 // stamp to 'unclassified', counted it as just another bucket, and let the headline
 // "intent-bearing: 0" absorb it. But an unclassified decision is precisely a
@@ -56,7 +58,7 @@ function steeringDigest(o) {
 // the number means. So it is counted separately, it never lands in `byClass`, and
 // the guarantee it qualifies is stated: 'exact' when everything is classified,
 // 'suspect' when anything is not.
-function decisionDigest(o) {
+export function decisionDigest(o) {
   const stages = stageResults(o)
   const groups = {}
   let total = 0
@@ -92,7 +94,7 @@ function decisionDigest(o) {
 
 // The held questions that a standing answer settled with no ask, each with the command that makes
 // its key asked again.
-function standingSettledOf(o) {
+export function standingSettledOf(o) {
   const out = []
   for (const r of stageResults(o)) {
     for (const d of (r && r.decisions) || []) {
@@ -106,7 +108,7 @@ function standingSettledOf(o) {
 
 // The verify items that a decision accepted this run, from every verify result: the person's
 // answer (by 'person'), a live decision (by its id), or a delegate accept (by 'delegate').
-function acceptedResiduals(o) {
+export function acceptedResiduals(o) {
   const out = []
   for (const r of stageResults(o)) {
     const t = (r && r.terminal) || {}

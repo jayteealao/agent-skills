@@ -1,4 +1,4 @@
-async function pairCheck(a, b) {
+export async function pairCheck(a, b) {
   return await spawnAgent(
     `PAIR CHECK for slices '${a}' and '${b}' of slug '${slug}'. READ-ONLY — write, edit and commit nothing.\n\n` +
     `Run ${wf(`${WF_CMD} slice-files "${projectRoot}" ${slug} ${a} ${b} --json`)} once. Return the "known" and "shared" ` +
@@ -8,7 +8,7 @@ async function pairCheck(a, b) {
     { schema: PAIR_CHECK, label: `pair:${a}+${b}`, phase: 'Drive', ...SONNET }
   )
 }
-async function mergeSide(sliceArg, side, withSlice = null) {
+export async function mergeSide(sliceArg, side, withSlice = null) {
   const plans = withSlice
     ? `each slice (\`${REC('get', `04-plan-${sliceArg}.md`)}\`, \`${REC('get', `04-plan-${withSlice}.md`)}\`)`
     : `the slice (\`${REC('get', `04-plan-${sliceArg}.md`)}\`)`
@@ -37,7 +37,7 @@ async function mergeSide(sliceArg, side, withSlice = null) {
     { schema: MERGE_RESULT, label: `merge:${sliceArg}`, phase: 'Drive', ...OPUS }
   )
 }
-async function recheckSlice(sliceArg, why) {
+export async function recheckSlice(sliceArg, why) {
   return await spawnAgent(
     `SLICE RE-CHECK for slice '${sliceArg}' of slug '${slug}'. Change, fix and commit nothing.\n\n` +
     `The verify of this slice passed on a side branch. ${why} So its checks run once more, on the code at HEAD ` +

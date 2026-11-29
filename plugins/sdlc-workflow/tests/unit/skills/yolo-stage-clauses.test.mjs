@@ -1,25 +1,15 @@
 // A stage prompt of the yolo driver carries only the clauses of its stage. The table of the
-// clauses and the builders are extracted from yolo.js and run with stub rules; the whole driver
+// clauses and the builders come from the modules of the driver and run with stub rules; the whole driver
 // then runs with a mock agent, and each stage prompt is checked for the commands of its clauses.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { extractFn as extractFrom } from '../../helpers/extract-fn.mjs';
-import { driverSource } from '../../helpers/driver-source.mjs';
+import { scope } from '../../helpers/yolo-scope.mjs';
 import { promptWords } from '../../evals/wf-prompts.mjs';
 
-const src = driverSource('yolo.js');
-const extractFn = (name) => extractFrom(src, name);
 
 const STAGES = ['plan', 'implement', 'verify', 'review'];
-const build = () => new Function(`
-  const CONTEXT_RULE = 'C', OUTPUT_RULE = 'O', LONG_RULE = 'L', RESOURCE_RULE = 'R', JOBS_RULE = 'J'
-  ${extractFn('clauseStages')}
-  ${extractFn('clauseIn')}
-  ${extractFn('workRulesFor')}
-  ${extractFn('terminalFieldsOf')}
-  return { clauseStages, clauseIn, workRulesFor, terminalFieldsOf }
-`)();
+const build = () => scope({ CONTEXT_RULE: 'C', OUTPUT_RULE: 'O', LONG_RULE: 'L', RESOURCE_RULE: 'R', JOBS_RULE: 'J' });
 
 test('each clause of the table names stages that the driver runs, and an unknown clause is an error', () => {
   const { clauseStages, clauseIn } = build();

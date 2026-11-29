@@ -1,3 +1,6 @@
+import { notRuntimeAcs, probeGaps, reconcileDeferrals, verifyClean } from '../../../../lib/verify-gate.mjs'
+import { issueKeyOf, issueRecordOf } from '../../../../lib/issue-keys.mjs'
+
 // ===========================================================================
 // Control flow
 // ===========================================================================
@@ -294,57 +297,11 @@ if (idx.workflowType === 'update-deps') {
   // the next slice; their placement is applied at the boundary after it. `finished` holds the
   // slices that ended in this run: an issue delivered to one of their stages and not closed is
   // placed again, one rung higher.
-  const issueRuns = new Map()
-  const finished = new Set()
-  const issueReport = { investigated: [], placed: [], held: [], notStarted: [] }
-  let issuesStarted = 0
-  const activeInvestigations = () => [...issueRuns.values()].filter(r => !r.done).length
-
-  function startInvestigations(open) {
-    for (const i of open) {
-      if (issueRuns.has(i.id) || i.placed) continue
-      // An earlier run investigated it: its record is placed, not written again.
-      if ((idx.issueRecords || []).includes(issueKeyOf(i.id))) {
-        issueRuns.set(i.id, { done: true, final: false, issue: i, reused: true, result: { record: issueRecordOf(issueKeyOf(i.id)) } })
-        log(`issue ${i.id} has an investigation from an earlier run (${issueRecordOf(issueKeyOf(i.id))}) — placing it, not investigating it again`)
-        continue
-      }
-      if (issuesStarted >= ISSUE_MAX_PER_RUN) {
-        if (!issueReport.notStarted.includes(i.id)) { issueReport.notStarted.push(i.id); log(`issue ${i.id} is not investigated in this run: ${ISSUE_MAX_PER_RUN} were (issues.maxPerRun); the next run takes it`) }
-        continue
-      }
-      if (activeInvestigations() >= ISSUE_MAX_PARALLEL) break
-      startOne(i, false)
-    }
-  }
-  // Each run counts against issues.maxPerRun, the second run for the facts left out too.
-  function startOne(issue, final) {
-    issuesStarted++
-    const run = { done: false, final, issue }
-    run.promise = investigateIssue(issue, final).catch(() => null).then(r => { run.done = true; run.result = r; return r })
-    issueRuns.set(issue.id, run)
-    log(`yolo → investigate issue ${issue.id} (from ${issue.by})${final ? ' again, for the facts that were left out' : ''}, alongside the next slice`)
-  }
-
-  // The issues to place now: each finished investigation, each refused delivery, each delivery
-  // to a stage that ended without it, and each issue held for the person (an answer may be in).
-  function issuesToPlace(open) {
-    const ids = []
-    for (const i of open) {
-      const run = issueRuns.get(i.id)
-      if (run && !run.done) continue
-      if (run && run.done && !run.placedOnce) { ids.push(i.id); continue }
-      if (!i.placed) continue
-      const text = String(i.placed.text || '')
-      const target = (text.match(/→ (\S+:\S+)/) || [])[1]
-      const ended = target && target !== 'review:slug-wide' && finished.has(target.split(':')[1])
-      // A held issue waits for its answer: it is placed again only when the person answered it.
-      const held = /held for the person/.test(text)
-      const answered = held && ANSWERED.some(a => a && a.key === `issue-${issueKeyOf(i.id)}`)
-      if ((i.refused || []).length || ended || answered) ids.push(i.id)
-    }
-    return ids
-  }
+  const issueWork = issueInvestigations({
+    maxParallel: ISSUE_MAX_PARALLEL, maxPerRun: ISSUE_MAX_PER_RUN, investigate: investigateIssue, log,
+    earlier: idx.issueRecords || [], answered: ANSWERED,
+  })
+  const { runs: issueRuns, finished, report: issueReport } = issueWork
 
   // issueBoundary() — between two slices: place what is ready, then start new investigations.
   // Returns the roster read to walk on (read again when a placement changed it).
@@ -355,7 +312,7 @@ if (idx.workflowType === 'update-deps') {
       await Promise.all(waiting.map(r => r.promise))
     }
     const open = (fresh && fresh.issues) || []
-    const ids = issuesToPlace(open)
+    const ids = issueWork.toPlace(open)
     let changed = false
     if (ids.length) {
       const finals = ids.filter(id => (issueRuns.get(id) || {}).final)
@@ -367,7 +324,7 @@ if (idx.workflowType === 'update-deps') {
         if (r.error) { log(`issue ${r.id} is not placed: ${r.error}`); continue }
         if (r.already && !r.waiting) continue
         if (r.status === 'incomplete') {
-          if (run && !run.final && issuesStarted < ISSUE_MAX_PER_RUN && activeInvestigations() < ISSUE_MAX_PARALLEL) { startOne(run.issue, true); continue }
+          if (run && !run.final && issueWork.canStart()) { issueWork.startOne(run.issue, true); continue }
           log(`issue ${r.id}: the investigation left facts out — ${r.why || 'no detail'}`)
           continue
         }
@@ -381,7 +338,7 @@ if (idx.workflowType === 'update-deps') {
       }
       if (changed) fresh = await rosterNow(after)
     }
-    if (!drain) startInvestigations(((fresh && fresh.issues) || []))
+    if (!drain) issueWork.start(((fresh && fresh.issues) || []))
     for (const [id, run] of issueRuns) if (run.done && run.result && run.result.ok && !issueReport.investigated.includes(id)) issueReport.investigated.push(id)
     return fresh
   }

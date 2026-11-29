@@ -1,3 +1,5 @@
+import { SLICE_DONE } from '../../../../lib/enums.mjs'
+
 // Liveness of the PREVIOUS driver, judged in code from the journal entries orient reports.
 // The yardstick is the run's own cadence: past its longest inter-entry gap (and a 20-minute
 // floor, so a run with one slow first agent is not called dead), a newest entry that is an
@@ -5,7 +7,7 @@
 // (presumedDead); a newest agent-end means every agent returned (stoppedCleanly). Entries
 // of THIS run (ownRunId) are excluded: orient writes its own heartbeat before it reads.
 // An unparseable clock yields neither verdict — a journal that exists proves nothing.
-function judgeLiveness(journal, ownRunId) {
+export function judgeLiveness(journal, ownRunId) {
   if (!journal || journal.present !== true || !Array.isArray(journal.entries)) return { present: false }
   const all = journal.entries
     .filter(e => e && typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && (!ownRunId || e.run !== ownRunId))
@@ -43,7 +45,7 @@ function judgeLiveness(journal, ownRunId) {
 // is not one of the three is read as one that takes no commits: no work runs beside other work. A
 // design gate that orient did not report is not settled. Returns { stop, route, notes }; it also
 // sets idx.branch.commits and idx.designSettled to the values the run uses.
-function orientGaps(idx) {
+export function orientGaps(idx) {
   const notes = []
   const b = idx.branch || (idx.branch = {})
   const strategy = String(b.strategy || '')
@@ -63,7 +65,7 @@ function orientGaps(idx) {
 // walkOrder() — the walk order of a roster: topological
 // order of dependsOn, with roster order as the tie-break. A cycle, or a name outside the
 // roster, keeps roster order for the slices that are left.
-function walkOrder(slices) {
+export function walkOrder(slices) {
   const list = (slices || []).filter(s => s && s.slice)
   const names = new Set(list.map(s => s.slice))
   const placed = new Set()
@@ -89,7 +91,7 @@ function walkOrder(slices) {
 // else it is reported and the next run drives it. A slice whose issues were carried in after
 // its plan is listed in `carried`: its plan is written again before its implement. An empty
 // read keeps `left`.
-function rewalk(left, fresh, known, { designSettled = false } = {}) {
+export function rewalk(left, fresh, known, { designSettled = false } = {}) {
   const rows = ((fresh && fresh.slices) || []).filter(r => r && r.slice)
   if (!rows.length) return { list: left, changes: [], added: [], taken: [], carried: [] }
   const at = new Map(rows.map(r => [r.slice, r]))
@@ -118,8 +120,7 @@ function rewalk(left, fresh, known, { designSettled = false } = {}) {
   for (const r of rows) {
     if (known.has(r.slice)) continue
     const deps = Array.isArray(r.dependsOn) ? r.dependsOn.map(String) : []
-    // SLICE_DONE of lib/enums.mjs, spelled out: lint:drift compares the list.
-    const closed = ['complete', 'deferred', 'skipped', 'dropped'].includes(String(r.roster))
+    const closed = SLICE_DONE.has(String(r.roster))
     const designOk = r.uxImpact === 'none' || designSettled === true
     const depsOk = deps.every(d => at.has(d))
     if (r.fresh === true && !closed && designOk && depsOk) {
@@ -142,14 +143,14 @@ function rewalk(left, fresh, known, { designSettled = false } = {}) {
 
 // sliceRange() — the commits of one slice for its review: from the parent of its first step commit
 // to HEAD. With no step commit on record, the review reads the commits that the step records name.
-function sliceRange(sliceArg, idx) {
+export function sliceRange(sliceArg, idx) {
   const e = ((idx && idx.slices) || []).find(s => s && s.slice === sliceArg)
   const first = e && typeof e.firstStepSha === 'string' && /^[0-9a-f]{7,40}$/.test(e.firstStepSha.trim()) ? e.firstStepSha.trim() : null
   return first ? `${first}^..HEAD` : `<the parent of the first step commit that ${WF_CMD} step where names for '${sliceArg}'>..HEAD`
 }
 
 // newestBuild() — the slice whose implement was written last, from the status rows that orient copied.
-function newestBuild(slices) {
+export function newestBuild(slices) {
   const built = (slices || []).filter(s => s && s.stages && s.stages.implement === 'done')
   if (!built.length) return null
   const dated = built.filter(s => s.implementAt && !Number.isNaN(Date.parse(s.implementAt)))
@@ -159,7 +160,7 @@ function newestBuild(slices) {
 }
 
 // planOlderThanBuild() — true when the plan of the slice may not know the code of the newest build.
-function planOlderThanBuild(entry, build) {
+export function planOlderThanBuild(entry, build) {
   if (!build || !entry) return false
   if (build.unknown) return true
   if (build.slice === entry.slice) return false

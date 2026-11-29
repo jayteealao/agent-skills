@@ -25,6 +25,7 @@ import { join } from 'node:path';
 
 import { sectionOf } from './brief.mjs';
 import { DEFAULT_MAX_STEPS } from './limits.mjs';
+import { SPLIT_AFTER_STOPS } from './enums.mjs';
 import { INDEX_NAME, frontmatterOfDoc, readDoc } from './records.mjs';
 import { stageFileOf } from './stage-done.mjs';
 import { appendRecord } from './atomic-write.mjs';
@@ -46,8 +47,8 @@ export function stopKind(kind, reason, { held = false } = {}) {
   if (k !== 'fail') return k;
   return held || ASKS.test(String(reason ?? '')) ? 'question' : 'fail';
 }
-// A slice whose implement failed this many times since the last retry is a split question.
-export const SPLIT_AFTER_STOPS = 2;
+// A slice whose implement failed SPLIT_AFTER_STOPS times since the last retry is a split question.
+export { SPLIT_AFTER_STOPS };
 export const PLAN_SECTION = 'Step-by-Step Plan';
 /** The most steps that the plan of one slice has, by default; a project sets `slices.maxSteps` (lib/limits.mjs). */
 export const STEP_LIMIT = DEFAULT_MAX_STEPS;

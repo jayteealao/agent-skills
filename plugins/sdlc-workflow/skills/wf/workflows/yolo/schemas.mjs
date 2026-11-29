@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // Schemas — force structured returns so the orchestrator gates on real fields.
 // ---------------------------------------------------------------------------
-const ORIENT_RESULT = {
+export const ORIENT_RESULT = {
   type: 'object',
   required: ['ok', 'slug', 'mode', 'reviewScope', 'fileConvention', 'branch', 'slices', 'designSettled', 'priorJournal'],
   properties: {
@@ -67,11 +67,6 @@ const ORIENT_RESULT = {
           // The brief asks for null on an open deferral, so null and a string both pass.
           clearedBy: { type: ['string', 'null'] },     // null/absent = still open
           repeatOf: { type: ['string', 'null'] },      // earlier slice with the same wall
-          // true iff the index entry carries ship-override-authorization — the PO's
-          // explicit risk-acceptance (recorded via ship step 6.5 route c, never by
-          // yolo). An authorized deferral is settled: no re-challenge, no probe-
-          // receipt escalation, and a partial verify walled only by it counts done.
-          authorized: { type: 'boolean' },
           // The LEDGER's own classification of this wall. The index is the
           // authoritative record of what a deferral IS; when the driver's end-of-run
           // re-derivation disagrees, the ledger wins and the disagreement is reported
@@ -144,7 +139,7 @@ const ORIENT_RESULT = {
           // WHY this slice still has work. The distinction decides scheduling:
           // 'new-work' (a stage was never run, or is not terminal) is the work a run
           // exists for; 'deferral-rechallenge' (every stage terminal-clean, the only
-          // residue an open un-authorized deferral) is BOOKKEEPING. A driver launched
+          // residue an open deferral) is BOOKKEEPING. A driver launched
           // for a slug-wide review once spent its whole life on the second kind and
           // died before starting the first, so the two are scheduled separately.
           reverifyReason: { type: 'string' },   // new-work | deferral-rechallenge | none
@@ -174,7 +169,7 @@ const ORIENT_RESULT = {
 }
 
 // The questions of a 'questions' return: of a stage, and of the self verify of an implement.
-const STAGE_QUESTIONS = {
+export const STAGE_QUESTIONS = {
   type: 'array',
   items: {
     type: 'object',
@@ -186,7 +181,7 @@ const STAGE_QUESTIONS = {
     },
   },
 }
-const STAGE_RESULT = {
+export const STAGE_RESULT = {
   type: 'object',
   required: ['stage', 'status', 'artifactPath', 'terminal'],
   properties: {
@@ -325,7 +320,7 @@ const STAGE_RESULT = {
   },
 }
 
-const FINDINGS_SCHEMA = {
+export const FINDINGS_SCHEMA = {
   type: 'object',
   required: ['findings'],
   properties: {
@@ -353,7 +348,7 @@ const FINDINGS_SCHEMA = {
   },
 }
 
-const RUBRIC_SELECTION = {
+export const RUBRIC_SELECTION = {
   type: 'object',
   required: ['rubrics'],
   properties: {
@@ -382,13 +377,13 @@ const RUBRIC_SELECTION = {
   },
 }
 
-const VERDICT_SCHEMA = {
+export const VERDICT_SCHEMA = {
   type: 'object',
   required: ['refuted'],
   properties: { refuted: { type: 'boolean' }, reason: { type: 'string' } },
 }
 // The verdicts of one grouped refuter.
-const REFUTE_GROUP = {
+export const REFUTE_GROUP = {
   type: 'object',
   required: ['verdicts'],
   properties: {
@@ -406,7 +401,7 @@ const REFUTE_GROUP = {
 // warranted — with a reason the driver can name. If the walls still stand, the slice
 // needs no further work this run.
 // ---------------------------------------------------------------------------
-const WALL_PROBE_RESULT = {
+export const WALL_PROBE_RESULT = {
   type: 'object',
   required: ['walls'],
   properties: {
@@ -430,7 +425,7 @@ const WALL_PROBE_RESULT = {
 }
 
 // The plan check of a slice whose plan was written before code changed under it: a read-only agent.
-const PLAN_CHECK_RESULT = {
+export const PLAN_CHECK_RESULT = {
   type: 'object',
   required: ['stale'],
   properties: {
@@ -441,7 +436,7 @@ const PLAN_CHECK_RESULT = {
   },
 }
 
-const ROSTER_NOW = {
+export const ROSTER_NOW = {
   type: 'object',
   required: ['slices'],
   properties: {
@@ -483,12 +478,12 @@ const ROSTER_NOW = {
     },
   },
 }
-const INVESTIGATED = {
+export const INVESTIGATED = {
   type: 'object',
   required: ['ok'],
   properties: { ok: { type: 'boolean' }, record: { type: 'string' }, note: { type: 'string' } },
 }
-const PLACED = {
+export const PLACED = {
   type: 'object',
   required: ['results'],
   properties: {
@@ -509,7 +504,7 @@ const PLACED = {
 
 // pairCheck() — whether the plans of two slices share a file. Code compares the lists; the
 // agent only runs the command, because this script reads no file itself.
-const PAIR_CHECK = {
+export const PAIR_CHECK = {
   type: 'object',
   required: ['known', 'shared'],
   properties: { known: { type: 'boolean' }, shared: { type: 'array', items: { type: 'string' } } },
@@ -518,7 +513,7 @@ const PAIR_CHECK = {
 // mergeSide() — the merge stage: merge the side branch of a slice with a merge commit, and remove
 // the copy. A conflict is resolved so that the change of each side holds. A merge that cannot be
 // made is aborted and reported: the driver stops with the branch kept, so no fix is left behind.
-const MERGE_RESULT = {
+export const MERGE_RESULT = {
   type: 'object',
   required: ['ok'],
   properties: {
@@ -531,14 +526,14 @@ const MERGE_RESULT = {
 // recheckSlice() — the slice checks of a slice once more, at the tip, after its verify passed on a
 // side branch and its fix commits joined other work. It changes no code: a red sends the slice to
 // a full verify at the tip.
-const RECHECK_RESULT = {
+export const RECHECK_RESULT = {
   type: 'object',
   required: ['ok'],
   properties: { ok: { type: 'boolean' }, reds: { type: 'array', items: { type: 'string' } }, note: { type: 'string' } },
 }
 
 // CHECKPOINT_RESULT — the charter fidelity checkpoint's structured return.
-const CHECKPOINT_RESULT = {
+export const CHECKPOINT_RESULT = {
   type: 'object',
   required: ['commitments'],
   properties: {
@@ -573,7 +568,7 @@ const CHECKPOINT_RESULT = {
 }
 
 
-const RUN_END_RESULT = {
+export const RUN_END_RESULT = {
   type: 'object',
   required: ['ended'],
   properties: { ended: { type: 'boolean' }, worktreesKept: { type: 'array', items: { type: 'string' } } },

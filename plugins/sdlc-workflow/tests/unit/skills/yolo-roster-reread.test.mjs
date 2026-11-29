@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { extractFn } from '../../helpers/extract-fn.mjs';
+import { rewalk } from '../../../skills/wf/workflows/yolo/roster.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const yoloSrc = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'workflows', 'yolo.js'), 'utf8');
@@ -159,7 +159,6 @@ test('a slice whose issues were carried in after its plan gets its plan written 
 });
 
 test('rewalk: a slice the roster no longer lists is retired', () => {
-  const rewalk = new Function(`${extractFn(yoloSrc, 'walkOrder')}\n${extractFn(yoloSrc, 'rewalk')}\nreturn rewalk`)();
   const left = [{ slice: 'b', status: 'defined', dependsOn: [] }, { slice: 'c', status: 'defined', dependsOn: [] }];
   const r = rewalk(left, { slices: [row('a'), row('c')] }, new Set(['a', 'b', 'c']));
   assert.deepEqual(r.list.map((s) => [s.slice, s.status]), [['c', 'defined'], ['b', 'dropped']], 'an unlisted slice sorts last');
