@@ -71,7 +71,7 @@ for (const [tool, list] of Object.entries(SIBLING_ROWS)) ROWS[tool] = `${ROWS[to
 // The flag with which an operation that writes only reads. The operation is listed once, in the
 // tool that writes; that tool's description names the flag (readFlagsOf). wf_query still runs it
 // with the flag, for the calls written before.
-const READ_WITH = { 'campaign write': 'dry-run', 'campaign archive': 'dry-run', 'campaign migrate': 'dry-run', 'campaign reshape': 'dry-run', index: 'check', 'record evidence': null, 'design track': 'check', 'design migrate': 'check', 'board render': 'check', receipt: 'check', modernize: 'check', 'decide tidy': null };
+const READ_WITH = { 'campaign write': 'dry-run', 'campaign archive': 'dry-run', 'campaign migrate': 'dry-run', index: 'check', 'record evidence': null, 'design track': 'check', 'design migrate': 'check', 'board render': 'check', receipt: 'check', modernize: 'check', 'decide tidy': null };
 
 // The operations that no agent calls by hand, each with its reason. Every other operation is
 // named in a reference or a driver (lib/ops/named.mjs, held by lint:drift).

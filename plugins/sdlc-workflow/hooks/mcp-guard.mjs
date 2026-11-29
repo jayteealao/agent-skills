@@ -28,7 +28,7 @@ export const WF_TOOL_PREFIX = 'mcp__plugin_sdlc-workflow_wf__';
 // The operations of wf_act that ask the person, and the flag with which one only reads or stays local.
 export const ASK_OPS = {
   'ship merge': null, 'ship finish': null, 'gh flush': null, 'gh backfill': null, 'design publish': null,
-  'campaign built': 'no-push', 'campaign done': 'no-push', 'campaign migrate': 'dry-run', 'records migrate': null,
+  'campaign built': 'no-push', 'campaign done': 'no-push', 'campaign merge': 'no-push', 'campaign migrate': 'dry-run', 'records migrate': null,
   'design server install': null, 'design server uninstall': null, modernize: 'check',
 };
 
@@ -65,10 +65,11 @@ export async function run(input) {
     }
   }
   if (name === 'wf_act' && typeof ti.op === 'string') {
-    const { fullOp } = await import('../mcp/tools.mjs');
-    const op = fullOp('wf_act', ti.op);
-    if (op in ASK_OPS && !(ASK_OPS[op] && ti[ASK_OPS[op]])) {
-      askBeforeToolCall(`wf_act ${op} cannot be taken back: it changes what other people see (a merge, a push, GitHub, a migration or a server install).`);
+    // A short name that can mean several operations asks when any of them asks: the check fails closed.
+    const { opCandidates } = await import('../mcp/tools.mjs');
+    const asking = opCandidates('wf_act', ti.op).filter((op) => op in ASK_OPS && !(ASK_OPS[op] && ti[ASK_OPS[op]]));
+    if (asking.length) {
+      askBeforeToolCall(`wf_act ${asking.join(' or ')} cannot be taken back: it changes what other people see (a merge, a push, GitHub, a migration or a server install).`);
     }
   }
   writeCaller(input);

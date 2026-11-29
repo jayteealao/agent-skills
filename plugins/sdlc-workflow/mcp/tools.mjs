@@ -178,10 +178,15 @@ export function toolList() {
 
 /** The full name of an operation within a tool: `done` in wf_step is `step done`. */
 export function fullOp(tool, op) {
-  const ops = opsOf(tool);
-  if (ops.includes(op)) return op;
-  const hits = ops.filter((o) => o.split(' ').slice(1).join(' ') === op || o.endsWith(` ${op}`));
+  const hits = opCandidates(tool, op);
   return hits.length === 1 ? hits[0] : op;
+}
+
+/** Every operation of a tool that a short name can mean: the one it names in full, else each whose last words it is. */
+export function opCandidates(tool, op) {
+  const ops = opsOf(tool);
+  if (ops.includes(op)) return [op];
+  return ops.filter((o) => o.split(' ').slice(1).join(' ') === op || o.endsWith(` ${op}`));
 }
 
 /** A fix command of wf.mjs as the tool call that does the same. */
