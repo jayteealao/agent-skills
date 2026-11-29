@@ -2831,24 +2831,25 @@ function guardPipe() {
 // `--args-file <file>` or `--args -` (stdin): the fields of the call as one JSON object, by the
 // names of the form, so a free text with quotes, `$`, backticks or `!` needs no shell escape. A
 // field on the line wins over the same field of the JSON.
+const ARGS_JSON = 'Give the fields of the call as one JSON object by the names of its form (wf.mjs help <command>), in the file or on stdin.';
 async function withArgsFile(argv) {
   const at = argv.findIndex((a) => a === '--args-file' || a === '--args');
   if (at === -1) return argv;
   const [flag, src] = [argv[at], argv[at + 1]];
-  if (src === undefined || (flag === '--args' && src !== '-')) throw new Error(`${flag} takes ${flag === '--args' ? '- (the JSON on stdin)' : 'a JSON file'}`);
+  if (src === undefined || (flag === '--args' && src !== '-')) throw redo(`${flag} takes ${flag === '--args' ? '- (the JSON on stdin)' : 'a JSON file'}`, ARGS_JSON);
   let fields;
-  try { fields = JSON.parse(readFileSync(src === '-' ? 0 : resolve(src), 'utf8')); } catch (e) { throw new Error(`${flag}: ${e.message}`); }
-  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) throw new Error(`${flag}: give one JSON object of fields, as {"question": "..."}`);
+  try { fields = JSON.parse(readFileSync(src === '-' ? 0 : resolve(src), 'utf8')); } catch (e) { throw redo(`${flag}: ${e.message}`, ARGS_JSON); }
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) throw redo(`${flag}: give one JSON object of fields, as {"question": "..."}`, ARGS_JSON);
   const line = [...argv.slice(0, at), ...argv.slice(at + 2)];
   const { argvOf, callOf } = await import('../lib/ops/forms.mjs');
   const call = callOf(line);
-  if (!call) throw new Error(`${flag}: ${line.slice(0, 2).join(' ')} is no operation; wf.mjs help gives the commands`);
+  if (!call) throw redo(`${flag}: ${line.slice(0, 2).join(' ')} is no operation`, 'Name the operation on the line, before the flag.', 'wf.mjs help');
   return argvOf(call.op, { ...fields, ...call.fields });
 }
 
 export async function main(argv = process.argv.slice(2)) {
   guardPipe();
-  try { argv = await withArgsFile(argv); } catch (e) { process.stderr.write(`wf.mjs: ${e.message}\n`); return 2; }
+  try { argv = await withArgsFile(argv); } catch (e) { process.stderr.write(`wf.mjs: ${e.message}\n`); printFix(e.fix); return 2; }
   // A bare call, `help [cmd]`, `--help`, `<cmd> help` and `<cmd> --help` print the forms and exit 0.
   if (!argv.length) { out(helpText()); return 0; }
   if (argv[0] === 'help' || argv[0] === '--help' || argv[0] === '-h' || argv.includes('--help') || (argv[1] === 'help' && argv.length === 2)) {
