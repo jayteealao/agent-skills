@@ -12,6 +12,10 @@ import { INDEX_NAME, frontmatterOfDoc } from '../../lib/records.mjs';
 import { workflowDir } from '../../lib/records-root.mjs';
 import { linkProject } from '../../lib/records-sync.mjs';
 import { runScript } from '../../lib/wf-api.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The script records an answer of the person: it runs as the person.
+actAsPerson();
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 

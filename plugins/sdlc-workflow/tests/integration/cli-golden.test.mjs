@@ -14,6 +14,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { PLUGIN_ROOT, SLUG, makeFixture } from '../evals/code-mode/fixture.mjs';
+import { PROOF_ENV, personEnv } from '../helpers/person.mjs';
 
 const WF = join(PLUGIN_ROOT, 'scripts', 'wf.mjs');
 const GOLDEN = join(PLUGIN_ROOT, 'tests', 'fixtures', 'cli-golden.json');
@@ -45,9 +46,9 @@ const WORKS = [
   ['step', 'done', '.', P, 's3', '3', '--no-change'], ['step', 'start', '.', P, 's3', '4', '--title', 'Docs'],
   ['step', 'stop', '.', P, 's3', '--kind', 'gate', '--reason', 'a manual check'], ['step', 'retry', '.', P, 's3'],
   ['step', 'done', '.', P, 's3', '4', '--no-change'], ['step', 'complete', '.', P, 's3', '--no-change'],
-  ['decide', 'add', '.', P, '--key', 'q2', '--question', 'Which queue?', '--answer', 'sqs', '--json'],
+  ['decide', 'add', '.', P, '--key', 'q2', '--question', 'Which queue?', '--answer', 'sqs', '--by', 'person', '--json'],
   ['decide', 'add', '.', P, '--file', 'answers.json'], ['decide', 'list', '.', P, '--json'], ['decide', 'answered', '.', P, '--key', 'q2', '--json'],
-  ['decide', 'hold', '.', P, '--key', 'q4', '--question', 'Keep the old endpoint?', '--stage', 'implement', '--json'], ['decide', 'add', '.', P, '--key', 'q4', '--answer', 'no'],
+  ['decide', 'hold', '.', P, '--key', 'q4', '--question', 'Keep the old endpoint?', '--stage', 'implement', '--json'], ['decide', 'add', '.', P, '--key', 'q4', '--answer', 'no', '--by', 'person'],
   ['record', 'get', '.', P, '04-plan-s3'], ['record', 'get', '.', P, '04-plan-s3', '--json'], ['record', 'get', '.', P, '06-verify-s2', '--field', 'result'],
   ['record', 'set', '.', P, '03-slice', 'slices[s4].status=in-progress'], ['record', 'set', '.', P, 'index', 'current-stage=verify', '--json'],
   ['record', 'set', '.', P, 'index', 'current-stage=not-a-stage'],
@@ -103,6 +104,8 @@ function record() {
   const env = { ...process.env, SDLC_HOME: home, SDLC_RECORDS_PUSH: 'off', PATH: `${bin}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH ?? process.env.Path}` };
   delete env.Path;
   for (const k of Object.keys(env)) if (/^(CLAUDE|CODEX|PI_|WF_)/i.test(k)) delete env[k];
+  // The forms run as the person, as a confirmed wf_person call runs them.
+  env[PROOF_ENV] = personEnv({})[PROOF_ENV];
   const places = [[root, '<root>'], [home, '<home>'], [top, '<top>'], [PLUGIN_ROOT, '<plugin>'], [hostname(), '<host>'], [hostname().toLowerCase(), '<host>']];
   const version = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'package.json'), 'utf8')).version;
   places.push([version, '<version>']);
@@ -124,7 +127,7 @@ function record() {
       const r = call(args);
       rows[f.form] = { args, ...r, changed: changedFiles(before, records(root)).map((x) => normal(x, places)), ...(f.form.includes('<root>') ? { bare: call(bare) } : {}) };
     }
-    writeFileSync(join(root, 'answers.json'), JSON.stringify([{ key: 'q3', question: 'Which auth?', answer: 'oauth' }, { key: 'q5', question: 'Which region?', answer: 'eu-west-1' }]));
+    writeFileSync(join(root, 'answers.json'), JSON.stringify([{ key: 'q3', question: 'Which auth?', answer: 'oauth', by: 'person' }, { key: 'q5', question: 'Which region?', answer: 'eu-west-1', by: 'person' }]));
     writeFileSync(join(root, 'found.json'), JSON.stringify([{ title: 'No limit', dimension: 'correctness', severity: 'HIGH', file: 'retry.js', line: 1, text: 'The retry has no limit.' }]));
     WORKS.forEach((args, n) => {
       const before = records(root);

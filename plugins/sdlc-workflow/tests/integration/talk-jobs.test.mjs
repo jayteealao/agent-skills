@@ -8,6 +8,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The answer to a held question is the person's: the calls run as the person.
+actAsPerson();
+
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const wf = path.join(pluginRoot, 'scripts', 'wf.mjs');
 

@@ -15,6 +15,10 @@ import { frontmatterOfDoc, readDoc } from '../../lib/records.mjs';
 import { validateFrontmatter } from '../../lib/schema-validator.mjs';
 import { lifecycleDone } from '../../lib/lifecycle-done.mjs';
 import { linksUnder } from '../../scripts/prototype.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The exit of a prototype is the person's choice: the calls run as the person.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = path.join(pluginRoot, 'scripts', 'prototype.mjs');
