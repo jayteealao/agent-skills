@@ -38,6 +38,7 @@ function chainHarness(answers, answered = []) {
     const CHAIN_ORDER = ['plan', 'implement', 'verify', 'review']
     // Implement runs through implementSlice, which dispatches runStage with the stop check.
     const SELF_VERIFY_SIZES = ['xs', 's']
+    const CARRIED_BRANCHES = new Map()
     const implementSlice = (slice, idx, entry, answered, selfVerify) => runStage('implement', slice, idx, { stopCheck: true, answered, selfVerify })
     ${extractFn('verifyClean')}
     ${extractFn('evaluateGate')}

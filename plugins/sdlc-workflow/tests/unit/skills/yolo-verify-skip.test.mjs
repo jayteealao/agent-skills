@@ -38,6 +38,7 @@ function chainHarness(heads, { selfVerifyResult = CLEAN('verify') } = {}) {
     const MAX_ROUTE_BACKS = 2
     const CHAIN_ORDER = ['plan', 'implement', 'verify', 'review']
     const SELF_VERIFY_SIZES = ['xs', 's']
+    const CARRIED_BRANCHES = new Map()
     const implementSlice = (slice, idx, entry, answered, selfVerify) => runStage('implement', slice, idx, { stopCheck: true, answered, selfVerify })
     ${extractFn('verifyClean')}
     ${extractFn('evaluateGate')}

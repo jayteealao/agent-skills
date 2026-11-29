@@ -124,8 +124,16 @@ test('verifyBehind false, or a branch that takes no commit, verifies each slice 
   }
 });
 
-test('a verify branch that the merge stage cannot merge stops the run with the branch kept: its fixes are never left behind', async () => {
-  const r = await run([slice('a'), slice('b')], { answer: (c) => (c.label === 'merge:a' ? { ok: false, conflicts: ['src/x.js'], note: 'both sides rewrote the parser' } : undefined) });
+test('a verify branch that the merge stage cannot merge is carried into the next implement, and the run goes on', async () => {
+  const conflict = (c) => (c.label === 'merge:a' ? { ok: false, conflicts: ['src/x.js'], note: 'both sides rewrote the parser' } : undefined);
+  const go = await run([slice('a'), slice('b'), slice('c')], { answer: conflict });
+  assert.equal(go.outcome.ok, true, go.outcome.reason);
+  assert.equal(go.count('implement:c'), 1);
+  assert.match(go.prompt('implement:c'), /CARRIED FIX BRANCH\. The fix commits of the verify of slice 'a' are on the branch verify\/demo\/a.*a conflict in src\/x\.js/s);
+  assert.doesNotMatch(go.prompt('implement:b'), /CARRIED FIX BRANCH/);
+  assert.ok(go.logs.some((m) => /verify\/demo\/a is not merged .* carried into the implement of 'c'/.test(m)), go.logs.join('\n'));
+  // With no slice left to take the branch, the run stops with the branch kept: its fixes are never left behind.
+  const r = await run([slice('a'), slice('b')], { answer: conflict });
   assert.equal(r.outcome.ok, false);
   assert.equal(r.outcome.stoppedAt, 'merge');
   assert.match(r.outcome.reason, /the fix branch verify\/demo\/a of the verify of 'a' is not merged: a conflict in src\/x\.js \(both sides rewrote the parser\)\. Its fixes are on that branch/);
@@ -194,14 +202,23 @@ test('a verify behind that made fix commits has its slice checks run again on th
   assert.ok(joined.logs.some((m) => /a conflict was resolved in src\/x\.js/.test(m)));
 });
 
-test('a verify that fails behind runs again in the main checkout, with its fix rounds', async () => {
+test('a verify that fails behind for a code reason sends its slice back to implement, then verify, with no verify at the tip first', async () => {
   const r = await run([slice('a'), slice('b')], {
     answer: (c) => (c.label === 'verify:a' && c.n === 1 ? { stage: 'verify', slice: 'a', status: 'hard-stop', artifactPath: 'x', terminal: FAIL, hardStopReason: 'AC-2 fails' } : undefined),
   });
   assert.equal(r.outcome.ok, true, r.outcome.reason);
   assert.equal(r.count('verify:a'), 2);
+  assert.equal(r.count('implement:a'), 2);
+  const after = r.labels.slice(r.at('merge:a') + 1).filter((l) => /^(implement|verify):a$/.test(l));
+  assert.deepEqual(after.slice(0, 2), ['implement:a', 'verify:a'], r.labels.join(' '));
+  assert.match(r.prompt('implement:a', 2), /VERIFY SENT THIS SLICE BACK. .*AC-2 fails/s);
   assert.doesNotMatch(r.prompt('verify:a', 2), /VERIFY BEHIND/);
-  assert.ok(r.at('verify:a', 2) > r.at('implement:b'), 'the second verify of a runs at the next slice boundary');
+  // A verify behind that did not pass for another reason (no evidence) runs again at the tip.
+  const blocked = await run([slice('a'), slice('b')], {
+    answer: (c) => (c.label === 'verify:a' && c.n === 1 ? { stage: 'verify', slice: 'a', status: 'hard-stop', artifactPath: 'x', terminal: { ...FAIL, result: 'blocked-runtime-evidence-missing' }, hardStopReason: 'no device' } : undefined),
+  });
+  assert.equal(blocked.count('implement:a'), 1);
+  assert.equal(blocked.count('verify:a'), 2);
 });
 
 test('an xs slice is not verified behind: its implement agent verifies it', async () => {
@@ -301,4 +318,16 @@ test('the verify after a send-back starts from the verify that sent the slice ba
   assert.match(after, /AC-3: the sum is wrong/);
   assert.doesNotMatch(r.prompt('verify:a', 1), /CARRIED EVIDENCE/);
   assert.doesNotMatch(r.prompt('verify:a', 2), /CARRIED EVIDENCE/);
+});
+
+test('a question that a standing answer settled is listed at the end of the run with the command that asks it again', async () => {
+  const r = await run([slice('a')], {
+    args: { verifyBehind: false },
+    answer: (c) => (c.label === 'plan:a' ? { stage: 'plan', slice: 'a', status: 'complete', artifactPath: 'x', terminal: { statusField: 'complete' }, decisions: [{ decision: 'next-step settled by standing rule: go on to implement', class: 'implementation-detail', standingKey: 'next-step' }] } : undefined),
+  });
+  assert.equal(r.outcome.ok, true, r.outcome.reason);
+  assert.equal(r.outcome.standingSettled.length, 1);
+  assert.equal(r.outcome.standingSettled[0].key, 'next-step');
+  assert.match(r.outcome.standingSettled[0].revoke, /standing decline "\/repo" next-step$/);
+  assert.match(r.prompt('plan:a'), /--class intent/);
 });

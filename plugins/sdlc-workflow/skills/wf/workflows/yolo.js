@@ -846,6 +846,20 @@ function decisionDigest(o) {
   }
 }
 
+// The held questions that a standing answer settled with no ask, each with the command that makes
+// its key asked again.
+function standingSettledOf(o) {
+  const out = []
+  for (const r of stageResults(o)) {
+    for (const d of (r && r.decisions) || []) {
+      const key = d && typeof d.standingKey === 'string' ? d.standingKey.trim() : ''
+      if (!key) continue
+      out.push({ slice: r.slice || null, stage: r.stage || null, key, decision: d.decision || '', revoke: `${WF_CMD} standing decline "${projectRoot}" ${key}` })
+    }
+  }
+  return out
+}
+
 // The verify items that a decision accepted this run, from every verify result: the person's
 // answer (by 'person'), a live decision (by its id), or a delegate accept (by 'delegate').
 function acceptedResiduals(o) {
@@ -1189,7 +1203,7 @@ function wfCall(cli) {
   if (HOST !== 'claude' || !WF_OPS) return null
   const m = /^node\s+"[^"]*[\\/](wf|campaign|orchestrate|optimize|goal|prototype|ideate-sources|design-boards)\.mjs"\s+([\s\S]*)$/.exec(String(cli).trim())
   if (!m) return null
-  const argv = [...m[2].matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)].map((x) => (x[1] !== undefined ? x[1] : x[2]))
+  const argv = [...m[2].matchAll(/"((?:[^"\\]|\\.)*)"|(<[^<>\n]*>\S*|\S+)/g)].map((x) => (x[1] !== undefined ? x[1] : x[2]))
   const words = m[1] === 'wf' ? argv : [m[1], ...argv]
   let name = null
   for (let n = Math.min(4, words.length); n >= 1 && !name; n -= 1) if (WF_OPS[words.slice(0, n).join(' ')]) name = words.slice(0, n).join(' ')
@@ -1450,7 +1464,10 @@ const DECISION_CONTRACT =
 // it. In delegate mode it is for the questions that the person kept: a steer, a rule or a note
 // that says "ask me first" outranks the delegation, and a return of 'questions' would end the run.
 function holdAndWaitClause(stage) {
-  return `Hold the question: run ${wf(`${WF_CMD} decide hold "${projectRoot}" ${slug} --key <key> --question "<the question>" --stage ${stage} --options "<a>|<b>" --recommended "<a>"`)}, with --slice <your slice> when you run on a slice. The command puts the question in the index, so ` +
+  return `Hold the question: run ${wf(`${WF_CMD} decide hold "${projectRoot}" ${slug} --key <key> --question "<the question>" --stage ${stage} --options "<a>|<b>" --recommended "<a>" --class intent`)}, with --slice <your slice> when you run on a slice. ` +
+    `Give --class intent to a question of intent, and --class default:<key> to a question that a key of ` +
+    `\`standing list\` covers. When the hold prints "settled ... by standing rule", the person chose that answer before: ` +
+    `settle the question by it, list it in decisions with standingKey <key>, and go on with no wait. Otherwise the command puts the question in the index, so ` +
     `the person can answer it while you work. When other work of this stage does not depend on the decision, ` +
     `continue with that work. When no such work is left, wait for the answer: run ${wf(`${WF_CMD} decide wait "${projectRoot}" ${slug} --key <each key that you hold, with commas between the keys> --stage ${stage}`)}, ` +
     `with --slice <your slice> when you run on a slice. Give that shell call a timeout of 5 minutes ` +
@@ -1794,6 +1811,8 @@ const STAGE_RESULT = {
           contested: { type: 'boolean' },
           ac: { type: 'string' },
           classification: { type: 'string' },
+          // The standing key whose answer settled a held question with no ask (decide hold --class).
+          standingKey: { type: 'string' },
           slice: { type: 'string' },
         },
       },
@@ -2273,6 +2292,17 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
       `at your end, post \`--kind done --to verify:${extra.beside.slice}\` with your last commit: the driver merges ` +
       `the fixes that come after it.`
     : ''
+  // An implement that takes the fix branch of an earlier verify that the merge stage could not merge.
+  const carriedBranch = stage === 'implement' ? CARRIED_BRANCHES.get(sliceArg) : null
+  const carriedClause = carriedBranch
+    ? `\n\nCARRIED FIX BRANCH. The fix commits of the verify of slice '${carriedBranch.from}' are on the branch ` +
+      `${carriedBranch.branch}, and the merge stage could not merge them${carriedBranch.conflicts.length ? ` (a conflict in ${carriedBranch.conflicts.join(', ')})` : ''}. ` +
+      `Merge the branch at the end of the first step whose files it touches, or before your slice checks: ` +
+      `\`${GIT} merge --no-ff -m "merge: <what the fixes do, in product words>" ${carriedBranch.branch}\`. Resolve a ` +
+      `conflict so that the change of each side holds; never take one whole side, and never delete or weaken a test. ` +
+      `When you cannot make both changes hold, run \`${GIT} merge --abort\` and return status 'hard-stop' with the files ` +
+      `in hardStopReason. Leave the branch as it is.`
+    : ''
   // An implement in a side checkout: another slice is built in the main checkout at the same time.
   const sideClause = clauseIn('side', stage) && extra.side
     ? `\n\nSIDE CHECKOUT. Slice '${extra.side.with}' is being built in ${projectRoot} at the same time, and the two ` +
@@ -2357,7 +2387,7 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
     `- When you stop, still finish the artifact in its honest terminal state, then return status 'hard-stop' ` +
     `with hardStopReason, or status 'questions' with the questions.` +
     (clauseIn('steps', stage) ? implementStepsClause(sliceArg || slug, extra.retry === true) : '') +
-    sentBackClause + sideClause + besideClause +
+    sentBackClause + sideClause + besideClause + carriedClause +
     (clauseIn('selfVerify', stage) && extra.selfVerify && sliceArg ? selfVerifyClause(sliceArg, idx, deferCmd) : '') +
     (clauseIn('sliceStatus', stage) && sliceArg ? sliceStatusClause(sliceArg) : '') +
     CONTROL_FILE_RULE + deadDriverClause(idx.priorRun) + DECISION_CONTRACT + `\n\n` +
@@ -3137,6 +3167,10 @@ const issueKeyOf = (talkId) => `t${String(talkId ?? '').replace(/\D/g, '')}`
 const issueRecordOf = (key) => `05i-issue-${key}.md`
 // The slices whose plan is written again before their implement: issues were carried in after it.
 const CARRIED_ISSUES = new Set()
+// The fix branches of a verify behind that the merge stage could not merge, by the slice whose
+// implement merges them: { branch, from, conflicts }. The run goes on, and stops only when no
+// slice is left to take one.
+const CARRIED_BRANCHES = new Map()
 const INVESTIGATED = {
   type: 'object',
   required: ['ok'],
@@ -3238,6 +3272,14 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
       if (!queue.includes('plan')) queue.unshift('plan')
       log(`the plan of '${sliceArg}' is written again: issues were carried into the slice after its plan`)
     }
+  }
+  // A verify that ran behind and failed for a code reason sends the slice back to implement here:
+  // the send-back is used, and the verify after the fix starts from that verify.
+  if (opts.sentBack && typeof opts.sentBack === 'object') {
+    sentBack = { ...opts.sentBack, live: true }
+    forced.add('implement')
+    forced.add('verify')
+    routedTo = 'implement'
   }
   if (opts.forceFrom && CHAIN_ORDER.includes(opts.forceFrom)) {
     CHAIN_ORDER.slice(CHAIN_ORDER.indexOf(opts.forceFrom)).filter(s => stages.includes(s)).forEach(s => forced.add(s))
@@ -3416,6 +3458,7 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
       if (!selfVerified) log(`implement:${sliceArg} returned no verify — a verify agent runs`)
     }
     if (stage === 'implement') {
+      CARRIED_BRANCHES.delete(sliceArg)
       implHead = shaOf(res.headEnd)
       if (sentBack) sentBack.live = false
     }
@@ -3828,10 +3871,12 @@ if (idx.workflowType === 'update-deps') {
 
   // settleBehind() — take the result of the verify that ran behind. Its fix commits join the tip
   // first: the implement beside it merged the ones that were handed over, and the merge stage takes
-  // the rest. A merge that cannot be made stops the run with the branch kept. A clean result then
-  // stands when its checks also pass on the merged code; any other result runs the verify again in
-  // the main checkout, at the tip. Returns a stop, or null.
-  async function settleBehind() {
+  // the rest. A merge that cannot be made is carried, with the branch kept, into the implement of
+  // `carryTo` (the next slice that has not been built), and the run goes on; with no such slice
+  // the run stops. A clean result then stands when its checks also pass on the merged code. A
+  // result that failed for a code reason sends the slice back to implement, then verify. Any
+  // other result runs the verify again in the main checkout, at the tip. Returns a stop, or null.
+  async function settleBehind(carryTo = null) {
     if (!pendingVerify) return null
     const p = pendingVerify
     pendingVerify = null
@@ -3840,6 +3885,11 @@ if (idx.workflowType === 'update-deps') {
     const merged = !!m && m.ok === true
     if (!merged) {
       const why = m && (m.conflicts || []).length ? `a conflict in ${m.conflicts.join(', ')}${m.note ? ` (${m.note})` : ''}` : (m && m.note) || 'the merge agent did not return'
+      if (carryTo && carryTo !== p.slice) {
+        CARRIED_BRANCHES.set(carryTo, { branch: p.side.branch, from: p.slice, conflicts: (m && m.conflicts) || [] })
+        log(`merge:${p.slice} — the fix branch ${p.side.branch} is not merged (${why}): it is carried into the implement of '${carryTo}', and the run goes on. The verify of '${p.slice}' stays open until a later run`)
+        return null
+      }
       return stopOut('merge', `the fix branch ${p.side.branch} of the verify of '${p.slice}' is not merged: ${why}. Its fixes are on that branch. Merge it with a merge commit so that both changes hold, then re-run /wf yolo ${slug}`, { mode: 'slug', reviewScope: idx.reviewScope, results, stoppedSlice: p.slice, route: `git merge --no-ff ${p.side.branch}, then /wf yolo ${slug}` })
     }
     if (m.note) log(`merge:${p.slice} — ${m.note}`)
@@ -3868,11 +3918,17 @@ if (idx.workflowType === 'update-deps') {
       if (!wroteAny(res && res.sliceWriteBack)) await writeBackSliceStatus(p.slice, idx, ['plan', 'implement', 'verify'])
       return null
     }
-    if (!passed) log(`the verify of '${p.slice}' that ran behind did not pass (${raw ? raw.hardStopReason || raw.status : 'no result'}) — it runs again in the main checkout, at the tip`)
     // The verify at the tip starts from the evidence of the one that ran behind: it reruns what did
     // not pass there and the tests of what changed since, not the whole suite from scratch.
     const carry = raw ? { sha: p.sha, artifact: raw.artifactPath || null, result: t.result || raw.status || null, failed: failedItems(raw) } : null
-    const v = await driveChain(['verify'], p.slice, idx, carry ? { carry } : {})
+    // A verify behind that failed for a code reason after its fix rounds needs a builder, not
+    // another verify: the slice goes back to implement, and the verify after it starts from this one.
+    const sendBack = !passed && fixRoundLeft(raw)
+    if (sendBack) log(`the verify of '${p.slice}' that ran behind failed for a code reason (${raw.hardStopReason || (t.result || raw.status)}) — sent back to implement, then verify`)
+    else if (!passed) log(`the verify of '${p.slice}' that ran behind did not pass (${raw ? raw.hardStopReason || raw.status : 'no result'}) — it runs again in the main checkout, at the tip`)
+    const v = sendBack
+      ? await driveChain(['implement', 'verify'], p.slice, idx, { sentBack: { reason: raw.hardStopReason || 'the verify that ran behind did not converge', carry: { artifact: carry.artifact, result: carry.result, failed: carry.failed } } })
+      : await driveChain(['verify'], p.slice, idx, carry ? { carry } : {})
     p.chain.ran.push(...(v.ran || []))
     if (!v.stopped) return null
     return stopOut(v.stoppedAt, v.reason, { mode: 'slug', reviewScope: idx.reviewScope, results, stoppedSlice: p.slice, route: v.route || `address the gate at '${v.stoppedAt}' on slice '${p.slice}', then re-run /wf yolo ${slug}`, ...(v.questions ? { questions: v.questions } : {}) })
@@ -4095,6 +4151,8 @@ if (idx.workflowType === 'update-deps') {
       }
       const mine = stagesOf(s.slice)
       const nextUp = () => left.find(x => !retiredNow(x)) || null
+      // The slice that takes a fix branch that could not be merged: the next one whose implement has not run.
+      const carryTarget = () => { const n = nextUp(); return n && stagesOf(n.slice).implement !== 'done' ? n.slice : null }
       const unrelated = (x, y) => !(x.dependsOn || []).includes(y.slice) && !(y.dependsOn || []).includes(x.slice)
       // ---- two slices at once (pairSlices) ---------------------------------
       // Only for two slices that both still need their implement, that do not depend on each
@@ -4107,7 +4165,7 @@ if (idx.workflowType === 'update-deps') {
           left = left.filter(x => x !== mate)
           workSinceCheckpoint = true
           charterTouched = true
-          const lateP = await settleBehind()
+          const lateP = await settleBehind(carryTarget())
           if (pair.stop || lateP) return bothStops(pair.stop, lateP)
           finished.add(s.slice); finished.add(mate.slice)
           left = await walkOn(mate.slice, left, known, announced)
@@ -4142,7 +4200,7 @@ if (idx.workflowType === 'update-deps') {
       if ((chain.ran || []).length > 0) workSinceCheckpoint = true
       if (touchesCharter(chain.ran, idx.charter)) charterTouched = true
       // The verify of the slice before this one ran during this implement: its result is due now.
-      const late = await settleBehind()
+      const late = await settleBehind(carryTarget())
       if (chain.stopped) {
         return bothStops(stopOut(chain.stoppedAt, chain.reason, { ...walk, stoppedSlice: s.slice, route: chain.route || `address the gate at '${chain.stoppedAt}' on slice '${s.slice}', then re-run /wf yolo ${slug}`, ...(chain.questions ? { questions: chain.questions } : {}) }), late)
       }
@@ -4302,6 +4360,13 @@ if (ended?.worktreesKept?.length) {
 if (waiting) {
   outcome.route = `answer the questions, record each answer with decide add, then re-run ${resumeCmd} with args.answered`
   log(`yolo waits for the person: ${outcome.questions.length} question(s) — ${questionsText(outcome.questions)}`)
+}
+// The questions that a standing answer settled with no ask: the person sees each one, and the
+// command that makes its key asked again.
+const standingSettled = standingSettledOf(outcome)
+if (standingSettled.length) {
+  outcome.standingSettled = standingSettled
+  log(`settled by standing rule, not asked: ${standingSettled.map(x => `${x.key} (${x.stage || 'stage'}${x.slice ? ':' + x.slice : ''})`).join('; ')}; ask again with standing decline <key>`)
 }
 // Delegate mode: the person gets every delegate decision of this run in one list at the end.
 if (DELEGATE) outcome.delegate = { digest: `${WF_CMD} decide list "${projectRoot}" ${slug} --by delegate` }
