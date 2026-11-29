@@ -130,7 +130,7 @@ A stage agent never asks the person: it holds each intent-bearing decision with 
 
 1. Do not patch the plugin cache. A patch to the installed copy is invisible to the dev tree, and the next plugin update erases it. Patch the staged copy instead; the next launch overwrites it.
 2. Write the patch down at `.ai/patches/<date>-<symbol>.md` in the repo you work on: the diff, the symptom, and the file and symbol that it targets.
-3. Record it against the plugin dev tree: a task, an issue, or a note.
+3. Record it against the plugin dev tree: a task, an issue, or a note. In the dev tree, the source of the driver is the modules under `skills/wf/workflows/yolo/`. `npm run generate` builds `yolo.js` from them, so a fix to `yolo.js` alone is lost.
 
 # Step 2 — Hand back to the user
 
