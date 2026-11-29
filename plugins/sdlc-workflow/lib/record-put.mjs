@@ -15,6 +15,7 @@ import { verifyResultProblems } from './verify-gate.mjs';
 import { designGateRefusal, planSliceOf } from './design-lane.mjs';
 import { missingDesignFiles } from './design-surface.mjs';
 import { protectedChanges } from './protected-fields.mjs';
+import { sizeProblems } from './skeletons.mjs';
 
 const PLAN_DRAFT = /^04-plan(-[^.]+)?\.md$/;
 const VERIFY_DRAFT = /^06-verify(-[^.]+)?\.md$/;
@@ -25,6 +26,16 @@ function planStepCountOf(path) {
   if (!PLAN_DRAFT.test(basename(path)) || !existsSync(path)) return null;
   const p = readPlan(safeParseFrontmatter(readFileSync(path, 'utf8'), { filePath: path }).content ?? '');
   return p.found ? p.steps.length : null;
+}
+
+/** The size of the body of a draft against its limits (lib/skeletons.mjs), next to the stored body. */
+function bodySize(dir, path) {
+  if (!existsSync(path)) return { refusals: [], warnings: [] };
+  const parsed = safeParseFrontmatter(readFileSync(path, 'utf8'), { filePath: path });
+  if (parsed.parseError) return { refusals: [], warnings: [] };
+  let stored = null;
+  try { stored = dir ? readDoc(dir, basename(path))?.body ?? null : null; } catch { stored = null; }
+  return sizeProblems(basename(path), parsed.content ?? '', { stored });
 }
 
 /** The changes of a draft to the fields of the person, or of the op that owns them (lib/protected-fields.mjs). */
@@ -133,11 +144,12 @@ function rosterDraftProblems(path, dir, root) {
  * `root` is the project root: its config sets the limits that the checks use.
  */
 export function putChecked(dir, path, { root = null } = {}) {
-  const problems = [...draftProblems(path, dir, { root }), ...protectedProblems(dir, path)];
+  const size = bodySize(dir, path);
+  const problems = [...draftProblems(path, dir, { root }), ...protectedProblems(dir, path), ...size.refusals];
   if (problems.length) return { name: basename(path), file: null, section: null, errors: problems };
   const r = putDraft(dir, path, { stepCount: planStepCountOf(path) });
   if (!r.errors.length) {
-    const warnings = tripwireWarnings(path, dir);
+    const warnings = [...tripwireWarnings(path, dir), ...size.warnings];
     if (warnings.length) r.warnings = warnings;
   }
   // The roster is the one stored copy of the slice facts: a put of it, of a slice record or of the

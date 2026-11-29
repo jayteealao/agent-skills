@@ -1,0 +1,63 @@
+{
+  "type": "implement",
+  "records": [
+    "05-implement-<slice>.md"
+  ],
+  "title": "# Implement: <slice-name>",
+  "sections": [
+    {
+      "heading": "Summary of Changes",
+      "purpose": "bullets"
+    },
+    {
+      "heading": "Files Changed",
+      "purpose": "path: what changed and why, one line each"
+    },
+    {
+      "heading": "Shared Files (also touched by sibling slices)",
+      "purpose": "bullets"
+    },
+    {
+      "heading": "Notes on Design Choices",
+      "purpose": "bullets"
+    },
+    {
+      "heading": "Verification Seams Built",
+      "purpose": "AC → seam at file:line, or None needed — reason"
+    },
+    {
+      "heading": "Visual Contract Honored",
+      "purpose": "each component and inventory item: honored at file:line | deviation",
+      "when": "02c-craft.md exists"
+    },
+    {
+      "heading": "Deviations from Plan",
+      "purpose": "each, with the source read that showed it"
+    },
+    {
+      "heading": "Anything Deferred",
+      "purpose": "each, with its ceiling and upgrade path"
+    },
+    {
+      "heading": "Known Risks / Caveats",
+      "purpose": "each live shortcut"
+    },
+    {
+      "heading": "Freshness Research",
+      "purpose": "Source / relevance / takeaway"
+    },
+    {
+      "heading": "Review Fixes Applied",
+      "purpose": "finding — fixed | could-not-fix: reason",
+      "when": "reviews mode"
+    },
+    {
+      "heading": "Packet Checks",
+      "purpose": "the command and its result, one line each"
+    },
+    {
+      "heading": "Steps",
+      "purpose": "the steps table (last)"
+    }
+  ]
+}

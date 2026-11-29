@@ -1,0 +1,58 @@
+{
+  "type": "plan",
+  "records": [
+    "04-plan-<slice>.md"
+  ],
+  "title": "# Plan: <slice-name>",
+  "sections": [
+    {
+      "heading": "Applied Learnings",
+      "purpose": "what earlier runs taught, and where it applies"
+    },
+    {
+      "heading": "Simplicity Ladder",
+      "purpose": "the simplest rung that meets the criteria"
+    },
+    {
+      "heading": "Likely Files / Areas to Touch",
+      "purpose": "path: why, one line each"
+    },
+    {
+      "heading": "Proposed Change Strategy",
+      "purpose": "the approach"
+    },
+    {
+      "heading": "Design Components",
+      "purpose": "the components of the visual contract that the slice uses",
+      "when": "02c-craft.md exists"
+    },
+    {
+      "heading": "Step-by-Step Plan",
+      "purpose": "numbered steps: title — files — Done when: <static check>; no test runs"
+    },
+    {
+      "heading": "Slice Checks",
+      "purpose": "the checks after the last step"
+    },
+    {
+      "heading": "Packet Checks",
+      "purpose": "the long runs that are not slice steps"
+    },
+    {
+      "heading": "Handover",
+      "purpose": "what implement and review need to know"
+    },
+    {
+      "heading": "Verification Strategy",
+      "purpose": "how each criterion is observed, and the seams it needs"
+    },
+    {
+      "heading": "Test / Verification Plan",
+      "purpose": "the tests to write and run"
+    },
+    {
+      "heading": "Risks / Watchouts",
+      "purpose": "the risks"
+    }
+  ]
+}

@@ -28,7 +28,8 @@ Read the outline first, then the section you need. A wf read gives a summary by 
 
 ## Write a record
 
-1. Get the frontmatter template of the record type: `<wf> stamp <type> --slug <slug> [--slice <slice>]`.
+1. Draft a stage record that does not exist yet with `<wf> record draft <root> <slug> <name>`: it writes the frontmatter template of the type and the skeleton of the body, each `##` section with its purpose. For any other record, get the frontmatter template with `<wf> stamp <type> --slug <slug> [--slice <slice>]`.
+   A body holds the result, at most 60,000 characters, and each section at most 12,000: `record put` refuses a body over the limit and warns on a section over it. Raw output (test logs, tool dumps, captures) goes to an evidence file that the record cites by its path.
 2. Write the whole record, frontmatter and body, to the draft `<wf-dir>/.draft/<name>` with the file-write tool. The write-time checks run on the draft.
 3. Run `<wf> record put <root> <slug>`. Each draft must print `put <name> → <file>#<section>`. The command moves the draft to `.draft/.put/<name>`, and `record stage-done` deletes it.
 4. When the command prints `refused <name>: <errors>`, nothing was written for that draft. Correct the draft and run step 3 again.

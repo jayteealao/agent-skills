@@ -1,0 +1,57 @@
+{
+  "type": "intake",
+  "records": [
+    "01-intake.md"
+  ],
+  "title": "# Intake: <title>",
+  "sections": [
+    {
+      "heading": "Restated Request",
+      "purpose": "the request in your own words"
+    },
+    {
+      "heading": "Intended Outcome",
+      "purpose": "what is true for the person when it is done"
+    },
+    {
+      "heading": "Primary User / Actor",
+      "purpose": "who acts"
+    },
+    {
+      "heading": "Affected Areas (preliminary)",
+      "purpose": "the parts of the product it touches"
+    },
+    {
+      "heading": "Known Constraints",
+      "purpose": "what the person ruled"
+    },
+    {
+      "heading": "Assumptions",
+      "purpose": "what you assume, each one checkable"
+    },
+    {
+      "heading": "Unknowns / Open Questions",
+      "purpose": "what is still open, with the stage that receives it"
+    },
+    {
+      "heading": "Dependencies / External Factors",
+      "purpose": "what it waits on outside the code"
+    },
+    {
+      "heading": "Risks if Misunderstood",
+      "purpose": "the RIM ledger: what goes wrong when it is misread"
+    },
+    {
+      "heading": "Success Criteria",
+      "purpose": "how the person tells that it works"
+    },
+    {
+      "heading": "Out of Scope for Now",
+      "purpose": "each trim, with a one-line reason"
+    },
+    {
+      "heading": "Freshness Research",
+      "purpose": "Source / Why it matters / Takeaway"
+    }
+  ]
+}

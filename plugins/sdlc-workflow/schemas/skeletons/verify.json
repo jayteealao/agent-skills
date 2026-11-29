@@ -1,0 +1,86 @@
+{
+  "type": "verify",
+  "records": [
+    "06-verify-<slice>.md"
+  ],
+  "title": "# Verify: <slice-name>",
+  "sections": [
+    {
+      "heading": "Verification Summary",
+      "purpose": "the result in a few lines"
+    },
+    {
+      "heading": "Automated Checks Run",
+      "purpose": "command: result, one line each; the full output goes to verify-evidence/<slice>/"
+    },
+    {
+      "heading": "Acceptance Criteria Status",
+      "purpose": "per criterion: kind, status, evidence path"
+    },
+    {
+      "heading": "Issues Found",
+      "purpose": "severity: issue, one line each"
+    },
+    {
+      "heading": "Verify-Owned Fixes",
+      "purpose": "the fix table",
+      "when": "fix-rounds-run > 0"
+    },
+    {
+      "heading": "Augmentation Verification",
+      "purpose": "per add-on",
+      "when": "02c-craft.md or augmentations"
+    },
+    {
+      "heading": "Design Comparison",
+      "purpose": "one row per screen key",
+      "when": "the slice builds a named surface"
+    },
+    {
+      "heading": "Design Audit",
+      "purpose": "the platform and each measured target",
+      "when": "02c-craft.md names screens"
+    },
+    {
+      "heading": "Accessibility Gate",
+      "purpose": "tool, new violations"
+    },
+    {
+      "heading": "Performance Gate",
+      "purpose": "the deltas"
+    },
+    {
+      "heading": "Friction Notes",
+      "purpose": "observations"
+    },
+    {
+      "heading": "Free Exploration Notes",
+      "purpose": "finding — informational | escalated"
+    },
+    {
+      "heading": "Adversarial Tests",
+      "purpose": "Test | Result | Finding"
+    },
+    {
+      "heading": "Cross-Browser Delta",
+      "purpose": "the browsers and divergences",
+      "when": "web"
+    },
+    {
+      "heading": "Caveats",
+      "purpose": "the limits of the evidence"
+    },
+    {
+      "heading": "Gaps / Unverified Areas",
+      "purpose": "what was not verified"
+    },
+    {
+      "heading": "Freshness Research",
+      "purpose": "Source / relevance / takeaway"
+    },
+    {
+      "heading": "Recommendation",
+      "purpose": "the next stage, and why"
+    }
+  ]
+}

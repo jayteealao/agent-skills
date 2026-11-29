@@ -1,0 +1,81 @@
+{
+  "type": "shape",
+  "records": [
+    "02-shape.md"
+  ],
+  "title": "# Shape: <title>",
+  "sections": [
+    {
+      "heading": "Problem Statement",
+      "purpose": "the problem"
+    },
+    {
+      "heading": "Primary Actor / User",
+      "purpose": "who acts"
+    },
+    {
+      "heading": "Desired Behavior",
+      "purpose": "what the product does"
+    },
+    {
+      "heading": "Ambiguity Inventory",
+      "purpose": "AMB-n — statement — source — state: closed | parked"
+    },
+    {
+      "heading": "Charter Scenario",
+      "purpose": "numbered steps, each with an observable checkpoint"
+    },
+    {
+      "heading": "Acceptance Criteria",
+      "purpose": "Given … When … Then …, each classified"
+    },
+    {
+      "heading": "Non-Functional Requirements",
+      "purpose": "each with its precedence against the charter"
+    },
+    {
+      "heading": "Edge Cases / Failure Modes",
+      "purpose": "the cases that break it"
+    },
+    {
+      "heading": "Affected Areas",
+      "purpose": "the parts it touches"
+    },
+    {
+      "heading": "Dependencies / Sequencing Notes",
+      "purpose": "what comes first"
+    },
+    {
+      "heading": "Out of Scope",
+      "purpose": "each trim, with a one-line reason"
+    },
+    {
+      "heading": "Unknowns / Open Questions",
+      "purpose": "each parked item, with the stage that receives it"
+    },
+    {
+      "heading": "Intake Fidelity",
+      "purpose": "each RIM and its disposition"
+    },
+    {
+      "heading": "Definition of Done",
+      "purpose": "the done line"
+    },
+    {
+      "heading": "Verification Strategy",
+      "purpose": "how each criterion is observed"
+    },
+    {
+      "heading": "Documentation Plan",
+      "purpose": "each doc: type, audience, must cover, must not cover, target"
+    },
+    {
+      "heading": "Augmentation Plan",
+      "purpose": "the add-ons, or none"
+    },
+    {
+      "heading": "Freshness Research",
+      "purpose": "Source / Why it matters / Takeaway"
+    }
+  ]
+}

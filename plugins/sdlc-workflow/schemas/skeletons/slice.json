@@ -1,0 +1,37 @@
+{
+  "type": "slice",
+  "records": [
+    "03-slice-<slice>.md"
+  ],
+  "title": "# Slice: <slice-name>",
+  "sections": [
+    {
+      "heading": "Goal",
+      "purpose": "what the slice makes true"
+    },
+    {
+      "heading": "Why This Slice Exists",
+      "purpose": "its reason"
+    },
+    {
+      "heading": "Scope",
+      "purpose": "what is in; what is out, and which slice handles it"
+    },
+    {
+      "heading": "Likely Files / Areas to Touch",
+      "purpose": "path: why, one line each"
+    },
+    {
+      "heading": "Acceptance Criteria",
+      "purpose": "Given … When … Then …, each with its verification path"
+    },
+    {
+      "heading": "Dependencies on Other Slices",
+      "purpose": "other-slice: what this slice needs from it"
+    },
+    {
+      "heading": "Risks",
+      "purpose": "the risks"
+    }
+  ]
+}

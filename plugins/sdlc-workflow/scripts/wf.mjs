@@ -665,7 +665,8 @@
  *             Example: wf.mjs record get . demo 04-plan-api --section "Steps"
  *   record   draft <root> <slug> <name> [--json]
  *             write one record as its draft (.draft/<old name>.md) to change its body: edit the
- *             draft, then run record put
+ *             draft, then run record put. A stage record that does not exist yet gets the
+ *             skeleton of its type: the frontmatter template and each section with its purpose
  *             Example: wf.mjs record draft . demo 04-plan-api
  *   record   edit <root> <slug> <name> --section <heading> --from <file> | --replace <old> --with <new>
  *             change a body in place with the checks of put, and no draft: the text under one
@@ -792,6 +793,7 @@ import { clip, compact, fitLines, jsonText } from '../lib/output-budget.mjs';
 import { BOOLEAN_FLAGS } from '../lib/cli-flags.mjs';
 import { SKILL_DIR } from '../lib/skill-dir.mjs';
 import { putChecked } from '../lib/record-put.mjs';
+import { skeletonBody, skeletonFor } from '../lib/skeletons.mjs';
 import { driveArgs, driveScript, readRun } from '../lib/drive.mjs';
 import { runView, runViewLines, sandboxProblem, sessionThread, startDetached } from '../lib/drive-detach.mjs';
 import { STOP_AFTER, appendJournalLine, appendRunEnd, journalPath, stopCheck, stopLands, writeControl } from './yolo-watch.mjs';
@@ -2000,7 +2002,18 @@ function runRecord(pos, opt) {
       if (!name) throw usage('record draft: <name> is required');
       const n = resolveRecord(dir, name, 'record draft');
       const doc = readDoc(dir, n);
-      if (!doc) { process.stderr.write(`wf.mjs: ${noRecord(name, slug, dir)}\n`); return 1; }
+      if (!doc) {
+        // A record that does not exist yet: the frontmatter template of its type and the skeleton
+        // of its sections (schemas/skeletons/).
+        const found = skeletonFor(n);
+        if (!found) { process.stderr.write(`wf.mjs: ${noRecord(name, slug, dir)}\n`); return 1; }
+        const path = draftPath(dir, found.name);
+        mkdirSync(dirname(path), { recursive: true });
+        if (existsSync(path)) throw redo(`record draft: the draft ${path} exists`, 'Edit that draft and run record put, or delete it to start from the skeleton.');
+        writeFileAtomic(path, `${stampOf(found.skeleton.type, { slug, slice: found.slice })}\n${skeletonBody(found.skeleton, { slice: found.slice })}`);
+        out(opt.json ? { name: found.name, draft: path, skeleton: found.skeleton.type } : `draft ${found.name} → ${path} (the skeleton of ${found.skeleton.type}: each section with its purpose); write it, then run record put`);
+        return 0;
+      }
       const path = draftPath(dir, n);
       mkdirSync(dirname(path), { recursive: true });
       writeFileAtomic(path, `---\n${stringifyYaml(doc.frontmatter ?? {})}\n---\n${doc.body ?? ''}`);
