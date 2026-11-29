@@ -2,12 +2,14 @@
 // open, and the end of a merge as news.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { applyLines, freshRunState, judgeSilence, livenessOf } from '../../lib/live-events.mjs';
 import { journalAgents, runView } from '../../lib/drive-detach.mjs';
+import { journalPath, statePath, watchMissing, WATCH_MISSING_MS } from '../../scripts/yolo-watch.mjs';
+import { stageYoloDriver } from '../../scripts/stage-yolo-driver.mjs';
 
 const T0 = Date.parse('2026-11-28T10:00:00Z');
 const at = (min) => new Date(T0 + min * 60_000).toISOString();
@@ -69,3 +71,30 @@ test('the end of a merge stage is news, with what it merged', () => {
   const f = failed.find((e) => e.event === 'stage-end');
   assert.deepEqual([f.merged, f.conflicts, f.worktreeRemoved], [false, ['src/x.js'], false]);
 });
+
+test('the staging of a run names the watch to start, and a run that no watch polls says so once', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'run-watch-'));
+  try {
+    mkdirSync(path.join(root, '.ai', 'workflows', 'demo'), { recursive: true });
+    const staged = stageYoloDriver(root, { slug: 'demo', log: () => {} });
+    assert.deepEqual(staged.next.map((c) => c.tool), ['ToolSearch', 'Monitor']);
+    const monitor = staged.next[1];
+    assert.ok(monitor.command.includes('yolo-watch.mjs') && monitor.command.endsWith(' demo'), monitor.command);
+    assert.equal(monitor.timeout_ms, 1800000);
+    assert.equal(stageYoloDriver(root, { log: () => {} }).next, undefined, 'no slug: no watch');
+
+    const journal = journalPath(root, 'demo');
+    writeFileSync(journal, `${JSON.stringify(line(0, 'agent-start', 'orient'))}\n`);
+    const after = T0 + WATCH_MISSING_MS + 60_000;
+    assert.equal(watchMissing(root, 'demo', T0 + 60_000), false, 'a young run');
+    assert.equal(watchMissing(root, 'demo', after), true, 'no watch state, and the run is older than the limit');
+    mkdirSync(path.dirname(statePath(root, 'demo')), { recursive: true });
+    writeFileSync(statePath(root, 'demo'), JSON.stringify({ polledAt: after - 1000 }));
+    assert.equal(watchMissing(root, 'demo', after), false, 'a watch polled it');
+    writeFileSync(statePath(root, 'demo'), JSON.stringify({ polledAt: T0 }));
+    fs_append(journal, { at: new Date(after - 1000).toISOString(), run: 'r1', event: 'watch-missing', agent: 'stop-check' });
+    assert.equal(watchMissing(root, 'demo', after), false, 'said once since the last poll');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+function fs_append(file, obj) { appendFileSync(file, `${JSON.stringify(obj)}\n`); }

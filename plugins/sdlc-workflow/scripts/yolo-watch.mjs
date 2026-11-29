@@ -892,6 +892,23 @@ export function hostPidOf(root, slug, { since = 0 } = {}) {
   } catch { return null; }
 }
 
+/** A run that no watch polled for this long has no watch: the stop-check says so in the journal. */
+export const WATCH_MISSING_MS = 5 * 60 * 1000;
+
+/**
+ * Whether the current run of a slug has gone WATCH_MISSING_MS with no poll of a watch (or, with no
+ * watch state, since its first line), and no `watch-missing` line said so since the last poll.
+ */
+export function watchMissing(root, slug, nowMs = Date.now()) {
+  const lines = readJournalFrom(journalPath(root, slug), 0).lines.filter(Boolean);
+  const run = lines.findLast((l) => l.run)?.run ?? null;
+  if (!run || lines.some((l) => l.run === run && l.event === 'run-end')) return false;
+  const since = Date.parse(lines.find((l) => l.run === run)?.at || '') || nowMs;
+  const polled = Number(readJson(findRunFile(root, slug, STATE_FILE) ?? statePath(root, slug))?.polledAt) || 0;
+  if (Math.max(polled, since) > nowMs - WATCH_MISSING_MS) return false;
+  return !lines.some((l) => l.run === run && l.event === 'watch-missing' && (Date.parse(l.at || '') || 0) > polled);
+}
+
 export function stopCheck(root, slug) {
   const file = findRunFile(root, slug, CONTROL_FILE);
   if (!file) return { stop: false };
@@ -1202,6 +1219,15 @@ export async function main(argv = process.argv.slice(2)) {
         appendRecord(file, `${JSON.stringify({ at: iso(Date.now()), run, event: 'stop-honoured', agent: 'stop-check', reason: verdict.reason ?? null })}\n`);
       } catch (e) { process.stderr.write(`yolo-watch: the stop was not written to the journal: ${e.message}\n`); }
     }
+    // A run with no watch is said once in the journal, so the view and the main session see it.
+    try {
+      if (watchMissing(path.resolve(root), slug)) {
+        const file = journalPath(path.resolve(root), slug);
+        const run = readJournalFrom(file, 0).lines.findLast((l) => l && l.run)?.run ?? null;
+        appendRecord(file, `${JSON.stringify({ at: iso(Date.now()), run, event: 'watch-missing', agent: 'stop-check', reason: `no watch polled the run for ${WATCH_MISSING_MS / 60000} min` })}\n`);
+        verdict.watch = 'missing';
+      }
+    } catch { /* the check of the watch never fails the stop-check */ }
     process.stdout.write(`${JSON.stringify(verdict)}\n`);
     return 0;
   }

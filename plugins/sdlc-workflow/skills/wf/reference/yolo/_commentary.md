@@ -8,10 +8,10 @@ The Monitor tool stops a watch after 30 minutes at most. The session has no watc
 
 ## Start the watch
 
-1. Right after the `Workflow(...)` call in yolo.md Step 1, start the watch with the **Monitor** tool. Set `timeout_ms` to 1800000, the maximum:
+1. Right after the `Workflow(...)` call in yolo.md Step 1, start the watch with the **Monitor** tool: make the calls of the `next` field of the staging result (`ToolSearch` `select:Monitor`, then `Monitor` with its `command`, `description` and `timeout_ms` of 1800000, the maximum). The command is:
 
    ```
-   node "<pluginRoot>/scripts/yolo-watch.mjs" "<projectRoot>" <slug>
+   node "<skill-dir>/scripts/yolo-watch.mjs" "<projectRoot>" <slug>
    ```
 
    Set the description to `yolo <slug>`.
@@ -21,7 +21,7 @@ The Monitor tool stops a watch after 30 minutes at most. The session has no watc
    1. Start the watch with `--once` as a background shell task, with the longest timeout the tool allows (2 hours):
 
       ```
-      node "<pluginRoot>/scripts/yolo-watch.mjs" "<projectRoot>" <slug> --once
+      node "<skill-dir>/scripts/yolo-watch.mjs" "<projectRoot>" <slug> --once
       ```
 
    2. When the task ends, read its output. Each line is one event of the table below. Handle the events. The task ends only on news: a `stage-end`, a `decision`, a `question`, a `stop`, a `stale`, a `quiet`, a `protected-change`, a `look-in`, or a `run-end`. A `commit` or a `stage-start` does not end it: their lines wait in the output until news comes.
@@ -74,7 +74,7 @@ The agents of a run talk in one log ([../_talk.md](../_talk.md)). The watch send
 
 ## The commentary rules
 
-- **C1.** For `stage-end`, read the stage artifact that the event names with `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "<name>" }] }` (CLI: `node "<pluginRoot>/skills/wf/scripts/wf.mjs" record get "<projectRoot>" <slug> <name>`) ([_records.md](../_records.md)). Then say:
+- **C1.** For `stage-end`, read the stage artifact that the event names with `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "<name>" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<projectRoot>" <slug> <name>`) ([_records.md](../_records.md)). Then say:
   - what the stage built or found;
   - what it decided, with the class of each decision;
   - how many errors it recovered from (`errors`), and whether an error stopped it;
@@ -84,7 +84,7 @@ The agents of a run talk in one log ([../_talk.md](../_talk.md)). The watch send
 - **C4.** The watch writes the `stage-start` and `commit` lines to `commentary.md` itself (R1). Append each other note to `<wf-dir>/commentary.md` with the event kind:
 
   ```
-  node "<pluginRoot>/scripts/yolo-watch.mjs" note "<projectRoot>" <slug> --event <kind> <<'NOTE'
+  node "<skill-dir>/scripts/yolo-watch.mjs" note "<projectRoot>" <slug> --event <kind> <<'NOTE'
   <the note, as said in chat>
   NOTE
   ```
@@ -98,14 +98,14 @@ The agents of a run talk in one log ([../_talk.md](../_talk.md)). The watch send
   1. the `look-in` event, as JSON;
   2. the newest note in `commentary.md`, so it knows what the person heard last;
   3. this read list, for each agent in `running`:
-     - where the workflow stands: `wf_context { "op": "status", "slug": "<slug>", "brief": true }` (CLI: `node "<pluginRoot>/skills/wf/scripts/wf.mjs" status "<projectRoot>" <slug> --brief`);
-     - the step of the slice: `wf_read { "slug": "<slug>", "items": [{ "op": "step where", "slice": "<slice>" }] }` (CLI: `node "<pluginRoot>/skills/wf/scripts/wf.mjs" step where "<projectRoot>" <slug> <slice>`);
-     - the run record: `wf_query { "op": "progress show", "slug": "<slug>" }` (CLI: `node "<pluginRoot>/skills/wf/scripts/wf.mjs" progress show "<projectRoot>" <slug>`);
+     - where the workflow stands: `wf_context { "op": "status", "slug": "<slug>", "brief": true }` (CLI: `node "<skill-dir>/scripts/wf.mjs" status "<projectRoot>" <slug> --brief`);
+     - the step of the slice: `wf_read { "slug": "<slug>", "items": [{ "op": "step where", "slice": "<slice>" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" step where "<projectRoot>" <slug> <slice>`);
+     - the run record: `wf_query { "op": "progress show", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" progress show "<projectRoot>" <slug>`);
      - the newest 40 lines of its `journal`;
      - the commits since the newest note (`git -C <root> log --since "<the note's time>" --oneline`);
      - the changed files (`git -C <root> status --short`);
      - the newest 60 lines of its `transcript`, when the event names one;
-  4. for a campaign work packet (`00-index.md` has `origin-packet`), the state of its list: `wf_query { "op": "campaign status", "source": "<source-slug>" }` (CLI: `node "<pluginRoot>/skills/wf/scripts/campaign.mjs" status "<projectRoot>" <source-slug>`);
+  4. for a campaign work packet (`00-index.md` has `origin-packet`), the state of its list: `wf_query { "op": "campaign status", "source": "<source-slug>" }` (CLI: `node "<skill-dir>/scripts/campaign.mjs" status "<projectRoot>" <source-slug>`);
   5. the answer it returns: a short paragraph that says what each running stage does now and for how long, what changed since the newest note, what comes next, and what waits on the person. For each held question in the `open-questions` that `status --brief` prints, the answer gives its key and its question, exactly as printed. When nothing changed, the answer is one line that says so. The answer quotes no file contents and no transcript lines.
 
   The sub-agent changes no file. Tell the person its answer, and append the answer with `--event look-in`. When the sub-agent gives no answer, say in one line that the look-in failed, and wait for the next event.
@@ -129,7 +129,7 @@ While a delegate run is live (yolo/_questions.md, "Delegate mode"), the person g
 When the person says "quiet", stop the notes for every event except `stop`, `stale`, and `run-end`. Record the change, so that it survives a compaction:
 
 ```
-node "<pluginRoot>/scripts/yolo-watch.mjs" note "<projectRoot>" <slug> --event quiet <<'NOTE'
+node "<skill-dir>/scripts/yolo-watch.mjs" note "<projectRoot>" <slug> --event quiet <<'NOTE'
 The person asked for quiet. Notes continue for stop, stale, and run-end only.
 NOTE
 ```
@@ -163,14 +163,14 @@ The person can stop the run at a stage boundary or after a step, for example "st
 1. Before the yolo.md Step 2 hand-back, end the watch:
 
    ```
-   node "<pluginRoot>/scripts/yolo-watch.mjs" end "<projectRoot>" <slug> --stopped-at <outcome.stoppedAt>
+   node "<skill-dir>/scripts/yolo-watch.mjs" end "<projectRoot>" <slug> --stopped-at <outcome.stoppedAt>
    ```
 
    Omit `--stopped-at` when the run reached its endpoint. The watch emits `run-end` and exits.
 2. Remove the scratch worktrees that the stages left. A run that stopped before its run-end agent left them in place:
 
    ```
-   node "<pluginRoot>/scripts/wf.mjs" worktree remove "<projectRoot>" <slug>
+   node "<skill-dir>/scripts/wf.mjs" worktree remove "<projectRoot>" <slug>
    ```
 
    When it exits 1, put each `kept` line in the hand-back.

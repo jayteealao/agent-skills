@@ -91,6 +91,10 @@ for (const [k, v] of Object.entries({ projectRoot, referenceRoot, slug })) {
     return { ok: false, stopped: true, reason: `yolo: required arg '${k}' is missing. Pass an absolute path/slug; a relative or undefined value would write artifacts into the wrong tree.` }
   }
 }
+// The reference root is the absolute path of <skill-dir>/reference: every prompt and script path is built from it.
+if (!/^([A-Za-z]:)?[\\/]/.test(referenceRoot) || !/[\\/]reference[\\/]*$/.test(referenceRoot)) {
+  return { ok: false, stopped: true, reason: `yolo: referenceRoot '${referenceRoot}' is not the absolute path of <skill-dir>/reference. Pass the reference folder of the skill, as the skill-dir line names it.` }
+}
 
 // Model and reasoning effort for every agent() call. Explicit ids, because an alias
 // can lag a new release. OPUS: orient, the plan/implement/verify stages, the
@@ -1282,7 +1286,7 @@ let AGENT_SEQ = 0
 // yolo-watch, never as text it builds by hand. The command writes the line through
 // JSON.stringify and stamps `at`, so a Windows path always parses. The fields go as flags, not
 // as one JSON argument: Windows PowerShell 5.1 strips the inner double quotes of an argument.
-const WATCH = `${referenceRoot}/../../../scripts/yolo-watch.mjs`
+const WATCH = `${SKILL_DIR}/scripts/yolo-watch.mjs`
 const lineFlags = (o) => Object.entries(o).map(([k, v]) => `--${k} "${String(v).replace(/"/g, '')}"`).join(' ')
 // The command names the workflow, not a file, so the line reaches the journal wherever the records live.
 const lineCmd = (o) => `node "${WATCH}" line "${projectRoot}" ${slug} ${lineFlags(o)}`
@@ -1962,7 +1966,7 @@ async function orient() {
     `(exit 1 = the record is absent), and list the records with ${wf(`${REC('list')}`)}. A record name such as ` +
     `03-slice.md is not a file path.\n` +
     `   Its \`drive\` block is the class of the workflow, computed in code by ` +
-    `${referenceRoot}/../../../lib/drive-class.mjs from the workflow-type and the records. Copy its fields and do ` +
+    `code from the workflow-type and the records. Copy its fields and do ` +
     `not derive them again: workflowType = drive.workflowType, reviewScope = drive.reviewScope (the rule of ` +
     `reviewScopeOf: the review-scope key wins; with no key, 'per-slice' only when 07-review-<slice>.md records ` +
     `exist and 07-review.md does not), and reviewDimension = drive.reviewDimension (null = the standard rubric ` +
@@ -2033,7 +2037,7 @@ async function orient() {
     `progress.design is 'skipped' with a design-skip-reason. When 02c-craft.md carries screens:, the design is settled ` +
     `only when direction-confirmed-by is answer-event, approval-commit is set, and every screen page .ai/design/screens/<key>.html ` +
     `exists. When it carries boards: (an older contract) and ux-impact is visual or new-surface, every board file must exist; ` +
-    `run node "${referenceRoot}/../scripts/design-boards.mjs" check "${projectRoot}" ${slug} to list the missing ones. ` +
+    `run node "${SKILL_DIR}/scripts/design-boards.mjs" check "${projectRoot}" ${slug} to list the missing ones. ` +
     `The design is NOT settled while 00-index.md records ` +
     `progress.design: in-progress (reopened by an extension or an amend stop). A slice whose 03-slice-<slice>.md ` +
     `carries ux-impact: none changes nothing a person sees, so its plan does not wait for the design; a slice ` +

@@ -54,19 +54,18 @@ yolo resolves each stage gate that would ask the person by a written policy: aut
 2. **Existence check.** Check that `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> index`) exits 0. Otherwise stop: *"No workflow `<slug>`. Run `/wf status` to list workflows, or `/wf intake <description>` to start one."* Do not correct a near miss here. When the person gave a description instead of a slug, stop and tell them to run `/wf intake <description>` first, then `/wf yolo <slug>`.
 3. **Resolve the absolute paths.** The driver script and its stage sub-agents inherit no working directory:
    - `projectRoot`: the absolute root of the repo of the workflow, the `"<projectRoot>"` of the dispatch call (the nearest ancestor that holds `.ai/`, capped at the git toplevel).
-   - `pluginRoot`: `$CLAUDE_PLUGIN_ROOT` when it is set, else the folder three levels above this reference file (`…/skills/wf/reference` → the plugin root). Check that `<pluginRoot>/scripts/wf.mjs` exists before you use it.
-   - `referenceRoot`: `<pluginRoot>/skills/wf/reference`.
+   - `referenceRoot`: `<skill-dir>/reference`, with `<skill-dir>` the folder of the skill-dir line. Every script runs from `<skill-dir>/scripts/`.
 4. **Stage the driver script inside the repo.** The Workflow tool refuses a `scriptPath` outside the working directory. On Claude Code and pi, run this at every launch and every resume (on Codex, `wf_job { "op": "drive" }` (CLI: `wf.mjs drive`) runs it):
 
    ```
-   node "<pluginRoot>/scripts/stage-yolo-driver.mjs" "<projectRoot>" --slug <slug>
+   node "<skill-dir>/scripts/stage-yolo-driver.mjs" "<projectRoot>" --slug <slug>
    ```
 
    The script copies the driver to `<projectRoot>/.scratch/wf/yolo.js`, makes `.scratch/` ignore itself, and prints one JSON line with `scriptPath`, `models`, `recordsRoot`, `limits` and `delegate`. Pass `models`, `recordsRoot` and `limits` on in the args of Step 1, and `delegate: true` when `delegate` is true. The script refuses when a run of the workflow is recorded as running and its host process is alive: look at the Workflow tasks of your session, and pass `--take-over` only when no task of that run runs. The host process is known on Claude Code and on Codex (`wf_job { "op": "drive" }` (CLI: `wf.mjs drive`) takes `--take-over` too). On pi no host process is recorded: a run is judged by its silence, and the script does not refuse. A `CAUTION` line on stderr means that a hot-patched copy was overwritten ("Hot-patching the driver mid-run"). When the script fails, follow the failure rule of [_host-invocation.md](_host-invocation.md), and stop.
 5. **Ask how the run settles the person's decisions.** The question follows "Standing answers" of [_gate-question.md](_gate-question.md). Ask only when the store of the workflow holds no `run-decisions` steer. When another workflow of this project holds a `run-decisions` steer, put that answer first. Ask one question with the host question tool ([_gate-question.md](_gate-question.md)): "When the run reaches a decision of yours, should it stop and wait, or take the recommended option and show you each one at the end?" The options are "Stop and wait for me" and "Take the recommended option and show me each one at the end". Record the answer as a standing steer:
 
    ```
-   node "<pluginRoot>/scripts/wf.mjs" decide add "<projectRoot>" <slug> --kind steer --key run-decisions --by person --question "<the question>" --answer "<the answer>"
+   node "<skill-dir>/scripts/wf.mjs" decide add "<projectRoot>" <slug> --kind steer --key run-decisions --by person --question "<the question>" --answer "<the answer>"
    ```
 
    Give the question as it was asked: the answer log of this session proves the answer. The newest entry supersedes the answer of an earlier launch. When the answer is "Take the recommended option and show me each one at the end", pass `delegate: true` in Step 1 ([Delegate mode](yolo/_questions.md#delegate-mode)). On Codex, `wf_job { "op": "drive" }` (CLI: `wf.mjs drive`) reads the recorded answer itself.
@@ -80,7 +79,7 @@ Workflow({
   scriptPath: "<projectRoot>/.scratch/wf/yolo.js",   // from Step 0.4
   args: {
     projectRoot:   "<absolute repo root owning .ai/workflows>",
-    referenceRoot: "<pluginRoot>/skills/wf/reference",
+    referenceRoot: "<skill-dir>/reference",
     slug:          "<slug>",
     slice:         "<slice>",       // slice mode only — omit for slug mode
     models:        { … },           // the `models` block of .ai/sdlc-config.json
@@ -108,7 +107,7 @@ The workflow runs in the background. Right after this call, start the watch and 
 **Codex.** Run one shell command. It starts the driver and its watch as their own processes, and returns at once:
 
 ```
-node "<pluginRoot>/scripts/wf.mjs" drive "<projectRoot>" <slug> [<slice>] --detach [--answered <answers.json>] [--delegate] [--review-findings]
+node "<skill-dir>/scripts/wf.mjs" drive "<projectRoot>" <slug> [<slice>] --detach [--answered <answers.json>] [--delegate] [--review-findings]
 ```
 
 - **The command runs outside the sandbox of Codex.** Inside the sandbox no `codex` call can start, so the command refuses before any agent starts, with a fix for the person. Ask for the approval of the command when you run it. When it refuses, tell the person that the run needs this one command approved to run outside the sandbox, and run it again after they approve.

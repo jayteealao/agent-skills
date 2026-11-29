@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-import { PUBLIC_SKIP, WFDIR_SKIP, checkForm, commentsOf, formsIn, hasStep, headingSlugs, lintCalls, lintCopies, lintDrift, lintEnums, lintHolds, lintWfDir, lintWholeReads, planIdsIn, publicFiles, testTitlesOf } from '../../scripts/lint-drift.mjs';
+import { PUBLIC_SKIP, WFDIR_SKIP, checkForm, commentsOf, formsIn, hasStep, headingSlugs, lintCalls, lintCopies, lintDrift, lintEnums, lintClimbs, lintHolds, lintWfDir, lintWholeReads, planIdsIn, publicFiles, testTitlesOf } from '../../scripts/lint-drift.mjs';
 import { loadRegistry } from '../../lib/registry.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -85,6 +85,20 @@ test('holds and calls: a decide hold with no class, and a call whose placeholder
     ].join('\n'));
     assert.deepEqual(lintHolds(root).map((f) => f.line), [1]);
     assert.deepEqual(lintCalls(root).map((f) => f.line), [3]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('climbs: a plugin root to work out, or a climb out of the reference folder, is drift', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'lint-paths-'));
+  try {
+    const wf = path.join(root, 'skills', 'wf');
+    mkdirSync(path.join(wf, 'reference'), { recursive: true });
+    mkdirSync(path.join(wf, 'workflows'), { recursive: true });
+    writeFileSync(path.join(wf, 'reference', 'a.md'), 'Run `node "<pluginRoot>/scripts/x.mjs"`.\nRun `node "<skill-dir>/scripts/x.mjs"`.\n');
+    writeFileSync(path.join(wf, 'workflows', 'd.js'), 'const W = `${SKILL_DIR}/scripts/x.mjs`\nconst V = `${referenceRoot}/../../../scripts/x.mjs`\n');
+    assert.deepEqual(lintClimbs(root).map((f) => `${f.file}:${f.line}`).sort(), ['skills/wf/reference/a.md:1', 'skills/wf/workflows/d.js:2']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

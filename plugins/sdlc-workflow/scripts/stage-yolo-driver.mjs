@@ -162,29 +162,36 @@ export function stageYoloDriver(projectRoot, opts = {}) {
   const staged = { scriptPath, version, sha256: digest, overwroteHotPatch, models, recordsRoot: workflowsRoot(projectRoot), limits, ...(issues ? { issues } : {}) };
   // The launch asks how the run settles the decisions of the person; the answer sets `delegate`.
   if (opts.slug) staged.delegate = runDelegatedIn(workflowDir(projectRoot, opts.slug));
+  // The watch of the run, as the calls to make right after the Workflow call: the session starts
+  // it from this result, not from a reading of the commentary card.
+  if (opts.slug) {
+    const watch = { command: `node "${path.join(PLUGIN_ROOT, 'skills', 'wf', 'scripts', 'yolo-watch.mjs')}" "${projectRoot}" ${opts.slug}`, description: `${name} ${opts.slug}`, timeout_ms: 1800000 };
+    staged.next = [{ tool: 'ToolSearch', query: 'select:Monitor' }, { tool: 'Monitor', ...watch }];
+  }
   return staged;
 }
 
-function main() {
-  const projectRoot = process.argv[2];
-  const at = process.argv.indexOf('--driver');
-  const driver = at > -1 ? process.argv[at + 1] : 'yolo';
-  const slugAt = process.argv.indexOf('--slug');
-  const slug = slugAt > -1 ? process.argv[slugAt + 1] : undefined;
+export function main(argv = process.argv.slice(2)) {
+  const projectRoot = argv[0];
+  const at = argv.indexOf('--driver');
+  const driver = at > -1 ? argv[at + 1] : 'yolo';
+  const slugAt = argv.indexOf('--slug');
+  const slug = slugAt > -1 ? argv[slugAt + 1] : undefined;
   if (!projectRoot) {
     console.error('usage: node scripts/stage-yolo-driver.mjs <absolute projectRoot>');
     for (const l of fixLines(agentFix('Run it again with the absolute path of the project root.', stageLine('<absolute projectRoot>')))) console.error(l);
-    process.exit(2);
+    return 2;
   }
   try {
-    console.log(JSON.stringify(stageYoloDriver(path.resolve(projectRoot), { driver, slug, takeOver: process.argv.includes('--take-over') })));
+    console.log(JSON.stringify(stageYoloDriver(path.resolve(projectRoot), { driver, slug, takeOver: argv.includes('--take-over') })));
+    return 0;
   } catch (err) {
     console.error(err.message);
     for (const l of fixLines(err.fix ?? defectFix('stage-yolo-driver.mjs', err))) console.error(l);
-    process.exit(1);
+    return 1;
   }
 }
 
 if (isMainModule(import.meta.url)) {
-  main();
+  process.exitCode = main();
 }

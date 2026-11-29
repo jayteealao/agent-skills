@@ -355,3 +355,13 @@ test('the agents that run at once never exceed the slots of the host, and every 
   await run([slice('a'), slice('b'), slice('c')], { answer: (c) => { running += 1; most = Math.max(most, running); return new Promise((done) => setTimeout(() => { running -= 1; done(answerOf(c.label)); }, 2)); } });
   assert.ok(most >= 2, `work overlaps by default, saw ${most}`);
 });
+
+test('a reference root that is not the absolute path of the reference folder stops the run before any agent', async () => {
+  for (const referenceRoot of ['skills/wf/reference', '/plugin', '/plugin/skills/wf']) {
+    const r = await run([slice('a')], { args: { referenceRoot } });
+    assert.equal(r.outcome.stopped, true, referenceRoot);
+    assert.equal(r.calls.length, 0, referenceRoot);
+  }
+  const ok = await run([slice('a')], { args: { referenceRoot: 'C:\\plugin\\skills\\wf\\reference' } });
+  assert.equal(ok.outcome.ok, true, ok.outcome.reason);
+});

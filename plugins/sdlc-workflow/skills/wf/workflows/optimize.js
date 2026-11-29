@@ -28,6 +28,10 @@ const { projectRoot, referenceRoot, slug } = OPT
 for (const [k, v] of Object.entries({ projectRoot, referenceRoot, slug })) {
   if (!v || typeof v !== 'string' || !v.trim()) return { ok: false, stopped: true, reason: `optimize: required arg '${k}' is missing.` }
 }
+// The reference root is the absolute path of <skill-dir>/reference: every prompt and script path is built from it.
+if (!/^([A-Za-z]:)?[\\/]/.test(referenceRoot) || !/[\\/]reference[\\/]*$/.test(referenceRoot)) {
+  return { ok: false, stopped: true, reason: `optimize: referenceRoot '${referenceRoot}' is not the absolute path of <skill-dir>/reference. Pass the reference folder of the skill, as the skill-dir line names it.` }
+}
 
 // The proposer runs on Opus; the editor and the bookkeeping on Sonnet (the A/B result of 2026-10-16). No haiku.
 const SONNET = { model: 'claude-sonnet-5-5', effort: 'high' }
@@ -121,7 +125,7 @@ const EOB =
 let SEQ = 0
 // Every journal line goes out through the `line` command of
 // yolo-watch, which writes it with JSON.stringify and stamps `at`.
-const WATCH = `${referenceRoot}/../../../scripts/yolo-watch.mjs`
+const WATCH = `${SKILL_DIR}/scripts/yolo-watch.mjs`
 // The fields go as flags, not as one JSON argument: Windows PowerShell 5.1 strips the inner
 // double quotes of an argument.
 const lineFlags = (o) => Object.entries(o).map(([k, v]) => `--${k} "${String(v).replace(/"/g, '')}"`).join(' ')

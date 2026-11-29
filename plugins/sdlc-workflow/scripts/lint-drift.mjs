@@ -32,6 +32,7 @@
 //   holds     every `decide hold` command that a card, a driver or a script writes names the class
 //             of its question: `--class intent` (always asked) or `--class default:<key>`
 //   calls     no tool call of a card or a driver has a placeholder that a word split cut
+//   climbs    no card or driver names <pluginRoot> or climbs out of the reference folder
 //             (`"as": "<your"`): the placeholder is one word of the call
 //
 //   node scripts/lint-drift.mjs [--json]     exit 1 when it finds any drift
@@ -849,6 +850,21 @@ export function lintCalls(root = PLUGIN_ROOT) {
   return out;
 }
 
+/**
+ * Every script of a card or a driver runs from `<skill-dir>/scripts/`: a `<pluginRoot>` that the
+ * agent must work out, or a path that climbs out of the reference folder, sends it to a wrong folder.
+ */
+export function lintClimbs(root = PLUGIN_ROOT) {
+  const out = [];
+  for (const rel of commandFiles(root)) {
+    const text = readFileSync(join(root, rel), 'utf8');
+    for (const m of text.matchAll(/<pluginRoot>|referenceRoot\}\/\.\.\//g)) {
+      out.push({ check: 'climbs', file: rel, line: lineOf(text, m.index), message: `${m[0]} names a folder the agent must work out: run the script from <skill-dir>/scripts/ (SKILL_DIR in a driver)` });
+    }
+  }
+  return out;
+}
+
 export async function lintDrift(root = PLUGIN_ROOT) {
   const reg = loadRegistry(root);
   const findings = [
@@ -869,6 +885,7 @@ export async function lintDrift(root = PLUGIN_ROOT) {
     ...lintWholeReads(root),
     ...lintHolds(root),
     ...lintCalls(root),
+    ...lintClimbs(root),
     ...(await lintCopies(root)),
     ...(await lintEnums(root)),
     ...lintLoad(root),

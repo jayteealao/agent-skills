@@ -43,7 +43,7 @@ CAUTION: do not delete an optimize worktree with a recursive delete. A `node_mod
    - When `wf_read { "slug": "<token>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <token> index`) exits 0 and shows `workflow-type: optimize`, the token is the slug. Continue.
    - When that index exists with another `workflow-type`, end the run: *"`<token>` is a `<type>` workflow. Start an optimize slug with `/wf intake optimize <description>`."*
    - Otherwise the arguments are a description. Load [intake/optimize.md](intake/optimize.md) and follow it with the whole description. Then end the run.
-2. Resolve `projectRoot` (the repo root that owns `.ai/workflows`), `<skill-dir>`, `pluginRoot` and `referenceRoot` as [yolo.md](yolo.md) Step 0 does: `pluginRoot` is `$CLAUDE_PLUGIN_ROOT` when set, else the folder three levels above this reference file, never the reference folder itself.
+2. Resolve `projectRoot` (the repo root that owns `.ai/workflows`), `<skill-dir>` and `referenceRoot` (`<skill-dir>/reference`) as [yolo.md](yolo.md) Step 0 does.
 3. Every loop action goes through the optimize script. Each command prints one JSON object:
 
    ```
@@ -72,7 +72,7 @@ CAUTION: do not delete an optimize worktree with a recursive delete. A `node_mod
 
 When your host has the driver (Claude Code only):
 
-1. Stage the driver: `node "<pluginRoot>/scripts/stage-yolo-driver.mjs" "<projectRoot>" --driver optimize`. The JSON line holds `scriptPath`.
+1. Stage the driver: `node "<skill-dir>/scripts/stage-yolo-driver.mjs" "<projectRoot>" --driver optimize`. The JSON line holds `scriptPath`.
 2. Launch the driver the same way as [yolo.md](yolo.md) Step 1 launches its driver, with the staged `scriptPath` and the args `{ projectRoot, referenceRoot, slug }`.
 3. Start the watch and the running commentary per [yolo/_commentary.md](yolo/_commentary.md). The driver journal is `<wf-dir>/.driver-journal.jsonl`.
 4. When the driver returns `stoppedAt: 'agent-ceiling'`, run `status`. One launch covers about 60 trials, so a long run reaches this ceiling with budget left. When `status` shows `running`, launch the driver again from item 1, and do not ask the person: the loop continues from `state.json`.
