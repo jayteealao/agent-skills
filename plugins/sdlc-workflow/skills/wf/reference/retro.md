@@ -153,7 +153,7 @@ Classify each learning as `about-the-project` or `about-the-workflow`. A project
 | Lesson | `solutions.globalDir` of `.ai/sdlc-config.json` is set | It is `null` (the default, off) |
 |---|---|---|
 | about the project | Offer to copy it to the global dir, as a gate question per [_gate-question.md](_gate-question.md). Copy it only on an explicit yes: the promotion is a privacy decision of the person. Do not promote it silently or by policy; on an autonomous run it is a stop condition. | Keep it in the repo corpus. |
-| about the workflow | Append it to `plugin-feedback.md` in that dir, for the person to review. Append only. Do not edit `/wf` itself. | Keep it in the repo corpus, and note it in the retro body. |
+| about the workflow | File it as a report: `wf_run { "op": "report add", "slug": "<slug>", "kind": "friction", "title": "…", "body": "…" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" report add "<root>" <slug> --kind friction --title "…" --body "…"`), per [_reports.md](_reports.md). Do not edit `/wf` itself. | The same. |
 
 # Step 3 — Adaptive routing
 

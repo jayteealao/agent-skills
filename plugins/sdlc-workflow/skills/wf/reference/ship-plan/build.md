@@ -25,7 +25,7 @@ You are running `wf project ship-plan build`. Your job: read the ship plan as th
 # Step 0 — Orient
 
 1. Parse `$ARGUMENTS` for `--dry-run`. If present, run all audit steps and generate the full gap report but write nothing. Label every planned change `[DRY RUN — not written]`.
-2. **Read `.ai/ship-plan.md`.** Stop if missing: *"No ship plan found at `.ai/ship-plan.md`. Run `/wf project ship-plan init` first."* Parse all blocks A–K into in-memory state. A plan written before an inbound block was added does not have its key, and its audits skip (see the block table in [build/_audits.md](build/_audits.md)).
+2. **Read `.ai/ship-plan.md`.** Stop if missing: *"No ship plan found at `.ai/ship-plan.md`. Type `/wf project ship-plan init` first."* Parse all blocks A–K into in-memory state. A plan written before an inbound block was added does not have its key, and its audits skip (see the block table in [build/_audits.md](build/_audits.md)).
 3. **Detect the language/runtime ecosystem** from the plan's `version-source-of-truth[]` paths and `publish-cmd` content:
 
    | Signal | Ecosystem |

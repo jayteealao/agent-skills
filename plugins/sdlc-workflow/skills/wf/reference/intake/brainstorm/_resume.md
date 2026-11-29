@@ -6,4 +6,4 @@ When the next token is `design`, set the board's `focus: design`. When the board
 
 ## A closed board
 
-When the index of the slug has `status: closed`, do not resume. STOP: *"Workflow `<slug>` is closed. To reopen it, run `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": "status=ready" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index status=ready`), then run `/wf intake brainstorm <slug>` again."*
+When the index of the slug has `status: closed`, do not resume. STOP: *"Workflow `<slug>` is closed. To reopen it, run `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": "status=ready" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index status=ready`), then type `/wf intake brainstorm <slug>` again."*

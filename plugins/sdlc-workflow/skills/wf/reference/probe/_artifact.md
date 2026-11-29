@@ -137,7 +137,7 @@ Render `target-resolution` as human-readable bullets:
 
 ## Stack context
 
-The `stack:` block from `00-index.md` and the `stack-source` value (probe.md Step 0.5).
+The `stack:` block from `00-index.md` and the `stack-source` value (probe.md Step 0, item 5).
 
 ## Stack divergence
 

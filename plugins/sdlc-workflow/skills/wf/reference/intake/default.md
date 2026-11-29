@@ -39,11 +39,11 @@ You orchestrate the workflow. You do not solve the problem.
        question: "Slug `<slug>` is already an open workflow (status: <status>). What do you want to do?"
        options:
          - label: "Catch up on the existing workflow"
-           description: "Run `/wf status recap <slug>` to see what's been done, or `/wf status <slug>` for where it stands and the next command."
+           description: "Type `/wf status recap <slug>` to see what's been done, or `/wf status <slug>` for where it stands and the next command."
          - label: "Add new scope to it"
-           description: "Run `/wf intake <slug> <new scope>` to add net-new slice(s) (extension). Corrections to already-built work land as a new slice; `/wf intake <slug> amend` changes only recorded config (branch, base, review scope, title, tags)."
+           description: "Type `/wf intake <slug> <new scope>` to add net-new slice(s) (extension). Corrections to already-built work land as a new slice; `/wf intake <slug> amend` changes only recorded config (branch, base, review scope, title, tags)."
          - label: "Pick a different slug for this new workflow"
-           description: "Pass a different slug as the first argument and re-run `/wf intake <new-slug> <description>`."
+           description: "Pass a different slug as the first argument and re-type `/wf intake <new-slug> <description>`."
          - label: "Cancel — don't start anything"
            description: "Abort intake."
        ```
@@ -53,9 +53,9 @@ You orchestrate the workflow. You do not solve the problem.
        question: "Slug `<slug>` belongs to a closed workflow. Slugs are stable — a new workflow cannot reuse it. What do you want to do?"
        options:
          - label: "Pick a different slug for this new workflow"
-           description: "Pass a different slug as the first argument and re-run `/wf intake <new-slug> <description>`."
+           description: "Pass a different slug as the first argument and re-type `/wf intake <new-slug> <description>`."
          - label: "Add new scope to the closed workflow"
-           description: "Run `/wf intake <slug> <new scope>` to extend it with net-new slice(s); the closed workflow's artifacts stay intact. Run `/wf status recap <slug>` first to review what it did."
+           description: "Type `/wf intake <slug> <new scope>` to extend it with net-new slice(s); the closed workflow's artifacts stay intact. Type `/wf status recap <slug>` first to review what it did."
          - label: "Cancel — don't start anything"
            description: "Abort intake."
        ```
@@ -73,17 +73,17 @@ You orchestrate the workflow. You do not solve the problem.
 
    With no match, go on. That is the common case.
 
-# Step 0.5 — Repo stack fingerprint (observation only)
+# Step 1 — Repo stack fingerprint (observation only)
 
 Run the probes in `intake/default/_stack-fingerprint.md`: the repo signals (manifests, platforms, UI framework, build, testing, observability, integration markers) and the session catalog (the skills, commands and MCP servers that this run sees). Write the result into the draft of `00-index.md` as the `stack:` block, with `user-confirmed: false`. Record only what you detect: leave a field out rather than guess. Recommend nothing here. That conversation belongs in shape, after Batch B confirms or corrects the fingerprint.
 
-# Step 0.6 — Test profile (asked once for the project)
+# Step 2 — Test profile (asked once for the project)
 
 The first-run setup asks for the suites once for the project ([../setup.md](../setup.md)). Run `wf_query { "op": "profile show" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" profile show "<projectRoot>"`). When it prints a suite, use the profile as it is. Do not ask about a missing suite, because the repo has none; implement records `receipt: none (no suite in the profile)`.
 
 When it prints `no test profile` and `.ai/sdlc-config.json` has no `project.setupAt` (a repo that was set up before the setup step), estimate the suites per [default/_test-profile.md](default/_test-profile.md): list `no-profile` in `modes:`, and its row loads the file.
 
-# Step 0.7 — Bounded research pass (ground the questions in the code — conditional)
+# Step 3 — Bounded research pass (ground the questions in the code — conditional)
 
 A question asked blind pushes onto the PO an ambiguity that the codebase would resolve for free, or leaks it into shape. So, when the request names or implies a specific area of the codebase and is not trivially scoped, launch one read-only research sub-agent at **medium** effort ([_subagents.md](../_subagents.md)) before Batch B.
 
@@ -101,7 +101,7 @@ Turn a rough request into a clear intake brief, create the workflow folder, capt
 # Workflow rules
 Apply [_workflow-rules.md](../_workflow-rules.md) in full. The rules of intake:
 - Keep the decision store as the cumulative record of the PO answers ([_decisions.md](../_decisions.md)). Keep the slug stable after intake.
-- The schema owns the fields of `00-index.md` (`wf_query { "op": "stamp", "type": "index" }`; CLI: `wf.mjs stamp index`). Step 0.5 writes the `stack` block, and Batch B confirms or corrects it. It records what is there; it prescribes nothing.
+- The schema owns the fields of `00-index.md` (`wf_query { "op": "stamp", "type": "index" }`; CLI: `wf.mjs stamp index`). Step 1 writes the `stack` block, and Batch B confirms or corrects it. It records what is there; it prescribes nothing.
 - Ask a multiple-choice PO question as a gate question per [_gate-question.md](../_gate-question.md): branch strategy, rollout preference, merge strategy, go/no-go, risk tolerance. Use free chat for an open question: requirements, constraints, acceptance criteria. Build every question per [_question-craft.md](../_question-craft.md). Record every answer with `decide add --stage intake` per [_decisions.md](../_decisions.md).
 - The decision store is the only home of the PO answers. `01-intake.md` refers to an answer and does not copy it.
 
@@ -126,7 +126,7 @@ Do this in order:
 
    6a. **Misreading pass (the RIM quality floor).** Before the brief is final, run one short pass in this run: "Name the 3 most likely ways this request could be misread." Each candidate becomes a RIM entry in `## Risks if Misunderstood` (stable id `RIM-1..n`, with a severity), or is dismissed in that section with a reason ("considered: <misreading> — dismissed because <reason>"). Use no sub-agents: this is the floor, and the blind pre-mortem of shape stays the deep pass.
    - In default mode, the sections `## Risks if Misunderstood` and `## Charter` are never silently absent. Zero entries is legal only as the explicit declaration `intent-risks: none-declared` / `charter: none-declared` in the frontmatter of `00-index.md`, with a one-line reason in the body ("pure mechanical rename; no interpretive surface").
-   - Silence is not legal: Step 9a of shape backfills a missing ledger instead of letting it through.
+   - Silence is not legal: Step 7a of shape backfills a missing ledger instead of letting it through.
 
    6b. **Ratify the charter with the PO.** This step is required when you write a charter. Present the 3 to 7 distilled commitments in one multi-select gate question, "These are the promises I heard — confirm or correct" (confirm or edit, per [_question-craft.md](../_question-craft.md)). Record the ratification with `decide add` per [_decisions.md](../_decisions.md). A ratified charter entry carries `po-ratified: true` in the `charter` ledger of `00-index.md`. A charter that the PO ratified at stage 1 has real authority later: the adjudications of shape and the intent-fidelity review dimension cite it. An unratified charter has only inferred authority.
 7. Write `next-invocation: "/wf intake <slug>"`, and the same invocation as the one entry of `recommended-routes` in `01-intake.md`. A stop before the shape phase resumes there. The shape phase writes the routes that follow intake.

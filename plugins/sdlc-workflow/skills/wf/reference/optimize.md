@@ -115,7 +115,7 @@ Judge these parts yourself:
 
 ## Step 4 — Hand back
 
-End with the dispatcher's summary block (SKILL.md Step 2). The narrative says the baseline and the kept value with the noise floor, the trials and the keeps, each branch round and its winner (a branch or the trunk), why the loop stopped, and the next step: `/wf verify <slug> optimize` after a finish, or the person's choice after a stop. In one line, name the search mechanisms that produced no kept gain in this run: `mechanisms.idle` of the result of `finish`, or `idle` of `report` after a stop.
+End with the dispatcher's summary block (SKILL.md Step 4). The narrative says the baseline and the kept value with the noise floor, the trials and the keeps, each branch round and its winner (a branch or the trunk), why the loop stopped, and the next step: `/wf verify <slug> optimize` after a finish, or the person's choice after a stop. In one line, name the search mechanisms that produced no kept gain in this run: `mechanisms.idle` of the result of `finish`, or `idle` of `report` after a stop.
 
 ## The mechanism report
 

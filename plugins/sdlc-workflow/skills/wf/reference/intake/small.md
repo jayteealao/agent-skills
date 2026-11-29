@@ -50,7 +50,7 @@ Do this step once, right after the path question. On a resume, start at the firs
 
 When a suite fails and the cause is not in the change, stop. Record the failure in `## Checks Run`, and set `status: awaiting-input` on the note. Do not commit a change that fails its own checks.
 
-When the change turns out to need more than one commit, a design, or a plan, stop, and tell the person in one line: *"This is larger than the small path. Close this workflow with `/wf intake <slug> close superseded`, then run `/wf intake "<description>" from <slug>` and take the full path; or say how to cut it down."*
+When the change turns out to need more than one commit, a design, or a plan, stop, and tell the person in one line: *"This is larger than the small path. Close this workflow with `/wf intake <slug> close superseded`, then type `/wf intake "<description>" from <slug>` and take the full path; or say how to cut it down."*
 
 # Step 3 — Verify
 

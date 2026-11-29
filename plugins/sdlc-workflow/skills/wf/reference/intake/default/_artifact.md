@@ -59,11 +59,11 @@ The index has no markdown body. The frontmatter is the current state of the work
 - Append history (old notes, old next-step commentary) to `index-history.jsonl`, one JSON object per line: `{"at","kind","text","stage"}`.
 - Keep the deferral list, `intent-risks`, `charter`, and `revisions:` in the index.
 - `review-scope: slug-wide` is the rule: one review per work packet. Nobody is asked. A person who wants a review per slice sets `review-scope: per-slice` with `/wf intake <slug> amend` before the first review.
-- `stack` is the Step 0.5 fingerprint. Batch B confirms it. `design/_lane.md` defines the `ux-impact` values.
+- `stack` is the Step 1 fingerprint. Batch B confirms it. `design/_lane.md` defines the `ux-impact` values.
 - Write `design-move` only when `/wf design <move>` started the workflow. Otherwise omit the key.
 - When `ux-impact: none`, shape sets `progress.design: skipped` and writes `design-skip-reason`. Otherwise omit the key.
 
-**`intent-risks` (the RIM ledger).** Write one entry for each RIM from the Step 6a misreading pass. When there are zero entries, write `intent-risks: none-declared`. An absent key is illegal in default mode, and shape's Step 9a backfills it. Shape adjudicates every `open` entry (shape/_fidelity.md Step 9a). Ship blocks on any entry that stays `open`. Compressed intake modes (fix, hotfix, refactor, update-deps, adopt) write entries only when a risk exists. Terminal-analysis modes write no ledger.
+**`intent-risks` (the RIM ledger).** Write one entry for each RIM from the Step 6a misreading pass. When there are zero entries, write `intent-risks: none-declared`. An absent key is illegal in default mode, and shape's Step 9a backfills it. Shape adjudicates every `open` entry (shape/_fidelity.md Step 7a). Ship blocks on any entry that stays `open`. Compressed intake modes (fix, hotfix, refactor, update-deps, adopt) write entries only when a risk exists. Terminal-analysis modes write no ledger.
 
 **`charter`.** Write the 3–7 load-bearing commitments from Step 6b. Keep them few: each commitment is falsifiable by code, not a mood. Distill them from the Restated Request, Intended Outcome, and Known Constraints. Set `po-ratified: true` when Step 6b confirms an entry. When there are zero commitments, write `charter: none-declared`. Compressed intake modes write no charter. Shape's RIM adjudications and the `## Intake Fidelity` rows can cite charter ids. The intent-fidelity review dimension checks each charter id.
 
@@ -107,7 +107,7 @@ recommended-routes:
 ## Primary User / Actor
 
 ## Affected Areas (preliminary)
-<!-- Step 0.7 findings: file paths, the existing behavior in one line each, and each ambiguity the code already resolves. Omit the section only when the Step 0.7 skip criteria held. -->
+<!-- Step 3 findings: file paths, the existing behavior in one line each, and each ambiguity the code already resolves. Omit the section only when the Step 3 skip criteria held. -->
 - ...
 
 ## Known Constraints

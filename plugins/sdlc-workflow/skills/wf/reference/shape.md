@@ -51,7 +51,7 @@ Apply [_workflow-rules.md](_workflow-rules.md). Ask risk tolerance, appetite and
 
    | Finding | Do |
    |---|---|
-   | `<wf> record get "<root>" <slug> 01-intake.md` exits 1 | Stop: "Run `/wf intake` first." |
+   | `<wf> record get "<root>" <slug> 01-intake.md` exits 1 | Stop: "Type `/wf intake` first." |
    | `01-intake.md` shows `Status: Awaiting input` | Stop. Tell the person to answer the open intake questions first. |
    | `02-shape.md` has `status: complete` | Say in chat that this is a re-run, and follow [shape/_reshape.md](shape/_reshape.md) (mode `reshape`). |
 
@@ -72,7 +72,7 @@ Each sub-agent gets its charter from [shape/_research.md](shape/_research.md): p
 
 # Step 2 — Discovery interview
 
-Interview the person on the decisions, assumptions and unknowns that the brief left open. Ask at least 20 questions: a floor, not a ceiling (Step 2.4).
+Interview the person on the decisions, assumptions and unknowns that the brief left open. The floor is 20 questions in brief and shape together, and it holds only while the brief left an item open: a brief that closed every item asks none here. Fill toward the floor with "The floor filler" of Step 2.2; Step 2.4 caps the extension rounds.
 
 ## Step 2.1 — Write the Ambiguity Inventory (before Round 1)
 1. Collect every ambiguity, unstated assumption and unclear item from `01-intake.md`, the live entries of the decision store (`decide list`), the `## Affected Areas (preliminary)` of intake when it is there, and any research that is back.
@@ -86,7 +86,7 @@ Interview the person on the decisions, assumptions and unknowns that the brief l
 
 ## Step 2.2 — Interview rules
 
-- Ask the 20 baseline questions as gate questions per [_gate-question.md](_gate-question.md), in as few rounds as the dependencies allow: a question that builds on an earlier answer waits for it, and independent questions share a round. The themes of Step 2.3 organize the coverage, not the rounds. Packet-closed items count toward the floor. Then apply the extension rule.
+- Ask the open items as gate questions per [_gate-question.md](_gate-question.md), in as few rounds as the dependencies allow: a question that builds on an earlier answer waits for it, and independent questions share a round. The themes of Step 2.3 organize the coverage, not the rounds. Packet-closed items count toward the floor. Then apply the extension rule.
 - The decision-store entry of each answer starts with the `AMB-n` items it closes or confirms, for example `AMB-1, AMB-3: <answer>`. To confirm an assumption, pre-fill your understanding and ask the person to confirm or revise it; a confirmed assumption closes its item.
 - The floor filler. When the open items run out before 20 questions, give the remaining questions to these themes, in this order. Add each as an `AMB-n` item before you ask it. Do not ask a question that closes or confirms no item: that is padding.
   1. **The check cost of this work** (Round 6): the long runs this work needs, the check budget, and the faster paths. Skip it when `<wf> profile budget` prints a budget and the work adds no new long run.
@@ -155,16 +155,16 @@ Decide which of the five augmentations this work needs (`instrument`, `experimen
 1. Fold 1 or 2 questions into the interview, for example: *"Is any part of this perf-sensitive? Is the rollout risky enough for a flag/canary? Is there a behavior change worth instrumenting in production?"* Ask only what the interview did not answer.
 2. Write `## Augmentation Plan` and set `augmentations-needed:` in the frontmatter. Both are required when the answer is none: write "None required — [reason]" and `augmentations-needed: []`.
 
-# Step 7 — Route
-Write every viable option of [Adaptive routing](#adaptive-routing) into the `recommended-routes` frontmatter, and choose `next-command` and `next-invocation`. Step 10 writes the index, after Step 9a has settled `status`.
+# Steps 7 to 7b — The fidelity gate
+Run the adversarial pre-mortem (Step 7), adjudicate every `open` entry of the intent-risk (RIM) ledger (Step 7a, a gate: a shape with an open RIM does not write `status: complete`), and write the `## Intake Fidelity` table (Step 7b, required), per [shape/_fidelity.md](shape/_fidelity.md).
 
-# Steps 9 to 9b — The fidelity gate
-Run the adversarial pre-mortem (Step 9), adjudicate every `open` entry of the intent-risk (RIM) ledger (Step 9a, a gate: a shape with an open RIM does not write `status: complete`), and write the `## Intake Fidelity` table (Step 9b, required), per [shape/_fidelity.md](shape/_fidelity.md).
+# Step 8 — Route
+Write every viable option of [Adaptive routing](#adaptive-routing) into the `recommended-routes` frontmatter, and choose `next-command` and `next-invocation`, by the `status` that Step 7a settled. Step 9 writes them.
 
-# Step 10 — Write the artifacts
+# Step 9 — Write the artifacts
 1. Write the draft `<wf-dir>/.draft/02-shape.md` per [Artifacts](#artifacts). When Step 5a applied, also write the draft `<wf-dir>/.draft/02b-design.md`, whose structure [design/brief.md](design/brief.md) defines. Then run `<wf> record put "<root>" <slug>`.
 2. Update the index in one call: `<wf> record set "<root>" <slug> index current-stage=intake stage-number=1 progress.intake=complete next-command=<command> next-invocation="<invocation>"`. In the same call:
-   - Set `progress.intake=in-progress` instead while `02-shape.md` has `status: awaiting-input`, an open RIM after Step 9a included.
+   - Set `progress.intake=in-progress` instead while `02-shape.md` has `status: awaiting-input`, an open RIM after Step 7a included.
    - When the index still holds a `progress.shape` key, set `progress.shape=complete`. Do not add the key to an index that lacks it.
    - Set `workflow-files` to the whole list, with `02-shape.md` appended.
 3. When `branch-strategy` is `dedicated`, list the ship gaps now: run Step R0 of [_ship-plan-readiness.md](_ship-plan-readiness.md) in its listing form, `<wf> ship ready "<root>" <slug>`. Name each gap in the chat return as a task for the person. A gap does not stop intake; ship stops on it.

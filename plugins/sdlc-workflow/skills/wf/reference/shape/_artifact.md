@@ -43,12 +43,12 @@ Body sections, in order:
 
   Two rules apply:
   - **Direction rule.** A criterion whose subject is a gate, guard, health check, validation or fallback ("an unhealthy revision is caught", "invalid input is rejected") is two criteria with opposite evidence directions: the happy path passes through, and the guarded failure is caught. Write both. The evidence of the fail-closed half is a failure that is induced or observed and caught (fault injection, a bad fixture, a forced timeout), never a green run. Verify and probe check the direction when they clear it.
-  - **Named-mechanism rule.** Each architectural mechanism named in a criterion, its verification method or a test-plan line (a state machine, scheduler, queue, cache, pipeline, orchestrator, a controlling regex) is a named decision in the body: one sentence that states the mechanism, what it replaces, and why. Name it there, and adjudicate it per Step 9a when it touches a RIM or a directive of the person; or drop it from the criterion.
+  - **Named-mechanism rule.** Each architectural mechanism named in a criterion, its verification method or a test-plan line (a state machine, scheduler, queue, cache, pipeline, orchestrator, a controlling regex) is a named decision in the body: one sentence that states the mechanism, what it replaces, and why. Name it there, and adjudicate it per Step 7a when it touches a RIM or a directive of the person; or drop it from the criterion.
 - `## Non-Functional Requirements`. An NFR that could conflict with a charter commitment (`charter:` of `00-index.md`) carries its precedence: `yields-to: C<n>` (the commitment wins), or `outranks: C<n> (PO-ratified)` (the NFR wins, by an answer of the person in this stage, cited by the id of its decision-store entry). An unranked conflict is an open question for the person, never your silent call. Plan quotes this ranking when it cites the NFR as the reason for a mechanism.
 - `## Edge Cases / Failure Modes`, `## Affected Areas`, `## Dependencies / Sequencing Notes`.
 - `## Out of Scope`: each trim of Round 5, with a one-line reason. A trim is a logged decision of the person, not a silent drop.
-- `## Unknowns / Open Questions`: each parked item and each carried RIM, with the stage that receives it (Steps 2.4, 2.5 and 9a).
-- `## Intake Fidelity` (Step 9b). The intent-fidelity review dimension reads it, and its dispositions feed the `fidelity:` line of the chat return.
+- `## Unknowns / Open Questions`: each parked item and each carried RIM, with the stage that receives it (Steps 2.4, 2.5 and 7a).
+- `## Intake Fidelity` (Step 7b). The intent-fidelity review dimension reads it, and its dispositions feed the `fidelity:` line of the chat return.
 
   | Intake directive | Disposition | How | Authority |
   |---|---|---|---|

@@ -31,7 +31,7 @@ When the second argument is `triage` (for example `/wf review my-feature triage`
 5. **Check prerequisites (workflow-type-aware and review-scope-aware):**
    The brief gives the row of `workflow-type` under `## Context`; read [_source-modes.md](../_source-modes.md) only when the brief says it is missing, or when you run with no brief (list `no-brief` in `modes:`). Apply the row: the lead record, the acceptance source, the record names and the review action. When the action is stop, give its message and stop.
 
-   In all modes, an implement record (slice or master) must exist. Run `wf_read { "slug": "<slug>", "items": [{ "op": "record list" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record list "<root>" <slug>`) for the names of the records. If missing → Stop: "Run `/wf implement <slug>` first."
+   In all modes, an implement record (slice or master) must exist. Run `wf_read { "slug": "<slug>", "items": [{ "op": "record list" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record list "<root>" <slug>`) for the names of the records. If missing → Stop: "Type `/wf implement <slug>` first."
 
    **Per-slice mode** (`review-scope: per-slice`):
    - `06-verify-<slice-slug>.md` (or `06-verify.md`) is recommended but not required.
@@ -179,7 +179,7 @@ Runs only if Step 4b gave at least one finding to fix. YOU fix the findings, one
 4. **Run the quick checks of the step.** Run format, lint and type check on the files of the step ([../_workflow-rules.md](../_workflow-rules.md), "A step only writes"). After the last fix step, run once the tests that cover the files of every fix step, and the `affected` suite of the test profile for the slices that they touch.
 5. **Commit the step.** Use a conventional commit about the product, per [implement/_steps.md](../implement/_steps.md): `<type>: <what the fix does>`. Name no slug and no finding id ([_output-boundary.md](../_output-boundary.md)).
 6. **Record the outcome.** Run `wf_run { "op": "findings set", "slug": "<slug>", "commit": "<sha>", "id": "<id>", "status": "fixed" }` (CLI: `wf.mjs findings set "<root>" <slug> <id> fixed --commit <sha>`) (the last commit, for a fix of several steps).
-7. **A fix that fails.** When the tests after the last fix step fail, find the fix step that caused each failure and try that step once more, then run the failed tests again. When they fail again, revert the step with `git revert` or `git checkout -- <files>`, run `wf_run { "op": "findings set", "slug": "<slug>", "reason": "<the failure>", "id": "<id>", "status": "could-not-fix" }` (CLI: `wf.mjs findings set "<root>" <slug> <id> could-not-fix --reason "<the failure>"`), and continue with the next step.
+7. **A fix that fails.** When the tests after the last fix step fail, find the fix step that caused each failure and try that step again, within the budget of [_fix-loop.md](../_fix-loop.md), then run the failed tests again. When they fail again, revert the step by the revert rule of [_workflow-rules.md](../_workflow-rules.md), run `wf_run { "op": "findings set", "slug": "<slug>", "reason": "<the failure>", "id": "<id>", "status": "could-not-fix" }` (CLI: `wf.mjs findings set "<root>" <slug> <id> could-not-fix --reason "<the failure>"`), and continue with the next step.
 
 ## One review round
 

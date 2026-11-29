@@ -30,7 +30,7 @@ Secondary issues that made the bug worse, harder to detect, or harder to recover
 - **Possibly affected (silent):** other code paths or persisted data that may be corrupt or behaving unexpectedly because of this same root cause.
 - **Same pattern elsewhere:** other locations in the codebase where the same flawed pattern exists and should be checked or fixed alongside this work.
 
-If sub-agent 3 was skipped, write: "Blast radius investigation skipped — symptom is local to <component>. If the fix turns out to require changes outside <component>, run `/wf intake rca` again or escalate to `/wf intake`."
+If sub-agent 3 was skipped, write: "Blast radius investigation skipped — symptom is local to <component>. If the fix turns out to require changes outside <component>, type `/wf intake rca` again or escalate to `/wf intake`."
 
 ### Suggested fix shape
 **Direction, not a plan.** 1 to 3 lines naming the area and the approach. Do not enumerate implementation steps; that belongs in `/wf plan` or `/wf intake fix`. Examples of the right shape:

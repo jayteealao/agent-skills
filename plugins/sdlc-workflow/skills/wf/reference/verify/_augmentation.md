@@ -30,7 +30,7 @@ The rules read the code, so they hold for the web, Android, iOS and desktop. Whe
 | `design-<sub>` (other) | Read `design-notes/<sub>-<timestamp>.md` `## Verification needed` and re-run those checks (`harden` → a11y; `optimize` → perf; `adapt` → responsive). |
 | `design-audit` | Read `07-design-audit.md`; confirm every "critical" and "high" finding is resolved in code. |
 | `design-critique` | Read `07-design-critique.md`; note actioned vs unactioned recommendations. |
-| `instrument` | Read `04b-instrument.md`; for each designed signal, exercise the affected path and confirm the log/metric/trace fires (tests, live observation, or log grep); report missing signals. |
+| `instrument` | Read `04b-instrument.md`; for each designed signal, exercise the affected path and confirm the log/metric/trace fires (tests, live observation, or a search of the log); report missing signals. |
 | `experiment` | Read `04c-experiment.md`; confirm the feature flag is wired, the cohort split produces the documented distribution, primary/secondary/guardrail metrics fire on the expected events, and the rollback path works. |
 | `tune` | Read `05d-tune.md`; run its `harness` on the final commit, and confirm the number is inside `target` when `result: met`. A number outside the range fails the acceptance criterion. |
 | `benchmark` (mode: baseline) | Load `augment/benchmark.md` in compare mode; compare against the `05c-benchmark.md` baseline; flag regressions past the documented tripwires (default >10% CPU / >25% memory). |

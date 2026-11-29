@@ -52,9 +52,9 @@ Nothing else. In particular:
    proposed value.
 3. **When the request maps onto nothing in the whitelist,** stop and route. Do not improvise a wider
    edit and do not silently fall through to extension:
-   - new/changed scope → *"That is new scope, not config. Run `/wf intake `<slug>` `<the scope>`` — it
+   - new/changed scope → *"That is new scope, not config. Type `/wf intake `<slug>` `<the scope>`` — it
      adds net-new slices without touching completed work."*
-   - wrong behaviour in built code → *"That is a defect, not config. Run `/wf intake `<slug>` fix
+   - wrong behaviour in built code → *"That is a defect, not config. Type `/wf intake `<slug>` fix
      `<the defect>``."*
    - derived state looks wrong → *"`status`/`progress` are derived from the artifacts. Run
      `/wf status `<slug>` deep` to reconcile them."*

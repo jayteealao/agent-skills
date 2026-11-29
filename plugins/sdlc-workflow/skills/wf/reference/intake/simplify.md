@@ -54,7 +54,7 @@ Parse `$ARGUMENTS`. The first token names the scope; default `branch`.
 Validation:
 - `branch` — confirm on a branch (`git symbolic-ref --short HEAD`), not detached HEAD.
 - `commit` — confirm sha resolves (`git rev-parse --verify <sha>`).
-- `plan` — confirm the plan record exists (`record get "<root>" <slug> 04-plan-<slice>.md` exits 0; a single-slice workflow uses `04-plan.md`). When it is missing, stop: *"No plan found at `<path>`. Run `/wf plan <slug> <slice>` first or check the slug/slice arguments."*
+- `plan` — confirm the plan record exists (`record get "<root>" <slug> 04-plan-<slice>.md` exits 0; a single-slice workflow uses `04-plan.md`). When it is missing, stop: *"No plan found at `<path>`. Type `/wf plan <slug> <slice>` first or check the slug/slice arguments."*
 - `codebase` — confirm path exists.
 
 Record: `run-id` (UTC compact ISO-8601 `<yyyymmdd>T<hhmm>Z`, real time per [_timestamp.md](../_timestamp.md)), `scope` (`branch | commit | plan | codebase`), and `target` (resolved target string for the artifact frontmatter).

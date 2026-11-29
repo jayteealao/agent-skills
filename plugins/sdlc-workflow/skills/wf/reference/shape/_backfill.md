@@ -1,6 +1,6 @@
 # A missing intent-risk ledger (mode `backfill`, a mode file of shape.md)
 
-Step 9a of [shape.md](../shape.md) reads this file when the index has no ledger.
+Step 7a of [shape.md](../shape.md) reads this file when the index has no ledger.
 
 A missing ledger:
 

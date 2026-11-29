@@ -5,6 +5,8 @@ A **long run** is a command that is expected to take longer than `budget.slice` 
 ## Terms
 
 - **End run:** a whole run of a suite of the test profile (`fast`, `full`, `heavy`, `golden`) on the code that a slice or packet ends with. No stage owns it: the product decides which stage runs it. A whole run never runs again on code that a green run covered, in any stage: ask `profile covered <suite>` first. Between whole runs, rerun only what failed and the tests of what changed (`profile affected`). A step never runs one.
+- **Guard set:** the tests that guard a behaviour that the slice must keep: a named set of tests or specs that the plan lists under `## Slice Checks`. It is a slice check, never a step check.
+- **Boundary check:** a check that the plan runs once at a named point of the packet (after the slice whose change would make its result stale, L2), as a `## Packet Checks` entry. The review runs it at the packet end unless the plan names an earlier slice, whose implement then runs it as its last slice check.
 - **Packet end:** the review of the work packet, after its fix steps. It runs the `full`, `heavy` and `golden` suites and the `## Packet Checks` once, each one only when `profile covered` does not report it covered.
 
 ## L1 — Measure first

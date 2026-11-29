@@ -26,7 +26,7 @@ Inputs: `pr-number`; `ci-watch.poll-interval-seconds` (default 30); `ci-watch.ma
    - any **failed** → return **red** (with the failed check names). Stop watching; a red check will not go green on its own.
    - no failed and no pending → return **green**.
    - else (some pending, none failed) → if the elapsed wall-clock since the watch started ≥ `max-wait-minutes`, return **timed-out** (with the pending names); otherwise wait without `sleep`: run `gh pr checks <pr> --watch` as a `talk job` and wait on it with `wf_wait`, then go to step 1.
-3. Prefer `gh pr checks <pr-number> --watch --interval <poll-interval-seconds>` when available (it blocks until checks finish and exits non-zero on failure), but still enforce the `max-wait-minutes` ceiling around it: run it under a timeout; on timeout, fall back to the snapshot decision in step 2. The hand-rolled poll in steps 1–2 is the portable fallback and the source of truth for the partition rules.
+3. The job above runs `gh pr checks --watch`: it blocks until the checks finish and exits non-zero on a failure, and its `--max-min` is the `max-wait-minutes` ceiling. When the job ends at its time limit, take the snapshot decision of step 2. Steps 1–2 are the fallback where `gh pr checks --watch` is missing, and the source of truth for the partition rules.
 
 Record `ci-watch-rounds: <N polls>` and the terminal outcome in handoff frontmatter (`ci-watch-conclusion`). Never report `green` off a snapshot that still contains pending checks; that is precisely the bug this procedure exists to prevent.
 

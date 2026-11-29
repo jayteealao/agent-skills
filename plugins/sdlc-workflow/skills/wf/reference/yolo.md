@@ -13,7 +13,7 @@ You are running `/wf yolo`, the autonomous lifecycle driver. It drives a slug fr
 - **The reads are listed.** Each stage prompt names the `## Requires` table of its reference as a checklist, per [_requires.md](_requires.md).
 - **It resolves gates; it does not remove them.** Each quality gate still runs, and yolo supplies the answer and records it. When yolo cannot produce the runtime proof that a criterion needs, it defers that criterion through the `interactive-verification: deferred` hatch of verify. The deferral is recorded, visible, and blocks ship.
 - **It stops before ship.** It never opens a PR and never runs `ship` or `retro`. CI is not in its scope.
-- **Resume is free.** The artifact trail (`00-index.md` and the numbered files) is the durable record, and there is no separate state file. A killed run resumes when you start it again: orientation skips each stage that is already terminal-clean.
+- **Resume is free.** The artifact trail (`00-index.md` and the numbered files) is the durable record: the driver keeps no state that the records do not hold. A killed run resumes when you start it again: orientation skips each stage that is already terminal-clean (a verify with `result: pass` and `convergence` `not-needed` or `converged`; a review with verdict `ship` or `ship-with-caveats` and no BLOCKER; the rule `/wf status` reads).
 
 # What yolo drives
 
@@ -26,7 +26,7 @@ yolo drives from `plan` onward. It never runs `intake` (with its shape phase) or
 | Slug mode, `/wf yolo <slug>`: every slice of the roster, then stop before ship | Each slice runs `plan → implement → verify → review`. The run ends when the review of the last slice is clean. | Each slice runs `plan → implement → verify`. Then the one slug-wide review (`07-review.md` over the branch diff) runs once. |
 | Slice mode, `/wf yolo <slug> <slice>`: that slice, then route to the next | `plan → implement → verify → review` for the slice. | `plan → implement → verify`, then stop before review. |
 
-A slice of complexity `xs` or `s` has no separate verify agent. Its implement agent runs `verify.md` in the same session, with at most 2 verify rounds, and writes the verify record. When that verify does not converge, the run stops. An `m`, `l` or `xl` slice keeps a separate verify agent.
+A slice of complexity `xs` or `s` has no separate verify agent. Its implement agent runs `verify.md` in the same session, within the rounds of [_fix-loop.md](_fix-loop.md), and writes the verify record. When that verify does not converge, the run stops. An `m`, `l` or `xl` slice keeps a separate verify agent.
 
 # Work ordering
 
@@ -51,7 +51,7 @@ yolo resolves each stage gate that would ask the person by a written policy: aut
 # Step 0 — Resolve arguments
 
 1. **Slug and mode.** The first positional argument after `yolo` is the slug; the dispatcher refuses a call without one. A second positional argument is the `<slice>`, and selects slice mode. With no second argument, the run is in slug mode.
-2. **Existence check.** Check that `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> index`) exits 0. Otherwise stop: *"No workflow `<slug>`. Run `/wf status` to list workflows, or `/wf intake <description>` to start one."* Do not correct a near miss here. When the person gave a description instead of a slug, stop and tell them to run `/wf intake <description>` first, then `/wf yolo <slug>`.
+2. **Existence check.** Check that `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> index`) exits 0. Otherwise stop: *"No workflow `<slug>`. Type `/wf status` to list workflows, or `/wf intake <description>` to start one."* Do not correct a near miss here. When the person gave a description instead of a slug, stop and tell them to run `/wf intake <description>` first, then `/wf yolo <slug>`.
 3. **Resolve the absolute paths.** The driver script and its stage sub-agents inherit no working directory:
    - `projectRoot`: the absolute root of the repo of the workflow, the `"<projectRoot>"` of the dispatch call (the nearest ancestor that holds `.ai/`, capped at the git toplevel).
    - `referenceRoot`: `<skill-dir>/reference`, with `<skill-dir>` the folder of the skill-dir line. Every script runs from `<skill-dir>/scripts/`.

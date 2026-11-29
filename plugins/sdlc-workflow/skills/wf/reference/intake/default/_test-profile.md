@@ -1,4 +1,4 @@
-# The test profile of a repo set up before the setup step (Step 0.6 of `intake/default.md`)
+# The test profile of a repo set up before the setup step (Step 2 of `intake/default.md`)
 
 Estimate the four suites from the manifests and the test tooling of the stack fingerprint:
 

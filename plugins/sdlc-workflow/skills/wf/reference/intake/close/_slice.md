@@ -29,13 +29,13 @@ high-risk: <true if the slice was in-progress with real work, else false>
 Body: `# Slice skipped: <slice>`, with **Reason**, **What was bypassed** (what this slice would have built), **Downstream impact** (what depends on it, and how its prerequisites are now satisfied), and **Stub state** (whether a slice stub was written).
 
 ## Step S3 — Mark the slice terminated (so downstream prereqs pass)
-1. Get `03-slice.md`. In its `slices:` roster, set the entry of `<slice>` to `status: skipped`, and add `skip-record: skip-slice-<slice>.md`. Do not touch the entries of other slices, and do not renumber.
+1. Set the roster entry in one call: `record set "<root>" <slug> 03-slice.md 'slices[<slice>].status=skipped' 'slices[<slice>].skip-record=skip-slice-<slice>.md'`. It touches no other entry.
 2. When the `03-slice-<slice>.md` record exists, set its frontmatter with `record set "<root>" <slug> 03-slice-<slice>.md status=skipped skipped=true skip-record=skip-slice-<slice>.md`, and leave its body intact. When it does not exist, write the draft of a minimal stub `03-slice-<slice>.md` (`type: slice`, `status: skipped`, `skipped: true`, `skip-record: skip-slice-<slice>.md`), and put it. Its body says that the slice was skipped before it was defined, so that later commands find the file and do not fail on a missing prerequisite.
 3. Recompute a slice **count** that the author wrote in the body of `03-slice.md` only when it stated an *active/remaining* total. The figures that come from the roster (the header, the figure, the metric row) recompute themselves. This is clerical, not a roster change.
-4. Write the draft of `03-slice.md` with the changes of items 1 and 3, and put it.
+4. Change the count of item 3 with `record edit "<root>" <slug> 03-slice.md --replace "<old count line>" --with "<new count line>"`.
 
 ## Step S4 — Update `00-index.md`
-Run one `record set "<root>" <slug> index` call: add `skip-slice-<slice>.md` (and any stub) to `workflow-files` (`"workflow-files=[<current entries>, skip-slice-<slice>.md]"`). When `<slice>` was the `selected-slice`, move it to the next unresolved slice in the same call (`selected-slice=<next>`). Do not change `status` or `current-stage`: the workflow goes on, and only this slice is done.
+Run one `record set "<root>" <slug> index` call: add `skip-slice-<slice>.md` (and any stub) to `workflow-files` (`workflow-files+=skip-slice-<slice>.md`). When `<slice>` was the `selected-slice`, move it to the next unresolved slice in the same call (`selected-slice=<next>`). Do not change `status` or `current-stage`: the workflow goes on, and only this slice is done.
 
 ## Step S5 — Hand off
 Lead with a short narrative: what the slice was, why it is closed, and what now goes on without it. Then a receipt: the skipped slice, the reason, the path of the skip record, and the next command (`/wf plan <slug> <next-slice>`, or `/wf ship <slug>` when this was the last open slice). When the slice had real work in progress, put a ⚠ line first that notes the discarded state.

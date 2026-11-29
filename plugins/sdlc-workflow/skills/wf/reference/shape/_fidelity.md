@@ -1,8 +1,8 @@
 # The fidelity gate of shape (a procedure of shape.md)
 
-Steps 9 to 9b of [shape.md](../shape.md).
+Steps 7 to 7b of [shape.md](../shape.md).
 
-## Step 9 — Adversarial pre-mortem (run before Step 9a)
+## Step 7 — Adversarial pre-mortem (run before Step 7a)
 The pre-mortem generates RIMs. It runs in a fresh sub-agent that sees only the intent, so it cannot rationalize decisions it never saw.
 1. Give it only `01-intake.md` and the live entries of the decision store (`decide list`); not the draft `02-shape.md`, and no decision of this run. It derives its own expectation of the product and writes the post-mortems against that.
 2. Prompt it: *"It is N weeks later and the shipped product betrayed its intake; write the two most likely post-mortems."* Scale N to the `appetite:` of `00-index.md`: a week for small, a quarter for large.
@@ -16,10 +16,10 @@ Adjudicate the returns yourself, since you know the draft:
 | The draft does not handle it | Add it to `intent-risks` of the index as a RIM: `status: open`, and a `severity` by blast radius. |
 | It is already in the ledger | It confirms that entry. |
 
-Step 9a adjudicates the RIMs of intake and of the pre-mortem alike.
+Step 7a adjudicates the RIMs of intake and of the pre-mortem alike.
 
-## Step 9a — Adjudicate the intent-risk (RIM) ledger (gate)
-Read `intent-risks` from the index. Intake wrote it from "Risks if Misunderstood", and Step 9 extended it. Give each entry with `status: open` exactly one of these:
+## Step 7a — Adjudicate the intent-risk (RIM) ledger (gate)
+Read `intent-risks` from the index. Intake wrote it from "Risks if Misunderstood", and Step 7 extended it. Give each entry with `status: open` exactly one of these:
 
 | Status | Required with it |
 |---|---|
@@ -32,7 +32,7 @@ Read `intent-risks` from the index. Intake wrote it from "Risks if Misunderstood
 
 When the index has no ledger (neither `intent-risks` entries nor `intent-risks: none-declared`), read [shape/_backfill.md](_backfill.md) and list `backfill` in `modes:`.
 
-## Step 9b — Write the `## Intake Fidelity` table (required)
+## Step 7b — Write the `## Intake Fidelity` table (required)
 Write one row per Known Constraint or directive of intake, and one per numbered item of the Restated Request: `directive | disposition (honored / narrowed / dropped) | how | authority`.
 
 | Disposition | Authority it needs |

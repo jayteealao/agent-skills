@@ -116,7 +116,7 @@ The contrasts between intake modes and the keys near them. The auto-route discri
 
 # Step 6 — Run
 
-After the yes, print the `wf dispatch:` line of `SKILL.md` Step 0 for the chosen command. Continue at Step 0.7 of `SKILL.md`, and load the chosen command's reference at Step 1. The routed key's Step 2 summary ends the run.
+After the yes, print the `wf dispatch:` line of `SKILL.md` Step 0 for the chosen command. Continue at Step 1 of `SKILL.md`, and load the chosen command's reference at its Step 3. The routed key's Step 4 summary ends the run.
 
 # Rules
 

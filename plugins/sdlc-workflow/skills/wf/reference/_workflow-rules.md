@@ -18,9 +18,10 @@
 - **Stage each file by its path when you commit.** Other sessions leave uncommitted work in the same tree.
   1. Stage the code files that this step changed, each by its path: `git add -- <path> <path>`.
   2. Stage the workflow records under `<wf-dir>/` by path.
-  3. Any other dirty path is not yours. Do not stage it, do not stash it, and go on. Ask the person only when the path is a file that your step must change and its uncommitted change is not yours.
+  3. Any other dirty path is not yours. Do not stage it, do not stash it, and go on. Only when the path is a file that your step must change and its uncommitted change is not yours, ask the person in a session, or hold the question with `decide hold` as a stage agent.
   4. Never run `git add -A`, `git add .`, `git commit -a` or a `git add` with no path. A sweep commits the work of other sessions.
   5. Write the message as `implement/_steps.md` says: `<type>: <what the change does>`. Name no slug, no slice, no step number and no finding id.
+  6. **Revert only your own change.** Revert a fix by its commit (`git revert <sha>`). Before `git checkout -- <path>`, check that `git diff -- <path>` holds only the hunks of your fix: the file may hold the edits of another session.
 - **Run the code of another commit only in a scratch worktree**, per [_scratch-worktree.md](_scratch-worktree.md): `worktree add`, the check in that copy, then `worktree remove` before the stage writes its record. Never a worktree, a clone or a copy of the repo in another folder, never a stash to reach the other commit, and never a link of `node_modules` into the copy.
 
 A stage body cites this file instead of restating these rules. A stage-specific rule (an extra artifact, an idempotency invariant, an evidence layout) stays in the stage body, beneath the citation.

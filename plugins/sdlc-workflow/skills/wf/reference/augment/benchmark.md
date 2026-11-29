@@ -30,7 +30,7 @@ existing-workflow/
 |---|---|
 | Requires | See [## Requires](#requires). |
 | Produces | `05c-benchmark.md` (baseline run) or updated `05c-benchmark.md` (compare run) |
-| Updates | `00-index.md` — adds entry to `augmentations:` list (baseline), sets its `mode: complete` (compare) |
+| Updates | `00-index.md` — adds entry to `augmentations:` list (baseline), sets its `mode: compare` and `status: complete` (compare) |
 | Does NOT | Write application code, modify the plan, or advance the workflow stage. |
 | Next (baseline) | `/wf implement <slug>` |
 | Next (compare) | `/wf verify <slug>` — comparison data is available as additional context |
@@ -57,7 +57,7 @@ You are a **performance analyst**, not an optimizer.
 # Step 0 — Orient
 1. **Resolve slug** from first argument. Must match an existing workflow directory.
    - If `<wf-dir>/` does not exist → Stop: "No workflow `<slug>` found."
-   - If `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "02-shape.md" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> 02-shape.md`) exits 1 (no record) → Stop: "No shape found for `<slug>`. Run `/wf intake <slug>` first."
+   - If `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "02-shape.md" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> 02-shape.md`) exits 1 (no record) → Stop: "No shape found for `<slug>`. Type `/wf intake <slug>` first."
 2. **Resolve mode:**
    - If the calling stage names a mode, use it: `plan` names `baseline`, `verify` names `compare`.
    - If no mode is named → auto-detect:
@@ -112,17 +112,9 @@ Write the draft `<wf-dir>/.draft/05c-benchmark.md` with the baseline frontmatter
 
 ## Baseline Step 4 — Update `00-index.md` augmentations registry
 
-Add this entry to the `augmentations:` list of the index. Set the whole list with `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": "augmentations=<list>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index augmentations=<list>`): the entries of the index plus this one.
-```yaml
-augmentations:
-  - type: benchmark
-    artifact: 05c-benchmark.md
-    mode: baseline         # compare mode sets complete
-    status: ready
-    created-at: <timestamp>
-```
+Add the entry to the index: `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": "augmentations+={type: benchmark, artifact: 05c-benchmark.md, mode: baseline, status: ready, created-at: <timestamp>}" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index "augmentations+={type: benchmark, artifact: 05c-benchmark.md, mode: baseline, status: ready, created-at: <timestamp>}"`).
 
-If `augmentations:` already has a benchmark entry (e.g., from a prior run), update its `mode` rather than duplicating. Compare Step 4 sets the entry's `mode: complete`.
+`mode` is the run kind (`baseline` or `compare`), and `status` is the completion (`ready`, then `complete`). When `augmentations:` already has a benchmark entry (from a prior run), set its fields with `record set index 'augmentations[<n>].mode=baseline'` (with `<n>` the place of the entry) rather than add a second one.
 
 # ━━━━━━━━━━━━━━━━━━━━━━
 # COMPARE MODE
@@ -154,9 +146,9 @@ For each measured target, calculate:
 
 ## Compare Step 4 — Update `05c-benchmark.md` with comparison data
 
-Add the `## Comparison Results` section and the comparison frontmatter per [benchmark/_artifact.md](benchmark/_artifact.md) → *Compare Step 4*: get the record, add them, write the draft of `05c-benchmark.md` and put it. Do not overwrite baseline data. Then set this benchmark entry's `mode: complete` in the `augmentations:` list of the index with `record set`.
+Add the `## Comparison Results` section with `record edit`, and the comparison frontmatter with `record set`, per [benchmark/_artifact.md](benchmark/_artifact.md) → *Compare Step 4*. Do not overwrite baseline data. Then set the benchmark entry of the index: `record set index 'augmentations[<n>].mode=compare' 'augmentations[<n>].status=complete'`.
 
-# Step 5 — Hand off to user
+# Hand off to user (both modes)
 
 **Baseline mode summary.** Return per [_chat-return.md](../_chat-return.md). Lead with the narrative (section *The narrative*), then the structured anchors:
 ```

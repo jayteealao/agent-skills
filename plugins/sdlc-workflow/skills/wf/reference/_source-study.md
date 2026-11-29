@@ -1,6 +1,6 @@
 # Source study (single source)
 
-This file owns two rules: read the real source of a dependency, and give evidence for a limitation claim. `SKILL.md` Step 0.8 and the plan, implement, verify and review cards cite it. A stage card keeps its citation line, because a stage agent of a driver does not read `SKILL.md`.
+This file owns two rules: read the real source of a dependency, and give evidence for a limitation claim. `SKILL.md` Step 2 and the plan, implement, verify and review cards cite it. A stage card keeps its citation line, because a stage agent of a driver does not read `SKILL.md`.
 
 ## Read the real source
 

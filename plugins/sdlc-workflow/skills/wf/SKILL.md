@@ -52,20 +52,20 @@ Run this check before any read or write. Its result is your first visible output
    - `records: ask …` or `records: stop …`: the records need the person. Act on the line per "Records lines" of [_records-repo.md](reference/_records-repo.md) before the key runs. A `stop` line STOPS the run.
 4. **When you start `/wf` on your own** (the person's last message did not type this call), follow [_consent.md](reference/_consent.md) before anything else. Only the answer of the person in the question tool grants the consent.
 
-# Step 0.7 — Git precondition
+# Step 1 — Git precondition
 
 Skip this step while the reference is `route.md`; the router runs it after the yes. Run `git rev-parse --show-toplevel` from the project root. When it fails, ask per [_git-init.md](reference/_git-init.md) before you go on; never run `git init` without the yes.
 
-# Step 0.8 — Source study
+# Step 2 — Source study
 
 When the work turns on how a dependency behaves, read its real source per [reference/_source-study.md](reference/_source-study.md).
 
-# Step 1 — Execute
+# Step 3 — Execute
 
 1. Read the reference that Step 0 named in full and follow it verbatim, with the remaining `$ARGUMENTS` unchanged. Do not summarize, paraphrase, or skip. Honor its `## Requires` table and every artifact write it describes.
 2. Router references (`route.md`, `design`, `docs`, `ship-plan.md`, `observability.md`) resolve a sub-command and load a further reference. Follow that chain.
 
-# Step 2 — Final summary
+# Step 4 — Final summary
 
 After the reference's logic completes, end with this block. If the reference stopped with an error message, the error replaces the summary.
 

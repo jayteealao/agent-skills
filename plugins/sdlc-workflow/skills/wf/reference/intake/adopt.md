@@ -7,7 +7,7 @@ You are running `/wf intake adopt`, the **reverse-entry** mode. Where `fix`/`hot
 
 - **Adopt is standalone only, and always creates a new workflow** from the current state of the working tree and the branch. There is no slug-mode: attaching work already done to an *existing* slug as a slice is out of scope for this mode on purpose. The dispatcher never routes `<slug> adopt` here (see Step 0 of the dispatcher). When the dispatcher hands you a slug anyway, stop, and tell the person that adopt only roots new workflows.
 - **Adopt does not write code and does not undo it.** The change already exists in the tree; adopt records it. The one thing adopt authors *forward* is the verification strategy — that is the entire point of adopting.
-- **Adopt is not archaeology.** The adoptable surface is the *working tree plus the unpushed / unmerged branch delta* against the base branch. Work that is already pushed and merged has no quality tail left to gate — adopt refuses it (Step A0).
+- **Adopt is not archaeology.** The adoptable surface is the *working tree plus the unpushed / unmerged branch delta* against the base branch. Work that is already pushed and merged has no quality tail left to gate — adopt refuses it (Step 1).
 - **Every artifact adopt writes carries `provenance: adopted`** so no downstream stage, reader, or learnings-harvester mistakes reconstruction for forethought. This is load-bearing: retro's learnings distillation and any pattern-mining over `04-plan`/`05-implement` must be able to tell authored work from adopted work.
 
 # Pipeline
@@ -15,10 +15,10 @@ You are running `/wf intake adopt`, the **reverse-entry** mode. Where `fix`/`hot
 
 | | Detail |
 |---|---|
-| Requires | See [## Requires](#requires). Adopt refuses on a clean, fully-published tree (Step A0). |
+| Requires | See [## Requires](#requires). Adopt refuses on a clean, fully-published tree (Step 1). |
 | Produces (this command) | `01-adopt.md` (`type: intake`), `02-shape.md`, `03-slice.md` (`type: slice-index`, one slice), `04-plan.md`, `05-implement.md`, and a conformant `00-index.md` (`type: index`) — all `provenance: adopted`. |
 | Reconstruction | `02`–`05` are inferred from the diff, not authored forward. `04-plan`'s ladder/reuse sections become *retrospective observations*; `04-plan`'s `## Verification Strategy` is authored *forward* — the real deliverable. |
-| Gate | Stop-and-confirm the inferred shape (goal / scope / slice split / ACs) **before any artifact is written** (Step 2). Inference from a diff can be wrong, and a wrong adopted shape poisons every downstream stage. |
+| Gate | Stop-and-confirm the inferred shape (goal / scope / slice split / ACs) **before any artifact is written** (Step 3). Inference from a diff can be wrong, and a wrong adopted shape poisons every downstream stage. |
 | Next | `/wf verify <slug>` — the standard verification chain takes over from stage 6. |
 | Branch | Adopt **records** the current branch in `00-index.md`; it never creates or switches branches. The work already lives somewhere. |
 
@@ -50,12 +50,12 @@ You are a **reconstruction orchestrator**, not a coder and not a shaper inventin
 # Step 0 — Orient (before anything else)
 
 1. **New slug:** name it per "New slug" of [_intake-context.md](_intake-context.md), with the form `adopt-<short-description>`, from the optional `[description]` argument.
-2. **No description:** derive the descriptor from the main concern of the diff after Step A0 collects it, and resolve the collision before any write.
+2. **No description:** derive the descriptor from the main concern of the diff after Step 1 collects it, and resolve the collision before any write.
 3. **Same-branch active-workflow scan:** read `.ai/workflows/INDEX.md`; if any **active** workflow records `branch:` equal to the current branch, the diff on this branch probably belongs to that workflow. Stop, and recommend the extension path (`/wf intake <that-slug> <scope>`) or that workflow's own next command. Adopting another workflow's in-flight branch work as a new workflow forks the record.
 4. **Provenance check:** apply `_intake-provenance.md` — the investigated-then-patched path is adopt's most common lineage. On an explicit `from <source-slug>` token (or an exact investigate/ideate label match), consume the Consume-table row: the chosen option card seeds `## Restated Intent` and the AC derivation, and the link-back records `origin-<type>` here and `superseded-by` on the source. No match → continue.
 5. **Stack fingerprint:** apply the stack policy in `_change-mode-tail.md` — detect cheaply, write the block with `user-confirmed: false` (adopt rides verify's caveat path; its two questions are spent on reconstruction).
 
-# Step A0 — Gather the adoptable surface
+# Step 1 — Gather the adoptable surface
 
 1. **Resolve the base branch.** Use the same resolution the review stage uses: the tracked upstream of the current branch if set, else the repo default (`main`/`master`). Record it as `<base>`.
 2. **Collect the surface** with the shell (use real output, never guess). The adoptable surface is one defined union:
@@ -69,7 +69,7 @@ You are a **reconstruction orchestrator**, not a coder and not a shaper inventin
 4. **Refuse fully-published work — decidably.** `git fetch <remote>` first (skip on network failure with a one-line note), then check every commit ahead of `<base>` with `git branch -r --contains <sha>`: when **every** SHA ahead is contained in the remote base branch, and the local diff (staged + unstaged + untracked) is empty, stop: the quality tail of the adoption has nothing to gate; recommend `/wf intake <slug> <scope>` extension or a fresh workflow instead.
 5. **Record the surface** — the changed-file list with per-file insertion/deletion counts (`git diff --stat`), the enumerated untracked list, the commit SHAs ahead of base, and the current branch name. This becomes the *provenance evidence* embedded in `01-adopt.md` and referenced by every reconstructed artifact.
 
-# Step A1 — Reconstruct the shape (parallel grounding, then infer)
+# Step 2 — Reconstruct the shape (parallel grounding, then infer)
 
 Use parallel research sub-agents to understand the diff before inferring intent — do not reconstruct from the diff text alone.
 
@@ -95,7 +95,7 @@ Prompt with:
 - **Acceptance criteria** — derived from the *observed behavior* of the change, each objectively verifiable, authored under the verifiability-first rules (an AC verify cannot evidence is a defect in the AC, not a fact to accept). Apply the force-scope rule of the plan stage (its `## Verification Strategy`) to each AC with an environment dependency.
 - **One slice, always.** The workflow slug doubles as the one slice's `slice-slug`, and the `04-plan.md` and `05-implement.md` templates are single un-suffixed files. Separable concerns (disjoint file sets that revert on their own) are two adopt runs.
 
-# Step 2 — Confirmation gate (before any artifact is written)
+# Step 3 — Confirmation gate (before any artifact is written)
 
 Inference from a diff can be wrong, and a wrong adopted shape poisons every downstream stage. **Before writing any file**, present the inferred shape and confirm as a gate question per [_gate-question.md](../_gate-question.md):
 
@@ -114,11 +114,11 @@ options:
 - On **Cancel**, stop, and write nothing.
 - Show the AC list and the changed-file roster in the chat around the question so the user is confirming against real content, not a summary.
 
-# Step 3 — Write the reconstructed artifacts (each schema-conformant, each `provenance: adopted`)
+# Step 4 — Write the reconstructed artifacts (each schema-conformant, each `provenance: adopted`)
 
-Write the five reconstructed artifacts per [intake/adopt/_artifacts.md](adopt/_artifacts.md): `01-adopt.md` (`type: intake`, the adoption record with the Step A0 surface evidence), `02-shape.md`, `03-slice.md` (`type: slice-index`, one slice unless separable concerns were confirmed), `04-plan.md` (retrospective observation plus the forward `## Verification Strategy`, whose `proxy+deferral` resolutions also land in the index's `runtime-evidence-deferrals`), and `05-implement.md` (synthesized from the diff; `next: 06-verify.md`). Every frontmatter block carries `provenance: adopted`. Use real timestamps per [_timestamp.md](../_timestamp.md). Write each artifact as a draft `<wf-dir>/.draft/<name>`, then run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`) per [_records.md](../_records.md).
+Write the five reconstructed artifacts per [intake/adopt/_artifacts.md](adopt/_artifacts.md): `01-adopt.md` (`type: intake`, the adoption record with the Step 1 surface evidence), `02-shape.md`, `03-slice.md` (`type: slice-index`, one slice unless separable concerns were confirmed), `04-plan.md` (retrospective observation plus the forward `## Verification Strategy`, whose `proxy+deferral` resolutions also land in the index's `runtime-evidence-deferrals`), and `05-implement.md` (synthesized from the diff; `next: 06-verify.md`). Every frontmatter block carries `provenance: adopted`. Use real timestamps per [_timestamp.md](../_timestamp.md). Write each artifact as a draft `<wf-dir>/.draft/<name>`, then run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`) per [_records.md](../_records.md).
 
-# Step 4 — Write `00-index.md` (conformant `type: index`)
+# Step 5 — Write `00-index.md` (conformant `type: index`)
 
 Write the full `type: index`, the same index as a standard feature workflow.
 
@@ -155,7 +155,7 @@ Notes:
 - `current-stage: implement` with `implement: complete` in `progress` — the reconstructed execution is done; `verify` is the first *not-started* stage, and `next-invocation` points there. (Use the standard `current-stage` enum — `implement` — never a bespoke `adopted` value; the adoption fact lives in `provenance` and `workflow-type`, not in `current-stage`.)
 - `branch-strategy: none` is deliberate — adoption inherits whatever branch the work was done on.
 
-# Step 5 — Hand off
+# Step 6 — Hand off
 
 Lead with a short **narrative** paragraph (prose, no bullets) — what change was adopted, from how many files on which branch, the inferred goal, the slice split, and the single most important thing verify should scrutinize (e.g. an AC whose evidence is deferred, or an `implied_gap` the diff left open) — then the anchors:
 

@@ -8,6 +8,17 @@ Each surface owns its trigger, its triage and its rounds. [_fix-prompt.md](_fix-
 prompt. The rules below hold for every fix dispatch. They are stated only here; the surfaces cite
 this file.
 
+## Round budgets
+
+The one table of fix rounds. A stage reference cites it and keeps no number of its own.
+
+| Stage | Loop | Rounds | Ends when | Why |
+|---|---|---|---|---|
+| implement | the slice checks and the receipt ([implement/_steps.md](implement/_steps.md), "The fix loop") | 3 for the slice, over all its reds; the first red is the finding, not a round | every check is green; `step start`, `step done` and `step check` refuse a fourth round, and the slice routes back to plan | a red that 3 rounds did not fix means the plan is wrong |
+| verify | the verify-owned fix loop ([verify/_fix-round.md](verify/_fix-round.md)) | 1 for each `/wf verify` | the re-check; a further round is a new `/wf verify` | the person gates each fix that is not mechanical |
+| verify, run by the implement agent of an `xs` or `s` slice in `/wf yolo` | the verify of that session | 2 verify invocations | the verify converges, or the run stops | the slice has no verify agent of its own |
+| review | the fix steps ([review/_stage.md](review/_stage.md), Step 4c) | one more try for each fix step that failed; one review round, and the fix commits are not scanned again | the finding is `fixed`, or the step is reverted and the finding is `could-not-fix` | a second scan of its own fixes never ends |
+
 1. **Orchestrator discipline.** The stage orchestrator never patches code
    inline. Every fix is delegated to a dispatched sub-agent; only the
    sub-agent's compact result returns to the orchestrator context. If you catch

@@ -1,4 +1,4 @@
-# Repo stack fingerprint (Step 0.5 of `intake/default.md`)
+# Repo stack fingerprint (Step 1 of `intake/default.md`)
 
 Goal: cheaply observe what the repo *already uses* and what *tooling is available in this session*, then write both into `00-index.md` as durable signal for shape/plan/implement. This is **not** a recommendation step; recommendations happen in shape, with the user in the loop. Stay descriptive: record only what is actually detected.
 

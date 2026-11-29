@@ -115,7 +115,7 @@ runbook table with per-row evidence, `## Irreversible Steps & Mitigations`, and 
 3. **Update the `09-ship-runs.md` index row** for the run: get the record, set the row's status to
    `rolled-back`, write the draft of `09-ship-runs.md` and put it.
 4. Add the new record to `workflow-files`:
-   `record set "<root>" <slug> index "workflow-files=[<current entries>, 09-rollback-<run-id>.md]"`.
+   `record set "<root>" <slug> index workflow-files+=09-rollback-<run-id>.md`.
 
 # Step 5 — Comms (offer, don't send)
 

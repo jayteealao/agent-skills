@@ -53,7 +53,7 @@ updated-at: "<ISO 8601>"
 **Trigger.** In Step 0 of the mode, a token after an existing slug names a choice (an option, a route, or idea ids). Any trailing prose is the decision note. When the index already has `status: closed`, WARN *"Workflow `<slug>` is closed (<choice key>: `<value>`)."* and stop, unless the mode reference says otherwise.
 
 1. **Stamp the artifact.** Run one `record set "<root>" <slug> 01-<mode>.md` call that sets the choice key of the table below, `chosen-at=<timestamp>` (the real UTC time, per [_timestamp.md](../_timestamp.md)), and `"decision-note=<the trailing prose>"` when the person gave one (omit the key otherwise).
-2. **Append `## Decision`** to the body of the artifact (get `01-<mode>.md`, add the section, write the draft and put it): what the person chose, and why (the exact reason of the person, else "user picked without a stated reason"), then the extra line of the table.
+2. **Append `## Decision`** to the body of the artifact (`record draft` of `01-<mode>.md`, add the section, `record put`): what the person chose, and why (the exact reason of the person, else "user picked without a stated reason"), then the extra line of the table.
 3. **Close the workflow.** Run `record set "<root>" <slug> index status=closed close-reason=<reason> closed-at=<timestamp> next-command=none "next-invocation=<next-invocation>"`. When the successor is a new workflow, add `superseded-by=pending`: the link-back of the successor ([_intake-provenance-consume.md](_intake-provenance-consume.md)) corrects it, and that change of one field on a closed index is additive.
 4. **Print the next invocation** and stop. Do not run it.
 

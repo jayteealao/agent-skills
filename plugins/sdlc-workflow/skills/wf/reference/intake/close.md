@@ -91,10 +91,10 @@ The body sections, as fixed `##` headings:
 - `## Work Not Completed`: the last known state of each incomplete stage.
 - `## Reason & Context`: expanded. Name what superseded or absorbed it, and the revival triggers when it is deferred.
 - `## Branch & PR Status`: a table of resource, state and action.
-- `## Revival Instructions`: only for `deferred` or `superseded`: *"To resume, run `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": ["status=active","close-reason=null","closed-at=null"] }` (CLI: `wf.mjs record set "<root>" <slug> index status=active close-reason=null closed-at=null`) and run `/wf status <slug>` for the next command, or `/wf intake <slug> <scope>` to extend; all prior artifacts are intact at `<wf-dir>/`"*. Otherwise "Not applicable — closed permanently".
+- `## Revival Instructions`: only for `deferred` or `superseded`: *"To resume, run `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": ["status=active","close-reason=null","closed-at=null"] }` (CLI: `wf.mjs record set "<root>" <slug> index status=active close-reason=null closed-at=null`) and type `/wf status <slug>` for the next command, or `/wf intake <slug> <scope>` to extend; all prior artifacts are intact at `<wf-dir>/`"*. Otherwise "Not applicable — closed permanently".
 
 ## Step W4 — Update `00-index.md`
-Run one `record set "<root>" <slug> index` call: `status=closed`, `close-reason=<reason>`, `superseded-by=<value>`, `closed-at=<timestamp>`, `next-command=none`, `next-invocation=none`, and `"workflow-files=[<current entries>, 99-close.md]"`. `updated-at` moves by itself. Do not change `current-stage`: it shows the last stage reached.
+Run one `record set "<root>" <slug> index` call: `status=closed`, `close-reason=<reason>`, `superseded-by=<value>`, `closed-at=<timestamp>`, `next-command=none`, `next-invocation=none`, and `workflow-files+=99-close.md`. `updated-at` moves by itself. Do not change `current-stage`: it shows the last stage reached.
 
 Then run `wf_run { "op": "design rounds drop", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" design rounds drop "<root>" <slug>`). The command deletes the design drafts of the workflow. The approved versions stay.
 

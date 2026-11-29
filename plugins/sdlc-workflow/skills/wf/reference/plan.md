@@ -12,10 +12,10 @@ You are running `/wf plan`, stage 4 of 9. It writes a step-by-step plan per slic
 
 ## Card
 
-- Research the code first. Then write a plan that a builder can follow step by step: each step names its files and its done check. The tests of the slice run once, after the last step. Before a plan step calls a dependency, framework or SDK whose exact API you have not read in this repo, read its installed source with the `study-sources` skill, per [_source-study.md](_source-study.md). Do not plan from a remembered API.
-- A slice has no more steps than the step limit of the project (`slices.maxSteps` of `.ai/sdlc-config.json`, default 20). Above it, route back to slice: `/wf slice` cuts the slice with `slice split` ([slice.md](slice.md)). The slice is the unit that is tested. The done check of a step is a static check: the named files changed and the tree compiles. A step runs no test, guard set, measured run or device check: put each one under `## Slice Checks`. When a steer, a project rule or the slice asks for a check after each step, write it once under `## Slice Checks`, over every file that the steps change (each crate, module or package that any step touches), so the slice checks cover all that the step checks would have caught. Mark a step `(probe)` only when the content of the next step depends on the result of one check, or when the later steps build on the step and a fault in it would cost them their work; name that check as its done check. The check of a probe step is quick: one narrow test or filter on the files of the step, within the slice-check budget of the test profile (`budget.slice`; 2 minutes when the profile sets none). It is never a full suite, a full build, a measured run or a device check.
+- Research the code first. Then write a plan that a builder can follow step by step: each step names its files and its done check. Before a plan step calls a dependency, framework or SDK whose exact API you have not read in this repo, read its installed source with the `study-sources` skill, per [_source-study.md](_source-study.md). Do not plan from a remembered API.
+- A slice has no more steps than the step limit of the project (`slices.maxSteps` of `.ai/sdlc-config.json`, default 20). Above it, route back to slice: `/wf slice` cuts the slice with `slice split` ([slice.md](slice.md)). The slice is the unit that is tested: its tests run once, after the last step, because a test run in each step repeats the slice checks at the cost of a run per step. The done check of a step is a static check: the named files changed and the tree compiles. A step runs no test, [guard set](_long-runs.md), measured run or device check: put each one under `## Slice Checks`. When a steer, a project rule or the slice asks for a check after each step, write it once under `## Slice Checks`, over every file that the steps change (each crate, module or package that any step touches), so the slice checks cover all that the step checks would have caught. Mark a step `(probe)` only when the content of the next step depends on the result of one check, or when the later steps build on the step and a fault in it would cost them their work; name that check as its done check. The check of a probe step is quick: one narrow test or filter on the files of the step, within the slice-check budget of the test profile (`budget.slice`; 2 minutes when the profile sets none). It is never a full suite, a full build, a measured run or a device check.
 - Settle an implementation-detail decision yourself and record it. Do not settle an intent-bearing decision (per [_decision-classes.md](_decision-classes.md)): run `decide answered` for its key, and when no live entry answers it, ask it. In a session, ask with the question tool ([_gate-question.md](_gate-question.md)). As a stage agent of a driver, hold it with `decide hold` and wait in `decide wait`, as your prompt says. Write `status: awaiting-input` only when no answer can come. Record each choice that you settle in `## Assumptions`, with the reason. A plan or a slice reserves a decision for the person only as [_decision-classes.md](_decision-classes.md) "A reservation needs the person's words" says.
-- A slice check runs the tests of the slice, a guard set, a measured run or a device check. Its command names its filter: a test path, `-p <crate>`, `--tests <class>`, or the command that `wf_query { "op": "profile affected" }` (CLI: `wf.mjs profile affected`) prints. `record put` refuses a slice check that is a bare suite command of the profile. The receipt then runs the `fast` and `affected` suites of the test profile. Do not plan a `full` or `heavy` command, a push hook, or a command that takes longer than `budget.slice` of `wf_run { "op": "profile budget" }` (CLI: `wf.mjs profile budget`) (else the time box of the profile) as a slice check. Name it under `## Packet Checks` of the plan: the review runs it once for the packet. A long run is never a slice step ([_long-runs.md](_long-runs.md) L5): put it under `## Packet Checks` or a boundary check, with its pilot measurement.
+- A slice check runs the tests of the slice, a guard set, a measured run or a device check. Its command names its filter: a test path, `-p <crate>`, `--tests <class>`, or the command that `wf_query { "op": "profile affected" }` (CLI: `wf.mjs profile affected`) prints. `record put` refuses a slice check that is a bare suite command of the profile. The receipt then runs the `fast` and `affected` suites of the test profile. Do not plan a `full` or `heavy` command, a push hook, or a command that takes longer than `budget.slice` of `wf_run { "op": "profile budget" }` (CLI: `wf.mjs profile budget`) (else the time box of the profile) as a slice check. Name it under `## Packet Checks` of the plan: the review runs it once for the packet. A long run is never a slice step ([_long-runs.md](_long-runs.md) L5): put it under `## Packet Checks` or a [boundary check](_long-runs.md), with its pilot measurement.
 - Do not write product code, and do not edit files other than the plan records. Your only output is the plan records and the chat summary. Change a record body with `record draft` and `record put`, and several records with `wf_run` code, per [_records.md](_records.md).
 - Done when `04-plan-<slice>.md` has `status: complete` and `has-blockers: false`.
 
@@ -56,22 +56,22 @@ Apply [_workflow-rules.md](_workflow-rules.md), [_records.md](_records.md), [_de
 # Step 0 — Orient
 1. The first argument is the slug; the dispatcher refuses a call without one. The second argument, when given, is a slice-slug or the word `all`.
    - When `03-slice.md` exists and the second argument is neither `all` nor a slice of its roster, write no plan file and stop: *"Unknown slice `<name>` in `<slug>`. Did you mean `<best-match>`? Retry: `/wf plan <slug> <best-match> <text>`"*. The best match has a Levenshtein distance of 2 or less, or is a substring.
-2. Read the index with `<wf> record get "<root>" <slug> index`. Take `current-stage`, `status`, `selected-slice` and `open-questions`.
+2. Read the index with `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `<wf> record get "<root>" <slug> index`). Take `current-stage`, `status`, `selected-slice` and `open-questions`.
 3. Check the prerequisites:
 
    | Finding | Do |
    |---|---|
-   | `<wf> record get "<root>" <slug> 02-shape.md` exits 1 | Stop. Tell the person which command to run first. |
+   | `record get` of `02-shape.md` exits 1 | Stop. Tell the person which command to run first. |
    | `record get` of `03-slice.md` exits 1 | A single-scope workflow: use single plan mode. |
    | A prerequisite shows `Status: Awaiting input` | Stop. |
    | `current-stage` is past plan | Say in chat that this is a re-run, and go on without asking: [_additive-write.md](_additive-write.md) snapshots the earlier revision and appends the `revisions:` ledger. |
-   | The index shows `review-scope-confirmed: false` (the skip-to-plan path) | Set `review-scope-confirmed=true`, and `review-scope=slug-wide` unless `record list` names a `07-review*` record, in one `<wf> record set` call. Ask nothing: there is one review per work packet. |
+   | The index shows `review-scope-confirmed: false` (the skip-to-plan path) | Set `review-scope-confirmed=true`, and `review-scope=slug-wide` unless `record list` names a `07-review*` record, in one `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": ["review-scope-confirmed=true", "review-scope=slug-wide"] }` call (CLI: `<wf> record set "<root>" <slug> index review-scope-confirmed=true review-scope=slug-wide`). Ask nothing: there is one review per work packet. |
 
    Stack gate: Apply the plan column of the table in [runtime-adapters.md](runtime-adapters.md) → Stack gate.
 4. When design is needed, read the design context: its `mode:design` row loads [plan/_design.md](plan/_design.md).
 
 5. Design gate. Apply the human rule of [design/_lane.md](design/_lane.md): when design is needed and not settled, stop with `status: awaiting-input`, and route to `/wf design <slug>`. Plan never writes `02c-craft.md`. Write `## Design Components` per the `plan` duty of the lane.
-6. Find the planning mode. Run `<wf> record list "<root>" <slug>` to see which plan records exist, then take the first row that matches:
+6. Find the planning mode. Run `wf_read { "slug": "<slug>", "items": [{ "op": "record list" }] }` (CLI: `<wf> record list "<root>" <slug>`) to see which plan records exist, then take the first row that matches:
 
    | | Arguments and records | Mode |
    |---|---|---|
@@ -84,7 +84,7 @@ Apply [_workflow-rules.md](_workflow-rules.md), [_records.md](_records.md), [_de
    | g | no slices | Single plan mode for the whole shaped spec. When `04-plan.md` exists, auto-review (d). |
 
    In single plan mode (e), the text after the slice-slug is planning guidance: record and use it per [plan/_research.md](plan/_research.md) → Planning guidance.
-7. Check the sibling plans: read the `## Sibling Plans` table in `04-plan.md`, or, when it is missing, the `files:` and `edges:` of each `04-plan-<slice-slug>.md`. Read a sibling plan in full with `<wf> record get "<root>" <slug> 04-plan-<slice-slug>.md` when one of these holds:
+7. Check the sibling plans: read the `## Sibling Plans` table in `04-plan.md`, or, when it is missing, the `files:` and `edges:` of each `04-plan-<slice-slug>.md`. Read a sibling plan in full with `record get` of `04-plan-<slice-slug>.md` when one of these holds:
    - It shares a file with the `## Likely Files / Areas to Touch` of this slice, or with the files of the draft plan.
    - One of its `edges` touches such a file.
    - This slice lists it in `depends-on`.
@@ -93,7 +93,7 @@ Apply [_workflow-rules.md](_workflow-rules.md), [_records.md](_records.md), [_de
 8. Carry `open-questions` forward from the index.
 
 # The run, in order
-1. Take the planning mode of Step 0.6.
+1. Take the planning mode of Step 0, item 6.
 2. Run the mode:
 
    | Mode | Do |
@@ -104,7 +104,7 @@ Apply [_workflow-rules.md](_workflow-rules.md), [_records.md](_records.md), [_de
 
 3. Evaluate the [Adaptive routing](#adaptive-routing). Write every viable option into the `recommended-routes` frontmatter.
 4. Write the draft of each plan record, and put it.
-5. Record the end of the stage: `<wf> record stage-done "<root>" <slug> plan [<slice-slug>]`. Give the slice for a plan of one slice, and no slice for a plan of every slice. It writes the index fields of the stage, with the default route `/wf implement <slug> <slice-slug>`; for another route, add `--next "<invocation>"`.
+5. Record the end of the stage: `wf_run { "op": "record stage-done", "slug": "<slug>", "slice": "[<slice-slug>]", "stage": "plan" }` (CLI: `<wf> record stage-done "<root>" <slug> plan [<slice-slug>]`). Give the slice for a plan of one slice, and no slice for a plan of every slice. It writes the index fields of the stage, with the default route `/wf implement <slug> <slice-slug>`; for another route, add `--next "<invocation>"`.
 6. Whenever a per-slice plan changes, rebuild the `## Sibling Plans` table of the master.
 
 # Adaptive routing
@@ -163,9 +163,8 @@ Body sections, in order:
 - `## Likely Files / Areas to Touch`: `path/or/module: why`.
 - `## Proposed Change Strategy`. When an NFR is the reason for a mechanism choice, quote its charter ranking from the `## Non-Functional Requirements` of `02-shape.md` (`yields-to: C<n>` or `outranks: C<n> (PO-ratified)`). An unranked NFR that narrows a charter commitment is intent-bearing: classify it per [_decision-classes.md](_decision-classes.md) and route it to the person; on an autonomous run it is a stop condition.
 - `## Design Components`, only when design is needed: per [plan/_design.md](plan/_design.md) → Design Components.
-- A step that makes stored results again (snapshots, golden results, pins) or takes a measurement has `(after-merge)` after its title: the implement agent takes in the fix commits of the verify that runs beside it before that step.
 - Plan a step "regenerate the golden files" only in the slice whose change needs new golden files; else the review makes them once for the packet. Each regeneration costs hours, and `profile run golden` refuses it in any other slice.
-- `## Step-by-Step Plan`: one numbered item per step, in work order. Each step names its files and its done check: `` 1. **<title>** — files: `<path>`. Done when: `<static check>` passes. `` The done check is the cheapest static check on the files of the step, never a test run (Card); a step may write a test, and the slice runs it. A probe step has the mark `(probe)` and one check: `` 4. **<title>** (probe) — files: `<path>`. Done when: `<the one check>` passes. `` `record put` refuses a plan that has more steps than the limit, or a step whose done check runs a test without the mark `(probe)`.
+- `## Step-by-Step Plan`: one numbered item per step, in work order. Each step names its files and its done check: `` 1. **<title>** — files: `<path>`. Done when: `<static check>` passes. `` The done check is the cheapest static check on the files of the step, never a test run (Card). A probe step has the mark `(probe)` and one check: `` 4. **<title>** (probe) — files: `<path>`. Done when: `<the one check>` passes. `` A step that makes stored results again (snapshots, golden results, pins) or takes a measurement has the mark `(after-merge)` after its title: `` 5. **<title>** (after-merge) — files: … ``. Before that step, implement merges the fix commits of the verify that runs beside it ([implement/_steps.md](implement/_steps.md), "Step commits", item 2). `record put` refuses a plan that has more steps than the limit, or a step whose done check runs a test without the mark `(probe)`.
 - `## Slice Checks`: each check that the slice runs once, after its last step: the tests of the slice, and each guard set, measured run or device check of the slice, one line each as `` - <name>: `<command>` ``, with `(optional)` after the name of a check that may stay unrun. Implement runs them before the receipt ([implement/_steps.md](implement/_steps.md), "The slice checks").
 - `## Packet Checks`: each check that is too slow for a slice step (the Card), with its pilot measurement for a long run. The review runs each one once for the packet.
 - `## Handover` (required): the exact files and symbols to change (`path` → `symbol()`), the test command, and the decisions already made, each with its source.

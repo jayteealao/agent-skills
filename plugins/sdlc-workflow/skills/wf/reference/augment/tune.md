@@ -66,19 +66,13 @@ Write the record as the draft `<wf-dir>/.draft/05d-tune.md`, then run `wf_run { 
 
 Before the slice is planned in full, run the harness once on the current code and write `## Baseline`. Then try the most promising lever once, without a commit, and record whether the number moved. Set `mode: spike`. When no lever moves the number, say so in the plan `## Risks / Watchouts`: the target may need a change of approach, and that is a question for the person.
 
-Then add the entry to the index. Get the list with `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> index`), and set the whole list with `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": "augmentations=<list>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index augmentations=<list>`): the entries of the index plus this one.
-```yaml
-augmentations:
-  - type: tune
-    artifact: 05d-tune.md
-    status: ready
-    created-at: <timestamp>
-```
-When a `tune` entry exists, leave it. Verify finds the harness to run again through this entry.
+Then add the entry to the index: `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": "augmentations+={type: tune, artifact: 05d-tune.md, status: ready, created-at: <timestamp>}" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index "augmentations+={type: tune, artifact: 05d-tune.md, status: ready, created-at: <timestamp>}"`). When a `tune` entry exists, leave it. Verify finds the harness to run again through this entry.
+
+**The status of the entry.** `ready` when it is registered; `in-progress` while a round runs (`record set index 'augmentations[<n>].status=in-progress'`, with `<n>` the place of the entry). Plan and implement cite this line.
 
 # Implement: the rounds
 
-Set `mode: rounds`. Run the rounds by the rules above, inside the implement time box. Each round commit is a plan step for `wf.mjs step`. When the loop stops, write `## Result`, set `result:`, and set `mode: complete`.
+Set `mode: rounds`. Run the rounds by the rules above, inside the implement time box. Each round is a plan step that only writes: its commit gets `step done`, and its measurement is a slice check after the step (`step check --run "<the harness>"`). When the loop stops, write `## Result`, set `result:`, and set `mode: complete`.
 
 # Verify: the harness again
 

@@ -55,7 +55,7 @@ metric-interactive-checks-passed: <N>
 metric-issues-found: <N>                        # final count (== metric-issues-found-final)
 metric-issues-found-initial: <N>                # snapshot before the fix loop
 metric-issues-found-final: <N>                  # snapshot after the fix loop
-fix-rounds-run: <0 | 1>                          # 0 if no issues or no Fix triage decisions; 1 if the loop ran
+fix-rounds-run: <0..2>                           # the fix rounds that ran in this record: 1 for each verify invocation, 2 in an xs/s implement session (_fix-loop.md, "Round budgets")
 convergence: <not-needed | converged | escalated>
 verify-owned-fix-commit: "<SHA | null>"         # null if no fixes landed, re-check still failed, or branch-strategy: none
 regression-tests-added: <N>                     # a code-bug fix with neither a test nor an exemption is a MED finding
@@ -69,11 +69,11 @@ evidence-run-count: <N>                         # 1 for the first run; prior evi
 security-scan-result: <pass | fail | skipped>  # BLOCKER if fail; skipped only when no tooling is installed
 metric-a11y-violations-new: <N>                # new WCAG AA violations in slice-modified UI components
 a11y-result: <pass | fail | not-automatable>   # HIGH if fail; not-automatable surfaces as a gap
-accepted-by: <decision id | delegate>          # only when a live decision accepts a failing item
+accepted-by: <D-id | delegate | person>       # who accepted the failing items; only when a live decision accepts them
 accepted-at: <ISO 8601>
-accepted-items: []                             # the accepted items, one line each
+accepted-items: []                             # the accepted items, one line each; the store holds a verify-accept:<slice>:<item> answer for each (by the person or a delegate), or accepted-by names the decision that settles them; record stage-done verify refuses an item with no such accept
 cross-slice-regressions-found: 0               # verify runs no sibling suite; the packet-end full suite covers it
-stack-source: <confirmed | unconfirmed-auto-detect>   # Step 0.5 stack gate; downstream stages may refuse unconfirmed-auto-detect
+stack-source: <confirmed | unconfirmed-auto-detect>   # the stack gate of Step 0, item 5; downstream stages may refuse unconfirmed-auto-detect
 skipped-gating-specs: []                       # [{spec, ac, precondition}] from sub-agent 2
 debt-markers-found: <N>                        # sdlc-debt: markers in this slice's diff (sub-agent 1)
 debt-markers-malformed: <N>                    # no ceiling or no upgrade path
@@ -112,13 +112,13 @@ recommended-routes:            # Adaptive routing options A–G, when applicable
 
 **`result` semantics.** `pass`: every AC met, and every user-observable AC has matching interactive evidence. `fail`: at least one AC is substantively not met (the code is wrong). `partial`: at least one AC is partially met, or `interactive-verification: deferred` is set on at least one user-observable AC. `blocked-runtime-evidence-missing`: at least one user-observable AC has no matching interactive evidence and no deferral annotation (procedural; it routes differently from `fail`).
 
-**`interactive-verification` semantics.** `required` (default): the slice has user-observable AC and runtime evidence was produced for all. `deferred`: the environment could not support at least one; `defer-reason` is set. `not-applicable`: no user-observable AC; the gate did not apply.
+**`interactive-verification` semantics.** `required` (default): the slice has user-observable AC and runtime evidence was produced for all. `deferred`: the environment could not support at least one; `interactive-verification-defer-reason` is set. `not-applicable`: no user-observable AC; the gate did not apply.
 
 ## Body sections, in order
 
 - `## Verification Summary`
 - `## Automated Checks Run` — one line per check: `command/check: result (pass/fail, summary)`. The full output is in `verify-evidence/<slice-slug>/checks.md`.
-- `## Acceptance Criteria Status` — per criterion: **criterion** (quoted text or id), **kind** (`code-only` | `user-observable`, from the partition rule), **status** (met / partially met / not met / unverified / runtime-evidence-missing), **verification method** (automated / interactive / manual), **evidence** (test name / `verify-evidence/<slice-slug>/<file>` path / "(none — runtime evidence missing)"), **evidence-rung** (the highest rung that produced the evidence: `live | headless | emulator-or-container | cited-mock | uncited-mock | static | n-a`; `n-a` for `code-only` ACs). Task workflows (`workflow-type: task`) add two rungs from the contract (`EVIDENCE-SCHEMA-CONTRACT.md` §7): `attested` (a named external party or human confirmed the outcome, recorded with a citation; below `live`, above the mock rungs) and `asserted` (a claim with no independent read-back; task-land's `uncited-mock`; cannot close an AC). Re-reading a real, non-runtime system of record after acting (an `ls`, a `curl`, an API query) is `live`. Close with a rollup line (`evidence: live 2 / headless 1 / cited-mock 3`); `00-index.md` gets an `evidence-quality:` slug rollup (counts by rung) plus `metric-acceptance-mock-rung` = the count of user-observable ACs whose `evidence-rung` is `cited-mock`, `uncited-mock`, `static`, or `asserted`. Set both fields with one `wf_run { "op": "record set", "slug": "<slug>", "name": "index" }` (CLI: `wf.mjs record set "<root>" <slug> index`) call. The `kind` column makes the gate auditable.
+- `## Acceptance Criteria Status` — per criterion: **criterion** (quoted text or id), **kind** (`code-only` | `user-observable`, from the partition rule), **status** (met / partially met / not met / unverified / runtime-evidence-missing), **verification method** (automated / interactive / manual), **evidence** (test name / `verify-evidence/<slice-slug>/<file>` path / "(none — runtime evidence missing)"), **evidence-rung** (the highest rung that produced the evidence: `live | headless | emulator-or-container | cited-mock | uncited-mock | static | n-a`; `n-a` for `code-only` ACs). Task workflows (`workflow-type: task`) add two rungs: `attested` (a named external party or human confirmed the outcome, recorded with a citation; below `live`, above the mock rungs) and `asserted` (a claim with no independent read-back; task-land's `uncited-mock`; cannot close an AC). Re-reading a real, non-runtime system of record after acting (an `ls`, a `curl`, an API query) is `live`. Close with a rollup line (`evidence: live 2 / headless 1 / cited-mock 3`); `00-index.md` gets an `evidence-quality:` slug rollup (counts by rung) plus `metric-acceptance-mock-rung` = the count of user-observable ACs whose `evidence-rung` is `cited-mock`, `uncited-mock`, `static`, or `asserted`. Set both fields with one `wf_run { "op": "record set", "slug": "<slug>", "name": "index" }` (CLI: `wf.mjs record set "<root>" <slug> index`) call. The `kind` column makes the gate auditable.
 - `## Issues Found` — `severity: issue` per line.
 - `## Verify-Owned Fixes` — present when `fix-rounds-run > 0`. Table `| ID | Type | Triage | Sub-agent outcome | Regression test | Re-check result |` with values Fix / Skip / Escalate; Patched / Could not fix / N/A; `<path>` / `exempt: <reason>` / `n-a`; Pass / Still failing / Not re-run. Then `Commit: <SHA | "(no commit — branch-strategy: none)" | "(no files changed)">` and `Regression tests added: <N>`.
 - `## Augmentation Verification` — only when `02c-craft.md` or `augmentations:` is non-empty: mock fidelity items (honored / deviations / unhonored, each with `file:line` and evidence), one row per augmentation re-check, outstanding design findings from `07-design-audit.md` / `07-design-critique.md`, instrumentation signal coverage from `04b-instrument.md`, experiment wiring from `04c-experiment.md` (flag, cohort, metrics, rollback), benchmark compare-mode delta from `05c-benchmark.md`.

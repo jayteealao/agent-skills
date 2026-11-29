@@ -111,7 +111,7 @@ The record is in the worktree, so `<worktree>` is the root of each command. Get 
 
 Return a short summary, the numbers (measured and estimated kept apart), and the report link. End the run. The next round starts only when the person asks for it.
 
-End with the dispatcher's summary block (SKILL.md Step 2). `Next` is `/wf loop prototype <slug> <request>`.
+End with the dispatcher's summary block (SKILL.md Step 4). `Next` is `/wf loop prototype <slug> <request>`.
 
 ## Exit
 

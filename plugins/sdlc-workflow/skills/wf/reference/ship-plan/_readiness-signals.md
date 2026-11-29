@@ -12,7 +12,7 @@ Every command in this file is written in POSIX shell for readability. On Windows
 | `cmd 2>/dev/null` | `cmd 2>$null` |
 | `` VAR=`cmd` `` | `$VAR = cmd` |
 | `a && b` | `a; if ($?) { b }` (PowerShell 7 supports `&&`) |
-| `cmd \| grep -q X` | `cmd \| Select-String -Quiet X` |
+| `cmd \| rg -q X` | `cmd \| Select-String -Quiet X` |
 
 Three standing rules regardless of shell:
 1. **One command, one purpose.** Do not chain a check through `tee`, a pager, or a formatter to "capture it too". Run it, read the exit status, run the next. Output-capture pipelines are where whitespace noise and swallowed exit codes come from.

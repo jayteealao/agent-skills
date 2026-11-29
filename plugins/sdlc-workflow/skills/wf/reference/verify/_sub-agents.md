@@ -21,7 +21,7 @@ Prompt the agent with all of the following.
 
 **Security scanning (every slice).**
 - **Dependency CVEs:** `npm audit --audit-level=high`, `cargo audit`, `pip-audit`, `go list -json -m all | nancy sleuth`, or the project's equivalent. New critical/high CVEs introduced by this slice are BLOCKER.
-- **Secret detection:** `git diff <base-branch>...HEAD | trufflehog --stdin` or `gitleaks detect --source=. --log-opts="<base>..<head>"` when available; otherwise grep the diff for API key, secret, password, token, and credential assignments in string literals. Any finding is BLOCKER.
+- **Secret detection:** `git diff <base-branch>...HEAD | trufflehog --stdin` or `gitleaks detect --source=. --log-opts="<base>..<head>"` when available; otherwise search the diff with the host search tool for API key, secret, password, token, and credential assignments in string literals. Any finding is BLOCKER.
 - **SAST:** `semgrep --config=auto` on touched files when semgrep is installed; report new HIGH+ findings in slice-modified files.
 - Report `security-scan-result: pass | fail | skipped` (`skipped` only when no tooling is installed and no pattern matched). New findings are BLOCKER regardless of the convergence verdict.
 

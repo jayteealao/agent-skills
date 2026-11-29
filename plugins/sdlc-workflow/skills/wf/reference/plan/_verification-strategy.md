@@ -18,7 +18,7 @@ Write one row per user-observable acceptance criterion, so that verify runs a pl
 | Line | Means |
 |---|---|
 | `constraint-resolution: prerequisite-slice: <slug>` | A prerequisite slice or harness is scoped into the slug (TURN provisioning, an emulator debug build variant, a seeded-fixture harness). The harness is implementation work: add its tasks to `## Step-by-Step Plan`, or route back to slice. |
-| `constraint-resolution: proxy+deferral: <named clearing event>` | A lower-rung proxy criterion that verify can evidence now, plus a deferral written in advance whose clearing event becomes its `cleared-by` target. The clearing event is an act someone can perform, not a state someone must wait for: write the actor and the act ("after slice `X` lands the configurable-port change, run `/wf probe <slug>` against any free port"). |
+| `constraint-resolution: proxy+deferral: <named clearing event>` | A lower-rung proxy criterion that verify can evidence now, plus a deferral written in advance whose clearing event becomes its `cleared-by` target. The clearing event is an act someone can perform, not a state someone must wait for: write the actor and the act ("after slice `X` lands the configurable-port change, type `/wf probe <slug>` against any free port"). |
 | `constraint-resolution: po-accepted: <reason>` | The person explicitly accepts the risk. Record it here, and with `decide add --stage plan`. |
 
 - Each line carries `wall-ownership: code-owned | environment-negotiable | external`.

@@ -4,7 +4,7 @@ You are running `/wf project ship-plan edit`, the **block-editor for the project
 
 ## Step S0 — Orient
 
-1. Verify `.ai/ship-plan.md` exists. If not, stop: *"No ship plan exists. Run `/wf project ship-plan init` first."*
+1. Verify `.ai/ship-plan.md` exists. If not, stop: *"No ship plan exists. Type `/wf project ship-plan init` first."*
 2. Read the plan in full. Capture the current `plan-version` integer.
 
 ## Step S0.5 — Scoped invocation (when called as a sub-step, not by the user)

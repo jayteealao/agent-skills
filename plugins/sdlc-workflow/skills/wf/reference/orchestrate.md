@@ -122,7 +122,7 @@ For each milestone, in order:
 3. **Helpers.** Run `<o> helpers <root> <slug>`. On `ok: false`, end each helper that it names, and count the unit of its parent as failed.
 4. **Evidence.** Run `<o> evidence <root> <slug>`. It writes the evidence page. Open the page for the person where the host can open a file, and give its path.
 5. **Reversal.** Write the choices of the run with the largest effect in chat as a numbered list (`choices` of the `evidence` result), and ask one question: "Reverse any of these?", per "Delegate mode" of [yolo/_questions.md](yolo/_questions.md). A reversal is fix work: go back to Step 7, then prove the end again.
-6. **Hand back.** End with the summary block of the dispatcher (SKILL.md Step 2). The narrative gives, in plain words: how many outcomes passed; each `unproven` outcome with what the person must check; each `artifact` outcome as "judged, not observed"; each held question; each flaky outcome; the path of the evidence page; the PR. The next step is `/wf ship <slug>`.
+6. **Hand back.** End with the summary block of the dispatcher (SKILL.md Step 4). The narrative gives, in plain words: how many outcomes passed; each `unproven` outcome with what the person must check; each `artifact` outcome as "judged, not observed"; each held question; each flaky outcome; the path of the evidence page; the PR. The next step is `/wf ship <slug>`.
 
 # Dispatch
 

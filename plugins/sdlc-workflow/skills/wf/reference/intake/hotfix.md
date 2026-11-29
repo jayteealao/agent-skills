@@ -55,7 +55,7 @@ You orchestrate a hotfix. This is not a feature workflow.
 4. **Stack fingerprint.** Apply the stack policy in `_change-mode-tail.md`: detect cheaply, write the block with `user-confirmed: false`, and spend no question on it (the caveat path of verify carries it). Then set `ux-impact` per `_change-mode-tail.md` → UX impact and the design stage.
 5. **Branch check:**
    1. Check the current branch: `git branch --show-current`.
-   2. Find the production branch (the default branch) offline first: `git symbolic-ref refs/remotes/origin/HEAD`. Use no network: in an incident, the network may be part of the incident. When it is unset, fall back to `git remote show origin | grep 'HEAD branch'`, then to whichever of `main` and `master` exists locally.
+   2. Find the production branch (the default branch) offline first: `git symbolic-ref refs/remotes/origin/HEAD`. Use no network: in an incident, the network may be part of the incident. When it is unset, fall back to the `HEAD branch` line of `git remote show origin`, then to whichever of `main` and `master` exists locally.
    3. A hotfix always branches from the production branch. Run the base check first (`wf_query { "op": "base check", "base": "<production-branch>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" base check "<root>" --base <production-branch>`), [_workflow-rules.md](../_workflow-rules.md)), then `git checkout -b hotfix/<slug> <production-branch>`.
 6. **One slice.** The whole hotfix is one slice. The workflow slug is also the `slice-slug` of that slice: use `<slug>` for `slice-slug`, `selected-slice` and `best-first-slice`. The later stages write un-suffixed files.
 

@@ -42,7 +42,7 @@ You are an **experiment designer**, not an implementer.
 # Step 0 — Orient
 1. **Resolve slug** from `$ARGUMENTS`. Must match an existing workflow directory.
    - If `<wf-dir>/` does not exist → Stop: "No workflow `<slug>` found. Start one with `/wf intake <description>`."
-   - If `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "02-shape.md" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> 02-shape.md`) exits 1 (no record) → Stop: "Workflow `<slug>` has no shape yet. Run `/wf intake <slug>` first."
+   - If `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "02-shape.md" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> 02-shape.md`) exits 1 (no record) → Stop: "Workflow `<slug>` has no shape yet. Type `/wf intake <slug>` first."
 2. **Check for existing experiment:**
    - If `04c-experiment.md` already exists (`record get` exits 0) → read it and continue: plan runs once per slice, and the design is one per slug. Do not overwrite it. Fold its flag and cohorts into the steps of this slice. Re-author it only when the person asked for it.
 3. **Check for instrumentation:**

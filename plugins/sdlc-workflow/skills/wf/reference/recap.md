@@ -38,7 +38,7 @@ You are a **storyteller of the work done**, not a problem solver.
    - **`ambiguous: true`** (no token, several open workflows) → ask which of its `slugs` as a gate question per [_gate-question.md](_gate-question.md) (or in chat).
    - **An `error`** → Stop and show it.
 
-2. **Resolve the second token (optional — single-slug only).** In **batch mode** (`pr#N`/branch) a second token does not apply: batch recap is whole-workflow scope for every slug on the branch. If a second token is passed with a `pr#N`/branch first arg → Stop: *"Batch recap (`pr#N`/branch) recaps every slug on the branch whole — it doesn't take a slice or focus. Run `/wf status recap <slug> <slice|focus>` for a scoped single-slug recap."* In **single-slug** mode, resolve in this order:
+2. **Resolve the second token (optional — single-slug only).** In **batch mode** (`pr#N`/branch) a second token does not apply: batch recap is whole-workflow scope for every slug on the branch. If a second token is passed with a `pr#N`/branch first arg → Stop: *"Batch recap (`pr#N`/branch) recaps every slug on the branch whole — it doesn't take a slice or focus. Type `/wf status recap <slug> <slice|focus>` for a scoped single-slug recap."* In **single-slug** mode, resolve in this order:
    - **No second token** → **whole-workflow recap** (Steps 1–3).
    - **Exact slice-slug match** — `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "03-slice-<token>.md" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> 03-slice-<token>.md`) exits 0 → **slice recap**
      (Steps 1–3, slice-scoped). Slice match is checked first so a slice literally named `plan`/`review`

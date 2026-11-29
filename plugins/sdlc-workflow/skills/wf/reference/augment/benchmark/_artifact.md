@@ -73,7 +73,8 @@ Add a `## Comparison Results` section to the existing `05c-benchmark.md`. Do not
 
 Update frontmatter to add:
 ```yaml
-mode: complete
+mode: compare
+status: complete
 compare-branch: <current-branch>
 compare-commit: <git rev-parse --short HEAD>
 compared-at: <timestamp>

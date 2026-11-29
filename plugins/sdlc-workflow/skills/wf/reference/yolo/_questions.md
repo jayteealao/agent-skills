@@ -31,7 +31,7 @@ A stage that reaches an intent-bearing decision holds it and goes on with the wo
 A look-in also names each held question with its key ([yolo/_commentary.md](_commentary.md) C7).
 
 1. When a `question` event or a look-in names a held question, ask it at once with the host question tool ([_gate-question.md](../_gate-question.md)). The stage does no work until the answer is in the store.
-2. Record the answer with `decide add` and the held key, exactly as the event or `open-questions` shows it. Add `--stage` and `--slice` as the held entry shows them. When the person is away and the host answers for them, settle the question by the rules of that mode of the host, and record the answer with `--by delegate`. Say in one chat line what you chose and the words that reverse it.
+2. Record the answer with `decide add` and the held key, exactly as the event or `open-questions` shows it. Add `--stage` and `--slice` as the held entry shows them. When the person is away and the host answers for them, settle the question by the rules of that mode of the host, and record the answer with `--by delegate`; a question that a steer, a rule or a note keeps for the person is never settled so: it waits for the person. Say in one chat line what you chose and the words that reverse it.
 3. Tell the person that the stage goes on with the answer.
 4. Do not stop or relaunch the driver. When the stage still returns the question, step 2 of the list above moves it to `answered`.
 
@@ -39,7 +39,7 @@ A look-in also names each held question with its key ([yolo/_commentary.md](_com
 
 Launch with `delegate: true` when the `run-decisions` answer of Step 0.5 takes the recommended option, or when the person says that the run decides for them. Each stage then settles an intent-bearing decision by the option that it recommends, and records it with `--by delegate`. Two things are not delegated. A question that a steer, a project rule or a note keeps for the person ("ask me before…") is held, and the stage waits for the answer; the session gets a `question` event and asks it. A red test, a failing gate or a refused check is fixed, not waived: the one way on is the delegate accept of the last verify round, which records the item as a HIGH finding that the review must fix. Before a stage settles a decision, it looks in the store for an answer to the same question in substance, also under another key, and reuses it.
 
-**While a delegate run is live, report and do not ask**, per "A delegate run" of [yolo/_commentary.md](_commentary.md).
+**While a delegate run is live**, ask a kept question (a `question` event) with the question tool, and report every other decision, per "A delegate run" of [yolo/_commentary.md](_commentary.md).
 
 The end digest is one list and one question, per "A list of items" of [_gate-question.md](../_gate-question.md). At the end of the run, run `outcome.delegate.digest` (`decide list --by delegate`).
 

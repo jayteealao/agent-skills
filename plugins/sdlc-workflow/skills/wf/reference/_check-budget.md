@@ -13,7 +13,7 @@ The check budget says how long a check may take before an agent moves it or make
 Ask the budget question when `profile budget` prints `no budget`. The first of these places that runs asks it, and no later place asks it again. Each place cites this section and says where the question sits in its own batch:
 
 - setup ([setup.md](setup.md) Step 2)
-- intake Batch B ([intake/default.md](intake/default.md) Step 0.6)
+- intake Batch B ([intake/default.md](intake/default.md) Step 2)
 - shape Round 6 ([shape.md](shape.md) Step 2.3)
 - the campaign walk ([campaign.md](campaign.md), the action `ask-how-far`)
 
@@ -27,7 +27,7 @@ Ask one question with the host question tool ([_gate-question.md](_gate-question
 
 The options:
 
-- **Fast loop (Recommended).** Slice checks under 2 min. Long runs only at the packet end or the wave boundary, each with a pilot first. Feedback is faster; a fault that only a long run finds shows later.
+- **Fast loop (Recommended).** Slice checks under 2 min. Long runs only at the packet end ([_long-runs.md](_long-runs.md), Terms), each with a pilot first. Feedback is faster; a fault that only a long run finds shows later.
 - **Balanced.** Slice checks under 10 min. One long run may take up to 1 h before the agent offers a faster path.
 - **Thorough.** No limit: a run takes as long as its checks take. Feedback is slower; nothing waits for a later point.
 

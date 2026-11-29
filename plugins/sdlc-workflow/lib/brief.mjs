@@ -146,7 +146,7 @@ export function shortBaseText(referenceRoot) {
     `- Commits (${ref}/_workflow-rules.md): stage each file by its path (\`git add -- <path>\`), never \`git add -A\`, \`git add .\` or \`git commit -a\`, and check \`git diff --cached --stat\` first. The code of another commit runs only in a scratch worktree of \`wf_act { "op": "worktree add" }\`, removed before the stage ends.`,
     `- Sub-agents (${ref}/_subagents.md): give each one the \`skill-dir:\` and \`wf-dir:\` lines and the entries of ## Rules, steers and notes that bear on its work. Read the section of your host there before you start one.`,
     `- Host (${ref}/_host-invocation.md): when a call names a tool that your host does not have, read "Every host" and the section of your host.`,
-    `- Chat return (${ref}/_chat-return.md): end with the block of SKILL.md Step 2: \`wf <key> complete: <scope>\`, the narrative, \`Deltas:\`, \`Artifacts:\` and one \`Next:\`.`,
+    `- Chat return (${ref}/_chat-return.md): end with the block of SKILL.md Step 4: \`wf <key> complete: <scope>\`, the narrative, \`Deltas:\`, \`Artifacts:\` and one \`Next:\`.`,
   ].join('\n');
 }
 

@@ -156,7 +156,7 @@ recommended-routes: <routes>
 
 ## Stack policy (Step 0 — every change-mode and adopt)
 
-Detect the stack fingerprint cheaply, per `intake/default.md` Step 0.5: manifest reads only, no scan of the codebase. Write it as the `stack:` block of the index. The block records what is there: leave a key out rather than guess. Then follow the stack-confirm row of the value table:
+Detect the stack fingerprint cheaply, per `intake/default.md` Step 1: manifest reads only, no scan of the codebase. Write it as the `stack:` block of the index. The block records what is there: leave a key out rather than guess. Then follow the stack-confirm row of the value table:
 
 - **`fix` / `refactor`:** spend one of the questions that the mode allows on a one-line confirmation ("I detected `<platforms>` using `<ui>` + `<build>`, tests via `<testing>` — anything wrong or off-limits?"). Set `stack.user-confirmed: true` after the answer.
 - **`hotfix` / `update-deps` / `adopt`:** write the block with `stack.user-confirmed: false`, and spend no question on it. The existing caveat path of the verify stage for an unconfirmed stack carries it. The verify stop fires only when `stack:` is absent, and this policy rules that out.
@@ -207,7 +207,7 @@ Write no YAML comments in the index. `workflow-type` is the authoritative discri
 Every change mode has tripwires of its own; its reference lists them. The mechanism is the same for all, and it warns and continues. It never refuses.
 
 1. While you plan, when a tripwire fires, record it in `04-plan.md` under `## Tripwire breaches`, one line each: `[tripwire-name]: <what specifically tripped>`.
-2. Mirror each breach as an `intent-risks` entry in the index (`id: RIM-<n>`, `risk:` the breach line, `severity: medium`, `status: open`). Add it to the draft of `00-index.md`. When the index exists, get it, add the entry, write the draft and put it. The RIM gate of ship then judges the breach, instead of a hardcoded empty list hiding it.
+2. Mirror each breach as an `intent-risks` entry in the index (`id: RIM-<n>`, `risk:` the breach line, `severity: medium`, `status: open`). Add it to the draft of `00-index.md`. When the index exists, run `record set "<root>" <slug> index "intent-risks+={id: RIM-<n>, risk: <the breach line>, severity: medium, status: open}"`. The RIM gate of ship then judges the breach, instead of a hardcoded empty list hiding it.
 3. Close with: "One or more <mode> tripwires fired. The plan is valid but has grown beyond the <mode> envelope — the gate's *Escalate* option restarts this as a full `/wf intake` workflow."
 
 A tripwire is never a hard cap: a plan that breaches one is still written, recorded and gated.
@@ -216,8 +216,8 @@ A tripwire is never a hard cap: a plan that breaches one is still written, recor
 
 Apply the gate of "Compressed-lifecycle change-modes" above (Proceed / Adjust / Escalate). The family rules, on all branches:
 
-- **Record the decision always:** proceeded, adjusted, escalated or auto-proceeded-low-risk, in the body of `01-<mode>.md`. Get the record, add the decision, write the draft and put it. This holds on every branch, auto-proceed included.
-- **Adjust:** revise the contested planning record (get it, change it, write the draft and put it), bump its `updated-at`, and gate again. A second Adjust falls back to targeted questions on the part that is still contested.
+- **Record the decision always:** proceeded, adjusted, escalated or auto-proceeded-low-risk, in the body of `01-<mode>.md`. Add it with `record edit` (a section or a line), or `record draft` and `record put` for a new section. This holds on every branch, auto-proceed included.
+- **Adjust:** revise the contested planning record (`record edit`, or `record draft` and `record put`; either one writes `updated-at`), and gate again. A second Adjust falls back to targeted questions on the part that is still contested.
 - **Escalate:** the change outgrew the mode. Close this slug, so that it never parks in the Active list of `/wf status` pointing at abandoned work:
   1. Run `record set "<root>" <slug> index status=closed close-reason=superseded superseded-by=pending closed-at=<iso-8601> next-command=none "next-invocation=none — escalated"`.
   2. Write the draft of a brief `99-close.md` per `close.md`, and put it. The put refreshes the registry row.

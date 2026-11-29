@@ -1,6 +1,6 @@
-# Reconstructed artifact templates (Step 3 of `intake/adopt.md`)
+# Reconstructed artifact templates (Step 4 of `intake/adopt.md`)
 
-`intake/adopt.md` holds the `00-index.md` template (Step 4). This file holds the five reconstructed artifacts, each schema-conformant, each `provenance: adopted`.
+`intake/adopt.md` holds the `00-index.md` template (Step 5). This file holds the five reconstructed artifacts, each schema-conformant, each `provenance: adopted`.
 
 
 Every artifact carries the terminus `next-command: wf-verify`. `<routes>` is `[{invocation: "/wf verify <slug>", reason: "verify the adopted change", default: true}]`.
@@ -28,7 +28,7 @@ next-invocation: "/wf verify <slug>"
 recommended-routes: <routes>
 ---
 ```
-Body (tight): `## Adopted Surface` (the changed-file roster with per-file +/- counts, the commit SHAs ahead of `<base>`, and the branch — the Step A0 evidence, exact), `## Restated Intent` (the inferred goal + any user correction from the gate), `## Acceptance Criteria` (each objectively verifiable; environment-dependent ACs carry their constraint resolution (the force-scope rule of the plan stage) as an italic note), `## Assumptions`, `## Open Questions` (if any → set `status: awaiting-input`).
+Body (tight): `## Adopted Surface` (the changed-file roster with per-file +/- counts, the commit SHAs ahead of `<base>`, and the branch — the Step 1 evidence, exact), `## Restated Intent` (the inferred goal + any user correction from the gate), `## Acceptance Criteria` (each objectively verifiable; environment-dependent ACs carry their constraint resolution (the force-scope rule of the plan stage) as an italic note), `## Assumptions`, `## Open Questions` (if any → set `status: awaiting-input`).
 
 **`02-shape.md` — `type: shape`:**
 ```yaml
