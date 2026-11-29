@@ -61,7 +61,7 @@ quantities instead of abstract statements.
    description names the kind, for example "every band whose margin is under
    its floor". Give the question the key `<kind>:<case>`. When the person
    takes the standing option, record the answer and also a steer:
-   `decide add --kind steer --key standing:<kind> --question "<the question>"
+   `decide add --kind steer --by person --key standing:<kind> --question "<the question>"
    --answer "<the choice and its scope in one line>"`. A later question of the
    kind is settled by the steer ([_decision-classes.md](_decision-classes.md)).
    Leave `--stage` out of this call: a steer is the person's, and the command

@@ -1077,7 +1077,7 @@ test('a question left to the build waits in open-questions; status shows it, and
     assert.equal(st.current.step, 'slice');
     assert.deepEqual(st.current.questions, [{ key: 'q-format', question: 'Which format does the export use?' }]);
 
-    execFileSync(process.execPath, [fileURLToPath(new URL('../../scripts/wf.mjs', import.meta.url)), 'decide', 'add', root, 'demo-engine', '--kind', 'answer', '--key', 'q-format', '--stage', 'slice', '--question', 'Which format does the export use?', '--answer', 'CSV'], { encoding: 'utf8' });
+    execFileSync(process.execPath, [fileURLToPath(new URL('../../scripts/wf.mjs', import.meta.url)), 'decide', 'add', root, 'demo-engine', '--kind', 'answer', '--key', 'q-format', '--stage', 'slice', '--question', 'Which format does the export use?', '--answer', 'CSV', '--by', 'person'], { encoding: 'utf8' });
     assert.deepEqual(rec(root, 'demo-engine', '00-index.md')['open-questions'], []);
     assert.equal(run(['status', root, SRC]).current.questions, undefined);
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -1213,8 +1213,8 @@ test('next gives one action at a time over the whole walk, and changes nothing',
     writeFileSync(path.join(wf(root, 'demo-engine'), '03-slice.md'), '---\ntype: slice\n---\n');
     a = next(...F);
     assert.deepEqual([a.action, a.args], ['launch-driver', { slug: 'demo-engine' }]);
-    assert.match(a.command, /wf\.mjs" decide add ".+" demo-engine --kind steer --key run-decisions --question ".+" --answer "Stop and wait for me"$/);
-    addDecision(wf(root, 'demo-engine'), { kind: 'steer', key: 'run-decisions', question: 'q', answer: 'Stop and wait for me' });
+    assert.match(a.command, /wf\.mjs" decide add ".+" demo-engine --kind steer --by person --key run-decisions --question ".+" --answer "Stop and wait for me"$/);
+    addDecision(wf(root, 'demo-engine'), { kind: 'steer', key: 'run-decisions', question: 'q', answer: 'Stop and wait for me', by: 'person' });
     assert.equal(next(...F).command, undefined, 'the answer is recorded once');
 
     // The run: live, then a clean end.
@@ -1269,7 +1269,7 @@ test('next gives one action at a time over the whole walk, and changes nothing',
     review(root, 'demo-screen', [['d-two', 'honored', 'app.txt:1', '—']]);
     a = next(...F);
     assert.deepEqual([a.action, a.ask.map((e) => e.kind)], ['ask', ['try-out']]);
-    addDecision(wf(root, 'demo-screen'), { kind: 'try-out', key: 'try-out', answer: 'works', question: 'q' });
+    addDecision(wf(root, 'demo-screen'), { kind: 'try-out', key: 'try-out', answer: 'works', by: 'person', question: 'q' });
     assert.equal(execAction(next(...F)).state, 'done');
 
     // A routed packet: the person runs its command; a complete workflow closes it.

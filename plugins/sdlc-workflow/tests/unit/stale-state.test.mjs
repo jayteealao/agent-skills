@@ -12,6 +12,10 @@ import { mergeRun, setStatus, verdictOf } from '../../lib/findings.mjs';
 import { addDecision } from '../../lib/decisions.mjs';
 import { waitForAnswers } from '../../lib/decide-wait.mjs';
 import { holdQuestion } from '../../lib/wf-ops.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The answers of the person in these tests run as the person.
+actAsPerson();
 
 function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), 'sdlc-stale-'));
@@ -82,7 +86,7 @@ test('a question is held by its key and its slice, and a note does not end a wai
     let t = 0;
     const r = waitForAnswers(f.dir, { keys: ['api-shape'], scope: { slice: 'a' }, callMs: 3000, pollMs: 1000, now: () => t, sleep: (ms) => { t += ms; } });
     assert.equal(r.state, 'waiting', 'a note with the same key is not the answer');
-    addDecision(f.dir, { kind: 'answer', key: 'api-shape', question: 'REST or RPC?', answer: 'REST', scope: { slice: 'a' } });
+    addDecision(f.dir, { kind: 'answer', key: 'api-shape', question: 'REST or RPC?', answer: 'REST', by: 'person', scope: { slice: 'a' } });
     assert.equal(waitForAnswers(f.dir, { keys: ['api-shape'], scope: { slice: 'a' } }).state, 'answered');
   } finally { f.done(); }
 });

@@ -60,7 +60,7 @@ The kind of a common word:
 | Tidy the steers and notes against the roster | `<wf> decide tidy "<projectRoot>" <slug> [--apply] [--full]` |
 | A rule of the whole project | `<wf> rule add "<projectRoot>" --key k --text "<exact words>"`, `rule list`, `rule end`, `rule candidates`, `rule adopt --from <slug>:<id>` |
 | Record an approval | `wf_person { "op": "decide add", "slug": "<slug>", "kind": "approval", "by": "person", "key": "<decision key>", "answer": "approved" }` (CLI: `<wf> decide add "<projectRoot>" <slug> --kind approval --by person --key <decision key> --answer approved`) |
-| Record a try-out | `<wf> decide add "<projectRoot>" <slug> --kind try-out --key try-out --answer works\|fails` |
+| Record a try-out | `<wf> decide add "<projectRoot>" <slug> --kind try-out --by person --key try-out --answer works\|fails`, through `wf_person` |
 
 Pass `--json` to read the result as data.
 

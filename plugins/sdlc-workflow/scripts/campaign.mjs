@@ -1459,7 +1459,7 @@ function doneCmd(root, src, [key], f) {
   if (!fid.table) return { ok: false, error: `${slug}/07-review.md has no ## Decision Fidelity table`, fix: agentFix(`Run the review of ${slug}: it writes the ## Decision Fidelity table in 07-review.md. Then run done again.`) };
   if (fid.missing.length) return { ok: false, error: `the ## Decision Fidelity table of ${slug} has no row for ${fid.missing.join(', ')}`, missing: fid.missing, fix: agentFix(`Add a row for each of ${fid.missing.join(', ')} to the ## Decision Fidelity table of ${slug}/07-review.md, as the review writes it. Then run done again.`) };
   if (fid.rows.length) return { ok: false, error: `${fid.rows.length} fidelity row(s) are not honored and not approved`, rows: fid.rows, fix: personFix(`Show the person each fidelity row that is not honored: the person approves it, or asks for a fix run. Then run done again.`) };
-  if (packet['try-out'] === 'yes' && !tryOutRecorded(root, slug)) return { ok: false, error: `the try-out of ${packet.key} is not recorded: run wf.mjs decide add ${root} ${slug} --kind try-out --key try-out --answer works`, fix: personFix(`The person tries ${packet.key} out and says whether it works; the answer is recorded with wf.mjs decide add --kind try-out --key try-out. Then run done again.`) };
+  if (packet['try-out'] === 'yes' && !tryOutRecorded(root, slug)) return { ok: false, error: `the try-out of ${packet.key} is not recorded: run wf.mjs decide add ${root} ${slug} --kind try-out --by person --key try-out --answer works`, fix: personFix(`The person tries ${packet.key} out and says whether it works; the answer is recorded with wf.mjs decide add --kind try-out --by person --key try-out. Then run done again.`) };
   requireWalkBranch(root, src, packet);
   // The merge and the branch moves of done need a still checkout: a later packet's driver that
   // still runs edits and commits in it.
@@ -1918,7 +1918,7 @@ function nextCmd(root, src, f = {}) {
     let have = null;
     try { have = answeredBy(decisionsOf(wfDir(root, slug)), RUN_DECISIONS_KEY)?.answer ?? null; } catch { have = null; }
     const record = steer && steer !== have
-      ? wfLine(root, 'decide add', slug, '--kind steer --key', RUN_DECISIONS_KEY, '--question', shellQuote(RUN_DECISIONS_QUESTION), '--answer', shellQuote(steer))
+      ? wfLine(root, 'decide add', slug, '--kind steer --by person --key', RUN_DECISIONS_KEY, '--question', shellQuote(RUN_DECISIONS_QUESTION), '--answer', shellQuote(steer))
       : null;
     return out({ action: 'launch-driver', ...pk(cur), ...ahead, why: step.reason ?? `${slug} is sliced: the driver builds it`, ...(record ? { command: record } : {}), args });
   }

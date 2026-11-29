@@ -13,6 +13,10 @@ import { canMove, complexityOf } from '../../lib/roster.mjs';
 import { addSlice, dropSlice } from '../../lib/slice-ops.mjs';
 import { stageDone } from '../../lib/stage-done.mjs';
 import { putChecked } from '../../lib/record-put.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The answers of the person in these tests run as the person.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const wf = path.join(pluginRoot, 'scripts', 'wf.mjs');

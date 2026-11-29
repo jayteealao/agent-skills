@@ -124,11 +124,11 @@ test('wf.mjs decide add takes the answered key out of open-questions of the inde
   try {
     writeFileSync(path.join(f.dir, 'state.yaml'), 'schema: sdlc/v1\ntype: index\nslug: demo\nstatus: active\nupdated-at: "2026-10-25T10:00:00Z"\nopen-questions:\n  - finding:SEC-1\n  - key: finding:DES-1\n  - finding:DOC-2\n');
     const open = () => parse(readFileSync(path.join(f.dir, 'state.yaml'), 'utf8'))['open-questions'];
-    let r = cli('add', f.root, 'demo', '--key', 'finding:SEC-1', '--question', 'Back up the token?', '--answer', 'no', '--stage', 'review');
+    let r = cli('add', f.root, 'demo', '--by', 'person', '--key', 'finding:SEC-1', '--question', 'Back up the token?', '--answer', 'no', '--stage', 'review');
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /settled finding:SEC-1/);
     assert.deepEqual(open(), [{ key: 'finding:DES-1' }, 'finding:DOC-2']);
-    r = cli('add', f.root, 'demo', '--key', 'finding:DES-1', '--answer', 'own row', '--json');
+    r = cli('add', f.root, 'demo', '--by', 'person', '--key', 'finding:DES-1', '--answer', 'own row', '--json');
     assert.equal(JSON.parse(r.stdout).settled, true);
     assert.deepEqual(open(), ['finding:DOC-2']);
     r = cli('add', f.root, 'demo', '--key', 'other', '--answer', 'x', '--json');
@@ -169,7 +169,7 @@ test('wf.mjs decide hold publishes a held question; a second hold replaces it; a
     assert.equal(q[1].question, 'Refuse or clamp a restart below the floor?');
     const qf = path.join(f.root, 'q.json');
     writeFileSync(qf, JSON.stringify({ questions: [{ key: 'restart-floor' }, { key: 'other' }] }));
-    r = cli('add', f.root, 'demo', '--key', 'restart-floor', '--question', 'Refuse a restart below the floor?', '--answer', 'refuse', '--stage', 'implement', '--json');
+    r = cli('add', f.root, 'demo', '--by', 'person', '--key', 'restart-floor', '--question', 'Refuse a restart below the floor?', '--answer', 'refuse', '--stage', 'implement', '--json');
     assert.equal(JSON.parse(r.stdout).settled, true);
     assert.deepEqual(open(), ['finding:SEC-1']);
     const d = JSON.parse(cli('drop', f.root, 'demo', qf, '--json').stdout);
@@ -365,7 +365,7 @@ test('wf.mjs decide wait prints the answer, or says to call again, and writes th
     assert.deepEqual(lines[1].keys, ['db']);
     assert.match(lines[1].until, /^\d{4}-\d{2}-\d{2}T/);
     assert.equal(lines[2].state, 'waiting');
-    cli('add', f.root, 'demo', '--key', 'db', '--question', 'Which database?', '--answer', 'sqlite', '--stage', 'plan', '--slice', 'api');
+    cli('add', f.root, 'demo', '--by', 'person', '--key', 'db', '--question', 'Which database?', '--answer', 'sqlite', '--stage', 'plan', '--slice', 'api');
     r = cli('wait', f.root, 'demo', '--key', 'db', '--stage', 'plan', '--slice', 'api');
     assert.match(r.stdout, /^answered: D-\d{3} \[db\] Which database\? → sqlite/);
     assert.equal(JSON.parse(cli('wait', f.root, 'demo', '--key', 'db', '--slice', 'api', '--json').stdout).state, 'answered');

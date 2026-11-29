@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addDecision, appendEntry, decisionsOf, liveDecisions, personHere, readDecisions } from './decisions.mjs';
+import { KINDS, addDecision, appendEntry, decisionsOf, liveDecisions, personHere, readDecisions } from './decisions.mjs';
 import { SLICE_CLOSED } from './enums.mjs';
 import { limitsOf } from './limits.mjs';
 import { PATH_FORMS, applySet, enumAt, parseSetArg } from './record-path.mjs';
@@ -48,7 +48,8 @@ export function defOfType(schema, type) {
  * by of the entry as given; with none, the entry is by the stage.
  */
 export function refuseStageAnswerToHeld(dir, { key, kind, by } = {}) {
-  if (!key || ['note', 'steer', 'settled'].includes(String(kind ?? 'answer'))) return;
+  // A kind that the store refuses is refused there, with the kinds it takes.
+  if (!key || !KINDS.includes(String(kind ?? 'answer')) || ['note', 'steer', 'settled'].includes(String(kind ?? 'answer'))) return;
   const as = by ?? 'stage';
   if (as !== 'stage') return;
   const held = frontmatterOfDoc(dir, INDEX_NAME)?.['open-questions'];

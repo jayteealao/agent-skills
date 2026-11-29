@@ -12,6 +12,10 @@ import { parse } from '../../lib/yaml.mjs';
 import { applySet, parseSetArg } from '../../lib/record-path.mjs';
 import { INDEX_NAME, frontmatterOfDoc, writeDoc } from '../../lib/records.mjs';
 import { readDriverOutcome, writeProgress } from '../../lib/progress.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The answers of the person in these tests run as the person.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const wf = path.join(pluginRoot, 'scripts', 'wf.mjs');

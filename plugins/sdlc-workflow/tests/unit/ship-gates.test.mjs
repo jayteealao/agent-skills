@@ -11,6 +11,10 @@ import { INDEX_NAME, frontmatterOfDoc, writeDoc } from '../../lib/records.mjs';
 import { addDecision } from '../../lib/decisions.mjs';
 import { isOpenDeferral, openDeferrals, shipOverrideKey, shipStops } from '../../lib/deferrals.mjs';
 import { setStatus, writeLedger } from '../../lib/findings.mjs';
+import { actAsPerson } from '../helpers/person.mjs';
+
+// The answers of the person in these tests run as the person.
+actAsPerson();
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const wf = path.join(pluginRoot, 'scripts', 'wf.mjs');
