@@ -865,6 +865,220 @@ export function lintClimbs(root = PLUGIN_ROOT) {
   return out;
 }
 
+// ---------------------------------------------------------------- driver pointers
+
+/** The driver scripts whose prompts point into the references. */
+export const driverFiles = (root = PLUGIN_ROOT) => walk(root, 'skills/wf/workflows', ['.js', '.mjs']).sort();
+
+/** The step numbers of a list such as `4b and 4c`, `6–9`, `1 to 4`, `2, 3 and 3b`, `0, item 11`. */
+export function stepList(s) {
+  const item = /^(\d+), items? (\d+)/.exec(s);
+  if (item) return [`${item[1]}.${item[2]}`];
+  const out = [];
+  for (const part of s.split(/,\s*|\s+and\s+|\//)) {
+    const range = /^(\d+)\s*(?:–|-|to)\s*(\d+)$/.exec(part.trim());
+    if (range) { for (let n = Number(range[1]); n <= Number(range[2]); n += 1) out.push(String(n)); continue; }
+    const one = /^(\d+(?:\.\d+)?[a-z]?)$/.exec(part.trim());
+    if (one) out.push(one[1]);
+  }
+  return out;
+}
+
+const STEPS = String.raw`Steps? (\d+(?:\.\d+)?[a-z]?(?:, items? \d+|(?:\s*(?:,|and|to|–|-|/)\s*\d+(?:\.\d+)?[a-z]?)*))`;
+const MD = String.raw`(?:\$\{referenceRoot\}\/)?([A-Za-z0-9_./-]+\.md)`;
+
+/**
+ * The pointers of a driver prompt into a reference: `<file>.md Step <n>` (also `<file>.md says
+ * (Step <n>)`), `Steps <list> of <file>.md`, and `<file>.md "# <heading>"`.
+ * @returns {{ index: number, file: string, steps?: string[], heading?: string }[]}
+ */
+export function driverPointers(text) {
+  const out = [];
+  for (const m of text.matchAll(new RegExp(String.raw`${MD}\)?(?: says \(| )${STEPS}`, 'g'))) out.push({ index: m.index, file: m[1], steps: stepList(m[2]) });
+  for (const m of text.matchAll(new RegExp(String.raw`${STEPS} of ${MD}`, 'g'))) out.push({ index: m.index, file: m[2], steps: stepList(m[1]) });
+  for (const m of text.matchAll(new RegExp(String.raw`${MD} "(#+ [^"\n]+)"`, 'g'))) out.push({ index: m.index, file: m[1], heading: m[2].replace(/^#+\s+/, '') });
+  return out;
+}
+
+/** Each pointer of a driver prompt names a reference file, and a step or heading that the file has. */
+export function lintDriverPointers(root = PLUGIN_ROOT) {
+  const out = [];
+  const refRoot = join(root, 'skills', 'wf', 'reference');
+  const refFiles = walk(root, 'skills/wf/reference', ['.md']);
+  for (const rel of driverFiles(root)) {
+    const text = readFileSync(join(root, rel), 'utf8');
+    for (const p of driverPointers(text)) {
+      const named = [join(refRoot, p.file), join(root, 'skills', 'wf', p.file)].find((c) => existsSync(c) && statSync(c).isFile());
+      const byName = refFiles.filter((f) => f.endsWith(`/${p.file}`));
+      const abs = named ?? (byName.length === 1 ? join(root, byName[0]) : null);
+      const at = { check: 'driver-pointers', file: rel, line: lineOf(text, p.index) };
+      if (!abs) { out.push({ ...at, message: `the prompt points into ${p.file}, which is not a reference file` }); continue; }
+      const target = readFileSync(abs, 'utf8');
+      for (const s of p.steps ?? []) if (!hasStep(target, s)) out.push({ ...at, message: `${p.file} has no Step ${s.replace(/^(\d+)\.(\d+)$/, '$1, item $2')}` });
+      if (p.heading && !namesAnchor(anchorNames(target), p.heading)) out.push({ ...at, message: `${p.file} has no heading "${p.heading}"` });
+    }
+  }
+  return out;
+}
+
+/** No reference and no driver prompt points into the internal docs: an agent in a user project cannot read them. */
+export function lintInternalPointers(root = PLUGIN_ROOT) {
+  const dir = join(root, 'docs', 'internal');
+  const names = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')) : [];
+  const out = [];
+  for (const rel of [...proseFiles(root).filter((f) => f.startsWith('skills/')), ...driverFiles(root)]) {
+    const text = readFileSync(join(root, rel), 'utf8');
+    for (const m of text.matchAll(/docs\/internal\/|\b[A-Z][A-Z0-9-]+\.md\b/g)) {
+      if (m[0] !== 'docs/internal/' && !names.includes(m[0])) continue;
+      out.push({ check: 'internal-pointers', file: rel, line: lineOf(text, m.index), message: `${m[0]} is an internal doc that an agent in a user project cannot read: say the rule in place` });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- numbering
+
+/**
+ * The numbered step headings of a text, in order: `{ line, n, sub, letter, end }` for `Step 4b`,
+ * `Step 2.3`, `Steps 1–10` or `Steps 7 to 7b`. A heading whose step starts with a letter (a
+ * scheme of its own) or that has a mode before it (`## Baseline Step 1`) is not in the sequence.
+ */
+export function stepHeadings(text) {
+  const out = [];
+  let inFence = false;
+  text.split(/\r?\n/).forEach((line, i) => {
+    if (/^\s*```/.test(line)) { inFence = !inFence; return; }
+    if (inFence) return;
+    const m = /^#{1,6}\s+Steps? (\d+)(?:\.(\d+))?([a-z]?)(?:\s*(?:–|-|to)\s*(\d+)[a-z]?)?(?![\w.])/.exec(line);
+    if (m) out.push({ line: i + 1, n: Number(m[1]), sub: m[2] == null ? null : Number(m[2]), letter: m[3], end: m[4] == null ? null : Number(m[4]) });
+  });
+  return out;
+}
+
+/** The step numbers that the prose of a text says live elsewhere: `Steps 1 to 10`, `Steps 1–10`. */
+function namedRanges(text) {
+  const covered = new Set();
+  for (const m of text.matchAll(/\bSteps (\d+)(?: to |\s*[–-]\s*)(\d+)\b/g)) for (let n = Number(m[1]); n <= Number(m[2]); n += 1) covered.add(n);
+  return covered;
+}
+
+/**
+ * The step headings of a reference run in order with no gap: each heading number is the one
+ * before it, or one more. A range heading (`Steps 1–10`) holds the headings of its items after
+ * it, in order. A gap that the prose names as a range (`Steps 1 to 10` live in another file) is
+ * no gap.
+ */
+export function numberingErrors(text) {
+  const errors = [];
+  const covered = namedRanges(text);
+  const key = (h) => h.n * 10000 + (h.sub ?? 0) * 100 + (h.letter ? h.letter.charCodeAt(0) - 96 : 0);
+  let prev = null;
+  let range = null;
+  for (const h of stepHeadings(text)) {
+    if (prev) {
+      const inRange = range && h.n >= range.from && h.n <= range.to && key(h) > range.last;
+      if (inRange) range.last = key(h);
+      else {
+        const top = Math.max(prev.n, prev.end ?? prev.n, range?.to ?? 0);
+        if (key(h) < key(prev) && !(range && h.n > range.to)) errors.push({ line: h.line, message: `Step ${h.n}${h.sub != null ? `.${h.sub}` : ''}${h.letter} comes after Step ${prev.n}${prev.sub != null ? `.${prev.sub}` : ''}${prev.letter}: number the steps in the order they run` });
+        else if (h.n > top + 1 && ![...Array(h.n - top - 1).keys()].every((k) => covered.has(top + 1 + k))) errors.push({ line: h.line, message: `Step ${h.n} follows Step ${top}: no step ${top + 1}` });
+        range = null;
+      }
+    }
+    if (h.end != null) range = { from: h.n, to: h.end, last: key(h) };
+    prev = h;
+  }
+  return errors;
+}
+
+export function lintNumbering(root = PLUGIN_ROOT) {
+  const out = [];
+  for (const rel of proseFiles(root).filter((f) => f.startsWith('skills/wf/'))) {
+    for (const e of numberingErrors(readFileSync(join(root, rel), 'utf8'))) out.push({ check: 'numbering', file: rel, ...e });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- blocked commands
+
+/** A command that a host blocks or lacks: `grep`, `find <path>`, `sleep <n>`, `tail -f`, a recursive `Get-ChildItem`. */
+const BLOCKED = /(?:^|[|;&(]\s*|\$\(\s*)(grep|egrep|sleep|tail -f|find(?=\s+[.~/"'<$-]))\b(?=\s+\S)|Get-ChildItem\b[^`|\n]*-Recurse/;
+const EXAMPLE_FENCE = /^#\s*example, do not run\b/;
+// A block of a file that the stage writes for CI (YAML), not a command that the agent runs.
+const FILE_FENCE = /^\s*```\s*(?:ya?ml|json|toml|dockerfile)\b/i;
+
+/** The command texts of a reference: its code spans and the lines of its code blocks, except a block whose first line is `# example, do not run`. */
+export function commandTexts(text) {
+  const out = [];
+  const lines = text.split(/\r?\n/);
+  let fence = null;
+  lines.forEach((line, i) => {
+    if (/^\s*```/.test(line)) { fence = fence ? null : { skip: FILE_FENCE.test(line) || EXAMPLE_FENCE.test((lines[i + 1] ?? '').trim()) }; return; }
+    if (fence) { if (!fence.skip) out.push({ line: i + 1, text: line.trim() }); return; }
+    for (const m of line.matchAll(/`([^`\n]+)`/g)) {
+      // A span that the prose forbids ("no `find`", "never `sleep 5`") is not a command to run.
+      if (/\b(?:no|not|never|nor)\s*$/i.test(line.slice(0, m.index))) continue;
+      out.push({ line: i + 1, text: m[1] });
+    }
+  });
+  return out;
+}
+
+/** The blocked command in a command text, or null. */
+export function blockedCommand(s) {
+  const m = BLOCKED.exec(s);
+  return m ? (m[1] ?? 'Get-ChildItem -Recurse') : null;
+}
+
+/**
+ * No reference and no driver prompt gives an agent a command that the hosts block or lack: search
+ * with the host search tool or `rg`, wait with `wf_wait` or a job. A driver prompt is checked in its
+ * code spans (`` \` ``-quoted in the script).
+ */
+export function lintBlockedCommands(root = PLUGIN_ROOT) {
+  const out = [];
+  const advice = 'search with the host search tool or rg, and wait with wf_wait or a job';
+  for (const rel of proseFiles(root).filter((f) => f.startsWith('skills/wf/') && !f.includes('/ship-plan-templates/'))) {
+    for (const c of commandTexts(readFileSync(join(root, rel), 'utf8'))) {
+      const cmd = blockedCommand(c.text);
+      if (cmd) out.push({ check: 'commands', file: rel, line: c.line, message: `\`${c.text.slice(0, 60)}\` runs ${cmd}: ${advice}` });
+    }
+  }
+  for (const rel of driverFiles(root)) {
+    const text = readFileSync(join(root, rel), 'utf8');
+    for (const m of text.matchAll(/\\`([^`\n]+?)\\`/g)) {
+      const cmd = blockedCommand(m[1]);
+      if (cmd) out.push({ check: 'commands', file: rel, line: lineOf(text, m.index), message: `\`${m[1].slice(0, 60)}\` runs ${cmd}: ${advice}` });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- messages
+
+/** The places in a line where a quoted message to the person says "Run `/wf …`" (it says "Type"). */
+export function runWfInMessage(line) {
+  const plain = line.replace(/`[^`\n]*`/g, (s) => s.replace(/["“”]/g, ' '));
+  const out = [];
+  for (const m of line.matchAll(/\b[Rr]un `\/wf/g)) {
+    const before = plain.slice(0, m.index);
+    const open = (before.match(/"/g) ?? []).length % 2 === 1 || (before.match(/“/g) ?? []).length > (before.match(/”/g) ?? []).length;
+    if (open) out.push(m.index);
+  }
+  return out;
+}
+
+/** A message that a reference gives the person names the next command as one to type ([_chat-return.md]). */
+export function lintRunWf(root = PLUGIN_ROOT) {
+  const out = [];
+  for (const rel of proseFiles(root).filter((f) => f.startsWith('skills/wf/'))) {
+    readFileSync(join(root, rel), 'utf8').split(/\r?\n/).forEach((line, i) => {
+      if (runWfInMessage(line).length) out.push({ check: 'messages', file: rel, line: i + 1, message: 'a message to the person says "Run `/wf …`": write "Type `/wf …`" (_chat-return.md)' });
+    });
+  }
+  return out;
+}
+
 export async function lintDrift(root = PLUGIN_ROOT) {
   const reg = loadRegistry(root);
   const findings = [
@@ -886,6 +1100,11 @@ export async function lintDrift(root = PLUGIN_ROOT) {
     ...lintHolds(root),
     ...lintCalls(root),
     ...lintClimbs(root),
+    ...lintDriverPointers(root),
+    ...lintInternalPointers(root),
+    ...lintNumbering(root),
+    ...lintBlockedCommands(root),
+    ...lintRunWf(root),
     ...(await lintCopies(root)),
     ...(await lintEnums(root)),
     ...lintLoad(root),

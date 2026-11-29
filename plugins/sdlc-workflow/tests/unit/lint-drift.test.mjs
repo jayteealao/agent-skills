@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-import { PUBLIC_SKIP, WFDIR_SKIP, checkForm, commentsOf, formsIn, hasStep, headingSlugs, lintCalls, lintCopies, lintDrift, lintEnums, lintClimbs, lintHolds, lintWfDir, lintWholeReads, planIdsIn, publicFiles, testTitlesOf } from '../../scripts/lint-drift.mjs';
+import { PUBLIC_SKIP, WFDIR_SKIP, blockedCommand, checkForm, commandTexts, commentsOf, driverPointers, formsIn, hasStep, headingSlugs, lintCalls, lintCopies, lintDriverPointers, lintDrift, lintEnums, lintClimbs, lintHolds, lintInternalPointers, lintWfDir, lintWholeReads, numberingErrors, planIdsIn, publicFiles, runWfInMessage, stepList, testTitlesOf } from '../../scripts/lint-drift.mjs';
 import { loadRegistry } from '../../lib/registry.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -182,4 +182,54 @@ test('enums: a schema enum that is not the list of lib/enums.mjs, and a spelled-
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('driver pointers: a step list reads as its step numbers', () => {
+  assert.deepEqual(stepList('4b and 4c'), ['4b', '4c']);
+  assert.deepEqual(stepList('6–8'), ['6', '7', '8']);
+  assert.deepEqual(stepList('0, item 11'), ['0.11']);
+  assert.deepEqual(driverPointers('see verify.md Step 7.6 and Steps 2 and 3 of plan.md').map((p) => [p.file, p.steps]), [['verify.md', ['7.6']], ['plan.md', ['2', '3']]]);
+});
+
+test('driver pointers: a pointer to a missing step or file is a finding, and a file is found by its name', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'lint-driver-'));
+  try {
+    mkdirSync(path.join(root, 'skills', 'wf', 'workflows'), { recursive: true });
+    mkdirSync(path.join(root, 'skills', 'wf', 'reference', 'intake'), { recursive: true });
+    writeFileSync(path.join(root, 'skills', 'wf', 'reference', 'intake', 'deps.md'), '# Step 1 — Read\n\n# Step 2 — Write\n');
+    writeFileSync(path.join(root, 'skills', 'wf', 'workflows', 'd.js'), 'const a = `deps.md Step 2`;\nconst b = `deps.md Step 5`;\nconst c = `gone.md Step 1`;\n');
+    assert.deepEqual(lintDriverPointers(root).map((f) => `${f.line} ${f.message}`), ['2 deps.md has no Step 5', '3 the prompt points into gone.md, which is not a reference file']);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('internal pointers: a reference that names an internal doc is a finding', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'lint-internal-'));
+  try {
+    mkdirSync(path.join(root, 'docs', 'internal'), { recursive: true });
+    mkdirSync(path.join(root, 'skills', 'wf', 'reference'), { recursive: true });
+    writeFileSync(path.join(root, 'docs', 'internal', 'SOME-CONTRACT.md'), '# x\n');
+    writeFileSync(path.join(root, 'skills', 'wf', 'reference', 'a.md'), 'Fine.\n\nSee SOME-CONTRACT.md.\n');
+    assert.deepEqual(lintInternalPointers(root).map((f) => `${f.file}:${f.line}`), ['skills/wf/reference/a.md:3']);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('numbering: a gap or a step out of order is a finding; a range heading and a range the prose names are not', () => {
+  assert.deepEqual(numberingErrors('# Step 0\n# Step 1\n# Step 1b\n# Step 2\n').map((e) => e.line), []);
+  assert.deepEqual(numberingErrors('# Step 1\n# Step 3\n').map((e) => e.line), [2]);
+  assert.deepEqual(numberingErrors('# Step 2\n# Step 1\n').map((e) => e.line), [2]);
+  assert.deepEqual(numberingErrors('# Steps 1–3\n## Step 1\n## Step 2\n## Step 3\n# Step 4\n'), []);
+  assert.deepEqual(numberingErrors('Steps 1-4 live in the core.\n# Step 0\n# Step 5\n'), []);
+});
+
+test('commands: a blocked command in a span or a block is found; an example block, a file block and a forbidden span are not', () => {
+  assert.equal(blockedCommand('grep -n foo src'), 'grep');
+  assert.equal(blockedCommand('git log | grep x'), 'grep');
+  assert.equal(blockedCommand('rg -n foo src'), null);
+  const text = 'Run `sleep 5` now. Use no `find . -name x`.\n```bash\n# example, do not run\ngrep a b\n```\n```yaml\nrun: sleep 10\n```\n```bash\ntail -f log\n```\n';
+  assert.deepEqual(commandTexts(text).map((c) => blockedCommand(c.text)).filter(Boolean), ['sleep', 'tail -f']);
+});
+
+test('messages: "Run `/wf" inside a quoted message is found, and outside one it is not', () => {
+  assert.deepEqual(runWfInMessage('Stop: "Run `/wf plan <slug>` first."'), [7]);
+  assert.deepEqual(runWfInMessage('Run `/wf plan <slug>` yourself.'), []);
 });
