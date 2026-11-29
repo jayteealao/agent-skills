@@ -23,6 +23,10 @@ Each rubric maps to `review/<name>.md` — **except** the two design dimensions 
 
 These run as ordinary dimensions inside the parallel fan-out — reachable ad-hoc via `/wf design audit|critique`. a11y/perf are measured once (in `verify`) and *interpreted* here; never re-measured.
 
+### Always include when a project rule has a check
+(`wf_query { "op": "rule list" }` (CLI: `wf.mjs rule list <root> --json`) shows at least one live rule with a `check`)
+- `project-rules` — every section, in every scope and workflow type, whatever the diff touches. It applies each check to the diff; each break is a HIGH finding with `rule: <key>`. With no rule that has a check, leave it out.
+
 ### Include based on what the feature does (reason from shape + slice, not just diff patterns)
 
 **The feature adds or changes animation, transition, or gesture motion** (`transition`, `animation`, `@keyframes`, `cubic-bezier`, `transform`, Motion/Framer Motion, `useSpring`, `whileTap`, `AnimatePresence`, drag/swipe handlers):

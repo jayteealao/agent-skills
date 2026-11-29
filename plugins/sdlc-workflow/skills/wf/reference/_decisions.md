@@ -65,12 +65,12 @@ A `steer` entry is a standing constraint or preference of the person, for exampl
 
 - **A steer has a reach.** Give `--slice` to a steer that binds one slice: it ends when that slice is complete, and no other slice reads it. A steer with no slice binds the whole workflow, and every stage of every slice reads it, so keep it short.
 - **A new steer names the one it replaces.** When the words of the person contradict a live steer, pass `--replaces <id>`: the old entry leaves every list. Two live steers that say opposite things leave the agent to choose.
-- **A rule of the whole project is not a steer.** Record it once with `rule add`. Each brief of each workflow prints the project rules, so the rule is not copied into every workflow. `rule candidates` lists the steers that say the same in 3 or more workflows, and `rule adopt` makes one of them a rule and ends the copies.
+- **A rule of the whole project is not a steer.** Record it once with `rule add`; every brief prints it. Propose its `--check-text` too: one sentence that a reviewer applies to a diff. The person confirms the rule and the check, and each review applies the check. `rule candidates` lists the steers that say the same in 3 or more workflows; `rule adopt` makes one a rule and ends the copies.
 - **A steer that no longer holds is ended**, with `decide end` and the reason. The person decides this, never a stage.
 - In an autonomous run (`/wf yolo`), a `steer` veto outranks every policy default.
 - A `steer` entry can answer one NAMED intent-bearing question (per [_decision-classes.md](_decision-classes.md)) in advance. It cannot give an autonomous run standing leave to settle intent-bearing decisions in general.
 - `status <slug> deep` reads the `steer` entries as signal. An artifact that contradicts a live `steer` entry is a drift finding.
-- A `steer` entry that recurs across workflows can become a project rule (`rule candidates`, `rule adopt`) or a solutions-corpus learning at retro.
+- A recurring `steer` can also become a solutions-corpus learning at retro.
 - A stage acts on each `note` of its slice, and ends the note with `decide end` when it is handled.
 - An entry that was ended has `superseded-by: ended`, with `ended-at` and `ended-why`. It names no other entry.
 

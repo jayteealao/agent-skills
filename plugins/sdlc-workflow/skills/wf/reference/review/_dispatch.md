@@ -46,6 +46,7 @@ Write no file. Return only this JSON object:
                          "evidence": "<file:line or —>" } ] }
 A clean dimension returns "findings": []. Only the intent-fidelity rubric fills "decisionFidelity",
 one entry per carried key of its Decision Fidelity table; every other dimension leaves it out.
+Only the project-rules rubric gives a finding "rule": "<the key of the broken rule>".
 ```
 
 ## Step 3b — the refuter prompt

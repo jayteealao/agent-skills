@@ -1696,12 +1696,13 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
     ["docs", "Documentation completeness and fit, user-facing copy", "ux-copy"],
     ["observability", "Wide events, metrics, tracing, error reporting, secrets or PII in logs", "logging"],
     ["infra", "Infrastructure, CI/CD, release safety, developer tooling", "ci, release, dx"],
-    ["intent-fidelity", "Whether the diff builds the product the intake asked for, or a simpler imitation", "—"]
+    ["intent-fidelity", "Whether the diff builds the product the intake asked for, or a simpler imitation", "—"],
+    ["project-rules", "Whether the diff meets the check of each project rule; runs whenever a rule has a check", "—"]
   ];
   var SWEEPS = [
     ["pre-merge", "correctness, security, architecture"], ["quick", "correctness, architecture, docs"],
     ["ux", "accessibility, interface-craft, docs, performance"], ["architecture", "architecture, performance, api-contracts"],
-    ["infra", "infra, observability, api-contracts"], ["security", "security, all four sections"], ["all", "every rubric: 11 reviewers"]
+    ["infra", "infra, observability, api-contracts"], ["security", "security, all four sections"], ["all", "every rubric: 12 reviewers"]
   ];
   var SCOPES = [["pr", "a PR URL or number"], ["worktree", "uncommitted changes"], ["diff", "a commit range"], ["file", "one file path"], ["repo", "the whole repository (the default)"]];
 
@@ -1802,7 +1803,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
       ["SDLC_COST_SLUG · SDLC_COST_KEY", "set by consult", "The workflow and stage whose cost.jsonl gets the outside models' usage from a /consult run."]
     ] },
     { id: "cfg-workflow", title: "Per workflow", em: "files and markers", rows: [
-      ["decisions.yaml", "absent", "Your answers and standing instructions for one workflow (\"no new runtime deps\"). Only wf.mjs decide writes it. Every stage and sub-agent reads the live entries. Chat outranks a steer entry, and a steer entry never overrides a mandatory gate. Say \"add to steering: …\" to have one recorded. For a rule of every workflow of the project, say \"make it a project rule\": wf.mjs rule add writes it to .ai/sdlc-config.json, and each brief prints it."],
+      ["decisions.yaml", "absent", "Your answers and standing instructions for one workflow (\"no new runtime deps\"). Only wf.mjs decide writes it. Every stage and sub-agent reads the live entries. Chat outranks a steer entry, and a steer entry never overrides a mandatory gate. Say \"add to steering: …\" to have one recorded. For a rule of every workflow of the project, say \"make it a project rule\": wf.mjs rule add writes it to .ai/sdlc-config.json, and each brief prints it. A rule can carry a check (--check-text), one sentence that a reviewer applies to a diff: each brief prints the check under the rule, and each review applies it, with each break a HIGH finding that the review fixes."],
       ["intake <slug> amend", "none", "Changes branch strategy, branch, base branch, review scope, title and tags. Nothing else."],
       ["sdlc-debt: <note>", "none", "A code comment that records accepted debt. The suppression check looks for it; simplify and ideate collect it."],
       ["intake.yaml#optimize-spec", "see Loops", "The metric, guard, budget and branch rounds of one optimize slug."],
