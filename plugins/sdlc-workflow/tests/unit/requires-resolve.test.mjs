@@ -189,3 +189,20 @@ test('the slug-wide rows of review apply by the review scope rule, not only by t
     assert.equal(wide(run(g, 'review')), false, 'the key wins');
   } finally { g.done(); }
 });
+
+test('slug mode: a record of the writes rows that another stage left open is no resume, and its on-resume row does not apply', () => {
+  const f = fixture({ 'workflow-type': 'rca', 'current-stage': 'intake' });
+  try {
+    f.put('01-rca.md', { type: 'rca', status: 'complete' });
+    f.put('02-shape.md', { type: 'shape', status: 'ready' });
+    const plain = run(f, 'intake:fix');
+    assert.equal(plain.resume.applies, true, 'without slug mode the open shape is a resume of the fix');
+    assert.ok(plain.missing.some((m) => m.input === '01-fix.md' && m.stop));
+    const slug = run(f, 'intake:fix', { modes: ['slug'] });
+    assert.equal(slug.resume.applies, false);
+    assert.deepEqual(slug.missing.filter((m) => m.stop), []);
+    const resumed = run(f, 'intake:fix', { modes: ['slug'], resume: true });
+    assert.ok(resumed.skipped.some((s) => s.input === '01-fix.md' && /compressed slice/.test(s.reason)));
+    assert.ok(!resumed.missing.some((m) => m.input === '01-fix.md'));
+  } finally { f.done(); }
+});

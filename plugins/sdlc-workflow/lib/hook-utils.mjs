@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 import { resolveProjectRoot } from './project-root.mjs';
-import { parseWorkflowPath } from './records-root.mjs';
+import { linkedProject, ownsRecords, parseWorkflowPath } from './records-root.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -13,9 +13,22 @@ const execFileAsync = promisify(execFile);
 // repo subfolder. Resolving it through resolveProjectRoot keeps every consumer
 // (config loading, hookLogPath under .ai/_view, bootstrap spawn cwd) anchored
 // at the real project root instead of minting stray `.ai/` dirs at the cwd.
-export function projectRootFromInput(input = {}) {
-  return resolveProjectRoot(input.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+export function projectRootFromInput(input = {}, { env = process.env } = {}) {
+  const host = env.CLAUDE_PROJECT_DIR;
+  const root = resolveProjectRoot(input.cwd ?? host ?? process.cwd());
+  // A cwd inside a nested checkout (a library cloned into .scratch/ to read it) resolves to that
+  // checkout, which has no records. The project of the host is the project when the cwd is in it.
+  if (!input.cwd || !host || hasRecords(root) || !isInside(input.cwd, host)) return root;
+  const own = resolveProjectRoot(host);
+  return hasRecords(own) ? own : root;
 }
+
+const hasRecords = (dir) => ownsRecords(dir) || Boolean(linkedProject(dir));
+const slashed = (p) => {
+  const r = resolve(p).replace(/\\/g, '/').replace(/\/+$/, '');
+  return process.platform === 'win32' ? r.toLowerCase() : r;
+};
+const isInside = (child, parent) => { const c = slashed(child); const p = slashed(parent); return c === p || c.startsWith(`${p}/`); };
 
 // A host parses hook stdout as ONE JSON object. Between beginSystemMessages()
 // and flushSystemMessages() every message is collected and written as a single

@@ -18,7 +18,8 @@ function project() {
   const root = mkdtempSync(join(tmpdir(), 'mcp-jobs-'));
   mkdirSync(join(root, '.ai', 'workflows', 'demo'), { recursive: true });
   execFileSync('git', ['init', '-q', root]);
-  return { root, done: () => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) };
+  // A temp folder that Windows still holds (a scanner, the indexer) after the retries is left behind: it is no failure of the test.
+  return { root, done: () => { try { rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (e) { if (e.code !== 'EPERM' && e.code !== 'EBUSY') throw e; } } };
 }
 
 /** Start a job from a separate node process, which exits as soon as the job has started. */

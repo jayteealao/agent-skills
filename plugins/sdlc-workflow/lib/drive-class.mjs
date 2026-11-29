@@ -136,7 +136,9 @@ export function driveClass(dir, index = null) {
     const next = rcaNext(dir, idx);
     const lowHigh = str(rca?.['root-cause-confidence']) === 'low' && str(rca?.['blast-radius']) === 'high';
     if (/human-triage/.test(next) || lowHigh) {
-      return block('RCA recommends human triage (low confidence + high blast radius)', 'read the record 01-rca.md of <slug> and choose the build route by hand, then /wf yolo <slug>', extra);
+      // The reason names what the record says, not a fixed pair of values.
+      const why = lowHigh ? 'low root-cause confidence and high blast radius' : `the recommended next step is ${next}`;
+      return block(`RCA recommends human triage (${why})`,'read the record 01-rca.md of <slug> and choose the build route by hand, then /wf yolo <slug>', extra);
     }
     if (!rca) return block('the RCA record 01-rca.md is missing', '/wf intake rca <slug>', extra);
     if (!frontmatterOfDoc(dir, '02-shape.md')) return block('the RCA has no synthesized 02-shape.md', '/wf intake rca <slug>', extra);

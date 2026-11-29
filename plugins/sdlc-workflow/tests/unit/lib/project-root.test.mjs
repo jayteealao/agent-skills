@@ -102,3 +102,25 @@ test('projectRootFromInput: hook input cwd in a subfolder resolves to the repo r
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test('projectRootFromInput: a cwd in a checkout cloned inside the project resolves to the project of the host', () => {
+  const repo = tempDir();
+  try {
+    gitInit(repo);
+    mkdirSync(join(repo, '.ai', 'workflows'), { recursive: true });
+    // A library cloned to read its source: its own git repo, with no records.
+    const clone = join(repo, '.scratch', 'sources', 'lib', 'support');
+    mkdirSync(join(clone, 'pkg'), { recursive: true });
+    gitInit(clone);
+    const cwd = join(clone, 'pkg');
+    equal(projectRootFromInput({ cwd }, { env: {} }), canon(clone), 'with no host folder the nearest checkout stays');
+    equal(projectRootFromInput({ cwd }, { env: { CLAUDE_PROJECT_DIR: repo } }), canon(repo));
+    // A host folder that the cwd is not in, or a nearest root with records, changes nothing.
+    const other = tempDir();
+    try { equal(projectRootFromInput({ cwd }, { env: { CLAUDE_PROJECT_DIR: other } }), canon(clone)); } finally { rmSync(other, { recursive: true, force: true }); }
+    mkdirSync(join(clone, '.ai', 'workflows'), { recursive: true });
+    equal(projectRootFromInput({ cwd }, { env: { CLAUDE_PROJECT_DIR: repo } }), canon(clone));
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});

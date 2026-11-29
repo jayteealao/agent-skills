@@ -177,7 +177,12 @@ export function resolveRequires({ projectRoot, referenceDir, slug, stage, modes 
     for (const m of Array.isArray(fm?.modes) ? fm.modes : []) if (!applied.has(String(m))) applied.set(String(m), 'frontmatter');
   }
   for (const m of diskModes(dir, { index, slice: sliceName, writes: written.map((x) => x.n).filter((n) => RECORD_NAME.test(n)) })) if (!applied.has(m)) applied.set(m, 'disk');
-  const open = written.find(({ n }) => {
+  // In slug mode the stage writes one compressed slice, not the records of its writes rows: a
+  // record of those rows that another stage left open is no resume of this one, and the
+  // on-resume row of such a record does not apply (_compressed-slice.md).
+  const slugMode = applied.has('slug');
+  const writesInputs = new Set(writes);
+  const open = slugMode ? null : written.find(({ n }) => {
     const st = RECORD_NAME.test(n) ? readDoc(dir, n)?.frontmatter?.status : null;
     return st != null && !['complete', 'completed', 'closed', 'done'].includes(String(st));
   });
@@ -200,6 +205,7 @@ export function resolveRequires({ projectRoot, referenceDir, slug, stage, modes 
       continue;
     }
     if (!applies(row.when)) { skipped.push({ input: row.input, when: row.when }); continue; }
+    if (slugMode && row.when === 'on-resume' && writesInputs.has(fill(row.input).input)) { skipped.push({ input: row.input, when: row.when, reason: 'slug mode writes a compressed slice, not this record' }); continue; }
     // A required input is mandatory to exist: an `always` row, and an `on-resume` row of a resumed run.
     const required = row.when === 'always' || row.when === 'on-resume';
     const filled = fill(row.input);

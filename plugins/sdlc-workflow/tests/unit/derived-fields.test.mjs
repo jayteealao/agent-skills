@@ -132,3 +132,19 @@ test('record migrate corrects what a writer kept by hand, and a second pass chan
     assert.deepEqual(syncRosterCopies(f.dir), []);
   } finally { f.done(); }
 });
+
+test('a slices+= on a workflow with no roster starts the roster with that slice; any other write still needs the record', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'sdlc-derived-'));
+  try {
+    const dir = path.join(root, '.ai', 'workflows', 'demo');
+    mkdirSync(dir, { recursive: true });
+    writeDoc(dir, INDEX_NAME, { frontmatter: { schema: 'sdlc/v1', type: 'index', slug: 'demo', status: 'active', 'workflow-type': 'rca', 'current-stage': 'intake' } });
+    assert.throws(() => setRecordPaths(dir, '03-slice.md', ['status=complete'], { slug: 'demo' }));
+    assert.equal(frontmatterOfDoc(dir, '03-slice.md'), null);
+    setRecordPaths(dir, '03-slice.md', ['slices+={slug: fix-null, status: defined, slice-type: fix, compressed: true}'], { slug: 'demo' });
+    const fm = frontmatterOfDoc(dir, '03-slice.md');
+    assert.deepEqual(fm.slices, [{ slug: 'fix-null', status: 'defined', 'slice-type': 'fix', compressed: true }]);
+    assert.equal(fm['total-slices'], 1);
+    for (const k of ['stage-number', 'created-at', 'updated-at', 'tags', 'refs', 'next-command', 'next-invocation']) assert.ok(k in fm, `the roster has ${k}`);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

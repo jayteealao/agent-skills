@@ -67,8 +67,37 @@ test('step check: a check whose shell did not find a command is not met, though 
     const r = check(f, '--name', 'guard', '--run', 'if no-such-tool-xyz src; then exit 1; fi');
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /^guard: not-met at [0-9a-f]{8} \(run by wf, exit 0\)\nnot met: the shell \(.+\) did not find a command: .*no-such-tool-xyz.*not found/);
+    // The stored row keeps the shell and the missing command.
+    const row = JSON.parse(check(f, '--name', 'guard', '--run', 'if no-such-tool-xyz src; then exit 1; fi', '--json').stdout);
+    assert.ok(row.proof.shell);
+    assert.match(row.proof.notFound, /no-such-tool-xyz/);
     // POSIX forms run on every platform: a pipe, && and a quoted word.
     assert.match(check(f, '--name', 'posix', '--run', `echo "a b" | tr a-z A-Z | grep -q "A B" && exit 0`).stdout, /^posix: met at/);
+  } finally { f.done(); }
+});
+
+test('step check: a change outside the planned files is named in the proof; a change to a planned file refuses', () => {
+  const f = fixture();
+  try {
+    const ok = `"${process.execPath}" -e "process.exit(0)"`;
+    mkdirSync(path.join(f.root, '.idea'), { recursive: true });
+    f.commit('.idea/workspace.xml', '<a/>\n', 'ide');
+    writeFileSync(path.join(f.root, '.idea', 'workspace.xml'), '<b/>\n');
+    // A plan with no files cannot tell the work of the slice from other changes.
+    let r = check(f, '--name', 'tests', '--run', ok);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /code of the slice that is not committed \(\.idea\/workspace\.xml\)/);
+    writeFileSync(path.join(f.dir, '04-plan-api.md'), `---\nschema: sdlc/v1\ntype: plan\nslug: demo\nslice-slug: api\nfiles:\n  - src/a.js\n---\n${PLAN}`);
+    r = check(f, '--name', 'tests', '--run', ok, '--json');
+    assert.equal(r.status, 0, r.stderr);
+    const row = JSON.parse(r.stdout);
+    assert.equal(row.result, 'met');
+    assert.deepEqual(row.proof.dirty.map((d) => d.path), ['.idea/workspace.xml']);
+    assert.ok(row.proof.dirty[0].hash);
+    writeFileSync(path.join(f.root, 'src', 'a.js'), 'export const a = 3;\n');
+    r = check(f, '--name', 'tests', '--run', ok);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /code of the slice that is not committed \(src\/a\.js\)/);
   } finally { f.done(); }
 });
 
@@ -153,7 +182,7 @@ test('step check --run refuses code that is not committed', () => {
     writeFileSync(path.join(f.root, 'src', 'a.js'), 'export const a = 9;\n');
     const r = check(f, '--name', 'tests', '--run', `"${process.execPath}" -e "process.exit(0)"`);
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /the checkout has code that is not committed \(src\/a\.js\)/);
+    assert.match(r.stderr, /the checkout has code of the slice that is not committed \(src\/a\.js\)/);
   } finally { f.done(); }
 });
 

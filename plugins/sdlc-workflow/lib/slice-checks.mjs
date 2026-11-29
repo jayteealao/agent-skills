@@ -153,7 +153,7 @@ export function addCheck(dir, c, { now = nowIso(), resolve = () => null, isAnces
   const row = {
     at: now, slice: c.slice, name, result: c.result, required: c.required !== false,
     ...(sha ? { sha } : {}), ...(c.note ? { note: String(c.note) } : {}), ...(carried ? { carried } : {}),
-    ...(c.proof ? { proof: { by: c.proof.by, ...(c.proof.id ? { id: c.proof.id } : {}), exit: c.proof.exit, ...(c.proof.log ? { log: c.proof.log } : {}), ...(c.proof.command ? { command: c.proof.command } : {}) } } : {}),
+    ...(c.proof ? { proof: { by: c.proof.by, ...(c.proof.id ? { id: c.proof.id } : {}), exit: c.proof.exit, ...(c.proof.log ? { log: c.proof.log } : {}), ...(c.proof.command ? { command: c.proof.command } : {}), ...(c.proof.shell ? { shell: c.proof.shell } : {}), ...(c.proof.notFound ? { notFound: c.proof.notFound } : {}), ...(Array.isArray(c.proof.dirty) && c.proof.dirty.length ? { dirty: c.proof.dirty } : {}) } } : {}),
   };
   appendRecord(join(dir, CHECKS_FILE), `${JSON.stringify(row)}\n`);
   return row;

@@ -45,7 +45,7 @@ depends-on: []
 tags: []
 refs:
   index: 00-index.md
-  slice-index: 03-slice.md  # OMIT this key if 03-slice.md does not exist
+  slice-index: 03-slice.md
 ---
 ```
 
@@ -61,15 +61,15 @@ node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index "workflow-fil
 
 Change no other field of the index: not `current-stage`, `stage-number`, `selected-slice`, `status`, `branch` or `progress`. The compressed slice is additive. It does not advance the main lifecycle.
 
-## Slice-index update (conditional)
+## Slice-index update
 
-When `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "fields": "slices", "name": "03-slice.md" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> 03-slice.md --fields slices`) exits 0, run one command:
+Add the slice to the roster, with one command:
 
 ```
 node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> 03-slice "slices+={slug: <slice-slug>, status: defined, slice-type: <op>, compressed: true}"
 ```
 
-The write works out `total-slices` from the roster. Do not change `best-first-slice`: a compressed slice is not part of the planned order. When `03-slice.md` does not exist (the workflow has not reached slicing yet), skip this step. The entry in `compressed-slices` of the index is then the single source of truth.
+The roster is where dispatch, status and the steps find a slice. When `03-slice.md` does not exist (the workflow has not reached slicing, as an rca), the command starts it with this one slice. The write works out `total-slices` from the roster. Do not change `best-first-slice`: a compressed slice is not part of the planned order.
 
 ## Branch behavior and suppressed companions
 

@@ -11,7 +11,7 @@ import { limitsOf } from './limits.mjs';
 import { PATH_FORMS, applySet, enumAt, parseSetArg } from './record-path.mjs';
 import { putChecked } from './record-put.mjs';
 import { assertNoProtectedChange } from './protected-fields.mjs';
-import { INDEX_NAME, docText, frontmatterOfDoc, listDocs, markSuperseded, readDoc, replaceOnce, replaceSection, updateFields } from './records.mjs';
+import { INDEX_NAME, docText, frontmatterOfDoc, listDocs, markSuperseded, readDoc, replaceOnce, replaceSection, updateFields, writeDoc } from './records.mjs';
 import { agentFix, refuse } from './fix.mjs';
 import { rosterOf } from './roster-edit.mjs';
 import { rosterLimitProblems, rosterMoveProblems, syncRosterCopies } from './roster.mjs';
@@ -167,6 +167,15 @@ export function setRecordPaths(dir, name, args, { slug = basename(dir), root = n
     ? parseSetArg(a)
     : a));
   const isRoster = basename(name) === '03-slice.md';
+  // A compressed slice on a workflow that was never sliced (an rca, a fix in slug mode) starts the
+  // roster: with no 03-slice.md, dispatch, status and the steps know no slice.
+  if (isRoster && !frontmatterOfDoc(dir, '03-slice.md') && changes.length && changes.every((c) => c.op === '+=' && c.path.length === 1 && c.path[0].key === 'slices')) {
+    const at = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    writeDoc(dir, '03-slice.md', {
+      frontmatter: { schema: 'sdlc/v1', type: 'slice-index', slug, status: 'complete', 'stage-number': 3, 'created-at': at, 'updated-at': at, tags: [], refs: { index: INDEX_NAME }, 'next-command': '', 'next-invocation': '', slices: [] },
+      body: ['# Slices', '', 'The roster of the slices that were added to this workflow on their own, before or without a slice stage.', ''].join('\n'),
+    });
+  }
   // The read, the path changes and the write are one step under the lock: a path into a list
   // (`slices[api].status`) changes the list that is on disk now, not a copy read before.
   const written = updateFields(dir, name, (fm) => {

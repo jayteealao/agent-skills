@@ -821,7 +821,7 @@ import { modernizeWorkflow } from '../lib/modernize.mjs';
 import { runDesign } from '../lib/design-cli.mjs';
 import { baseCheck, defaultRun, finishShip, mergeCommand, readyGaps, shipFacts } from '../lib/last-mile.mjs';
 import { addScratchWorktree, removeScratchWorktrees, leftoverBranches } from '../lib/scratch-worktree.mjs';
-import { orderReport, orderText, pairOf } from '../lib/slice-files.mjs';
+import { orderReport, orderText, pairOf, samePlace, sliceFiles } from '../lib/slice-files.mjs';
 import { addDecision, answeredBy, applyTidy, decisionBrief, decisionLine, decisionShort, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
 import { rosterOf } from '../lib/roster-edit.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
@@ -1523,6 +1523,7 @@ export function runStep(pos, opt) {
     };
     let proof = null;
     let notFound = null;
+    let dirtyNamed = [];
     let sha = opt.sha;
     let result = opt.result;
     if (opt.job) {
@@ -1535,8 +1536,15 @@ export function runStep(pos, opt) {
     } else if (opt.run) {
       // A check that wf runs here is recorded at HEAD: code that is not committed is in no commit of the slice.
       const diff = spawnSync('git', ['-C', checkout, 'diff', '--name-only', 'HEAD', '--', '.', ':!.ai'], { encoding: 'utf8', windowsHide: true });
-      const dirty = diff.status === 0 ? diff.stdout.split(/\r?\n/).filter(Boolean).filter((f) => !isProse(f)) : [];
-      if (dirty.length) throw refuse(`step check: the checkout has code that is not committed (${dirty.slice(0, 3).join(', ')}${dirty.length > 3 ? `, and ${dirty.length - 3} more` : ''}), and a check is recorded at HEAD`, agentFix('Commit the work of the slice, then run step check --run again.'));
+      const changed = diff.status === 0 ? diff.stdout.split(/\r?\n/).filter(Boolean).filter((f) => !isProse(f)) : [];
+      // A change to a planned file of the slice is work of the slice that no commit holds: it
+      // refuses. A change outside the plan (an IDE folder, the local settings of another session)
+      // is named in the proof with its hash, as a receipt names it. A slice with no planned files
+      // cannot tell the two apart, so every change refuses.
+      const planned = sliceFiles(dir, slice).files;
+      const blocking = planned.length ? changed.filter((f) => planned.some((p) => samePlace(p, f))) : changed;
+      if (blocking.length) throw refuse(`step check: the checkout has code of the slice that is not committed (${blocking.slice(0, 3).join(', ')}${blocking.length > 3 ? `, and ${blocking.length - 3} more` : ''}), and a check is recorded at HEAD`, agentFix(planned.length ? 'Commit the work of the slice, then run step check --run again.' : 'Commit the work of the slice, then run step check --run again. The plan names no files of the slice, so every change that is not committed counts as its work.'));
+      if (changed.length) dirtyNamed = treeChanges(checkout).filter((d) => changed.includes(d.path));
       const before = gitRevParse(checkout, 'HEAD');
       const logDir = join(runRoot(projectRoot), SUITE_LOG_DIR);
       mkdirSync(logDir, { recursive: true });
@@ -1548,7 +1556,7 @@ export function runStep(pos, opt) {
       if (r.error?.code === 'ETIMEDOUT' || r.status == null) throw refuse('step check: the command did not end in 8 minutes', agentFix('A longer check is a job: start it with talk job, wait with talk wait --job, then run step check again with --job <its id>.'));
       // A command that the shell did not find proves nothing: `if rg ...; then fail; fi` exits 0 with no rg.
       notFound = notFoundLine(r.status, `${r.stdout ?? ''}${r.stderr ?? ''}`);
-      proof = { by: 'run', exit: r.status, log, command: String(opt.run), shell: sh.name, ...(notFound ? { notFound } : {}) };
+      proof = { by: 'run', exit: r.status, log, command: String(opt.run), shell: sh.name, ...(notFound ? { notFound } : {}), ...(dirtyNamed.length ? { dirty: dirtyNamed } : {}) };
       sha = before;
       result = r.status === 0 && !notFound ? 'met' : 'not-met';
     }
@@ -1559,7 +1567,8 @@ export function runStep(pos, opt) {
     // A red after the last fix round that the limit allows: the row stays, and the implement routes back.
     if (row.result === 'not-met') refuseFourthRound('check');
     const missing = notFound ? [`not met: the shell (${proof.shell ?? 'unknown'}) did not find a command: ${notFound}. Put the tool on the PATH, or write the check without it, then run step check again.`] : [];
-    out(opt.json ? row : [checkLine(row), ...missing, ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : [])].join('\n'));
+    const named = dirtyNamed.length ? [`recorded ${dirtyNamed.length} change(s) outside the planned files of the slice that are in no commit: ${dirtyNamed.map((d) => d.path).join(', ')}`] : [];
+    out(opt.json ? row : [checkLine(row), ...missing, ...named, ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : [])].join('\n'));
     return 0;
   }
   const step = n == null ? null : Number(n);
