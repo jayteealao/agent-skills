@@ -55,7 +55,7 @@ You orchestrate a refactoring. The one goal is the same external behavior before
 3. **Provenance check.** Apply `_intake-provenance.md`. The common source is a `/wf intake simplify` finding routed here. Its entry (id, files, rationale, severity) travels in the invocation text, and seeds `## Target` and `## Why` directly. An explicit `from <source-slug>` token (an investigate option, an escalated change mode) uses its row of the Consume table. With no match, go on.
 4. **Stack fingerprint.** Apply the stack policy in `_change-mode-tail.md`: detect cheaply. The one-line confirmation rides the question round of Step 1, and sets `stack.user-confirmed: true`. Then set `ux-impact` per `_change-mode-tail.md` → UX impact and the design stage.
 5. **Branch check.** A refactor should use a dedicated branch. Ask per the gate-question ladder ([_gate-question.md](../_gate-question.md)), with the options `Create dedicated branch (recommended)` / `Use current branch`. For a dedicated branch:
-   1. Run the base check first: `wf_query { "op": "base check", "base": "<current" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" base check "<root>" --base <current branch>`) ([_workflow-rules.md](../_workflow-rules.md)).
+   1. Run the base check first: `wf_query { "op": "base check", "base": "<current branch>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" base check "<root>" --base <current branch>`) ([_workflow-rules.md](../_workflow-rules.md)).
    2. Run `git checkout -b refactor/<slug>` from the current branch.
 
    Record the choice, so that `branch-strategy` and `branch` of the index reflect it: `branch` is empty when the person kept the current branch.

@@ -22,6 +22,12 @@ const blockOf = (name) => {
 /** The renderer of the block, run with a host and a table. */
 const rendererOf = (host, ops) => new Function('HOST', 'WF_OPS_IN', `${blockOf('yolo.js').replace('const WF_OPS = null', 'const WF_OPS = WF_OPS_IN')}\nreturn { wf, wfCall }`)(host, ops);
 
+test('a placeholder of several words is one word of the call, in the library and in the drivers', () => {
+  const line = 'node "/p/skills/wf/scripts/wf.mjs" talk job "/repo" demo --as <your name> --name <short-name> -- "npm test"';
+  assert.equal(parseCliLine(line).fields.as, '<your name>');
+  assert.match(rendererOf('claude', opsTable()).wfCall(line), /"as": "<your name>"/);
+});
+
 test('the two drivers hold the same renderer', () => {
   assert.equal(blockOf('optimize.js'), blockOf('yolo.js'));
 });

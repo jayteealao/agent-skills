@@ -56,7 +56,7 @@ function wfCall(cli) {
   if (HOST !== 'claude' || !WF_OPS) return null
   const m = /^node\s+"[^"]*[\\/](wf|campaign|orchestrate|optimize|goal|prototype|ideate-sources|design-boards)\.mjs"\s+([\s\S]*)$/.exec(String(cli).trim())
   if (!m) return null
-  const argv = [...m[2].matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)].map((x) => (x[1] !== undefined ? x[1] : x[2]))
+  const argv = [...m[2].matchAll(/"((?:[^"\\]|\\.)*)"|(<[^<>\n]*>\S*|\S+)/g)].map((x) => (x[1] !== undefined ? x[1] : x[2]))
   const words = m[1] === 'wf' ? argv : [m[1], ...argv]
   let name = null
   for (let n = Math.min(4, words.length); n >= 1 && !name; n -= 1) if (WF_OPS[words.slice(0, n).join(' ')]) name = words.slice(0, n).join(' ')

@@ -29,6 +29,10 @@
 //             copies from lib/ has the same body or value as the lib export
 //   load      the words that each /wf call loads stay within scripts/load-budget.json
 //             (scripts/lint-load.mjs measures them)
+//   holds     every `decide hold` command that a card, a driver or a script writes names the class
+//             of its question: `--class intent` (always asked) or `--class default:<key>`
+//   calls     no tool call of a card or a driver has a placeholder that a word split cut
+//             (`"as": "<your"`): the placeholder is one word of the call
 //
 //   node scripts/lint-drift.mjs [--json]     exit 1 when it finds any drift
 import { isMainModule } from '../lib/proc.mjs';
@@ -806,6 +810,43 @@ function lintLoad(root) {
   return budgetErrors(measureAll(), readBudget()).map((message) => ({ check: 'load', file: 'scripts/load-budget.json', line: 1, message }));
 }
 
+// ---------------------------------------------------------------- holds and calls
+
+/** The files whose command lines and tool calls an agent copies: the cards, the drivers, the scripts that print commands. */
+function commandFiles(root) {
+  return [...walk(root, 'skills', ['.md', '.js']), ...['scripts/orchestrate.mjs'].filter((rel) => existsSync(join(root, rel)))];
+}
+
+/**
+ * A held question names its class, so a standing answer settles only a default question and a
+ * question of intent is always asked: each `decide hold` command with a --question carries --class.
+ */
+export function lintHolds(root = PLUGIN_ROOT) {
+  const out = [];
+  for (const rel of commandFiles(root)) {
+    const text = readFileSync(join(root, rel), 'utf8');
+    for (const m of text.matchAll(/decide hold\b[^`\n]*?--question[^`\n]*/g)) {
+      if (!/--class\b/.test(m[0])) out.push({ check: 'holds', file: rel, line: lineOf(text, m.index), message: 'a decide hold command names no class of its question: add --class intent, or --class default:<key> of a standing key' });
+    }
+  }
+  return out;
+}
+
+/**
+ * A placeholder of a tool call is one word: a value that opens `<` and ends before its `>` was cut
+ * by a word split (`"as": "<your"`), and the call it shows cannot be sent.
+ */
+export function lintCalls(root = PLUGIN_ROOT) {
+  const out = [];
+  for (const rel of commandFiles(root)) {
+    const text = readFileSync(join(root, rel), 'utf8');
+    for (const m of text.matchAll(/"[a-z][a-z0-9-]*": "<[^">]*"/g)) {
+      out.push({ check: 'calls', file: rel, line: lineOf(text, m.index), message: `the call has a cut placeholder ${m[0]}: write the whole placeholder as one word` });
+    }
+  }
+  return out;
+}
+
 export async function lintDrift(root = PLUGIN_ROOT) {
   const reg = loadRegistry(root);
   const findings = [
@@ -824,6 +865,8 @@ export async function lintDrift(root = PLUGIN_ROOT) {
     ...lintPublic(root),
     ...lintWfDir(root),
     ...lintWholeReads(root),
+    ...lintHolds(root),
+    ...lintCalls(root),
     ...(await lintCopies(root)),
     ...(await lintEnums(root)),
     ...lintLoad(root),

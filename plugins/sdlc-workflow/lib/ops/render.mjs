@@ -16,7 +16,9 @@ const INLINE_HINT = { md: '<the text>', json: '<the JSON>' };
 const ORDER = { slug: 0, slice: 1, stage: 2 };
 export const MCP_HOSTS = new Set(['claude']);
 
-const quote = (w) => (/^[A-Za-z0-9_./:@=,+-]+$/.test(w) && !w.startsWith('<') ? w : `"${w.replace(/"/g, '\\"')}"`);
+// A word with `$`, a backtick or `!` goes in single quotes, where no shell expands it.
+const quote = (w) => (/^[A-Za-z0-9_./:@=,+-]+$/.test(w) && !w.startsWith('<') ? w
+  : /[$`!]/.test(w) && !w.includes("'") ? `'${w}'` : `"${w.replace(/"/g, '\\"')}"`);
 
 /** The command line of an operation, as the references write it. */
 export function renderCli(op, fields = {}) {
@@ -58,7 +60,8 @@ export function renderOp(host, op, fields = {}) {
 }
 
 const SCRIPT = /^(?:node\s+)?(?:"[^"]*[\\/])?(wf|campaign|orchestrate|optimize|goal|prototype|ideate-sources|design-boards)\.mjs"?\s+(.*)$/;
-const words = (line) => [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+// A placeholder (`<its name in the code>`) is one word, as a quoted value is.
+export const words = (line) => [...line.matchAll(/"([^"]*)"|(<[^<>\n]*>\S*|\S+)/g)].map((m) => m[1] ?? m[2]);
 
 /**
  * The operation and fields of a command line as the references write it, or null. Placeholders

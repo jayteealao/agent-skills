@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-import { PUBLIC_SKIP, WFDIR_SKIP, checkForm, commentsOf, formsIn, hasStep, headingSlugs, lintCopies, lintDrift, lintEnums, lintWfDir, lintWholeReads, planIdsIn, publicFiles, testTitlesOf } from '../../scripts/lint-drift.mjs';
+import { PUBLIC_SKIP, WFDIR_SKIP, checkForm, commentsOf, formsIn, hasStep, headingSlugs, lintCalls, lintCopies, lintDrift, lintEnums, lintHolds, lintWfDir, lintWholeReads, planIdsIn, publicFiles, testTitlesOf } from '../../scripts/lint-drift.mjs';
 import { loadRegistry } from '../../lib/registry.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -69,6 +69,25 @@ test('public: the files are the drivers, lib, scripts, hooks and tests, less the
   assert.ok(files.includes('skills/wf/workflows/optimize.js') && files.includes('lib/proc.mjs') && files.includes('tests/run-all.mjs'));
   for (const skipped of PUBLIC_SKIP) assert.ok(!files.includes(skipped), skipped);
   assert.ok(!files.some((f) => f.endsWith('.md')), 'cards are out of scope');
+});
+
+test('holds and calls: a decide hold with no class, and a call whose placeholder a word split cut, are drift', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'lint-holds-'));
+  try {
+    const ref = path.join(root, 'skills', 'wf', 'reference');
+    mkdirSync(ref, { recursive: true });
+    writeFileSync(path.join(ref, 'a.md'), [
+      'Hold it: `wf.mjs decide hold . demo --key db --question "Which?" --stage plan`.',
+      'Hold it: `wf.mjs decide hold . demo --key db --question "Which?" --stage plan --class intent`.',
+      'Run `wf_job { "op": "talk job", "as": "<your", "name": "<short-name>" }`.',
+      'Run `wf_job { "op": "talk job", "as": "<your name>" }`.',
+      '',
+    ].join('\n'));
+    assert.deepEqual(lintHolds(root).map((f) => f.line), [1]);
+    assert.deepEqual(lintCalls(root).map((f) => f.line), [3]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('wfdir: a card or a driver that names the old workflow path is refused, and the defining card is not', () => {
