@@ -205,6 +205,6 @@ export function stopJobs(projectRoot, slug, { by = null, kill = killTree, alive 
 
 /** One line of a job. */
 export function jobLine(j) {
-  const end = j.state === 'done' ? (j.hostGone ? 'ended, because the host of its run was gone' : j.stopped ? 'stopped' : j.timedOut ? `ended at its time limit of ${Math.round(j.maxMs / 60000)} minutes` : `exit ${j.exit}`) : j.state;
-  return `${j.id} ${j.name} by ${j.by}: ${end}, started ${String(j.startedAt).slice(11, 16)}${j.endedAt ? `, ended ${String(j.endedAt).slice(11, 16)}` : ''}${j.hold ? `, holds ${j.hold.resource}` : ''} — ${j.log}`;
+  const end = j.state === 'done' ? (j.hostGone ? 'ended, because the host of its run was gone' : j.stopped ? 'stopped' : j.timedOut ? `ended at its time limit of ${Math.round(j.maxMs / 60000)} minutes` : `exit ${j.exit}${j.notFound ? `, but the shell did not find a command (${j.notFound}): it proves nothing` : ''}`) : j.state;
+  return `${j.id} ${j.name} by ${j.by}: ${end}, started ${String(j.startedAt).slice(11, 16)}${j.endedAt ? `, ended ${String(j.endedAt).slice(11, 16)}` : ''}${j.hold ? `, holds ${j.hold.resource}` : ''}${j.shell ? `, in ${j.shell}` : ''} — ${j.log}`;
 }

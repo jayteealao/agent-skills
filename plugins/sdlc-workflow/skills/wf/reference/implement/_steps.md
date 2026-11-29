@@ -57,6 +57,7 @@ node "<skill-dir>/scripts/wf.mjs" step check "<root>" <slug> <slice-slug> --name
 ```
 
 - A check over 8 minutes is a job ([../_talk.md](../_talk.md)): start it with `talk job`, wait for its end, then give `--job <the id>` in place of `--run`.
+- The command runs in a POSIX shell, in a login shell that reads the profile of the person: Git Bash on Windows. The result names the shell. A check whose shell did not find a command is `not-met`, also when it exited 0: `if rg ...; then exit 1; fi` passes when `rg` is missing.
 - You cannot record `met` by your word. Record by hand only a check that did not pass (`--result not-met --sha HEAD`) or did not run (`--result not-run`).
 
 | Result | Meaning | Effect |

@@ -525,9 +525,10 @@
  *             the shared resources that the config of the project names (`resources`), and
  *             who holds each one now
  *             Example: wf.mjs talk resources . demo
- *   talk     job <root> <slug> --as a [--name n] [--claim r] [--cwd d] [--json] -- <command>
+ *   talk     job <root> <slug> --as a [--name n] [--claim r] [--cwd d] [--max-min m] [--json] -- <command>
  *             start a long command as its own process, with its output in a log file, and
- *             return at once. With --claim the job keeps the resource that you hold and gives
+ *             return at once. --max-min ends it after m minutes (2 hours by default). A command
+ *             line runs in a POSIX shell: Git Bash on Windows. With --claim the job keeps the resource that you hold and gives
  *             it back at its end. Wait for the end with talk wait --job
  *             Example: wf.mjs talk job . demo --as verify:api --name end-run --claim test-machine -- npm test
  *   talk     jobs <root> <slug> [--stop [--as a]] [--json]
@@ -848,6 +849,7 @@ import { BOARD_KINDS, PROSE_KINDS, boardAdd, boardAdopt, boardApply, boardDigest
 import { appendStep, branchOf, commitIdentity, gitRevParse, lastSlice, planDocOf, planProblems, readPlan, readSteps, sliceRefusal, stepCheckout, whereLine, whereOf } from '../lib/steps.mjs';
 import { hostProcess, isMainModule } from '../lib/proc.mjs';
 import { writeFileAtomic } from '../lib/atomic-write.mjs';
+import { notFoundLine, shellOf } from '../lib/agent-shell.mjs';
 import { withFileLock } from '../lib/file-lock.mjs';
 import { runTalk } from '../lib/talk-cli.mjs';
 import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, fixRounds, isProse, readChecks, sliceCheckState } from '../lib/slice-checks.mjs';
@@ -1520,14 +1522,16 @@ export function runStep(pos, opt) {
       return j;
     };
     let proof = null;
+    let notFound = null;
     let sha = opt.sha;
     let result = opt.result;
     if (opt.job) {
       const j = endedJob(opt.job, '--job');
       if ((j.dirty ?? []).some((f) => !isProse(f))) throw refuse(`step check: the job ${opt.job} ran on code that was not committed (${j.dirty.filter((f) => !isProse(f)).slice(0, 3).join(', ')})`, agentFix('Commit the work of the slice, run the check again, and record that run.'));
-      proof = { by: 'job', id: j.id, exit: j.exit, log: j.log, command: j.command };
+      notFound = j.notFound ?? null;
+      proof = { by: 'job', id: j.id, exit: j.exit, log: j.log, command: j.command, ...(j.shell ? { shell: j.shell } : {}), ...(notFound ? { notFound } : {}) };
       sha = j.head;
-      result = j.exit === 0 ? 'met' : 'not-met';
+      result = j.exit === 0 && !notFound ? 'met' : 'not-met';
     } else if (opt.run) {
       // A check that wf runs here is recorded at HEAD: code that is not committed is in no commit of the slice.
       const diff = spawnSync('git', ['-C', checkout, 'diff', '--name-only', 'HEAD', '--', '.', ':!.ai'], { encoding: 'utf8', windowsHide: true });
@@ -1537,12 +1541,16 @@ export function runStep(pos, opt) {
       const logDir = join(runRoot(projectRoot), SUITE_LOG_DIR);
       mkdirSync(logDir, { recursive: true });
       const log = join(logDir, `check-${String(opt.name).replace(/[^A-Za-z0-9_.-]+/g, '-').slice(0, 40)}-${Date.now()}.log`);
-      const r = spawnSync(String(opt.run), { cwd: checkout, shell: true, encoding: 'utf8', windowsHide: true, timeout: 8 * 60_000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...suiteEnv(checkout, { slug, slice, dir }) } });
+      // The command runs in the shell that its docs are written for: Git Bash on Windows (lib/agent-shell.mjs).
+      const sh = shellOf(String(opt.run), { env: { ...process.env, ...suiteEnv(checkout, { slug, slice, dir }) } });
+      const r = spawnSync(sh.file, sh.args, { cwd: checkout, shell: sh.shell, encoding: 'utf8', windowsHide: true, timeout: 8 * 60_000, maxBuffer: 64 * 1024 * 1024, env: sh.env });
       writeFileAtomic(log, `${r.stdout ?? ''}${r.stderr ?? ''}`);
       if (r.error?.code === 'ETIMEDOUT' || r.status == null) throw refuse('step check: the command did not end in 8 minutes', agentFix('A longer check is a job: start it with talk job, wait with talk wait --job, then run step check again with --job <its id>.'));
-      proof = { by: 'run', exit: r.status, log, command: String(opt.run) };
+      // A command that the shell did not find proves nothing: `if rg ...; then fail; fi` exits 0 with no rg.
+      notFound = notFoundLine(r.status, `${r.stdout ?? ''}${r.stderr ?? ''}`);
+      proof = { by: 'run', exit: r.status, log, command: String(opt.run), shell: sh.name, ...(notFound ? { notFound } : {}) };
       sha = before;
-      result = r.status === 0 ? 'met' : 'not-met';
+      result = r.status === 0 && !notFound ? 'met' : 'not-met';
     }
     const row = addCheck(dir, { slice, name: opt.name, result, sha, required: !opt.optional, note: opt.note, carriedFrom: opt['carried-from'], proof, base: opt['base-job'] ? endedJob(opt['base-job'], '--base-job') : null }, {
       resolve: (name) => gitRevParse(checkout, name),
@@ -1550,7 +1558,8 @@ export function runStep(pos, opt) {
     });
     // A red after the last fix round that the limit allows: the row stays, and the implement routes back.
     if (row.result === 'not-met') refuseFourthRound('check');
-    out(opt.json ? row : [checkLine(row), ...(proof && proof.exit !== 0 ? [`output: ${proof.log}`] : [])].join('\n'));
+    const missing = notFound ? [`not met: the shell (${proof.shell ?? 'unknown'}) did not find a command: ${notFound}. Put the tool on the PATH, or write the check without it, then run step check again.`] : [];
+    out(opt.json ? row : [checkLine(row), ...missing, ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : [])].join('\n'));
     return 0;
   }
   const step = n == null ? null : Number(n);

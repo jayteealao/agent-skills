@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { jobFile, jobState, listJobs, readJob } from '../../lib/jobs.mjs';
+import { jobFile, jobLine, jobState, listJobs, readJob, startJob } from '../../lib/jobs.mjs';
 import { pidAlive } from '../../lib/proc.mjs';
 import { SERVER_JOBS, callTool } from '../../mcp/tools.mjs';
 
@@ -53,6 +53,26 @@ test('a job runs on after its starter exits, with the env it names and no other'
     assert.equal(jobState(p.root, 'demo', r.id).exit, 0);
     const rec = JSON.parse(readFileSync(join(p.root, '.ai', 'run', 'demo', 'jobs', `${r.id}.json`), 'utf8'));
     assert.deepEqual(rec.env, { WF_ACTOR: 'implement:api' }, 'the record holds only the named env');
+  } finally { p.done(); }
+});
+
+test('a command line of a job runs in a POSIX shell; a command that the shell did not find is on the job', async () => {
+  const p = project();
+  try {
+    const out = join(p.root, 'posix.txt');
+    const ok = startJob(p.root, 'demo', { command: `echo "a b" | tr a-z A-Z > posix.txt && exit 0`, by: 'implement:api', name: 'posix', cwd: p.root });
+    const miss = startJob(p.root, 'demo', { command: 'if no-such-tool-xyz .; then exit 1; fi', by: 'implement:api', name: 'guard', cwd: p.root });
+    assert.ok(await until(() => jobState(p.root, 'demo', ok.id).state === 'done' && jobState(p.root, 'demo', miss.id).state === 'done'));
+    assert.equal(readFileSync(out, 'utf8').trim(), 'A B', 'the pipe ran in the folder of the job');
+    const m = jobState(p.root, 'demo', miss.id);
+    assert.equal(m.exit, 0);
+    assert.match(m.notFound, /no-such-tool-xyz: (command )?not found/);
+    assert.ok(m.shell, 'the job names its shell');
+    assert.match(jobLine(m), /exit 0, but the shell did not find a command .*: it proves nothing/);
+    assert.equal(jobState(p.root, 'demo', ok.id).notFound, undefined);
+    // The runners end just after they write the end; the folder is removed after them.
+    const gone = (id) => { const rec = readJob(jobFile(p.root, 'demo', id)); return !pidAlive(rec.runnerPid) && !pidAlive(rec.childPid); };
+    assert.ok(await until(() => gone(ok.id) && gone(miss.id), 20_000));
   } finally { p.done(); }
 });
 

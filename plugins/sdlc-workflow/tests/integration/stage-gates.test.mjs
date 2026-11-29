@@ -60,6 +60,18 @@ test('step check: wf runs the command and takes the result from its exit code', 
   } finally { f.done(); }
 });
 
+test('step check: a check whose shell did not find a command is not met, though it exited 0', () => {
+  const f = fixture();
+  try {
+    // The form of the report: a guard that fails on a hit of rg passes when rg is missing.
+    const r = check(f, '--name', 'guard', '--run', 'if no-such-tool-xyz src; then exit 1; fi');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^guard: not-met at [0-9a-f]{8} \(run by wf, exit 0\)\nnot met: the shell \(.+\) did not find a command: .*no-such-tool-xyz.*not found/);
+    // POSIX forms run on every platform: a pipe, && and a quoted word.
+    assert.match(check(f, '--name', 'posix', '--run', `echo "a b" | tr a-z A-Z | grep -q "A B" && exit 0`).stdout, /^posix: met at/);
+  } finally { f.done(); }
+});
+
 test('a verify passes only on the code that its checks ran on', () => {
   const f = fixture();
   try {

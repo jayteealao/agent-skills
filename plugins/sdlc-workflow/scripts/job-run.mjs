@@ -3,7 +3,8 @@
 // record of the job as its one argument. It runs the command with its output in the log file,
 // keeps the claim of the job alive, marks the run as busy, and writes the exit code at the end.
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, openSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from 'node:fs';
+import { notFoundLine, shellOf } from '../lib/agent-shell.mjs';
 import { JOB_BEAT_MS, killTree, readJob, stopMark, writeJob } from '../lib/jobs.mjs';
 import { markBusy } from '../lib/progress.mjs';
 import { pidAlive } from '../lib/proc.mjs';
@@ -22,14 +23,22 @@ const headOf = () => gitOut(['rev-parse', 'HEAD']);
 const head = headOf();
 const dirty = (gitOut(['status', '--porcelain', '--untracked-files=no']) ?? '').split(/\r?\n/).filter(Boolean).map((l) => l.slice(3));
 
-const fd = openSync(job.log, 'a');
+// The log of a job is new: it opens for writing. An append handle breaks a Git Bash child on Windows
+// (it exits 1 and writes nothing), so 'a' is kept only for a log that holds something already.
+const fd = openSync(job.log, quiet(() => statSync(job.log).size) ? 'a' : 'w');
+let shellName = null;
 // A job with argv runs with no shell; env and unset change only the variables that the job names.
 const env = { ...process.env, ...(job.env ?? {}) };
 for (const k of job.unset ?? []) delete env[k];
 const child = Array.isArray(job.argv) && job.argv.length
   ? spawn(job.argv[0], job.argv.slice(1), { cwd: job.cwd, env, stdio: ['ignore', fd, fd], windowsHide: true })
-  : spawn(job.command, { cwd: job.cwd, env, shell: true, stdio: ['ignore', fd, fd], windowsHide: true });
-writeJob(file, { runnerPid: process.pid, childPid: child.pid ?? null, head, dirty });
+  : (() => {
+    // A command line runs in the shell that its docs are written for: Git Bash on Windows (lib/agent-shell.mjs).
+    const sh = shellOf(job.command, { env });
+    shellName = sh.name;
+    return spawn(sh.file, sh.args, { cwd: job.cwd, env: sh.env, shell: sh.shell, stdio: ['ignore', fd, fd], windowsHide: true });
+  })();
+writeJob(file, { runnerPid: process.pid, childPid: child.pid ?? null, head, dirty, ...(shellName ? { shell: shellName } : {}) });
 const startedMs = Date.now();
 let timedOut = false;
 let hostGone = false;
@@ -59,15 +68,24 @@ const guard = setInterval(() => {
   if (timedOut || hostGone) quiet(() => killTree(child.pid));
 }, 2000);
 
+// The end of the log: a shell that did not find a command says so there.
+function logTail() {
+  try {
+    const f = openSync(job.log, 'r');
+    try { const size = fstatSync(f).size; const n = Math.min(size, 64 * 1024); const b = Buffer.alloc(n); readSync(f, b, 0, n, size - n); return b.toString('utf8'); } finally { closeSync(f); }
+  } catch { return ''; }
+}
+
 function end(exit, signal) {
   clearInterval(beat);
   clearInterval(guard);
   quiet(() => closeSync(fd));
+  const notFound = job.command && !stopped && !timedOut && !hostGone ? quiet(() => notFoundLine(exit, logTail())) : null;
   if (job.hold && !claimLost) quiet(() => release(job.hold.dir, job.by, job.hold.resource, { epoch: job.hold.epoch, scope: job.hold.scope ?? null }));
   quiet(() => markBusy(job.projectRoot, null));
   // A job that `talk jobs --stop` ended keeps that end.
   if (stopped) writeJob(file, { state: 'done', exit: null, stopped: true, headEnd: headOf(), endedAt: readJob(file)?.endedAt ?? iso() });
-  else if (readJob(file)?.state === 'running') writeJob(file, { state: 'done', exit: timedOut || hostGone ? null : exit ?? null, ...(timedOut ? { timedOut: true } : {}), ...(hostGone ? { hostGone: true, stopped: true } : {}), headEnd: headOf(), ...(signal ? { signal } : {}), ...(claimLost ? { claimLost: true } : {}), endedAt: iso() });
+  else if (readJob(file)?.state === 'running') writeJob(file, { state: 'done', exit: timedOut || hostGone ? null : exit ?? null, ...(timedOut ? { timedOut: true } : {}), ...(hostGone ? { hostGone: true, stopped: true } : {}), headEnd: headOf(), ...(signal ? { signal } : {}), ...(claimLost ? { claimLost: true } : {}), ...(notFound ? { notFound } : {}), endedAt: iso() });
   process.exit(0);
 }
 child.on('exit', (code, signal) => end(code, signal));

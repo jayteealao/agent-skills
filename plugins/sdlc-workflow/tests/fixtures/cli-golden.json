@@ -2001,7 +2001,7 @@
   }
  },
  "talk     resources <root> <slug> [--json]": "left out",
- "talk     job <root> <slug> --as a [--name n] [--claim r] [--cwd d] [--json] -- <command>": "left out",
+ "talk     job <root> <slug> --as a [--name n] [--claim r] [--cwd d] [--max-min m] [--json] -- <command>": "left out",
  "talk     jobs <root> <slug> [--stop [--as a]] [--json]": {
   "args": [
    "talk",
