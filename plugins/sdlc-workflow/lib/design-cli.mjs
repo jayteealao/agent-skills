@@ -40,7 +40,7 @@ import { writeFileAtomic } from './atomic-write.mjs';
 export const DESIGN_FORMS = Object.freeze([
   ['init <root>', 'make .ai/design/: the manifest, tokens.css, the git rule, the repo entry', 'init .'],
   ['next <root> <slug>', 'the one next action of the design stage of a workflow, from disk', 'next . demo --json'],
-  ['status <root> <slug>', 'the open threads, the drift, the last check, the newest round and version, and the next action', 'status . demo'],
+  ['status <root> <slug> [--full]', 'the open threads, the drift, the last check, the newest round and version, and the next action; --full lists every item', 'status . demo'],
   ['doctor <root>', 'which browser a check uses, whether the server runs, whether the records are linked, the viewports', 'doctor .'],
   ['foundation <root>', 'the tokens and the components; exit 1 until a new screen can be drawn, with the command for each missing part', 'foundation .'],
   ['component add <root> <key> [--title t] [--code file --name n] [--workflow slug]', 'add a component: --code names the code that has it; with no --code it is new', 'component add . button --code src/components/ui/button.tsx --name Button'],
