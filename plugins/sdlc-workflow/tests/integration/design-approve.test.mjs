@@ -12,7 +12,8 @@ import assert from 'node:assert/strict';
 import { appendAnswerEvent } from '../../lib/answers.mjs';
 import { approvalQuestion, approveDesign, systemStay, waiveCause } from '../../lib/design-approve.mjs';
 import { runDesign } from '../../lib/design-cli.mjs';
-import { CHECK_MOVES, checkBrowser, failureLines, runChecks } from '../../lib/design-check.mjs';
+import { CHECK_MOVES, browserPids, checkBrowser, failureLines, runChecks } from '../../lib/design-check.mjs';
+import { pidAlive } from '../../lib/proc.mjs';
 import { approvalPicture, readChecks } from '../../lib/design-records.mjs';
 import { addComponent } from '../../lib/design-components.mjs';
 import { addScreen, initSurface, missingDesignFiles, readManifest, screenFile, writeTokens } from '../../lib/design-surface.mjs';
@@ -358,4 +359,13 @@ test('in a browser: the approval stores one full-page picture of each component 
     assert.deepEqual(a.out.components.map((c) => c.key), ['button']);
     assert.match(a.text, /^component button: .*button\.html picture .*component--button\.png$/m);
   } finally { done(); }
+});
+
+// Runs last: a browser that a check did not end holds the test process open, and the run never ends.
+test('every browser that the checks started has ended', { skip: browser ? false : 'no Chromium on this machine' }, async () => {
+  const pids = browserPids();
+  assert.ok(pids.length > 0, 'the browser tests started a browser');
+  const until = Date.now() + 5000;
+  while (pids.some(pidAlive) && Date.now() < until) await new Promise((ok) => setTimeout(ok, 100));
+  assert.deepEqual(pids.filter(pidAlive), [], 'a browser is still running');
 });

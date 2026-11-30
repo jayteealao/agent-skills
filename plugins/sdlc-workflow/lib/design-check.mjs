@@ -796,9 +796,13 @@ const live = new Set();
 // for a moment, or write a file into it after the remove, so each folder is looked at again when
 // this process ends.
 const leftover = new Set();
+// The first process of each browser that this process started. Exported for the tests: each one must have ended.
+const startedPids = [];
+export const browserPids = () => [...startedPids];
 const endAll = () => {
   for (const b of live) {
     killTree(b.child.pid);
+    try { b.child.kill('SIGKILL'); } catch { /* ended */ }
     leftover.add(b.profile);
   }
   live.clear();
@@ -826,6 +830,9 @@ function endBrowser(started) {
   // The whole tree ends at once, while its first process still lives: no process of the browser
   // is left to write into the profile.
   killTree(started.child.pid);
+  // taskkill can miss the first process while it starts its children. Its own handle ends it in
+  // any case: a first process that lives on holds this process open, and its tree with it.
+  try { started.child.kill('SIGKILL'); } catch { /* ended */ }
   removeProfile(started.profile, { tries: 4 });
   leftover.add(started.profile);
   release(started);
@@ -845,6 +852,7 @@ async function startBrowser(browser, { noSandbox }) {
   let child;
   try { child = spawn(browser.path, args, { stdio: 'ignore', windowsHide: true, detached: platform() !== 'win32' }); } catch { removeProfile(profile); return null; }
   const started = { child, profile, noSandbox };
+  startedPids.push(child.pid);
   hold(started);
   let exited = false;
   child.on('exit', () => { exited = true; });
@@ -1315,19 +1323,20 @@ export async function runChecks(root, { keys = null, workflow = null, now = new 
   }
   // The library is checked once for the surface, with no browser.
   const library = lintLibrary(root);
-  const b = await openBrowser(root, { browser, pages: PAGES });
-  if (!b) {
-    const reason = noBrowserReason(root, process.env, browser === undefined ? checkBrowsers(root) : []);
-    return { ok: false, at: now.toISOString(), ran: false, reason, fix: personFix('Install Chrome, Edge or Chromium on this computer, or set SDLC_BROWSER to the path of one. Then run the check again.'), passed: false, screens: screens.map((s) => s.key), failures, library, checked: [], new: failures, kept: 0, truncated: library.truncated ? { library: library.truncated } : {}, notices: [] };
-  }
   // The tokens, the library and its specs. The token, component and restyle checks run in every
   // load: a page script can make elements and set inline styles in one state or viewport only.
   // A fault that several loads show is one failure of the screen, at the first load that shows it.
+  // They are read before the browser opens: a read that throws leaves no browser open.
   let componentsCss = '';
   try { componentsCss = readFileSync(join(surfaceDir(root), COMPONENTS_FILE), 'utf8'); } catch { componentsCss = ''; }
   const { tokens, names: tokenNames } = systemTokens(root, componentsCss);
   const keysOfLibrary = Object.keys(readManifest(root).components);
   const specs = Object.fromEntries(Object.entries(componentSpecs(root)).map(([k, sp]) => [k, sp ? { declared: sp.declared, variants: sp.variants } : null]));
+  const b = await openBrowser(root, { browser, pages: PAGES });
+  if (!b) {
+    const reason = noBrowserReason(root, process.env, browser === undefined ? checkBrowsers(root) : []);
+    return { ok: false, at: now.toISOString(), ran: false, reason, fix: personFix('Install Chrome, Edge or Chromium on this computer, or set SDLC_BROWSER to the path of one. Then run the check again.'), passed: false, screens: screens.map((s) => s.key), failures, library, checked: [], new: failures, kept: 0, truncated: library.truncated ? { library: library.truncated } : {}, notices: [] };
+  }
   const truncated = library.truncated ? { library: library.truncated } : {};
   const notices = [];
   const cut = (check, n) => { if (n > 0) truncated[check] = (truncated[check] ?? 0) + n; };

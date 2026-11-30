@@ -43,6 +43,8 @@
  *   npm run test:integration   tests/integration/: git repos, CLIs and long process runs,
  *                              one file at a time. Run it locally; CI does not.
  * A test that fails at random is deleted, not retried.
+ * Each test has a time limit of 10 minutes (--test-timeout), and a file ends once its tests
+ * end (--test-force-exit). A flag of the caller replaces the default.
  *
  * MACHINE STATE. The suite must never
  * touch the real ~/.sdlc: before it, tests wrote into the real state dir. This script sets SDLC_HOME to a fresh temp directory for the whole
@@ -79,6 +81,11 @@ function collect(dir) {
 const argv = process.argv.slice(2);
 const passThroughFlags = argv.filter((a) => a.startsWith('-'));
 const filters = argv.filter((a) => !a.startsWith('-'));
+// No run waits forever. A test that hangs fails after 10 minutes (the slowest test takes about
+// 3.5). A file whose tests all ended exits even when a handle stays open, such as a child
+// process that a test did not end: without this, that file blocks the whole run.
+if (!passThroughFlags.some((f) => f.startsWith('--test-timeout'))) passThroughFlags.push('--test-timeout=600000');
+if (!passThroughFlags.includes('--test-force-exit')) passThroughFlags.push('--test-force-exit');
 
 let files = collect(TESTS_DIR);
 
