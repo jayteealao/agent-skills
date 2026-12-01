@@ -5,6 +5,10 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.47] - 2026-12-01
+
+- fix(sdlc-workflow): campaign move counts a packet as started once its build began, not once it opened
+
 ## [10.0.0-next.46] - 2026-12-01
 
 - feat(sdlc-workflow): the person can move a packet in the list, and confirm places a proposal where the person names
