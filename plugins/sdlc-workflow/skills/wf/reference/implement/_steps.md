@@ -71,6 +71,7 @@ node "<skill-dir>/scripts/wf.mjs" step check "<root>" <slug> <slice-slug> --name
 - A check must run on the last code of the slice. A check that ran before a later code commit is stale, and counts as `not-run`. A commit that changes only prose or the records does not make a check stale.
 - A measured run is a check. Take it again after the last commit that changes behaviour, or record it as `not-met` with its figures in `--note`.
 - A red that an earlier slice caused is `not-met` with `--carried-from <the base commit of the slice> --base-job <id>`. The job ran the same check in a scratch worktree at the base commit and failed there. With no such job, the red belongs to this slice.
+- The stage that finds a red fixes it. One exception: a later open slice that has its own work in the code of the red may take it. Record the red with `--carry-to <slice> --reason "<its work in that code>"` (`<slug>:<slice>` for a slice of another workflow). wf writes the red and a note into that slice. It is no fix round here, and verify does not count it here. The verify of that slice does not pass until it records the same check met. A red is never carried back to an earlier slice.
 - The plan lists the checks. A check is a bullet that names its command in a code span; a bullet with no command is prose, not a check. Each check needs its own record: `record stage-done implement` refuses while fewer checks are recorded than the plan lists.
 - Run `step check "<root>" <slug> <slice-slug>` with no `--name` to see what still blocks the end of the stage.
 

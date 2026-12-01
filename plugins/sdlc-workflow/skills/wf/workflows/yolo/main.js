@@ -166,9 +166,10 @@ if (idx.workflowType === 'update-deps') {
   // first: the implement beside it merged the ones that were handed over, and the merge stage takes
   // the rest. A merge that cannot be made is carried, with the branch kept, into the implement of
   // `carryTo` (the next slice that has not been built), and the run goes on; with no such slice
-  // the run stops. A clean result then stands when its checks also pass on the merged code. A
-  // result that failed for a code reason sends the slice back to implement, then verify. Any
-  // other result runs the verify again in the main checkout, at the tip. Returns a stop, or null.
+  // the run stops. A clean result then stands when its checks also pass on the merged code. Any
+  // other result runs the verify again in the main checkout, at the tip; after a failure for a
+  // code reason, that verify fixes the reds itself (the stage that finds a red fixes it), and no
+  // further verify runs after it. Returns a stop, or null.
   async function settleBehind(carryTo = null) {
     if (!pendingVerify) return null
     const p = pendingVerify
@@ -214,14 +215,12 @@ if (idx.workflowType === 'update-deps') {
     // The verify at the tip starts from the evidence of the one that ran behind: it reruns what did
     // not pass there and the tests of what changed since, not the whole suite from scratch.
     const carry = raw ? { sha: p.sha, artifact: raw.artifactPath || null, result: t.result || raw.status || null, failed: failedItems(raw) } : null
-    // A verify behind that failed for a code reason after its fix rounds needs a builder, not
-    // another verify: the slice goes back to implement, and the verify after it starts from this one.
-    const sendBack = !passed && fixRoundLeft(raw)
-    if (sendBack) log(`the verify of '${p.slice}' that ran behind failed for a code reason (${raw.hardStopReason || (t.result || raw.status)}) — sent back to implement, then verify`)
+    // A verify behind that failed for a code reason after its fix rounds: the verify at the tip
+    // fixes those reds itself, and is the last verify of the slice in this run.
+    const fixHere = !passed && fixRoundLeft(raw)
+    if (fixHere) log(`the verify of '${p.slice}' that ran behind failed for a code reason (${raw.hardStopReason || (t.result || raw.status)}) — a verify at the tip fixes its reds`)
     else if (!passed) log(`the verify of '${p.slice}' that ran behind did not pass (${raw ? raw.hardStopReason || raw.status : 'no result'}) — it runs again in the main checkout, at the tip`)
-    const v = sendBack
-      ? await driveChain(['implement', 'verify'], p.slice, idx, { sentBack: { reason: raw.hardStopReason || 'the verify that ran behind did not converge', carry: { artifact: carry.artifact, result: carry.result, failed: carry.failed } } })
-      : await driveChain(['verify'], p.slice, idx, carry ? { carry } : {})
+    const v = await driveChain(['verify'], p.slice, idx, { ...(carry ? { carry: fixHere ? { ...carry, fixHere: true } : carry } : {}), ...(fixHere ? { verifyAgain: true } : {}) })
     p.chain.ran.push(...(v.ran || []))
     if (!v.stopped) return null
     return stopOut(v.stoppedAt, v.reason, { mode: 'slug', reviewScope: idx.reviewScope, results, stoppedSlice: p.slice, route: v.route || `address the gate at '${v.stoppedAt}' on slice '${p.slice}', then re-run /wf yolo ${slug}`, ...(v.questions ? { questions: v.questions } : {}) })

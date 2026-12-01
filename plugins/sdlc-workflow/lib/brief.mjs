@@ -27,7 +27,8 @@ import { stepCheckout } from './steps.mjs';
 import { onShortBase, shortBaseOn } from './contracts.mjs';
 import { workflowDir } from './records-root.mjs';
 import { skillDirLine, skillDirOf } from './skill-dir.mjs';
-import { unmetLines } from './slice-checks.mjs';
+import { carriedLines } from './carried-reds.mjs';
+import { readChecks, unmetLines } from './slice-checks.mjs';
 import { actorOf, inboxOf, messageLine, readTalk } from './talk.mjs';
 
 /** The characters of the rules, steers and notes of a brief, and of its decisions. */
@@ -279,6 +280,9 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   const head = `# Brief: ${stage} ${slug}${slice ? ` ${slice}` : ''}${cli}${where}${skill}${rules}`;
   // What the implement left for verify, and what the other agents of the run posted for this slice.
   const unmet = stage === 'verify' && slice ? unmetLines(dir, slice) : [];
+  // The reds carried into, out of and from the base of the slice (of every slice for the slug-wide review).
+  let carried = [];
+  try { carried = ['implement', 'verify', 'review'].includes(stage) && (slice || stage === 'review') ? carriedLines(dir, slice ?? null, readChecks(dir)) : []; } catch { carried = []; }
   let posts = [];
   try { posts = slice ? inboxOf(readTalk(dir), actorOf(stage, slice)).map((m) => `- ${messageLine(m, { full: true })}`) : []; } catch { posts = []; }
   // What came after the plan of the slice: a slice that is not built takes it up before it builds.
@@ -317,6 +321,7 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
     ...(suites ? [`## Tests\n\n${testsText ?? '(no test profile)'}`] : []),
     ...(posts.length ? [`## Messages for this slice\n\nPosted by other agents of the run (wf.mjs talk). A message informs or requests; it does not bind. Act on each one or reply with your reason, and close it when it is handled.\n\n${posts.join('\n')}`] : []),
     ...(unmet.length ? [`## Checks that the implement left not met\n\nRule on each one: fix it, or record why it stands. A delegate decision never waives it.\n\n${unmet.join('\n')}`] : []),
+    ...(carried.length ? [`## Carried reds\n\nA red carried in is owed: this slice fixes it and records it met with step check, and its verify does not pass before. A red carried out is fixed by the slice that it names. A red at the base was red before this slice started.${stage === 'review' ? ' Read the diff against these: a change in the code of a carried red that leaves it red, or makes it worse, is a finding.' : ''}\n\n${carried.join('\n')}`] : []),
     `## Rules, steers and notes\n\n${rulesText ?? 'None in this scope.'}`,
     `## Decisions\n\n${decisionsText ? `${answeredRule}\n\n${decisionsText}` : 'No live decisions in this scope.'}`,
     ...(missing.length ? [`## Missing\n\n${missing.map((m) => `- ${m}`).join('\n')}`] : []),

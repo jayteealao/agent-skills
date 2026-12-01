@@ -276,3 +276,39 @@ test('a step is a step of the plan, a done follows its start, and two hard-stops
     assert.equal(f.cli('step', 'start', f.root, 'demo', 'api', '1').status, 0);
   } finally { f.done(); }
 });
+
+test('step check --carry-to gives a red to a later open slice: no unmet check here, owed there until it is met', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.dir, '03-slice.md'), '---\nschema: sdlc/v1\ntype: slice-index\nslug: demo\nslices:\n  - slug: api\n    status: in-progress\n  - slug: web\n    status: defined\n---\n');
+    const red = `"${process.execPath}" -e "process.exit(1)"`;
+    const green = `"${process.execPath}" -e "process.exit(0)"`;
+    let r = check(f, '--name', 'depth', '--run', red, '--carry-to', 'web');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /--carry-to needs --reason/);
+    r = check(f, '--name', 'depth', '--run', red, '--carry-to', 'nowhere', '--reason', 'x');
+    assert.match(r.stderr, /has no slice nowhere/);
+    r = check(f, '--name', 'depth', '--run', red, '--carry-to', 'web', '--reason', 'web rewrites the depth read');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^depth: not-met at [0-9a-f]{8} .*\(carried to web: web rewrites the depth read\)\ncarried to demo:web: owed there until that slice records "depth" met/);
+    // The verify of api passes with the red carried out.
+    check(f, '--name', 'tests', '--run', green);
+    f.verify(`result: pass\nverified-head: ${f.first}`);
+    assert.deepEqual(f.gate().blocking, []);
+    // web is told, and its verify does not pass while the red is owed.
+    const notes = f.cli('decide', 'list', f.root, 'demo', '--slice', 'web', '--kind', 'note');
+    assert.match(notes.stdout, /carried-red:api:depth/);
+    writeFileSync(path.join(f.dir, '06-verify-web.md'), `---\nschema: sdlc/v1\ntype: verify\nslug: demo\nslice-slug: web\nresult: pass\nverified-head: ${f.first}\n---\n`);
+    const web = () => verifyGate(f.dir, 'web', { checkout: f.root, planBody: '' });
+    assert.deepEqual(web().blocking, ['the red "depth" that demo:api carried to this slice is not met here']);
+    assert.match(web().fix, /step check --name "depth" --run ".*process\.exit\(1\)"/);
+    const into = f.cli('step', 'check', f.root, 'demo', 'web');
+    assert.match(into.stdout, /carried in: depth: owed — carried from demo:api/);
+    assert.match(f.cli('status', f.root, 'demo').stdout, /carried red owed by web: depth \(from demo:api: web rewrites the depth read\)\n.*carried red out of api: depth to web/);
+    f.cli('step', 'check', f.root, 'demo', 'web', '--name', 'depth', '--run', green);
+    assert.deepEqual(web().blocking, []);
+    // A red never goes back to an earlier slice.
+    r = f.cli('step', 'check', f.root, 'demo', 'web', '--name', 'other', '--run', red, '--carry-to', 'api', '--reason', 'x');
+    assert.match(r.stderr, /api comes before web: a red is never carried back/);
+  } finally { f.done(); }
+});

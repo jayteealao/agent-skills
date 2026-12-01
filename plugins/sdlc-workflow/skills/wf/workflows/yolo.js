@@ -402,7 +402,12 @@ function carriedEvidenceClause(carry, c) {
     `${(carry.failed || []).length ? `; what did not pass there: ${carry.failed.join('; ')}` : ''}. Read that record first. ` +
     `Its passing checks stand for the code that did not change since ${carry.sha}. Run the checks that failed there, ` +
     `and the tests of the files that changed since (\`${c.wfCmd} profile affected "${c.projectRoot}"\`), not the whole ` +
-    `suite from scratch.`
+    `suite from scratch.` +
+    (carry.fixHere
+      ? ' THE STAGE THAT FINDS A RED FIXES IT: that verify did not converge, and this verify fixes each item that did not pass ' +
+        'there itself, in its fix round (verify.md Step 8): the fix, the rerun of what failed, and the closing run when a fix ' +
+        'changes behaviour. Nothing goes back to implement. When an item cannot be fixed here, hold a question for the person.'
+      : '')
 }
 
 // reChallengeClause() — fold the run's OPEN prior deferrals (from orient's
@@ -2053,7 +2058,7 @@ function implementStepsClause(slice, retry) {
     `later code commit is stale, so run it again after your last fix. A check that is still red after ` +
     `the fix rounds stays not-met, and verify rules on it. A red that an earlier slice caused needs its proof: a ` +
     `job that ran the same check at the base commit of the slice and failed there (--carried-from <the base commit> ` +
-    `--base-job <the id>); with no proof it is yours. ${step(`check "${projectRoot}" ${slug} ${slice}`)} prints what ` +
+    `--base-job <the id>); with no proof it is yours. A red that a later open slice with its own work in that code will fix is carried to it: --carry-to <slice> --reason "<its work in that code>"; it is no fix round here, and the verify of that slice does not pass until it records the check met. A red is never sent back to an earlier slice or stage. ${step(`check "${projectRoot}" ${slug} ${slice}`)} prints what ` +
     `still blocks the end. When the work differs from the plan in more than 5 places, post the list to the ` +
     `verify of this slice in the talk before you return.` +
     (retry ? ` The person answered the split question with a retry: before any other work, run ${step(`retry "${projectRoot}" ${slug} ${slice}`)}.` : '')
@@ -2381,7 +2386,7 @@ function clauseStages() {
     round: ['verify'], probe: ['verify'], runs: ['verify'], carry: ['verify'], reChallenge: ['verify'],
     settledItems: ['verify'], delegateAccept: ['verify'], behind: ['verify'], sliceStatus: ['verify'],
     refresh: ['plan'], ahead: ['plan'],
-    steps: ['implement'], sentBack: ['implement'], side: ['implement'], beside: ['implement'], selfVerify: ['implement'],
+    steps: ['implement'], side: ['implement'], beside: ['implement'], selfVerify: ['implement'],
     scope: ['review'], scan: ['review'],
   }
 }
@@ -2747,16 +2752,6 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
       `not read files that are changing under you twice to chase a moving state. The driver checks this plan ` +
       `against the code before its implement starts.`
     : ''
-  // Verify sent the slice back after its own fix rounds: implement fixes the failing items, and runs no plan step again.
-  const sentBackClause = clauseIn('sentBack', stage) && extra.sentBack
-    ? `\n\nVERIFY SENT THIS SLICE BACK. The verify of slice '${sliceArg}' still fails after its fix rounds: ` +
-      `${String(extra.sentBack.reason || 'see the verify record').slice(0, 600)}. This overrides STEP COMMITS above: every plan ` +
-      `step is done, so run no plan step again and run no \`step start\`, \`step done\` or \`step complete\`. Read the verify ` +
-      `record in full (\`${REC('get', `06-verify-${sliceArg}.md`)}\`). Fix each failing item in the code, as \`fix:\` commits. Then ` +
-      `run the slice checks and the receipt, with the fix loop of ${referenceRoot}/implement/_steps.md (3 rounds for ` +
-      `all the reds together). Add what you changed to the implementation record. Do not change the verify record: ` +
-      `verify runs again after you.`
-    : ''
   // A verify that runs behind: in a copy of the repo, on a side branch at the last commit of the
   // slice. It runs its fix loop there; the driver merges the branch at the next slice boundary.
   const behindClause = clauseIn('behind', stage) && extra.behind
@@ -2905,7 +2900,7 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
     `command that fails against its own docs, a missing option), not of the project, also return wfBug { title, body }: ` +
     `the run end files it as a report of wf.` +
     (clauseIn('steps', stage) ? implementStepsClause(sliceArg || slug, extra.retry === true) : '') +
-    sentBackClause + sideClause + besideClause + carriedClause +
+    sideClause + besideClause + carriedClause +
     (clauseIn('selfVerify', stage) && extra.selfVerify && sliceArg ? selfVerifyClause(sliceArg, idx, deferCmd) : '') +
     (clauseIn('sliceStatus', stage) && sliceArg ? sliceStatusClause(sliceArg) : '') +
     CONTROL_FILE_RULE + deadDriverClause(idx.priorRun) + DECISION_CONTRACT + `\n\n` +
@@ -3494,9 +3489,10 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
   const selfVerify = !!entry && SELF_VERIFY_SIZES.includes(entry.complexity) && stages.includes('verify')
   let selfVerified = null
   // A plan that the walk wrote ahead is used once. A verify that still fails after its fix
-  // rounds goes back to implement once. The last commit of the implement goes to the caller.
+  // rounds runs once more, as a new verify that fixes its own reds: the stage that finds a red
+  // fixes it, and nothing goes back to implement. The last commit of the implement goes to the caller.
   let usedAhead = false
-  let sentBack = null
+  let again = null
   let implHead = null
   const shaOf = (h) => (typeof h === 'string' && /^[0-9a-f]{7,40}$/.test(h.trim()) ? h.trim() : null)
   // Issues carried into the slice record after its plan was written: the plan is written again first.
@@ -3507,14 +3503,9 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
       log(`the plan of '${sliceArg}' is written again: issues were carried into the slice after its plan`)
     }
   }
-  // A verify that ran behind and failed for a code reason sends the slice back to implement here:
-  // the send-back is used, and the verify after the fix starts from that verify.
-  if (opts.sentBack && typeof opts.sentBack === 'object') {
-    sentBack = { ...opts.sentBack, live: true }
-    forced.add('implement')
-    forced.add('verify')
-    routedTo = 'implement'
-  }
+  // A verify that ran behind and failed for a code reason already was the first verify: the one
+  // here is its second, and no further verify runs after it.
+  if (opts.verifyAgain === true) again = { reason: 'the verify that ran behind did not converge' }
   if (opts.forceFrom && CHAIN_ORDER.includes(opts.forceFrom)) {
     CHAIN_ORDER.slice(CHAIN_ORDER.indexOf(opts.forceFrom)).filter(s => stages.includes(s)).forEach(s => forced.add(s))
     carried = opts.carried ? { ...opts.carried, routedBack: opts.forceFrom } : null
@@ -3526,17 +3517,13 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
     // A verify that a route back to plan or implement forced, when that implement made no
     // commit and the slice verified clean before: nothing changed, so the clean result stands.
     // A route back to verify itself always runs it: the answer asks verify to check something new.
-    if (stage === 'verify' && forced.has('verify') && routedTo !== 'verify' && noCodeChange && done.verify === 'done' && !sentBack) {
+    if (stage === 'verify' && forced.has('verify') && routedTo !== 'verify' && noCodeChange && done.verify === 'done' && !again) {
       log(`skip verify:${sliceArg} (no code change since the clean verify at ${headAt})`)
       ran.push({
         stage: 'verify', slice: sliceArg, status: 'complete', accepted: true, skipped: true, artifactPath: '', terminal: {},
         decisions: [{ class: 'implementation-detail', decision: `verify of '${sliceArg}' kept its clean result: the implement after the route back made no commit (HEAD ${headAt})${carried && carried.key ? `; the answer ${carried.key} is carried as accepted` : ''}` }],
       })
       continue
-    }
-    // A verify after a send-back that made no commit would only fail again.
-    if (stage === 'verify' && sentBack && noCodeChange) {
-      return stopOut('verify', `${sentBack.reason} — sent back to implement, which made no commit`, { slice: sliceArg, ran })
     }
     const aheadStale = usedAhead && !!opts.planAhead && codeMoved > opts.planAhead.codeMoved
     // Code of this run moved, or a slice an earlier run built is newer than this plan.
@@ -3627,8 +3614,8 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
     if (firstVerify) log(`verify:${sliceArg} ran in the implement agent (complexity ${entry.complexity}) — no separate verify agent`)
     if (stage === 'implement') selfVerified = null
     const dispatched = pre ? pre
-      : stage === 'implement' ? await implementSlice(sliceArg, idx, entry, answered, selfVerify, { ...(sentBack && sentBack.live ? { sentBack } : {}), ...(opts.side ? { side: opts.side } : {}), ...(opts.beside ? { beside: opts.beside } : {}) })
-      : stage === 'verify' ? await driveVerify(sliceArg, idx, { answered, ...(firstVerify ? { first: firstVerify } : {}), ...(opts.carry ? { carry: opts.carry } : sentBack && sentBack.carry && headAt ? { carry: { ...sentBack.carry, sha: headAt } } : {}) })
+      : stage === 'implement' ? await implementSlice(sliceArg, idx, entry, answered, selfVerify, { ...(opts.side ? { side: opts.side } : {}), ...(opts.beside ? { beside: opts.beside } : {}) })
+      : stage === 'verify' ? await driveVerify(sliceArg, idx, { answered, ...(firstVerify ? { first: firstVerify } : {}), ...(again && again.carry ? { carry: again.carry } : opts.carry ? { carry: opts.carry } : {}) })
       : stage === 'review' ? await driveReview(sliceArg, idx, { answered })
       : stage === 'plan' && refresh ? await runStage(stage, sliceArg, idx, { stopCheck: true, refresh, answered })
       : await runStage(stage, sliceArg, idx, { stopCheck: true, answered })
@@ -3662,20 +3649,19 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
       queue.push(...again)
       continue
     }
-    // A verify that still fails for a code reason after its fix rounds goes back to implement
-    // once: a new agent fixes the failing items, and verify runs again. The run stops only when
-    // that also fails. The verify in an implement agent (xs or s) already had its builder.
-    if (stage === 'verify' && res && !sentBack && !firstVerify && opts.bounded !== true && fixRoundLeft(res)) {
-      // The verify after the fix starts from this one: what did not pass here, and the code the
-      // implement changed (from its headStart), not the whole suite from scratch.
-      sentBack = { reason: res.hardStopReason || 'verify did not converge', live: true,
-        carry: { artifact: res.artifactPath || null, result: (res.terminal && res.terminal.result) || res.status || null, failed: failedItems(res) } }
-      log(`verify:${sliceArg} still fails after its fix rounds — sent back to implement once: ${sentBack.reason}`)
-      forced.add('implement')
+    // A verify that still fails for a code reason after its fix rounds runs once more: a new
+    // verify agent, with its own fix round and its own whole runs, fixes the failing items itself
+    // (the stage that finds a red fixes it). It starts from this verify. The run stops only when
+    // that also fails. A red is never sent back to implement. The verify in an implement agent
+    // (xs or s) is not a verify stage: a failing one gets its verify agent the normal way.
+    if (stage === 'verify' && res && !again && !firstVerify && opts.bounded !== true && fixRoundLeft(res)) {
+      const at = shaOf(res.headEnd) || implHead || shaOf(entry && entry.lastStepSha) || 'HEAD'
+      again = { reason: res.hardStopReason || 'verify did not converge',
+        carry: { sha: at, artifact: res.artifactPath || null, result: (res.terminal && res.terminal.result) || res.status || null, failed: failedItems(res), fixHere: true } }
+      log(`verify:${sliceArg} still fails after its fix rounds — a new verify fixes its reds, once: ${again.reason}`)
       forced.add('verify')
-      routedTo = 'implement'
-      noCodeChange = false
-      queue.unshift('implement', 'verify')
+      routedTo = 'verify'
+      queue.unshift('verify')
       continue
     }
     if (!res || res.status === 'hard-stop') {
@@ -3695,7 +3681,6 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
     if (stage === 'implement') {
       CARRIED_BRANCHES.delete(sliceArg)
       implHead = shaOf(res.headEnd)
-      if (sentBack) sentBack.live = false
     }
     if (stage === 'implement' && forced.has('implement')) {
       headAt = shaOf(res.headStart)
@@ -4137,9 +4122,10 @@ if (idx.workflowType === 'update-deps') {
   // first: the implement beside it merged the ones that were handed over, and the merge stage takes
   // the rest. A merge that cannot be made is carried, with the branch kept, into the implement of
   // `carryTo` (the next slice that has not been built), and the run goes on; with no such slice
-  // the run stops. A clean result then stands when its checks also pass on the merged code. A
-  // result that failed for a code reason sends the slice back to implement, then verify. Any
-  // other result runs the verify again in the main checkout, at the tip. Returns a stop, or null.
+  // the run stops. A clean result then stands when its checks also pass on the merged code. Any
+  // other result runs the verify again in the main checkout, at the tip; after a failure for a
+  // code reason, that verify fixes the reds itself (the stage that finds a red fixes it), and no
+  // further verify runs after it. Returns a stop, or null.
   async function settleBehind(carryTo = null) {
     if (!pendingVerify) return null
     const p = pendingVerify
@@ -4185,14 +4171,12 @@ if (idx.workflowType === 'update-deps') {
     // The verify at the tip starts from the evidence of the one that ran behind: it reruns what did
     // not pass there and the tests of what changed since, not the whole suite from scratch.
     const carry = raw ? { sha: p.sha, artifact: raw.artifactPath || null, result: t.result || raw.status || null, failed: failedItems(raw) } : null
-    // A verify behind that failed for a code reason after its fix rounds needs a builder, not
-    // another verify: the slice goes back to implement, and the verify after it starts from this one.
-    const sendBack = !passed && fixRoundLeft(raw)
-    if (sendBack) log(`the verify of '${p.slice}' that ran behind failed for a code reason (${raw.hardStopReason || (t.result || raw.status)}) — sent back to implement, then verify`)
+    // A verify behind that failed for a code reason after its fix rounds: the verify at the tip
+    // fixes those reds itself, and is the last verify of the slice in this run.
+    const fixHere = !passed && fixRoundLeft(raw)
+    if (fixHere) log(`the verify of '${p.slice}' that ran behind failed for a code reason (${raw.hardStopReason || (t.result || raw.status)}) — a verify at the tip fixes its reds`)
     else if (!passed) log(`the verify of '${p.slice}' that ran behind did not pass (${raw ? raw.hardStopReason || raw.status : 'no result'}) — it runs again in the main checkout, at the tip`)
-    const v = sendBack
-      ? await driveChain(['implement', 'verify'], p.slice, idx, { sentBack: { reason: raw.hardStopReason || 'the verify that ran behind did not converge', carry: { artifact: carry.artifact, result: carry.result, failed: carry.failed } } })
-      : await driveChain(['verify'], p.slice, idx, carry ? { carry } : {})
+    const v = await driveChain(['verify'], p.slice, idx, { ...(carry ? { carry: fixHere ? { ...carry, fixHere: true } : carry } : {}), ...(fixHere ? { verifyAgain: true } : {}) })
     p.chain.ran.push(...(v.ran || []))
     if (!v.stopped) return null
     return stopOut(v.stoppedAt, v.reason, { mode: 'slug', reviewScope: idx.reviewScope, results, stoppedSlice: p.slice, route: v.route || `address the gate at '${v.stoppedAt}' on slice '${p.slice}', then re-run /wf yolo ${slug}`, ...(v.questions ? { questions: v.questions } : {}) })

@@ -6,7 +6,7 @@ An issue that a run finds goes to the lowest place that can take it. A new slice
 
 ## The flow
 
-1. A stage agent posts the issue: `<wf> talk post "<projectRoot>" <slug> --as <stage>:<slice> --issue --text "<what fails, and the command that shows it>" --refs <file:line,commit>`. It does not fix it. A second post of the same issue, with the same refs, joins the open thread. A red that the slice's own change causes, in any test, is not an issue: it is inside the criteria of the slice, and the slice fixes it before it ends.
+1. A stage agent posts the issue: `<wf> talk post "<projectRoot>" <slug> --as <stage>:<slice> --issue --text "<what fails, and the command that shows it>" --refs <file:line,commit>`. It does not fix it. A second post of the same issue, with the same refs, joins the open thread. A red that the slice's own change causes, in any test, is not an issue: it is inside the criteria of the slice, and the slice fixes it before it ends, unless a later slice with its own work in that code takes it (`step check --carry-to`, [implement/_steps.md](implement/_steps.md)).
 2. The driver (yolo) or the lead (orchestrate) starts a read-only investigation, which writes `05i-issue-<key>.md` ([_issue-investigate.md](_issue-investigate.md)). It runs alongside the next slice.
 3. At the next boundary between slices, the driver runs `<wf> issue place "<projectRoot>" <slug> <id> --apply`. The command reads the investigation and the state of the slices, chooses the rung, writes `placement` into the record, does what the rung says, and posts a `placed:` line in the thread.
 

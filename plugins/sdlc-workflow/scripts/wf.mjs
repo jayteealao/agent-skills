@@ -556,7 +556,8 @@
  *             Example: wf.mjs step done . demo api 3 --sha HEAD
  *   step     check <root> <slug> <slice> [--name n (--run "<command>" | --job <id> |
  *                --result not-met|not-run [--sha s|HEAD] | --env-fault "<reason>") [--optional]
- *                [--note t] [--carried-from <base commit> --base-job <id>]] [--json]
+ *                [--note t] [--carried-from <base commit> --base-job <id> |
+ *                --carry-to <slice>|<slug>:<slice> --reason r]] [--json]
  *             record the result of one slice check of the plan, with the commit that it ran
  *             on. A check is met only by an exit code that wf saw: --run runs the command
  *             here (8 minutes at most), --job takes the exit code and the commit of a job
@@ -570,7 +571,10 @@
  *             an implement while a required check did not run on the last code of the slice,
  *             and a verify that says pass while a check is not met. --carried-from is for a
  *             red of an earlier slice: --base-job names a job that ran the same check at the
- *             base commit of the slice and failed there
+ *             base commit of the slice and failed there. --carry-to gives a red to a later open
+ *             slice that has its own work in that code (--reason says what): it is no fix
+ *             round and no unmet check here, and the verify of that slice does not pass until
+ *             it records the same check met
  *             Example: wf.mjs step check . demo api --name "guard set" --run "npm run guards"
  *   step     stop <root> <slug> <slice> [--reason r] [--kind fail|gate|question]
  *             Example: wf.mjs step stop . demo api --kind gate --reason "the plan names a manual check"
@@ -829,6 +833,7 @@ import { addScratchWorktree, removeScratchWorktrees, leftoverBranches } from '..
 import { orderReport, orderText, pairOf, samePlace, sliceFiles } from '../lib/slice-files.mjs';
 import { addDecision, answeredBy, applyTidy, decisionBrief, decisionLine, decisionShort, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
 import { rosterOf } from '../lib/roster-edit.mjs';
+import { addCarried, carriedInto, carriedLine, carryTarget, checkCarry } from '../lib/carried-reds.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
 import { addRule, adoptRule, endRule, readRules, ruleCandidates, ruleCheckLine, ruleLine } from '../lib/project-rules.mjs';
 import { SAFE_TOKEN, UNSAFE, diskFacts, dispatch, dispatchLine } from '../lib/dispatch.mjs';
@@ -1077,6 +1082,10 @@ function statusText(s) {
   if (s.workflow.progress) lines.push(`run: ${progressLine(s.workflow.progress)}`);
   for (const st of s.stages) if (st.present) lines.push(`  ${st.file}\t${st.status ?? '-'}`);
   for (const sl of s.slices) lines.push(`  slice ${sl.slice}\t${SLICE_STAGES.map(([k]) => `${k}=${sl[k] ?? '-'}`).join(' ')}${sl.result ? ` result=${sl.result}${sl.convergence ? ` convergence=${sl.convergence}` : ''}` : ''}`);
+  const c = s.carried;
+  for (const e of c?.owed ?? []) lines.push(`  carried red owed by ${e.slice}: ${e.name} (from ${e.from}: ${e.reason})`);
+  for (const e of c?.out ?? []) lines.push(`  carried red out of ${e.slice}: ${e.name} to ${e.to} (${e.reason})`);
+  for (const e of c?.base ?? []) lines.push(`  red at the base of ${e.slice}: ${e.name}`);
   lines.push(`next: ${s.next.invocation ?? '-'}`);
   return lines.join('\n');
 }
@@ -1538,9 +1547,19 @@ export function runStep(pos, opt) {
     if (!opt.name) {
       const st = sliceCheckState(dir, slice, { checkout, planBody });
       const rows = checksOf(dir, slice);
-      if (opt.json) { out({ checks: rows, ...st }); return st.blocking.length ? 1 : 0; }
-      out([...(rows.length ? rows.map(checkLine) : ['no check is recorded']), ...st.blocking.map((b) => `blocks the end of the stage: ${b}`), ...(st.unmet.length ? [`${st.unmet.length} not met: verify rules on each one`] : [])].join('\n'));
+      const into = carriedInto(dir, slice, readChecks(dir));
+      if (opt.json) { out({ checks: rows, ...st, carriedIn: into }); return st.blocking.length ? 1 : 0; }
+      out([...(rows.length ? rows.map(checkLine) : ['no check is recorded']), ...into.map((e) => `carried in: ${carriedLine(e)}`), ...st.blocking.map((b) => `blocks the end of the stage: ${b}`), ...(st.unmet.length ? [`${st.unmet.length} not met: verify rules on each one`] : [])].join('\n'));
       return st.blocking.length ? 1 : 0;
+    }
+    // A red that a later slice takes: the target is checked before the check runs.
+    let carry = null;
+    if (opt['carry-to'] != null) {
+      const to = carryTarget(opt['carry-to'], slug);
+      const toDir = to.slug === slug ? dir : join(wfRoot(projectRoot), to.slug);
+      if (!existsSync(toDir)) throw refuse(`step check: --carry-to names no workflow ${to.slug}`, agentFix('Give --carry-to <slice> of this workflow, or <slug>:<slice> of a workflow of this project.'));
+      checkCarry({ from: { slug, slice }, to, roster: rosterOf(toDir), reason: opt.reason, result: 'not-met' });
+      carry = { to, toDir };
     }
     // A check passes by an exit code that wf saw: of a job of this run (--job), or of a command that wf runs here (--run).
     const endedJob = (id, flag) => {
@@ -1596,16 +1615,30 @@ export function runStep(pos, opt) {
       sha = before;
       result = r.status === 0 && !notFound ? 'met' : 'not-met';
     }
-    const row = addCheck(dir, { slice, name: opt.name, result, sha, required: !opt.optional, note: opt.note, envFault: opt['env-fault'] ?? null, carriedFrom: opt['carried-from'], proof, base: opt['base-job'] ? endedJob(opt['base-job'], '--base-job') : null }, {
+    const row = addCheck(dir, { slice, name: opt.name, result, sha, required: !opt.optional, note: opt.note, envFault: opt['env-fault'] ?? null, carriedFrom: opt['carried-from'], proof, base: opt['base-job'] ? endedJob(opt['base-job'], '--base-job') : null,
+      ...(carry && result === 'not-met' ? { carryTo: carry.to.slug === slug ? carry.to.slice : `${carry.to.slug}:${carry.to.slice}`, carryReason: opt.reason } : {}) }, {
       resolve: (name) => gitRevParse(checkout, name),
       isAncestor: (base, tip) => spawnSync('git', ['-C', checkout, 'merge-base', '--is-ancestor', base, tip], { windowsHide: true }).status === 0,
     });
+    // The red goes into the workflow of the slice that takes it, with a note that its stages read.
+    let carriedOut = null;
+    if (carry && row.carried?.to) {
+      carriedOut = addCarried(carry.toDir, { name: row.name, command: proof?.command ?? null, from: { slug, slice }, to: carry.to, reason: opt.reason, sha: row.sha ?? null, log: proof?.log ?? null });
+      const fixIt = `step check --name "${row.name}"${proof?.command ? ` --run "${proof.command}"` : ''}`;
+      addDecision(carry.toDir, {
+        kind: 'note', by: 'stage', scope: { slice: carry.to.slice },
+        key: `carried-red:${slug === carry.to.slug ? '' : `${slug}:`}${slice}:${row.name}`.slice(0, 200),
+        question: `A red that ${slug}:${slice} carried to this slice`,
+        answer: `The check "${row.name}" is red${row.sha ? ` at ${row.sha.slice(0, 8)}` : ''}. This slice takes it because: ${String(opt.reason).trim()}. Fix it here, then record it met with ${fixIt}: the verify of this slice does not pass while it is owed.`,
+      }, { root: projectRoot });
+    }
     // A red after the last fix round that the limit allows: the row is kept, and the result says
-    // to route back. The write succeeded, so the call does not fail.
-    const routeBack = row.result === 'not-met' ? fourthRound() : null;
+    // to route back. The write succeeded, so the call does not fail. A red carried out is no round.
+    const routeBack = row.result === 'not-met' && !row.carried?.to ? fourthRound() : null;
     const missing = notFound ? [`not met: the shell (${proof.shell ?? 'unknown'}) did not find a command: ${notFound}. Put the tool on the PATH, or write the check without it, then run step check again.`] : [];
     const named = dirtyNamed.length ? [`recorded ${dirtyNamed.length} change(s) outside the planned files of the slice that are in no commit: ${dirtyNamed.map((d) => d.path).join(', ')}`] : [];
-    out(opt.json ? { ...row, ...(routeBack ? { warning: `route back: ${routeBack.message}`, next: routeBack.fix } : {}) } : [checkLine(row), ...missing, ...named, ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : []), ...(routeBack ? [`warning: route back: ${routeBack.message}`, `next: ${routeBack.fix}`] : [])].join('\n'));
+    const carriedNote = carry && !carriedOut ? [`${row.result}: nothing is carried (--carry-to takes a red)`] : carriedOut ? [`carried to ${carry.to.slug}:${carry.to.slice}: owed there until that slice records "${row.name}" met`] : [];
+    out(opt.json ? { ...row, ...(carriedOut ? { carriedTo: carriedOut } : {}), ...(routeBack ? { warning: `route back: ${routeBack.message}`, next: routeBack.fix } : {}) } : [checkLine(row), ...carriedNote, ...missing, ...named, ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : []), ...(routeBack ? [`warning: route back: ${routeBack.message}`, `next: ${routeBack.fix}`] : [])].join('\n'));
     return 0;
   }
   const step = n == null ? null : Number(n);

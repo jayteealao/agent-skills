@@ -11,7 +11,8 @@
 //
 // A check whose commit is older than a code change is stale: it counts as not run. A check that
 // is not met because of an earlier slice ("carried") needs the proof: the same check red at the
-// base commit of the slice.
+// base commit of the slice. A red that a later slice takes ("carried to", lib/carried-reds.mjs)
+// is not met here and owed there: the verify of this slice does not count it.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -142,7 +143,8 @@ export function checksOf(dir, slice) {
  * Record the result of one check.
  *
  * @param {string} dir the folder of the workflow
- * @param {object} c `{ slice, name, result, sha, required, note, carriedFrom, proof, base }`
+ * @param {object} c `{ slice, name, result, sha, required, note, carriedFrom, proof, base, carryTo, carryReason }`
+ *   `carryTo`: the later slice that takes this red, as `<slice>` or `<slug>:<slice>` (checked by the caller).
  *   `proof`: `{ by: 'job' | 'run', id, exit, log, command }`, the run that wf saw. A check is `met` only with one.
  * @param {object} [o]
  * @param {(sha: string) => string | null} [o.resolve] the full commit of a name, or null
@@ -174,6 +176,11 @@ export function addCheck(dir, c, { now = nowIso(), resolve = () => null, isAnces
     const b = c.base;
     if (!b || b.head !== base || b.exit === 0 || b.exit == null) throw redo('step check: a red that is carried from an earlier slice needs --base-job, a job that ran the same check at the base commit and failed there', 'Make a scratch worktree at the base commit, start the check there with talk job --cwd <that worktree>, wait for its end, and run the command again with --base-job <its id>. With no such run, the red belongs to this slice: fix it.');
     carried = { base, job: b.id, log: b.log ?? null };
+  }
+  if (c.carryTo) {
+    if (carried) throw redo('step check: give --carried-from or --carry-to, not both', 'A red of an earlier slice is --carried-from; a red that a later slice takes is --carry-to.');
+    if (c.result !== 'not-met') throw redo('step check: --carry-to is for a check that ran and is not met', 'Run the check through wf first (--run or --job). Carry it only when it is red.');
+    carried = { to: String(c.carryTo), reason: String(c.carryReason ?? '').trim() };
   }
   const row = {
     at: now, slice: c.slice, name, result: c.result, required: c.required !== false,
@@ -217,6 +224,8 @@ export function checkState(checks, { planned, head, changedSince, count = 0, opt
   for (const c of checks) {
     const mayBeOptional = optionalOf.has(c) ? optionalOf.get(c) : optionalOk;
     let result = c.result;
+    // A red that a later slice took stays red here: code that changed after it does not make it stale.
+    if (c.carried?.to && result === 'not-met') continue;
     if (result !== 'not-run' && head && c.sha && c.sha !== head) {
       const files = changedSince(c.sha);
       const code = files === null ? ['(git cannot compare the commits)'] : files.filter((f) => !isProse(f));
@@ -226,7 +235,7 @@ export function checkState(checks, { planned, head, changedSince, count = 0, opt
     if (result === 'not-run' && (c.required !== false || !mayBeOptional)) {
       const why = c.result === 'not-run' ? 'did not run' : `ran on ${String(c.sha).slice(0, 8)}, and code changed after it`;
       blocking.push(`the check "${c.name}" ${why}`);
-    } else if (result === 'not-met') unmet.push(c);
+    } else if (result === 'not-met' && !(c.carried && c.carried.to)) unmet.push(c);
   }
   return { blocking, unmet, stale };
 }
@@ -249,12 +258,12 @@ export function sliceCheckState(dir, slice, { checkout, planBody = '' }) {
 
 /** One line of a check. */
 export function checkLine(c) {
-  return `${c.name}: ${c.result}${c.required === false ? ' (optional)' : ''}${c.sha ? ` at ${c.sha.slice(0, 8)}` : ''}${c.proof ? ` (${c.proof.by === 'job' ? `job ${c.proof.id}` : 'run by wf'}, exit ${c.proof.exit})` : ''}${c.carried ? ` (carried from ${c.carried.base.slice(0, 8)}, proof ${c.carried.job ?? c.carried.log})` : ''}${c.envFault ? ` (environment fault: ${c.envFault})` : ''}${c.note ? ` — ${c.note}` : ''}`;
+  return `${c.name}: ${c.result}${c.required === false ? ' (optional)' : ''}${c.sha ? ` at ${c.sha.slice(0, 8)}` : ''}${c.proof ? ` (${c.proof.by === 'job' ? `job ${c.proof.id}` : 'run by wf'}, exit ${c.proof.exit})` : ''}${c.carried?.base ? ` (carried from ${c.carried.base.slice(0, 8)}, proof ${c.carried.job ?? c.carried.log})` : ''}${c.carried?.to ? ` (carried to ${c.carried.to}: ${c.carried.reason})` : ''}${c.envFault ? ` (environment fault: ${c.envFault})` : ''}${c.note ? ` — ${c.note}` : ''}`;
 }
 
-/** The lines of the brief of a verify: the checks that the implement left not met. */
+/** The lines of the brief of a verify: the checks that the implement left not met (a red carried to a later slice is not one). */
 export function unmetLines(dir, slice) {
-  return checksOf(dir, slice).filter((c) => c.result === 'not-met').map((c) => `- ${checkLine(c)}`);
+  return checksOf(dir, slice).filter((c) => c.result === 'not-met' && !c.carried?.to).map((c) => `- ${checkLine(c)}`);
 }
 
 /** The fix rounds that a slice may take in one run of its steps before it goes back to plan. */
@@ -274,7 +283,8 @@ export function fixRounds(dir, slice, since = null) {
   // The newest result of each check; a fault of the environment says nothing of the code.
   const newest = new Map();
   for (const r of rows) if (!r.envFault) newest.set(r.name, r);
-  const failing = new Set([...newest.values()].filter((r) => r.result === 'not-met' && r.required !== false).map((r) => r.name));
+  // A red that a later slice took is no round of this one.
+  const failing = new Set([...newest.values()].filter((r) => r.result === 'not-met' && r.required !== false && !r.carried?.to).map((r) => r.name));
   const shas = new Set();
   for (const r of rows) {
     if (r.result !== 'not-met' || r.required === false || !failing.has(r.name)) continue;

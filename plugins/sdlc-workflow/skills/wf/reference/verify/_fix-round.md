@@ -8,7 +8,7 @@
 2. Ask a gate question for each other issue, per [_gate-question.md](../_gate-question.md): an unclassified, scope-changing or behaviour-changing issue always asks. Batch up to 4 issues per gate round.
    - Header: an id of the issue (`LINT-1`, `AC-3`, `RUNTIME-MISSING-2`, `BENCH-REG`).
    - Question: `"{issue type}: {one-line summary} at {file:line or check name}"`.
-   - Options: `Fix` ("Fix this now: spawn a sub-agent to apply the minimal patch in this run"), `Skip` ("Leave as-is for now; it surfaces in the verify artifact under Issues Found"), `Escalate` ("Out of scope for verify; route to `/wf implement` or back to plan").
+   - Options: `Fix` ("Fix this now: spawn a sub-agent to apply the minimal patch in this run"), `Skip` ("Leave as-is for now; it surfaces in the verify artifact under Issues Found"), `Escalate` ("Verify cannot fix this: the person decides, or a later slice with its own work in that code takes it with `step check --carry-to`").
 3. Outside the mechanical class, verify never fixes without a question.
 
 **Driver mode.** With no question tool (a stage agent of a driver), ask no gate question. Triage `Fix` every issue that a patch in this round can fix, and `Escalate` the rest; never triage `Skip`. Hold each escalation that needs the person with `decide hold`, as your prompt says.

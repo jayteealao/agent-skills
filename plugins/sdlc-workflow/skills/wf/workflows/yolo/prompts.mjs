@@ -22,7 +22,7 @@ export function implementStepsClause(slice, retry) {
     `later code commit is stale, so run it again after your last fix. A check that is still red after ` +
     `the fix rounds stays not-met, and verify rules on it. A red that an earlier slice caused needs its proof: a ` +
     `job that ran the same check at the base commit of the slice and failed there (--carried-from <the base commit> ` +
-    `--base-job <the id>); with no proof it is yours. ${step(`check "${projectRoot}" ${slug} ${slice}`)} prints what ` +
+    `--base-job <the id>); with no proof it is yours. A red that a later open slice with its own work in that code will fix is carried to it: --carry-to <slice> --reason "<its work in that code>"; it is no fix round here, and the verify of that slice does not pass until it records the check met. A red is never sent back to an earlier slice or stage. ${step(`check "${projectRoot}" ${slug} ${slice}`)} prints what ` +
     `still blocks the end. When the work differs from the plan in more than 5 places, post the list to the ` +
     `verify of this slice in the talk before you return.` +
     (retry ? ` The person answered the split question with a retry: before any other work, run ${step(`retry "${projectRoot}" ${slug} ${slice}`)}.` : '')
@@ -350,7 +350,7 @@ export function clauseStages() {
     round: ['verify'], probe: ['verify'], runs: ['verify'], carry: ['verify'], reChallenge: ['verify'],
     settledItems: ['verify'], delegateAccept: ['verify'], behind: ['verify'], sliceStatus: ['verify'],
     refresh: ['plan'], ahead: ['plan'],
-    steps: ['implement'], sentBack: ['implement'], side: ['implement'], beside: ['implement'], selfVerify: ['implement'],
+    steps: ['implement'], side: ['implement'], beside: ['implement'], selfVerify: ['implement'],
     scope: ['review'], scan: ['review'],
   }
 }

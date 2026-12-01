@@ -1,6 +1,8 @@
 // Where a workflow stands, as data: the list of workflows, the status of one workflow, and the
 // brief block of `status --brief`. The CLI (scripts/wf.mjs) prints these; the library
 // (lib/wf-api.mjs) returns them from `wf.status.summary()`.
+import { carriedFromBase, carriedInto, carriedOutOf, readCarried } from './carried-reds.mjs';
+import { readChecks } from './slice-checks.mjs';
 import { aggregateCost, readCostRows, rebookedEntries } from './cost-ledger.mjs';
 import { openDeferrals } from './deferrals.mjs';
 import { driveClass } from './drive-class.mjs';
@@ -182,6 +184,8 @@ export async function statusOf(root, slug = null, now = Date.now()) {
     // The limits of the project, and the steps that this workflow holds against them.
     size: sizeOf(root, dir),
     cost: costSummary(dir),
+    // The reds that slices carry: owed by a slice of this workflow, carried out to a later slice, red at the base.
+    carried: carriedSummary(dir),
     // What a driver may do with the workflow: its class, the block and the route (lib/drive-class.mjs).
     drive: driveClass(dir, w.frontmatter ?? frontmatterOf(dir, INDEX_NAME)),
     // The last driver run on this machine: where it stopped, why, and how to resume.
@@ -196,6 +200,20 @@ export async function statusOf(root, slug = null, now = Date.now()) {
   // It is not part of the printed status.
   Object.defineProperty(out, 'dir', { value: dir, enumerable: false });
   return out;
+}
+
+/** The carried reds of a workflow (lib/carried-reds.mjs): owed here, carried out, and red at the base of a slice. */
+export function carriedSummary(dir) {
+  let rows = [];
+  try { rows = readChecks(dir); } catch { rows = []; }
+  const slices = [...new Set([...rows.map((r) => r.slice), ...readCarried(dir).map((e) => e.to)].filter(Boolean))];
+  const into = slices.flatMap((s) => carriedInto(dir, s, rows).map((e) => ({ slice: s, name: e.name, from: `${e.from?.slug}:${e.from?.slice}`, reason: e.reason, state: e.state })));
+  return {
+    owed: into.filter((e) => e.state === 'owed'),
+    cleared: into.filter((e) => e.state === 'cleared').length,
+    out: slices.flatMap((s) => carriedOutOf(rows, s).map((r) => ({ slice: s, name: r.name, to: r.to, reason: r.reason }))),
+    base: slices.flatMap((s) => carriedFromBase(rows, s).map((r) => ({ slice: s, name: r.name }))),
+  };
 }
 
 /** The last driver run: its outcome on this machine, else the progress record of the run. */
@@ -236,6 +254,7 @@ export async function statusBrief(root, slug) {
     slices: s.slices.map((x) => ({ slice: x.slice, roster: x.roster, result: x.result, convergence: x.convergence })),
     openQuestions: questions,
     openDeferrals: deferrals,
+    carried: s.carried,
     lastRun: s.lastRun,
     next: s.next.invocation ?? null,
   };
@@ -248,6 +267,8 @@ export function briefText(b) {
   if (b.slices.length) lines.push(`slices: ${few(b.slices.map((x) => `${x.slice}=${x.result ?? x.roster ?? '-'}`), 8)}`);
   if (b.openQuestions.length) lines.push(clip(`questions: ${b.openQuestions.length} open: ${few(b.openQuestions)}`));
   if (b.openDeferrals.length) lines.push(clip(`deferrals: ${b.openDeferrals.length} open: ${few(b.openDeferrals)}`));
+  const c = b.carried;
+  if (c && (c.owed.length || c.out.length || c.base.length)) lines.push(clip(`carried reds: ${c.owed.length} owed here${c.owed.length ? ` (${few(c.owed.map((e) => `${e.slice}: ${e.name}`), 3)})` : ''}, ${c.out.length} carried out${c.out.length ? ` (${few(c.out.map((e) => `${e.name} to ${e.to}`), 3)})` : ''}, ${c.base.length} red at a slice base`));
   if (b.lastRun) lines.push(clip(`last run: ${b.lastRun.driver ?? 'run'} ${b.lastRun.run ?? ''} ${b.lastRun.status ?? ''}${b.lastRun.stoppedAt ? ` at ${b.lastRun.stoppedAt}` : ''}${b.lastRun.reason ? `: ${b.lastRun.reason}` : ''}${b.lastRun.resume ? `; resume: ${b.lastRun.resume}` : ''}`.replace(/\s+/g, ' ')));
   lines.push(clip(`next: ${b.next ?? '-'}`));
   const text = lines.join('\n');

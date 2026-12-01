@@ -6,7 +6,8 @@
 import { spawnSync } from 'node:child_process';
 import { decisionsOf, liveDecisions, settledByStanding } from './decisions.mjs';
 import { INDEX_NAME, frontmatterOfDoc } from './records.mjs';
-import { isProse, sliceCheckState } from './slice-checks.mjs';
+import { carriedInto } from './carried-reds.mjs';
+import { isProse, readChecks, sliceCheckState } from './slice-checks.mjs';
 import { stageFileOf } from './stage-done.mjs';
 import { coveredAt } from './suite-runs.mjs';
 import { acKey, itemKey, probeGaps, recordTerminal, verifyResultProblems } from './verify-gate.mjs';
@@ -24,6 +25,8 @@ const list = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
  *   driven verify.
  * - An accept of failing items names who accepted, and the decision store holds that accept
  *   for each item (acceptHeld).
+ * - A red that an earlier slice carried to this one (lib/carried-reds.mjs) is met here, on a run
+ *   after the carry.
  *
  * @returns {{ blocking: string[], fix: string }}
  */
@@ -51,6 +54,9 @@ export function verifyGate(dir, slice, { checkout, planBody = '' }) {
     const st = sliceCheckState(dir, slice, { checkout, planBody });
     blocking.push(...st.blocking);
     for (const c of st.unmet) blocking.push(`the check "${c.name}" is not met`);
+    const owed = carriedInto(dir, slice, readChecks(dir)).filter((e) => e.state === 'owed');
+    for (const e of owed) blocking.push(`the red "${e.name}" that ${e.from?.slug}:${e.from?.slice} carried to this slice is not met here`);
+    if (owed.length) fixes.push(`Fix each red carried to this slice, then record it met: ${owed.map((e) => `step check --name "${e.name}"${e.command ? ` --run "${e.command}"` : ''}`).join('; ')}.`);
     if (st.blocking.length || st.unmet.length) fixes.push('Run each slice check that is named through wf (step check --run "<command>", or talk job and step check --job <id>). When a check still fails, the result is not pass: write partial or fail, or record the accept.');
   }
   // A pass that its own counts contradict (also checked when the record is written).

@@ -260,16 +260,6 @@ export async function runStage(stage, sliceArg, idx, extra = {}) {
       `not read files that are changing under you twice to chase a moving state. The driver checks this plan ` +
       `against the code before its implement starts.`
     : ''
-  // Verify sent the slice back after its own fix rounds: implement fixes the failing items, and runs no plan step again.
-  const sentBackClause = clauseIn('sentBack', stage) && extra.sentBack
-    ? `\n\nVERIFY SENT THIS SLICE BACK. The verify of slice '${sliceArg}' still fails after its fix rounds: ` +
-      `${String(extra.sentBack.reason || 'see the verify record').slice(0, 600)}. This overrides STEP COMMITS above: every plan ` +
-      `step is done, so run no plan step again and run no \`step start\`, \`step done\` or \`step complete\`. Read the verify ` +
-      `record in full (\`${REC('get', `06-verify-${sliceArg}.md`)}\`). Fix each failing item in the code, as \`fix:\` commits. Then ` +
-      `run the slice checks and the receipt, with the fix loop of ${referenceRoot}/implement/_steps.md (3 rounds for ` +
-      `all the reds together). Add what you changed to the implementation record. Do not change the verify record: ` +
-      `verify runs again after you.`
-    : ''
   // A verify that runs behind: in a copy of the repo, on a side branch at the last commit of the
   // slice. It runs its fix loop there; the driver merges the branch at the next slice boundary.
   const behindClause = clauseIn('behind', stage) && extra.behind
@@ -418,7 +408,7 @@ export async function runStage(stage, sliceArg, idx, extra = {}) {
     `command that fails against its own docs, a missing option), not of the project, also return wfBug { title, body }: ` +
     `the run end files it as a report of wf.` +
     (clauseIn('steps', stage) ? implementStepsClause(sliceArg || slug, extra.retry === true) : '') +
-    sentBackClause + sideClause + besideClause + carriedClause +
+    sideClause + besideClause + carriedClause +
     (clauseIn('selfVerify', stage) && extra.selfVerify && sliceArg ? selfVerifyClause(sliceArg, idx, deferCmd) : '') +
     (clauseIn('sliceStatus', stage) && sliceArg ? sliceStatusClause(sliceArg) : '') +
     CONTROL_FILE_RULE + deadDriverClause(idx.priorRun) + DECISION_CONTRACT + `\n\n` +

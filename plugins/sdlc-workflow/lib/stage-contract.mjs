@@ -104,7 +104,12 @@ export function carriedEvidenceClause(carry, c) {
     `${(carry.failed || []).length ? `; what did not pass there: ${carry.failed.join('; ')}` : ''}. Read that record first. ` +
     `Its passing checks stand for the code that did not change since ${carry.sha}. Run the checks that failed there, ` +
     `and the tests of the files that changed since (\`${c.wfCmd} profile affected "${c.projectRoot}"\`), not the whole ` +
-    `suite from scratch.`
+    `suite from scratch.` +
+    (carry.fixHere
+      ? ' THE STAGE THAT FINDS A RED FIXES IT: that verify did not converge, and this verify fixes each item that did not pass ' +
+        'there itself, in its fix round (verify.md Step 8): the fix, the rerun of what failed, and the closing run when a fix ' +
+        'changes behaviour. Nothing goes back to implement. When an item cannot be fixed here, hold a question for the person.'
+      : '')
 }
 
 // reChallengeClause() — fold the run's OPEN prior deferrals (from orient's

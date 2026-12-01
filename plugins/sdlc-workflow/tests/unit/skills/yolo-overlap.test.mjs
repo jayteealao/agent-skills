@@ -1,6 +1,6 @@
 // The work that the slug walk overlaps: the plan of the next slice (planAhead), the verify of
 // the slice before (verifyBehind), a second slice with no shared file (pairSlices), and the one
-// send-back of a verify that still fails after its fix rounds. The whole script runs with a
+// further verify of a slice whose verify still fails after its fix rounds (it fixes its own reds). The whole script runs with a
 // mock `agent` that answers by label.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -202,17 +202,19 @@ test('a verify behind that made fix commits has its slice checks run again on th
   assert.ok(joined.logs.some((m) => /a conflict was resolved in src\/x\.js/.test(m)));
 });
 
-test('a verify that fails behind for a code reason sends its slice back to implement, then verify, with no verify at the tip first', async () => {
-  const r = await run([slice('a'), slice('b')], {
-    answer: (c) => (c.label === 'verify:a' && c.n === 1 ? { stage: 'verify', slice: 'a', status: 'hard-stop', artifactPath: 'x', terminal: FAIL, hardStopReason: 'AC-2 fails' } : undefined),
-  });
+test('a verify that fails behind for a code reason is fixed by a verify at the tip, never sent back to implement', async () => {
+  const failed = { stage: 'verify', slice: 'a', status: 'hard-stop', artifactPath: 'x', terminal: FAIL, hardStopReason: 'AC-2 fails' };
+  const r = await run([slice('a'), slice('b')], { answer: (c) => (c.label === 'verify:a' && c.n === 1 ? failed : undefined) });
   assert.equal(r.outcome.ok, true, r.outcome.reason);
   assert.equal(r.count('verify:a'), 2);
-  assert.equal(r.count('implement:a'), 2);
-  const after = r.labels.slice(r.at('merge:a') + 1).filter((l) => /^(implement|verify):a$/.test(l));
-  assert.deepEqual(after.slice(0, 2), ['implement:a', 'verify:a'], r.labels.join(' '));
-  assert.match(r.prompt('implement:a', 2), /VERIFY SENT THIS SLICE BACK. .*AC-2 fails/s);
+  assert.equal(r.count('implement:a'), 1);
+  assert.match(r.prompt('verify:a', 2), /THE STAGE THAT FINDS A RED FIXES IT/);
   assert.doesNotMatch(r.prompt('verify:a', 2), /VERIFY BEHIND/);
+  // The verify at the tip is the last: when it still fails after its own two rounds, the run stops.
+  const stuck = await run([slice('a'), slice('b')], { answer: (c) => (c.label === 'verify:a' ? failed : undefined) });
+  assert.equal(stuck.outcome.stopped, true);
+  assert.equal(stuck.count('verify:a'), 3);
+  assert.equal(stuck.count('implement:a'), 1);
   // A verify behind that did not pass for another reason (no evidence) runs again at the tip.
   const blocked = await run([slice('a'), slice('b')], {
     answer: (c) => (c.label === 'verify:a' && c.n === 1 ? { stage: 'verify', slice: 'a', status: 'hard-stop', artifactPath: 'x', terminal: { ...FAIL, result: 'blocked-runtime-evidence-missing' }, hardStopReason: 'no device' } : undefined),
@@ -229,19 +231,21 @@ test('an xs slice is not verified behind: its implement agent verifies it', asyn
   assert.equal(r.count('verify:a'), 0);
 });
 
-test('a verify that still fails after its fix rounds goes back to implement once', async () => {
+test('a verify that still fails after its fix rounds runs once more as a verify that fixes its reds, never back to implement', async () => {
   const fail = { stage: 'verify', slice: 'a', status: 'hard-stop', artifactPath: 'x', terminal: FAIL, hardStopReason: 'AC-3 still fails' };
   const r = await run([slice('a')], { answer: (c) => (c.label === 'verify:a' && c.n <= 2 ? fail : undefined) });
   assert.equal(r.outcome.ok, true, r.outcome.reason);
-  assert.equal(r.count('implement:a'), 2);
-  assert.match(r.prompt('implement:a', 2), /VERIFY SENT THIS SLICE BACK\. .*AC-3 still fails/s);
-  assert.doesNotMatch(r.prompt('implement:a', 1), /VERIFY SENT THIS SLICE BACK/);
+  assert.equal(r.count('implement:a'), 1);
   assert.equal(r.count('verify:a'), 3);
-  // Still failing after the send-back: the run stops, and does not send back again.
+  assert.match(r.prompt('verify:a', 3), /THE STAGE THAT FINDS A RED FIXES IT/);
+  assert.match(r.prompt('verify:a', 3), /AC-3 still fails/);
+  assert.doesNotMatch(r.prompt('verify:a', 1), /THE STAGE THAT FINDS A RED/);
+  // Still failing after that verify: the run stops, and runs no further verify.
   const twice = await run([slice('a')], { answer: (c) => (c.label === 'verify:a' ? fail : undefined) });
   assert.equal(twice.outcome.stopped, true);
   assert.equal(twice.outcome.stoppedAt, 'verify');
-  assert.equal(twice.count('implement:a'), 2);
+  assert.equal(twice.count('implement:a'), 1);
+  assert.equal(twice.count('verify:a'), 4);
 });
 
 test('two slices with no shared file are built together, and the side branch is merged before its verify', async () => {
@@ -308,7 +312,7 @@ test('a slice whose next slice is already implemented (a resumed run) is verifie
   assert.equal(r.count('merge:a'), 0);
 });
 
-test('the verify after a send-back starts from the verify that sent the slice back', async () => {
+test('the further verify starts from the verify that did not converge', async () => {
   const fail = { stage: 'verify', slice: 'a', status: 'hard-stop', artifactPath: '/repo/06-verify-a.md', terminal: FAIL, residual: [{ ac: 'AC-3', reason: 'the sum is wrong' }], hardStopReason: 'AC-3 still fails' };
   const r = await run([slice('a')], { answer: (c) => (c.label === 'verify:a' && c.n <= 2 ? fail : undefined) });
   assert.equal(r.outcome.ok, true, r.outcome.reason);
