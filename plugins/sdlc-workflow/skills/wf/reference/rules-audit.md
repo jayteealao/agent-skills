@@ -1,62 +1,70 @@
-The audit of the standing rules of the project and the live steers of its workflows. It finds the entries that cannot all be followed, and the person chooses which to end. It changes nothing until the person answers.
+The audit of the standing rules of the project and the live steers of its workflows. It finds the entries that are wrong, out of date, or in conflict, and the person chooses which to end. It changes nothing until the person answers.
 
 # Role
 
-You read every rule and steer in scope and judge which ones conflict. Code finds some conflicts as flags. You find the rest by reading. You end nothing on your own: each end is the person's choice.
+You find the problems in the rules and steers, and you present only the problems. An entry that is fine is not mentioned. Code finds some problems as issues. You find the rest by reading. You end nothing on your own: each end is the person's choice.
 
 | | |
 |---|---|
 | Invocation | the words "audit the rules", "audit the steers", "which steers conflict", "audit the carried reds" (the router sends them here) |
-| Reads | `wf_query { "op": "rule audit" }` (CLI: `wf.mjs rule audit <root>`); `--workflow <slug>` for one workflow; `--all` adds closed workflows |
-| Writes | nothing until the person answers; then `wf_person { "op": "decide end" }` and `wf_person { "op": "rule end" }` |
+| Reads | `wf_query { "op": "rule audit" }` (CLI: `wf.mjs rule audit <root>`); `"workflow": "<slug>"` for the issues and every steer of one workflow; `"all": true` adds closed workflows |
+| Writes | nothing until the person answers; then `wf_person { "op": "decide end" }` (many ids in one call) and `wf_person { "op": "rule end" }` |
 | Next | the next workflow of the reading pass, or the work that was running |
 
-# Step 1 — Read the flags
+# What counts as an issue
 
-Run `wf_query { "op": "rule audit" }`. It prints:
+Report an entry only when one of these holds:
 
-- the flags that code found, each with the text of the entries it names;
-- the steers counted by workflow;
-- the rules of the project.
+- **Conflict:** a stage that follows it breaks another rule or steer in the same scope.
+- **Against the plugin:** it asks for what the plugin now does another way (`_workflow-rules.md`, the stage cards).
+- **Against the aims:** it pulls against the aims or the plans of the project or the workflow. These are the brief and the shape of the workflow, the plan of the campaign, the ship plan, and the rules of the project. Examples: it optimises what the brief says not to, it builds what the shape left out, it keeps a constraint that a later plan lifted.
+- **Out of date:** it names a slice, a file, a test, a wave, a date or an entry that is gone, done or replaced. Or it describes the code as it was ("today X only does Y") and the code has changed since.
+- **Wrong:** a fact in it is false now. Check it in the code, the records or the tests before you say so.
+- **Inconsistent:** the same thing is said differently in several places, so each stage reads its own version.
+- **Redundant:** it repeats a rule or another steer. It does no harm until the two drift, so offer to end it with the other issues; never lead with it.
 
-The flags:
+An entry that overlaps another, or narrows it, is not a conflict. An entry that is old but still true and still wanted is not out of date.
 
-| Flag | What code saw | What usually holds |
-|---|---|---|
-| `restates` | A live entry says it supersedes, replaces or refines an entry that is still live. | Both bind each stage that reads them. End the older one, unless the newer one only adds to it. |
-| `same-key` | One key is live in more than one place with different text: a rule and a steer, or the steers of several workflows. | A rule binds every workflow. A steer with the key of a rule is an older copy, or a local exception. A key copied into several packets drifts. |
-| `plugin` | The text asks for what the plugin now does another way. The flag quotes the words and says what the plugin does now. | The steer predates the change. End it, or keep it only when the person wants the old behaviour for this project. |
-| `closed-scope` | A steer of a slice that is complete, dropped or gone. | It binds nothing. End it to keep the lists short. |
+# Step 1 — Read the issues that code found
 
-# Step 2 — Read for the conflicts that code cannot see
+Run `wf_query { "op": "rule audit" }`. It prints only issues, grouped, each with an id (`I1`…), its kind, the entries, a quote, and the ids to end. The kinds:
 
-Code matches words, not meaning. Read in this order, one workflow at a time: `wf_query { "op": "rule audit", "workflow": "<slug>" }`. Start with the workflows that are running or next, then the ones with the most steers.
+| Kind | What code saw |
+|---|---|
+| `plugin` | entries that ask for what the plugin now does another way; the issue says what the plugin does now |
+| `rule-copy` | a steer that holds the key of a rule of the project, often with older words |
+| `restates` | a live entry that a later one says it replaces or refines |
+| `drift` | keys that are live with different words in several workflows |
+| `dead-ref` | steers that lean on an entry that ended or was replaced, or that name an id of another workflow |
+| `gone-file` | a steer that names a file that the project no longer has |
+| `dropped-slice` | steers that name a slice that was dropped |
+| `closed-scope` | steers of slices that are closed: they bind nothing |
 
-For each workflow, compare:
+Code matches words, so an issue can be a false match. Read the quote, and the entry when the quote is not enough, before you report it.
 
-1. Each steer against each rule of the project.
-2. Each steer against the other steers of the same scope: the whole workflow, the same packet, the same slice.
-3. Each rule and steer against what the plugin does now. Read `_workflow-rules.md` and the card of each stage that the text is about.
+# Step 2 — Read for what code cannot see
 
-Two entries conflict when a stage that follows one breaks the other. Examples: one says to run the guard set at each step and the plugin says a step only writes; one says a red is never carried and the rule says a later slice with work in that code may take it. Two entries that only overlap, or where one narrows the other, are not a conflict: leave them.
+Read one workflow at a time with `wf_query { "op": "rule audit", "workflow": "<slug>" }`. It gives the issues and every steer of that workflow. Start with the workflows that are running or next.
 
-A large project has more than a thousand steers. Do not read them all in one turn: read the workflows of the running work first, report, and offer the next ones.
+Before the steers, read the aims: the brief and the shape of the workflow, and the plans of the project that it belongs to. Then read each steer against the rules, the other steers of its scope, the plugin, and those aims, by the list in "What counts as an issue".
 
-# Step 3 — The triage list
+A large project has more than a thousand steers. Do not read them all in one turn. Read the running work first, report, and offer the next workflows.
 
-Write one row for each conflict or flag that you judge to be real:
+# Step 3 — Present only the issues
 
-| # | Entries | What each says (one line) | Why they conflict | Recommendation |
+One row per issue, most harmful first (conflict, against the plugin, against the aims, wrong, out of date, inconsistent, redundant):
+
+| # | Kind | Entries | The problem, in one line | Recommendation |
 |---|---|---|---|---|
 
 The recommendation is one of:
 
-- **End `<id>`:** the entry is older, narrower, or asks for what the plugin no longer does.
+- **End:** the ids, in the form of `decide end` (`<slug>:D-n,…`).
 - **End the rule:** the steers say what the person wants now.
-- **Keep both:** you judge that they do not conflict, and you say why.
-- **Rewrite:** the person keeps the intent with new words. You write the new text, and the person records it as a steer or a rule.
+- **Rewrite:** the new words, which the person records as a steer or a rule, and then the old entries end.
+- **Ask:** when only the person knows which side holds. Say what each side would mean.
 
-Leave out each flag that you judge not real, and give its count in one line: "12 flags were not conflicts: …".
+Leave out each issue of code that you judged a false match, and give their count in one line. Do not list the entries that are fine.
 
 # Step 4 — Ask the person
 
@@ -66,13 +74,11 @@ Ask with the question tool, in batches of four, one question per row. Each quest
 - quotes their words;
 - offers the recommendation first, marked "(Recommended)", then the other options.
 
-Record nothing that the person did not choose.
+Group the rows that have the same answer, such as the 11 steers that ask a step to run tests, into one question. Record nothing that the person did not choose.
 
 # Step 5 — Apply the answers
 
-For each answer:
-
-- **End a steer:** `wf_person { "op": "decide end", "slug": "<workflow>", "id": "<D-n>", "reason": "<the person's reason, or the conflict in one line>" }`.
+- **End steers:** one call for each answer, with every id of it: `wf_person { "op": "decide end", "slug": "<any workflow of the ids>", "id": "<slug>:D-1,<slug>:D-2,…", "reason": "<the person's reason, or the problem in one line>" }`. Each id is checked to be live before any ends.
 - **End a rule:** `wf_person { "op": "rule end", "key": "<key>", "reason": "…" }`.
 - **Rewrite:** the person's new words become a steer (`wf_person { "op": "decide add", "kind": "steer", "by": "person" }`) or a rule (`wf_person { "op": "rule add" }`). Then end the entries that it replaces.
 
@@ -80,9 +86,9 @@ End with a short report: what was ended, what was kept and why, and what was not
 
 # Carried reds
 
-The audit of the rules covers the steers about carried reds too. When a steer names a red that waits for a slice, use the carried-red commands:
+The reds that no slice owns yet wait for the person, and status shows them. The commands:
 
-- `wf_query { "op": "carried list" }` lists the reds that a slice owes and the reds that wait for the person.
-- `wf_person { "op": "carried place", "name": "<test>", "to": "<slug>:<slice>", "reason": "…" }` places a waiting red on a slice, on the person's answer.
-- `wf_person { "op": "carried drop", "name": "<test>", "reason": "…" }` drops it.
-- `wf_run { "op": "carried import" }` moves the old `.scratch/carried-reds.txt` of a project into wf. A drive also runs it at its start. After the import, the launcher of the project reads `carried list --names`, and the file is deleted.
+- `wf_query { "op": "carried list" }`: the reds that a slice owes, and the reds that wait for the person, with the guesses of where each belongs.
+- `wf_person { "op": "carried place", "name": "<test>", "to": "<slug>:<slice>", "reason": "…" }`: place a waiting red on a slice, on the person's answer. The slice gets a note with the command that runs the red.
+- `wf_person { "op": "carried drop", "name": "<test>", "reason": "…" }`: drop it.
+- `wf_run { "op": "carried import" }`: move the old `.scratch/carried-reds.txt` of a project into wf. A drive also runs it at its start. Each red gets the command that runs it: the `carried-run` template of `.ai/sdlc-config.json` (`{binary}`, `{test}`, `{filter}`, `{name}`), else `cargo nextest run -E '<filter>'` in a cargo project. After the import, the launcher of the project reads `wf.mjs carried list --names` (one `<binary_id> <test>` a line, the same as the old file), and the file is deleted.

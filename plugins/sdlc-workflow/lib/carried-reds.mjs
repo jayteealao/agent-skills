@@ -135,6 +135,26 @@ export function carriedLines(dir, slice, rows) {
   return out;
 }
 
+/**
+ * The command that runs one carried red, so the slice that owes it can check it again cheaply.
+ * A name of two words is `<binary_id> <test>` (the form of a nextest list); the template is
+ * `carried-run` of .ai/sdlc-config.json, with {binary}, {test}, {filter} and {name}; with no
+ * template, a cargo project runs `cargo nextest run -E '<filter>'`. Null when nothing fits.
+ *
+ * @param {string} name
+ * @param {{ template?: string | null, cargo?: boolean }} [o]
+ */
+export function runOf(name, { template = null, cargo = false } = {}) {
+  const words = String(name).trim().split(/\s+/);
+  const [binary, test] = words.length === 2 ? words : [null, null];
+  const filter = binary ? `binary_id(=${binary}) & test(=${test})` : null;
+  if (template) {
+    if (!binary && /\{(binary|test|filter)\}/.test(template)) return null;
+    return template.replaceAll('{binary}', binary ?? '').replaceAll('{test}', test ?? '').replaceAll('{filter}', filter ?? '').replaceAll('{name}', String(name).trim());
+  }
+  return cargo && filter ? `cargo nextest run -E '${filter}'` : null;
+}
+
 // ---- The old carried list of a project, and the reds that no open slice owns yet -------------
 //
 // A project that kept its carried reds in a text file (`.scratch/carried-reds.txt`, one red a

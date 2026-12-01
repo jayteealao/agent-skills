@@ -423,9 +423,11 @@
  *             12,000 characters (--limit n: the newest n; --full: every field). Use it to read what is decided;
  *             use decide answered to test one key before a question is asked
  *             Example: wf.mjs decide list . demo --slice api
- *   decide   end <root> <slug> <id> --reason r [--json]
+ *   decide   end <root> <slug> <id>[,<id>...] --reason r [--json]
  *             end a live entry that has no successor: a steer that no longer holds, or a note
- *             that was handled; the entry leaves every list and every brief
+ *             that was handled; the entry leaves every list and every brief. Several ids end in
+ *             one call with one reason and one confirmation (<slug>:D-n names an entry of
+ *             another workflow); each is checked to be live before any is ended
  *             Example: wf.mjs decide end . demo D-050 --reason "the tests run once for the slice now"
  *   decide   tidy <root> <slug> [--apply] [--full] [--json]
  *             the steers and notes against the roster: those of a slice that is done (ended),
@@ -443,21 +445,23 @@
  *   rule     list <root> [--json]
  *            the standing rules of the project
  *            Example: wf.mjs rule list .
- *   rule     audit <root> [--all] [--workflow <slug>] [--full] [--json]
- *            the rules of the project and the live steers of its open workflows (--all: closed
- *            ones too), with the flags that code finds: an entry that a live entry says it
- *            supersedes, one key with different texts, a text that asks for what the plugin now
- *            does another way, a steer of a closed slice; each flag with the text of its entries,
- *            and the steers counted by workflow. --workflow: the rules and every steer of one
- *            workflow, for the reading pass; --full: every steer. The session judges the rest
- *            and the person chooses what to end (reference/rules-audit.md)
+ *   rule     audit <root> [--all] [--workflow <slug>] [--json]
+ *            the issues that code finds in the rules of the project and the live steers of its
+ *            open workflows (--all: closed ones too), grouped, each with its entries, a quote
+ *            and the ids to end: a steer that asks for what the plugin now does another way, a
+ *            copy of a rule, one key with other words in several workflows, a live entry that a
+ *            later one replaces, a steer that leans on an ended entry or names a file or a
+ *            dropped slice that is gone, steers of closed slices. --workflow: the issues of one
+ *            workflow and its every steer, for the reading pass (reference/rules-audit.md)
  *            Example: wf.mjs rule audit .
  *   carried  import <root> [--file f] [--from <slug>] [--check] [--json]
  *            move the old carried list of the project (.scratch/carried-reds.txt, one red a
  *            line: <test>  # <why>) into wf: a line that names one open slice is carried to it,
  *            with a note; every other line waits in the unplaced list for the person; a line
  *            already in wf is skipped. --from names the workflow whose decision ids the lines
- *            name. A drive runs it at its start when the file is there
+ *            name. A drive runs it at its start when the file is there. Each red gets the
+ *            command that runs it: carried-run of .ai/sdlc-config.json ({binary}, {test},
+ *            {filter}, {name}), else cargo nextest run -E '<filter>' in a cargo project
  *            Example: wf.mjs carried import . --from decision-gap-repairs --check
  *   carried  list <root> [--names] [--json]
  *            the carried reds of the project: owed by a slice, or waiting for the person.
@@ -860,8 +864,8 @@ import { addScratchWorktree, removeScratchWorktrees, leftoverBranches } from '..
 import { orderReport, orderText, pairOf, samePlace, sliceFiles } from '../lib/slice-files.mjs';
 import { addDecision, answeredBy, applyTidy, decisionBrief, decisionLine, decisionShort, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
 import { rosterOf } from '../lib/roster-edit.mjs';
-import { OLD_LIST, addCarried, carriedInto, carriedLine, carryTarget, checkCarry, dropCarried, knownNames, parseCarriedList, planImport, readCarried, readUnplaced, writeUnplaced } from '../lib/carried-reds.mjs';
-import { auditOf, auditRules, auditText } from '../lib/rules-audit.mjs';
+import { OLD_LIST, runOf, addCarried, carriedInto, carriedLine, carryTarget, checkCarry, dropCarried, knownNames, parseCarriedList, planImport, readCarried, readUnplaced, writeUnplaced } from '../lib/carried-reds.mjs';
+import { auditOf, auditRules, auditText, existsIn } from '../lib/rules-audit.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
 import { addRule, adoptRule, endRule, readRules, ruleCandidates, ruleCheckLine, ruleLine } from '../lib/project-rules.mjs';
 import { SAFE_TOKEN, UNSAFE, diskFacts, dispatch, dispatchLine } from '../lib/dispatch.mjs';
@@ -903,7 +907,7 @@ import { NO_SUITE, implementSuites, noSuiteReceipt, receiptState, treeChanges } 
 import { loadRegistry, reservedWords } from '../lib/registry.mjs';
 import { TERMINAL_WORKFLOW_STATUSES, scanWorkflowIndexes } from '../lib/workflow-index.mjs';
 import { stageYoloDriver } from './stage-yolo-driver.mjs';
-import { linkedProject, localWorkflowsRoot, recordsHome, runRoot, workflowDir, workflowsRoot } from '../lib/records-root.mjs';
+import { linkedProject, localWorkflowsRoot, projectConfigPath, recordsHome, runRoot, workflowDir, workflowsRoot } from '../lib/records-root.mjs';
 import { briefText, costSummary, count, statusBrief, statusOf, stepGit } from '../lib/wf-status.mjs';
 import { resolveTarget, targetText } from '../lib/wf-target.mjs';
 import { refuseNoteToDoneSlice, refuseStageAnswerToHeld, checkDecideAll, checkDismissDecision, decideAdd, refuseUncoveredStandingEntry, defOfType, editRecord, holdQuestion, noRecord, pick, recordName, resolveRecord, resolveRef, schemaOf, setRecordPaths, settleQuestion } from '../lib/wf-ops.mjs';
@@ -1410,10 +1414,28 @@ export function runDecide(pos, opt) {
     }
     case 'end': {
       if (!arg) throw usage('decide end: <id> is required');
-      const e = endDecision(dir, arg, opt.reason);
-      // Each record that names the entry says that it ended.
-      const marked = markSuperseded(dir, [arg], 'ended');
-      out(opt.json ? { ...e, marked } : [decisionLine(e), ...marked.map((n) => `marked ${n}`)].join('\n'));
+      // Several entries in one call (one confirmation of the person): D-1,D-2, and <slug>:D-n for
+      // an entry of another workflow of the project. Each is checked before any is ended.
+      const items = String(arg).split(',').map((x) => x.trim()).filter(Boolean).map((x) => {
+        const m = /^(?:(.+):)?(D-\d+)$/.exec(x);
+        if (!m) throw usage(`decide end: ${x} is not an id: give D-n, or <slug>:D-n for another workflow`);
+        const other = m[1] && m[1] !== slug ? join(wfRoot(resolve(root)), m[1]) : dir;
+        if (!existsSync(other)) throw noFolder(`decide end: no workflow ${m[1]}`, root);
+        return { slug: m[1] ?? slug, dir: other, id: m[2] };
+      });
+      if (items.length > 1) {
+        if (!String(opt.reason ?? '').trim()) throw redo('decide end: --reason is required', 'Run the command again with --reason "<why these entries no longer hold>".');
+        for (const it of items) {
+          if (!liveDecisions(decisionsOf(it.dir)).some((x) => x.id === it.id)) throw refuse(`decide end: ${it.slug}:${it.id} is not a live entry`, agentFix('Leave it out of the list: it was ended or replaced already, or the id is wrong.'));
+        }
+      }
+      const done = items.map((it) => {
+        const e = endDecision(it.dir, it.id, opt.reason);
+        // Each record that names the entry says that it ended.
+        return { slug: it.slug, entry: e, marked: markSuperseded(it.dir, [it.id], 'ended') };
+      });
+      if (done.length === 1) out(opt.json ? { ...done[0].entry, marked: done[0].marked } : [decisionLine(done[0].entry), ...done[0].marked.map((n) => `marked ${n}`)].join('\n'));
+      else out(opt.json ? done : done.flatMap((d) => [`${d.slug} ${decisionLine(d.entry)}`, ...d.marked.map((n) => `marked ${n}`)]).join('\n'));
       return 0;
     }
     case 'tidy': {
@@ -2314,6 +2336,17 @@ async function projectWorkflows(projectRoot) {
  * for the person. A line already in wf is skipped, so the import runs again safely. `check`: only
  * report. Returns the plan with what was written.
  */
+/** How the reds of a project run: the carried-run template of its config, or nextest in a cargo project. */
+function carriedRunner(projectRoot) {
+  let template = null;
+  try { template = JSON.parse(readFileSync(projectConfigPath(projectRoot), 'utf8'))['carried-run'] ?? null; } catch { template = null; }
+  const cargo = existsSync(join(projectRoot, 'Cargo.toml'));
+  return (name) => runOf(name, { template, cargo });
+}
+
+/** The note that a slice owes a carried red: what to fix, and the command that checks it. */
+const owedNote = (name, why, command) => `The test "${name}" is red and this slice owes it: ${why}. Fix it here, then record it met with step check --name "${name}" --run "${command ?? '<the command that runs this test>'}": the verify of this slice does not pass while it is owed.`;
+
 async function importCarried(projectRoot, { file = null, from = null, check = false } = {}) {
   const path = resolve(projectRoot, file ?? OLD_LIST);
   if (!existsSync(path)) return { file: path, missing: true, placed: [], unplaced: [], skipped: [] };
@@ -2325,20 +2358,22 @@ async function importCarried(projectRoot, { file = null, from = null, check = fa
     fromWf = { slug: from, decisions: liveDecisions(decisionsOf(w.dir)) };
   }
   const known = knownNames(wfRoot(projectRoot), workflows.map((w) => w.dir));
+  const run = carriedRunner(projectRoot);
   const plan = planImport(parseCarriedList(readFileSync(path, 'utf8')), workflows, { from: fromWf, known });
+  for (const l of [...plan.placed, ...plan.unplaced]) l.command = run(l.name);
   if (check) return { file: path, check: true, ...plan };
   const source = relative(projectRoot, path).replace(/\\/g, '/');
   for (const p of plan.placed) {
     const dir = workflows.find((w) => w.slug === p.to.slug).dir;
-    addCarried(dir, { name: p.name, from: { slug: p.source?.slug ?? from ?? 'project', slice: p.source?.slice ?? null, source, ...(p.decisions.length ? { decisions: p.decisions } : {}) }, to: p.to, reason: p.why || `imported from ${source}` });
+    addCarried(dir, { name: p.name, command: p.command, from: { slug: p.source?.slug ?? from ?? 'project', slice: p.source?.slice ?? null, source, ...(p.decisions.length ? { decisions: p.decisions } : {}) }, to: p.to, reason: p.why || `imported from ${source}` });
     addDecision(dir, {
       kind: 'note', by: 'stage', scope: { slice: p.to.slice },
       key: `carried-red:import:${p.name}`.slice(0, 200),
       question: `A red carried to this slice (imported from ${source})`,
-      answer: `The test "${p.name}" is red and this slice owes it: ${p.why || 'no reason was written'}. Fix it here, then record it met with step check --name "${p.name}" --run "<the command that runs this test>": the verify of this slice does not pass while it is owed.`,
+      answer: owedNote(p.name, p.why || 'no reason was written', p.command),
     }, { root: projectRoot });
   }
-  for (const u of plan.unplaced) writeUnplaced(wfRoot(projectRoot), { name: u.name, why: u.why, source, decisions: u.decisions, guesses: u.guesses, ...(u.source ? { foundIn: `${u.source.slug}:${u.source.slice}` } : {}), ...(u.note ? { note: u.note } : {}) });
+  for (const u of plan.unplaced) writeUnplaced(wfRoot(projectRoot), { name: u.name, why: u.why, source, decisions: u.decisions, guesses: u.guesses, ...(u.command ? { command: u.command } : {}), ...(u.source ? { foundIn: `${u.source.slug}:${u.source.slice}` } : {}), ...(u.note ? { note: u.note } : {}) });
   return { file: path, ...plan };
 }
 
@@ -2385,8 +2420,9 @@ async function runCarried(pos, opt) {
     const w = workflows.find((x) => x.slug === to.slug);
     if (!to.slug || !w) throw refuse(`carried place: --to needs <slug>:<slice> of a workflow of this project`, agentFix('Run the command again with --to <slug>:<slice>.'));
     checkCarry({ from: { slug: 'project', slice: null }, to, roster: w.roster, reason: opt.reason, result: 'not-met' });
-    addCarried(w.dir, { name, from: { slug: 'project', slice: null, ...(waiting?.source ? { source: waiting.source } : {}) }, to, reason: opt.reason });
-    addDecision(w.dir, { kind: 'note', by: 'stage', scope: { slice: to.slice }, key: `carried-red:placed:${name}`.slice(0, 200), question: 'A red that the person placed on this slice', answer: `The test "${name}" is red and this slice owes it: ${String(opt.reason).trim()}. Fix it here, then record it met with step check --name "${name}" --run "<the command that runs this test>": the verify of this slice does not pass while it is owed.` }, { root: projectRoot });
+    const command = waiting?.command ?? carriedRunner(projectRoot)(name);
+    addCarried(w.dir, { name, command, from: { slug: 'project', slice: null, ...(waiting?.source ? { source: waiting.source } : {}) }, to, reason: opt.reason });
+    addDecision(w.dir, { kind: 'note', by: 'stage', scope: { slice: to.slice }, key: `carried-red:placed:${name}`.slice(0, 200), question: 'A red that the person placed on this slice', answer: owedNote(name, String(opt.reason).trim(), command) }, { root: projectRoot });
     if (waiting) writeUnplaced(wfRoot(projectRoot), { name, placed: `${to.slug}:${to.slice}`, reason: String(opt.reason).trim() });
     out(`placed ${name} on ${to.slug}:${to.slice}`);
     return 0;
@@ -2413,10 +2449,10 @@ function runRule(pos, opt) {
   const projectRoot = resolve(root);
   if (verb === 'audit') {
     return projectWorkflows(projectRoot).then((workflows) => {
-      const whole = auditRules(readRules(projectRoot), workflows, { all: Boolean(opt.all) || Boolean(opt.workflow) });
-      if (opt.workflow && !whole.workflows.includes(opt.workflow)) throw refuse(`rule audit: no workflow ${opt.workflow}`, agentFix('Run rule audit with no --workflow to see the workflows and their counts.'));
+      const whole = auditRules(readRules(projectRoot), workflows, { all: Boolean(opt.all) || Boolean(opt.workflow), exists: existsIn(projectRoot) });
+      if (opt.workflow && !whole.workflows.includes(opt.workflow)) throw refuse(`rule audit: no workflow ${opt.workflow}`, agentFix('Run rule audit with no --workflow, or give the slug of a workflow of this project.'));
       const a = opt.workflow ? auditOf(whole, opt.workflow) : whole;
-      out(opt.json ? (opt.full || opt.workflow ? a : { ...a, steers: undefined, steerCount: a.steers.length }) : auditText(a, { full: Boolean(opt.full) || Boolean(opt.workflow) }));
+      out(opt.json ? (opt.workflow ? a : { ...a, steers: a.steers.length }) : auditText(a, { steers: Boolean(opt.workflow) }));
       return 0;
     });
   }

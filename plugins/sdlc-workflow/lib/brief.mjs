@@ -12,7 +12,7 @@
 // The stage agent still reads its stage reference. The brief replaces the policy prose that a
 // driver used to copy into each prompt, and the records that each agent used to read whole.
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { decisionShort, decisionsOf, liveDecisions } from './decisions.mjs';
 import { fitLines } from './output-budget.mjs';
@@ -27,7 +27,7 @@ import { stepCheckout } from './steps.mjs';
 import { onShortBase, shortBaseOn } from './contracts.mjs';
 import { workflowDir } from './records-root.mjs';
 import { skillDirLine, skillDirOf } from './skill-dir.mjs';
-import { carriedLines } from './carried-reds.mjs';
+import { carriedLines, readUnplaced } from './carried-reds.mjs';
 import { readChecks, unmetLines } from './slice-checks.mjs';
 import { actorOf, inboxOf, messageLine, readTalk } from './talk.mjs';
 
@@ -283,6 +283,10 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   // The reds carried into, out of and from the base of the slice (of every slice for the slug-wide review).
   let carried = [];
   try { carried = ['implement', 'verify', 'review'].includes(stage) && (slice || stage === 'review') ? carriedLines(dir, slice ?? null, readChecks(dir)) : []; } catch { carried = []; }
+  // The reds of the project that no slice owns: the person places them; a stage only names one that is in its code.
+  let waiting = [];
+  try { waiting = ['implement', 'verify', 'review'].includes(stage) ? readUnplaced(dirname(dir)) : []; } catch { waiting = []; }
+  if (waiting.length) carried.push(`- waiting for the person (owned by no slice, ${waiting.length}): ${waiting.slice(0, 8).map((u) => u.name).join('; ')}${waiting.length > 8 ? '; …' : ''}. When your work is in the code of one of them, name it in your report so the person can place it; do not fix or place it yourself.`);
   let posts = [];
   try { posts = slice ? inboxOf(readTalk(dir), actorOf(stage, slice)).map((m) => `- ${messageLine(m, { full: true })}`) : []; } catch { posts = []; }
   // What came after the plan of the slice: a slice that is not built takes it up before it builds.

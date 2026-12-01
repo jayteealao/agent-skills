@@ -1,7 +1,8 @@
 // Where a workflow stands, as data: the list of workflows, the status of one workflow, and the
 // brief block of `status --brief`. The CLI (scripts/wf.mjs) prints these; the library
 // (lib/wf-api.mjs) returns them from `wf.status.summary()`.
-import { carriedFromBase, carriedInto, carriedOutOf, readCarried } from './carried-reds.mjs';
+import { dirname } from 'node:path';
+import { carriedFromBase, carriedInto, carriedOutOf, readCarried, readUnplaced } from './carried-reds.mjs';
 import { readChecks } from './slice-checks.mjs';
 import { aggregateCost, readCostRows, rebookedEntries } from './cost-ledger.mjs';
 import { openDeferrals } from './deferrals.mjs';
@@ -202,7 +203,10 @@ export async function statusOf(root, slug = null, now = Date.now()) {
   return out;
 }
 
-/** The carried reds of a workflow (lib/carried-reds.mjs): owed here, carried out, and red at the base of a slice. */
+/**
+ * The carried reds of a workflow (lib/carried-reds.mjs): owed here, carried out, red at the base of
+ * a slice, and the reds of the project that no slice owns yet and wait for the person.
+ */
 export function carriedSummary(dir) {
   let rows = [];
   try { rows = readChecks(dir); } catch { rows = []; }
@@ -213,6 +217,7 @@ export function carriedSummary(dir) {
     cleared: into.filter((e) => e.state === 'cleared').length,
     out: slices.flatMap((s) => carriedOutOf(rows, s).map((r) => ({ slice: s, name: r.name, to: r.to, reason: r.reason }))),
     base: slices.flatMap((s) => carriedFromBase(rows, s).map((r) => ({ slice: s, name: r.name }))),
+    waiting: (() => { try { return readUnplaced(dirname(dir)).map((u) => ({ name: u.name, why: u.why ?? '', guesses: u.guesses ?? [] })); } catch { return []; } })(),
   };
 }
 
@@ -268,6 +273,7 @@ export function briefText(b) {
   if (b.openQuestions.length) lines.push(clip(`questions: ${b.openQuestions.length} open: ${few(b.openQuestions)}`));
   if (b.openDeferrals.length) lines.push(clip(`deferrals: ${b.openDeferrals.length} open: ${few(b.openDeferrals)}`));
   const c = b.carried;
+  if (c?.waiting?.length) lines.push(clip(`carried reds waiting for the person: ${c.waiting.length} in the project, owned by no slice (${few(c.waiting.map((e) => e.name), 2)}); the person places or drops each: wf.mjs carried list, carried place, carried drop`));
   if (c && (c.owed.length || c.out.length || c.base.length)) lines.push(clip(`carried reds: ${c.owed.length} owed here${c.owed.length ? ` (${few(c.owed.map((e) => `${e.slice}: ${e.name}`), 3)})` : ''}, ${c.out.length} carried out${c.out.length ? ` (${few(c.out.map((e) => `${e.name} to ${e.to}`), 3)})` : ''}, ${c.base.length} red at a slice base`));
   if (b.lastRun) lines.push(clip(`last run: ${b.lastRun.driver ?? 'run'} ${b.lastRun.run ?? ''} ${b.lastRun.status ?? ''}${b.lastRun.stoppedAt ? ` at ${b.lastRun.stoppedAt}` : ''}${b.lastRun.reason ? `: ${b.lastRun.reason}` : ''}${b.lastRun.resume ? `; resume: ${b.lastRun.resume}` : ''}`.replace(/\s+/g, ' ')));
   lines.push(clip(`next: ${b.next ?? '-'}`));
