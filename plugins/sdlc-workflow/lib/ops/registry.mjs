@@ -63,7 +63,7 @@ const SIBLING_ROWS = {
     | orchestrate send | orchestrate keys | orchestrate end | orchestrate take-over | orchestrate hand-back | orchestrate reap
     | optimize round-open | optimize round-close | optimize merge-close | optimize finish | optimize cleanup | optimize probe-open | optimize prune
     | prototype start | prototype decide | prototype cleanup | ideate-sources issues | design-boards ansi`,
-  wf_person: `campaign skip | campaign unskip | campaign ahead | campaign digest | campaign reshape | campaign confirm
+  wf_person: `campaign skip | campaign unskip | campaign ahead | campaign digest | campaign reshape | campaign confirm | campaign move
     | orchestrate contract design | orchestrate contract approve | orchestrate change approve | orchestrate change refuse | orchestrate answer | orchestrate agents
     | orchestrate limit | orchestrate live | orchestrate waive | prototype exit`,
 };

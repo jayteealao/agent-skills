@@ -119,7 +119,7 @@ Ask every entry of `ask` in one call of the host question tool. Each names its p
 - `digest`: the delegate digest, as "Delegate mode" of [yolo/_questions.md](yolo/_questions.md) writes it, with "Reverse any of these?".
 - `ahead`: packets wait for a skipped one. Show each skipped packet with its reason, each candidate with its `why-here`, and ask which may run ahead of `waitsFor`; record with `then.record`. When none, run `then.next` with `--end`.
 - `merge`: a packet's CI passed. Ask `question` with its PR link; on yes, run `record`, then `then.merge`.
-- `proposal`: a proposed packet. Show its title, goal and origin, and ask: add it (ask its ux impact, run `confirm` with `--ux`) or drop it (run `drop`).
+- `proposal`: a proposed packet. Show its title, goal and origin, and ask: add it (ask its ux impact and its place in the list, run `confirm` with `--ux`, and `--after <packet-key>` when the person names a place) or drop it (run `drop`).
 
 Record each answer in the main session:
 - **Approval or try-out.** `wf_person { "op": "decide add", "kind": "approval", "by": "person", "key": "<key>", "answer": "approved" }`, or `"kind": "try-out", "key": "try-out", "answer": "works"` ([_decisions.md](_decisions.md)), with the question and the person's words.
@@ -147,7 +147,14 @@ A packet built on an unmerged one starts from its branch, so its PR shows only i
 
 ## Proposed packets
 
-An issue that no packet holds becomes a proposal (`work/proposed.json`), from the issue placer or `<cmd> propose "<root>" <source-slug> --title t --goal g --ac "a|b"`. The walk never builds one, and the walk line counts them. Only the person adds one: `<cmd> confirm "<root>" <source-slug> <n> --ux <impact>` puts it on the board as the last packet; `--drop` drops it.
+An issue that no packet holds becomes a proposal (`work/proposed.json`), from the issue placer or `<cmd> propose "<root>" <source-slug> --title t --goal g --ac "a|b"`. The walk never builds one, and the walk line counts them. Only the person adds one: `<cmd> confirm "<root>" <source-slug> <n> --ux <impact>` puts it on the board as the last packet, or at the place the person names with `--after <packet-key>` or `--before <packet-key>`; `--drop` drops it.
+
+## Move a packet
+
+The person can change the order of the list: `wf_person { "op": "campaign move", "source": "<source-slug>", "packet-key": "<packet-key>", "after": "<packet-key>", "why": "<the person's words>" }` (or `before`). CLI: `<cmd> move "<root>" <source-slug> <packet-key> --after <packet-key> [--why "<the person's words>"]`. The orders are numbered 1 to n again, `--why` becomes the packet's `why-here`, and the list is written again. Do not edit the order in a packet file or the board: the list is generated from the board, and a hand edit is lost.
+- A packet that has started (`open`, `built` or `done`) keeps its place.
+- No packet goes before a started packet: the walk would start it while that one is open. `move` names the last started packet; offer a place after it.
+- A stacked list keeps its order, and `move` waits while the driver runs.
 
 ## Split a packet
 

@@ -33,7 +33,9 @@
  *   fidelity-fix <root> <source> <packet-key>       put each fidelity row that is not honored in the findings ledger, for a fix run
  *   reshape <root> <source> landed [--dry-run] [--trunk t]  move a single list to the landed shape: one PR per done packet
  *   propose <root> <source> --title t --goal g [--ac "a|b"] [--from slug] [--issue id]  propose a packet; the walk never builds it
- *   confirm <root> <source> <n> (--ux none|visual|flow|new-surface [--try-out yes|no] | --drop)  the person adds proposal n to the list, or drops it
+ *   confirm <root> <source> <n> (--ux none|visual|flow|new-surface [--try-out yes|no] [--after k | --before k] | --drop)
+ *                                                   the person adds proposal n to the list (last, or at --after/--before), or drops it
+ *   move    <root> <source> <packet-key> (--after k | --before k) [--why text]  the person moves a packet that has not started
  *   slice-order <root> <slug> add --slice s --after t [--why w]       a plan's order as a depends-on edge
  *   migrate <root> <source> report|apply|regroup|finish [--trunk t] [--dry-run]  the migration of an old campaign (section 12);
  *                                                   regroup gives each shared kept decision one home
@@ -83,7 +85,7 @@ import { issueKeyOf, issueQuestionKey, issueRecordOf } from '../lib/issue-place.
 import { importPacketIssues, packetIssuesFile, readPacketIssues } from '../lib/issue-apply.mjs';
 
 /** The sub-commands of this script: a fix names only these. */
-export const COMMANDS = Object.freeze(['check', 'write', 'archive', 'status', 'next', 'plan', 'skip', 'unskip', 'ahead', 'digest', 'open', 'split', 'land', 'start', 'built', 'reopen', 'done', 'close', 'accept', 'merge', 'ci-findings', 'fidelity-fix', 'reshape', 'propose', 'confirm', 'slice-order', 'migrate', 'remove-worktree']);
+export const COMMANDS = Object.freeze(['check', 'write', 'archive', 'status', 'next', 'plan', 'skip', 'unskip', 'ahead', 'digest', 'open', 'split', 'land', 'start', 'built', 'reopen', 'done', 'close', 'accept', 'merge', 'ci-findings', 'fidelity-fix', 'reshape', 'propose', 'confirm', 'move', 'slice-order', 'migrate', 'remove-worktree']);
 
 const USAGE ='Usage: campaign.mjs <check|write|archive> <source-dir|board-file> | <status|next|plan|digest|open|split|land|start|built|reopen|done|close|accept|merge|ci-findings|fidelity-fix|reshape|propose|confirm|skip|unskip|ahead|migrate|remove-worktree> <projectRoot> <source> ... | slice-order <root> <slug> add ...';
 // A usage error names its repair like every other failure.
@@ -1496,7 +1498,16 @@ function confirmCmd(root, src, [n], f) {
     items: [], goal: prop.goal, 'acceptance-criteria': prop.ac.length ? prop.ac : [prop.goal],
     'ux-impact': ux, 'ux-impact-confirmed': true, 'try-out': f['try-out'] ?? (ux === 'none' ? 'no' : 'yes'),
   };
-  board.work = [...work, entry];
+  let next = [...work, entry];
+  let placed = order;
+  if (f.after || f.before) {
+    const { packets } = readList(root, src);
+    const p = placePacket(next, packets, key, { after: f.after ?? null, before: f.before ?? null, root, src });
+    if (p.error) return { ok: false, n: prop.n, error: p.error, fix: p.fix };
+    next = p.work;
+    placed = p.order;
+  }
+  board.work = next;
   writeFileAtomic(boardPath, `${JSON.stringify(board, null, 2)}\n`);
   const w = writeCmd(sourceDir(root, src), {});
   if (!w.ok) {
@@ -1505,8 +1516,73 @@ function confirmCmd(root, src, [n], f) {
     return { ...w, ok: false, n: prop.n, fix: w.fix };
   }
   setProposal(workDirOf, prop.n, { state: 'confirmed', key, 'decided-at': nowIso() });
-  appendHistory(sourceDir(root, src), `The person confirmed the proposed packet "${prop.title}" as ${key}, order ${order}.`);
-  return { ok: true, n: prop.n, state: 'confirmed', key, order, revision: w.revision };
+  appendHistory(sourceDir(root, src), `The person confirmed the proposed packet "${prop.title}" as ${key}, order ${placed}.`);
+  return { ok: true, n: prop.n, state: 'confirmed', key, order: placed, revision: w.revision };
+}
+
+/**
+ * Place packet `key` of the board right after the packet `after`, or right before `before`, and
+ * number the orders 1 to n again. Returns `{ work, order, from }`, or `{ error, fix }`. A started
+ * packet keeps its place, and no packet goes in front of a started one: the walk would start it
+ * while that one is open.
+ */
+function placePacket(work, packets, key, { after = null, before = null, root, src }) {
+  const usage = agentFix('Name one packet: --after <packet-key> or --before <packet-key>.', campaignLine(root, 'move', src, key, '--after', '<packet-key>'));
+  if (Boolean(after) === Boolean(before)) return { error: 'name the place with one of --after <packet-key> or --before <packet-key>', fix: usage };
+  const anchor = String(after ?? before);
+  if (anchor === key) return { error: `${key} cannot be placed next to itself`, fix: usage };
+  const stateOf = (k) => packets.find((p) => p.key === k)?.state ?? 'written';
+  const started = (k) => ['open', 'built', 'done'].includes(stateOf(k));
+  const ranked = work.filter((w) => Number.isInteger(w.order)).sort((a, b) => a.order - b.order);
+  const moving = ranked.find((w) => w.key === key);
+  if (!moving) return { error: `the list ${src} has no packet ${key}`, fix: agentFix('Run status: it lists the packets of the list with their keys.', campaignLine(root, 'status', src)) };
+  if (started(key)) return { error: `${key} is ${stateOf(key)}: a started packet keeps its place in the list`, fix: personFix(`${key} has started, so it keeps its place. The person can move the packets that have not started around it.`) };
+  const rest = ranked.filter((w) => w !== moving);
+  const at = rest.findIndex((w) => w.key === anchor);
+  if (at < 0) return { error: `the list ${src} has no packet ${anchor}`, fix: agentFix('Run status: it lists the packets of the list with their keys.', campaignLine(root, 'status', src)) };
+  const pos = after ? at + 1 : at;
+  const behind = rest.slice(pos).filter((w) => started(w.key)).map((w) => w.key);
+  if (behind.length) {
+    const last = [...rest].reverse().find((w) => started(w.key));
+    return { error: `${key} cannot go before ${behind.join(', ')}, which started: the walk would start ${key} while ${behind.length === 1 ? 'it is' : 'they are'} open`, fix: personFix(`Ask the person for a place after the last packet that started (${last.key}), for example: ${campaignLine(root, 'move', src, key, '--after', last.key)}`) };
+  }
+  const orders = new Map([...rest.slice(0, pos), moving, ...rest.slice(pos)].map((w, i) => [w.key, i + 1]));
+  return { work: work.map((w) => (orders.has(w.key) ? { ...w, order: orders.get(w.key) } : w)), order: orders.get(key), from: moving.order };
+}
+
+/**
+ * The person's order: packet `key` moves right after `--after`, or right before `--before`, and
+ * the list is written again. `--why` replaces its why-here. Only a packet that has not started
+ * moves, never in front of a started packet, and not while the driver runs.
+ */
+function moveCmd(root, src, [key], f) {
+  personOnly('change the order of a list');
+  if (!key) return { ok: false, error: 'move: name the packet to move', fix: agentFix('Run move again with the key of the packet.', campaignLine(root, 'move', src, '<packet-key>', '--after', '<packet-key>')) };
+  const { index, packets } = readList(root, src);
+  if (index?.type !== 'list') throw refuse(`${src} has no list: run campaign.mjs write first`, noListFix(src));
+  if (shapeOf(root, src) === 'stacked') return { ok: false, error: 'a stacked list keeps the order of its layers: each layer is built on the one below it', fix: personFix('The list is stacked: the person sets pr-shape: single in .ai/ship-plan.md before the first packet starts, or keeps the order.') };
+  const running = runningDriver(root, packets);
+  if (running) return { ok: false, busy: true, running, error: `the driver of ${running} runs in this checkout: move after its run ends`, fix: waitFix(running, 'run move again') };
+  const { dir, boardFile } = boardAt(sourceDir(root, src));
+  const boardPath = join(dir, boardFile);
+  const board = readJson(boardPath);
+  if (!board) return { ok: false, error: `no ${boardFile} in ${dir}`, fix: noBoardFix() };
+  const work = board.work ?? [];
+  const p = placePacket(work, packets, key, { after: f.after ?? null, before: f.before ?? null, root, src });
+  if (p.error) return { ok: false, error: p.error, fix: p.fix };
+  const why = String(f.why ?? '').trim();
+  board.work = why ? p.work.map((w) => (w.key === key ? { ...w, 'why-here': why } : w)) : p.work;
+  if (p.order === p.from && !why) return { ok: true, key, order: p.order, changed: false };
+  writeFileAtomic(boardPath, `${JSON.stringify(board, null, 2)}\n`);
+  const w = writeCmd(sourceDir(root, src), {});
+  if (!w.ok) {
+    board.work = work;
+    writeFileAtomic(boardPath, `${JSON.stringify(board, null, 2)}\n`);
+    return { ...w, ok: false, fix: w.fix };
+  }
+  const place = f.after ? `after ${f.after}` : `before ${f.before}`;
+  appendHistory(sourceDir(root, src), `The person moved the packet ${key} ${place}: order ${p.from} is now order ${p.order}.${why ? ` Why: ${why}` : ''}`);
+  return { ok: true, key, from: p.from, order: p.order, changed: true, revision: w.revision };
 }
 
 /**
@@ -3358,6 +3434,7 @@ function dispatchCmd(cmd, pos, f) {
     case 'reshape': return reshapeCmd(root, second, rest, f);
     case 'propose': return proposeCmd(root, second, rest, f);
     case 'confirm': return confirmCmd(root, second, rest, f);
+    case 'move': return moveCmd(root, second, rest, f);
     // `slice-order <root> <slug> add`: the second argument is the slug.
     case 'slice-order': return sliceOrder(root, second, rest, f);
     case 'migrate': return migrateCmd(root, second, rest, f);
