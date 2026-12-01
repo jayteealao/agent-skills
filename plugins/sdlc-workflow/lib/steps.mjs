@@ -1,6 +1,6 @@
 // The step record of a workflow: .ai/workflows/<slug>/steps.jsonl, one JSON line per event.
 //
-//   start     { slice, event: 'start', step, title, head, branch }    a plan step begins
+//   start     { slice, event: 'start', step, title, head, branch, planRev }  a plan step begins, on that revision of the plan
 //   done      { slice, event: 'done', step, sha, subject, patchId, branch }
 //             { slice, event: 'done', step, noChange: true, head, branch }   a step with no commit
 //   hard-stop { slice, event: 'hard-stop', reason, kind }              the implement agent stopped
@@ -181,6 +181,15 @@ export function readPlan(body) {
   }
   const hash = createHash('sha256').update(section.replace(/\r\n/g, '\n').trim()).digest('hex').slice(0, 16);
   return { steps: steps.filter((s) => s.n > 0), warnings, found: true, hash, texts };
+}
+
+/**
+ * The revision of a whole plan body: a hash that changes with any edit of the plan, its steps,
+ * its checks or its strategy. Null for an empty body.
+ */
+export function planRevision(body) {
+  const text = String(body ?? '').replace(/\r\n/g, '\n').trim();
+  return text ? createHash('sha256').update(text).digest('hex').slice(0, 16) : null;
 }
 
 // A done check that runs a test: a test runner, a test task of a build tool, or the words "tests pass".

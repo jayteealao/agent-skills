@@ -9,7 +9,7 @@ import { limitsOf } from './limits.mjs';
 import { rosterLimitProblems, rosterMoveProblems, syncRosterCopies } from './roster.mjs';
 import { decisionsOf, liveDecisions } from './decisions.mjs';
 import { planProblems, planRuleProblems, readPlan } from './steps.mjs';
-import { bareSuiteChecks } from './slice-checks.mjs';
+import { bareSuiteChecks, proseCheckWarnings } from './slice-checks.mjs';
 import { readProfile } from './test-profile.mjs';
 import { verifyResultProblems } from './verify-gate.mjs';
 import { designGateRefusal, planSliceOf } from './design-lane.mjs';
@@ -124,6 +124,14 @@ export function tripwireWarnings(path, dir) {
   return out;
 }
 
+/** The bullets of the `## Slice Checks` section of a plan that name no command: they are not checks. */
+export function proseCheckWarningsOf(path) {
+  if (!PLAN_DRAFT.test(basename(path)) || !existsSync(path)) return [];
+  const parsed = safeParseFrontmatter(readFileSync(path, 'utf8'), { filePath: path });
+  if (parsed.parseError) return [];
+  return proseCheckWarnings(parsed.content ?? '').map((w) => `the plan: ${w}`);
+}
+
 /** The limits that a roster draft breaks (lib/roster.mjs); a draft with `limit-override` names the decision of the person that accepts it. */
 function rosterDraftProblems(path, dir, root) {
   const parsed = safeParseFrontmatter(readFileSync(path, 'utf8'), { filePath: path });
@@ -147,9 +155,10 @@ export function putChecked(dir, path, { root = null } = {}) {
   const size = bodySize(dir, path);
   const problems = [...draftProblems(path, dir, { root }), ...protectedProblems(dir, path), ...size.refusals];
   if (problems.length) return { name: basename(path), file: null, section: null, errors: problems };
+  const prose = proseCheckWarningsOf(path);
   const r = putDraft(dir, path, { stepCount: planStepCountOf(path) });
   if (!r.errors.length) {
-    const warnings = [...tripwireWarnings(path, dir), ...size.warnings];
+    const warnings = [...tripwireWarnings(path, dir), ...prose, ...size.warnings];
     if (warnings.length) r.warnings = warnings;
   }
   // The roster is the one stored copy of the slice facts: a put of it, of a slice record or of the

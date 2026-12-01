@@ -13,7 +13,7 @@
 // is not met because of an earlier slice ("carried") needs the proof: the same check red at the
 // base commit of the slice.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { agentFix, refuse } from './fix.mjs';
 import { appendRecord } from './atomic-write.mjs';
@@ -64,21 +64,43 @@ export function bareSuiteChecks(planBody, profile) {
   return out;
 }
 
-/** The number of checks that the section lists: its top-level list items. */
-export const countChecks = (section) => (String(section ?? '').match(/^(?:[-*]|\d+\.)\s+\S/gm) ?? []).length;
+// A top-level list item of the section, and the text after its marker.
+const ITEM = /^(?:[-*]|\d+\.)\s+(.*\S)/;
+// A check is a list item that names its command in a code span; a bullet with no command is prose.
+const COMMAND = /`([^`]+)`/;
+
+/** The number of checks that the section lists: its top-level list items that carry a command. */
+export const countChecks = (section) => planChecks(section).length;
+
+/** The top-level list items of the section that name no command: prose, not checks. */
+export function proseItems(section) {
+  const out = [];
+  for (const line of String(section ?? '').split(/\r?\n/)) {
+    const m = ITEM.exec(line);
+    if (m && !COMMAND.test(m[1])) out.push(m[1]);
+  }
+  return out;
+}
+
+/** The warnings of a plan body: each bullet of `## Slice Checks` that names no command is not a check. */
+export function proseCheckWarnings(planBody) {
+  return proseItems(checksSection(planBody)).map((t) => `the slice check "${t.slice(0, 80)}" names no command, so it is not a check: write it as "- <name>: \`<command>\`", or move the prose out of ## Slice Checks`);
+}
 
 /**
- * The checks that the section lists, one per top-level item: `{ name, command, optional }`. The
- * name is the text before the first colon or command; the command is the first code span; a
- * check is optional only when its own line says so.
+ * The checks that the section lists, one per top-level item that carries a command:
+ * `{ name, command, optional }`. The name is the text before the first colon or command; the
+ * command is the first code span; a check is optional only when its own line says so. A bullet
+ * with no command is prose, not a check.
  */
 export function planChecks(section) {
   const out = [];
   for (const line of String(section ?? '').split(/\r?\n/)) {
-    const m = /^(?:[-*]|\d+\.)\s+(.*\S)/.exec(line);
+    const m = ITEM.exec(line);
     if (!m) continue;
     const text = m[1];
-    const command = /`([^`]+)`/.exec(text)?.[1] ?? null;
+    const command = COMMAND.exec(text)?.[1] ?? null;
+    if (!command) continue;
     const name = text.split(/[:`]/)[0].replace(/\(optional\)/i, '').trim() || command || text;
     out.push({ name, command, optional: /\boptional\b/i.test(text) });
   }
@@ -132,6 +154,9 @@ export function addCheck(dir, c, { now = nowIso(), resolve = () => null, isAnces
   if (!c.slice) throw redo('step check: <slice> is required', 'Run the command again with the slice.');
   if (!name) throw redo('step check: --name is required', 'Run the command again with --name, the name of the check as the plan gives it.');
   if (!RESULTS.includes(c.result)) throw redo(`step check: --result must be one of ${RESULTS.join(', ')}`, 'Run the command again with one of those results.');
+  const envFault = c.envFault == null ? null : String(c.envFault).trim();
+  if (c.envFault != null && !envFault) throw redo('step check: --env-fault needs the reason', 'Run the command again with --env-fault "<what failed in the environment>", such as "the emulator did not boot".');
+  if (envFault && c.result !== 'not-run') throw redo('step check: --env-fault records a check that did not run', 'Give --env-fault alone, with no --run, --job or --result: the check is recorded as not run.');
   if (c.result === 'met' && !(c.proof && c.proof.exit === 0)) {
     throw redo('step check: a check is met by its exit code, not by your word', 'Run the check through wf, so that wf sees its exit code: step check --name "<the check>" --run "<the command>" for a command under 8 minutes, or start it with talk job and give step check --job <the id> when it ended.');
   }
@@ -152,7 +177,7 @@ export function addCheck(dir, c, { now = nowIso(), resolve = () => null, isAnces
   }
   const row = {
     at: now, slice: c.slice, name, result: c.result, required: c.required !== false,
-    ...(sha ? { sha } : {}), ...(c.note ? { note: String(c.note) } : {}), ...(carried ? { carried } : {}),
+    ...(sha ? { sha } : {}), ...(c.note ? { note: String(c.note) } : {}), ...(envFault ? { envFault } : {}), ...(carried ? { carried } : {}),
     ...(c.proof ? { proof: { by: c.proof.by, ...(c.proof.id ? { id: c.proof.id } : {}), exit: c.proof.exit, ...(c.proof.log ? { log: c.proof.log } : {}), ...(c.proof.command ? { command: c.proof.command } : {}), ...(c.proof.shell ? { shell: c.proof.shell } : {}), ...(c.proof.notFound ? { notFound: c.proof.notFound } : {}), ...(Array.isArray(c.proof.dirty) && c.proof.dirty.length ? { dirty: c.proof.dirty } : {}) } } : {}),
   };
   appendRecord(join(dir, CHECKS_FILE), `${JSON.stringify(row)}\n`);
@@ -217,13 +242,14 @@ export function sliceCheckState(dir, slice, { checkout, planBody = '' }) {
     const d = git(checkout, ['diff', '--name-only', sha, head]);
     return d.status === 0 ? d.stdout.split(/\r?\n/).filter(Boolean) : null;
   };
-  const section = checksSection(planBody);
-  return { head, ...checkState(checksOf(dir, slice), { planned: section !== null, head, changedSince, count: countChecks(section), optionalOk: false, plan: planChecks(section) }) };
+  // A section whose bullets name no command lists no check: its prose asks for no result.
+  const plan = planChecks(checksSection(planBody));
+  return { head, ...checkState(checksOf(dir, slice), { planned: plan.length > 0, head, changedSince, count: plan.length, optionalOk: false, plan }) };
 }
 
 /** One line of a check. */
 export function checkLine(c) {
-  return `${c.name}: ${c.result}${c.required === false ? ' (optional)' : ''}${c.sha ? ` at ${c.sha.slice(0, 8)}` : ''}${c.proof ? ` (${c.proof.by === 'job' ? `job ${c.proof.id}` : 'run by wf'}, exit ${c.proof.exit})` : ''}${c.carried ? ` (carried from ${c.carried.base.slice(0, 8)}, proof ${c.carried.job ?? c.carried.log})` : ''}${c.note ? ` — ${c.note}` : ''}`;
+  return `${c.name}: ${c.result}${c.required === false ? ' (optional)' : ''}${c.sha ? ` at ${c.sha.slice(0, 8)}` : ''}${c.proof ? ` (${c.proof.by === 'job' ? `job ${c.proof.id}` : 'run by wf'}, exit ${c.proof.exit})` : ''}${c.carried ? ` (carried from ${c.carried.base.slice(0, 8)}, proof ${c.carried.job ?? c.carried.log})` : ''}${c.envFault ? ` (environment fault: ${c.envFault})` : ''}${c.note ? ` — ${c.note}` : ''}`;
 }
 
 /** The lines of the brief of a verify: the checks that the implement left not met. */
@@ -235,18 +261,64 @@ export function unmetLines(dir, slice) {
 export const MAX_FIX_ROUNDS = 3;
 
 /**
- * The fix rounds of the current run of a slice: each commit at which a slice check was recorded
- * not met after the first such commit, from `since` (the time the run started; all rows when
- * null). The first red is the finding, not a round. A round is a commit, so two checks that
- * failed at one commit are one round.
+ * The fix rounds of the current run of a slice: each commit at which a required slice check was
+ * recorded not met after the first such commit, from `since` (the time the run started; all rows
+ * when null). Only a check that is still failing counts: its newest result is not met. A check
+ * that later went green, an optional check, and a check that did not run for a fault of the
+ * environment count no round. The first red is the finding, not a round. A round is a commit, so
+ * two checks that failed at one commit are one round.
  */
 export function fixRounds(dir, slice, since = null) {
   const from = since ? Date.parse(since) : NaN;
+  const rows = readChecks(dir).filter((r) => r.slice === slice && r.name);
+  // The newest result of each check; a fault of the environment says nothing of the code.
+  const newest = new Map();
+  for (const r of rows) if (!r.envFault) newest.set(r.name, r);
+  const failing = new Set([...newest.values()].filter((r) => r.result === 'not-met' && r.required !== false).map((r) => r.name));
   const shas = new Set();
-  for (const r of readChecks(dir)) {
-    if (r.slice !== slice || r.result !== 'not-met') continue;
+  for (const r of rows) {
+    if (r.result !== 'not-met' || r.required === false || !failing.has(r.name)) continue;
     if (Number.isFinite(from) && !(Date.parse(r.at ?? '') >= from)) continue;
     shas.add(String(r.sha ?? r.at ?? ''));
   }
   return Math.max(0, shas.size - 1);
+}
+
+/**
+ * The tracked files of a checkout that differ from HEAD, from the NUL-separated output of
+ * `git status --porcelain -z`: the path after the two status letters and a space, the new path
+ * of a rename or a copy (its old path follows as a field of its own).
+ */
+export function porcelainPaths(text) {
+  const fields = String(text ?? '').split('\0');
+  const out = [];
+  for (let i = 0; i < fields.length; i += 1) {
+    const f = fields[i];
+    if (f.length < 4) continue;
+    out.push(f.slice(3));
+    if (/[RC]/.test(f.slice(0, 2))) i += 1;
+  }
+  return out;
+}
+
+/**
+ * The tracked files of the checkout `cwd` that differ from HEAD, staged or not, outside the
+ * untracked ones: `[{ path, hash }]` with the path from the top of the checkout and the blob hash
+ * of the file in the work tree (null for a deleted file). Null when git cannot say.
+ */
+export function uncommittedFiles(cwd) {
+  const top = git(cwd, ['rev-parse', '--show-toplevel']);
+  if (top.status !== 0) return null;
+  const root = top.stdout.trim();
+  const st = git(root, ['status', '--porcelain', '-z', '--untracked-files=no']);
+  if (st.status !== 0) return null;
+  const paths = porcelainPaths(st.stdout);
+  // A submodule is a folder, not a file: it has no blob hash.
+  const present = paths.filter((p) => { try { return statSync(join(root, p)).isFile(); } catch { return false; } });
+  const hashes = new Map();
+  if (present.length) {
+    const h = git(root, ['hash-object', '--', ...present]);
+    if (h.status === 0) h.stdout.trim().split(/\r?\n/).forEach((x, i) => hashes.set(present[i], x.trim() || null));
+  }
+  return paths.map((p) => ({ path: p, hash: hashes.get(p) ?? null }));
 }

@@ -555,12 +555,17 @@
  *   step     done <root> <slug> <slice> <n> (--sha s|HEAD | --no-change) [--no-start]
  *             Example: wf.mjs step done . demo api 3 --sha HEAD
  *   step     check <root> <slug> <slice> [--name n (--run "<command>" | --job <id> |
- *                --result not-met|not-run [--sha s|HEAD]) [--optional] [--note t]
- *                [--carried-from <base commit> --base-job <id>]] [--json]
+ *                --result not-met|not-run [--sha s|HEAD] | --env-fault "<reason>") [--optional]
+ *                [--note t] [--carried-from <base commit> --base-job <id>]] [--json]
  *             record the result of one slice check of the plan, with the commit that it ran
  *             on. A check is met only by an exit code that wf saw: --run runs the command
  *             here (8 minutes at most), --job takes the exit code and the commit of a job
- *             that ended (talk job). With no --name: the checks of the slice and what blocks
+ *             that ended (talk job). A change that no commit holds refuses when it is in a
+ *             planned file of the slice; another one is named in the proof with its hash.
+ *             --env-fault records a check that could not run for a fault of the environment
+ *             (an emulator that did not boot): not-run, and never a fix round. A red that
+ *             leaves the slice at its fix-round limit is recorded, and the result says to
+ *             route back (warning and next). With no --name: the checks of the slice and what blocks
  *             the end of the stage (exit 1 when something blocks). record stage-done refuses
  *             an implement while a required check did not run on the last code of the slice,
  *             and a verify that says pass while a check is not met. --carried-from is for a
@@ -846,7 +851,7 @@ import { placementLine } from '../lib/issue-place.mjs';
 import { DECISIONS as REPORT_DECISIONS, addReport, builtReport, decideReport, groupLine, groups as reportGroups, readAll as readReports, reportsDir } from '../lib/reports.mjs';
 import { callerActor, personOnly } from '../lib/actor.mjs';
 import { BOARD_KINDS, PROSE_KINDS, boardAdd, boardAdopt, boardApply, boardDigest, boardFieldArgs, boardMove, boardProse, boardRegroup, boardRemove, boardRender, boardSet } from '../lib/board-ops.mjs';
-import { appendStep, branchOf, commitIdentity, gitRevParse, lastSlice, planDocOf, planProblems, readPlan, readSteps, sliceRefusal, stepCheckout, whereLine, whereOf } from '../lib/steps.mjs';
+import { appendStep, branchOf, commitIdentity, gitRevParse, lastSlice, planDocOf, planProblems, planRevision, readPlan, readSteps, sliceRefusal, stepCheckout, whereLine, whereOf } from '../lib/steps.mjs';
 import { hostProcess, isMainModule } from '../lib/proc.mjs';
 import { writeFileAtomic } from '../lib/atomic-write.mjs';
 import { notFoundLine, shellOf } from '../lib/agent-shell.mjs';
@@ -1489,13 +1494,36 @@ export function runStep(pos, opt) {
   // The same step command with other arguments, for the fix line of a refusal.
   const again = (v, s, tail = '') => `wf.mjs step ${v} ${word(root)} ${word(slug)} ${word(s)}${tail}`;
   // Three fix rounds that left a slice check failing: a fourth is not a fix, the plan is wrong. It
-  // is refused where it happens: at the start or the end of a step, and at the check that fails again.
-  const refuseFourthRound = (v) => {
+  // is refused at the start or the end of a step; the check that fails again is recorded, and its
+  // result says to route back.
+  const planRevOf = () => planRevision(planDocOf(dir, slice)?.body ?? '');
+  // The rounds count from the start of the current run of the slice: after the last complete or
+  // retry, and from the first step that started on the plan as it is now (a replan after a stop
+  // is a new run).
+  const fourthRound = () => {
     const all = readSteps(dir).filter((r) => r.slice === slice);
     const lastEnd = all.map((r, i) => (r.event === 'complete' || r.event === 'retry' ? i : -1)).filter((i) => i >= 0).at(-1) ?? -1;
-    const runStart = all.slice(lastEnd + 1).find((r) => r.event === 'start')?.at ?? null;
+    const starts = all.slice(lastEnd + 1).filter((r) => r.event === 'start');
+    const rev = planRevOf();
+    // The plan changed after the last start: no step ran on it yet, so no round either.
+    if (rev && starts.at(-1)?.planRev && starts.at(-1).planRev !== rev) return null;
+    let runStart = null;
+    let seen = null;
+    for (const s of starts) {
+      if (runStart === null || (s.planRev && seen && s.planRev !== seen)) runStart = s.at ?? null;
+      if (s.planRev) seen = s.planRev;
+    }
     const rounds = runStart ? fixRounds(dir, slice, runStart) : 0;
-    if (rounds >= MAX_FIX_ROUNDS) throw refuse(`step ${v}: route back: ${rounds} fix rounds of ${slice} left a slice check failing (the limit is ${MAX_FIX_ROUNDS})`, agentFix(`Stop the implement with step stop --reason "${MAX_FIX_ROUNDS} fix rounds failed", and route back to plan with what the checks showed.`, again('stop', slice, ` --reason "${MAX_FIX_ROUNDS} fix rounds failed"`)));
+    if (rounds < MAX_FIX_ROUNDS) return null;
+    return {
+      message: `${rounds} fix rounds of ${slice} left a slice check failing (the limit is ${MAX_FIX_ROUNDS})`,
+      fix: `Stop the implement with step stop --reason "${MAX_FIX_ROUNDS} fix rounds failed", and route back to plan with what the checks showed: ${again('stop', slice, ` --reason "${MAX_FIX_ROUNDS} fix rounds failed"`)}`,
+      command: again('stop', slice, ` --reason "${MAX_FIX_ROUNDS} fix rounds failed"`),
+    };
+  };
+  const refuseFourthRound = (v) => {
+    const r = fourthRound();
+    if (r) throw refuse(`step ${v}: route back: ${r.message}`, agentFix(`Stop the implement with step stop --reason "${MAX_FIX_ROUNDS} fix rounds failed", and route back to plan with what the checks showed.`, r.command));
   };
   if (['start', 'done', 'complete'].includes(verb)) {
     const refused = sliceRefusal(dir, slug, slice);
@@ -1526,24 +1554,32 @@ export function runStep(pos, opt) {
     let dirtyNamed = [];
     let sha = opt.sha;
     let result = opt.result;
+    // A change to a planned file of the slice is work of the slice that no commit holds: it
+    // refuses. A change outside the plan (an IDE folder, the local settings of another session)
+    // is named in the proof with its hash, as a receipt names it. A slice with no planned files
+    // cannot tell the two apart, so every change refuses.
+    const planned = sliceFiles(dir, slice).files;
+    const sliceWork = (changed) => (planned.length ? changed.filter((f) => planned.some((p) => samePlace(p, f))) : changed);
+    const notCommitted = (who, blocking, at, then) => refuse(`step check: ${who} code of the slice that is not committed (${blocking.slice(0, 3).join(', ')}${blocking.length > 3 ? `, and ${blocking.length - 3} more` : ''}), and a check is recorded at ${at}`, agentFix(`Commit the work of the slice, then ${then}.${planned.length ? '' : ' The plan names no files of the slice, so every change that is not committed counts as its work.'}`));
+    if (opt['env-fault'] != null && (opt.job || opt.run || opt.result)) throw refuse('step check: --env-fault records a check that did not run: give it alone, with no --run, --job or --result', agentFix('Run the command again with --name and --env-fault "<what failed in the environment>" only.'));
+    if (opt['env-fault'] != null) result = 'not-run';
     if (opt.job) {
       const j = endedJob(opt.job, '--job');
-      if ((j.dirty ?? []).some((f) => !isProse(f))) throw refuse(`step check: the job ${opt.job} ran on code that was not committed (${j.dirty.filter((f) => !isProse(f)).slice(0, 3).join(', ')})`, agentFix('Commit the work of the slice, run the check again, and record that run.'));
+      // A job of an older runner kept the paths alone, with no hash.
+      const changed = (j.dirty ?? []).map((d) => (typeof d === 'string' ? { path: d, hash: null } : d)).filter((d) => d?.path && !isProse(d.path));
+      const blocking = sliceWork(changed.map((d) => d.path));
+      if (blocking.length) throw notCommitted(`the job ${opt.job} ran on`, blocking, 'the commit of the job', 'start the check again as a job and record that run');
+      dirtyNamed = changed;
       notFound = j.notFound ?? null;
-      proof = { by: 'job', id: j.id, exit: j.exit, log: j.log, command: j.command, ...(j.shell ? { shell: j.shell } : {}), ...(notFound ? { notFound } : {}) };
+      proof = { by: 'job', id: j.id, exit: j.exit, log: j.log, command: j.command, ...(j.shell ? { shell: j.shell } : {}), ...(notFound ? { notFound } : {}), ...(dirtyNamed.length ? { dirty: dirtyNamed } : {}) };
       sha = j.head;
       result = j.exit === 0 && !notFound ? 'met' : 'not-met';
     } else if (opt.run) {
       // A check that wf runs here is recorded at HEAD: code that is not committed is in no commit of the slice.
       const diff = spawnSync('git', ['-C', checkout, 'diff', '--name-only', 'HEAD', '--', '.', ':!.ai'], { encoding: 'utf8', windowsHide: true });
       const changed = diff.status === 0 ? diff.stdout.split(/\r?\n/).filter(Boolean).filter((f) => !isProse(f)) : [];
-      // A change to a planned file of the slice is work of the slice that no commit holds: it
-      // refuses. A change outside the plan (an IDE folder, the local settings of another session)
-      // is named in the proof with its hash, as a receipt names it. A slice with no planned files
-      // cannot tell the two apart, so every change refuses.
-      const planned = sliceFiles(dir, slice).files;
-      const blocking = planned.length ? changed.filter((f) => planned.some((p) => samePlace(p, f))) : changed;
-      if (blocking.length) throw refuse(`step check: the checkout has code of the slice that is not committed (${blocking.slice(0, 3).join(', ')}${blocking.length > 3 ? `, and ${blocking.length - 3} more` : ''}), and a check is recorded at HEAD`, agentFix(planned.length ? 'Commit the work of the slice, then run step check --run again.' : 'Commit the work of the slice, then run step check --run again. The plan names no files of the slice, so every change that is not committed counts as its work.'));
+      const blocking = sliceWork(changed);
+      if (blocking.length) throw notCommitted('the checkout has', blocking, 'HEAD', 'run step check --run again');
       if (changed.length) dirtyNamed = treeChanges(checkout).filter((d) => changed.includes(d.path));
       const before = gitRevParse(checkout, 'HEAD');
       const logDir = join(runRoot(projectRoot), SUITE_LOG_DIR);
@@ -1560,15 +1596,16 @@ export function runStep(pos, opt) {
       sha = before;
       result = r.status === 0 && !notFound ? 'met' : 'not-met';
     }
-    const row = addCheck(dir, { slice, name: opt.name, result, sha, required: !opt.optional, note: opt.note, carriedFrom: opt['carried-from'], proof, base: opt['base-job'] ? endedJob(opt['base-job'], '--base-job') : null }, {
+    const row = addCheck(dir, { slice, name: opt.name, result, sha, required: !opt.optional, note: opt.note, envFault: opt['env-fault'] ?? null, carriedFrom: opt['carried-from'], proof, base: opt['base-job'] ? endedJob(opt['base-job'], '--base-job') : null }, {
       resolve: (name) => gitRevParse(checkout, name),
       isAncestor: (base, tip) => spawnSync('git', ['-C', checkout, 'merge-base', '--is-ancestor', base, tip], { windowsHide: true }).status === 0,
     });
-    // A red after the last fix round that the limit allows: the row stays, and the implement routes back.
-    if (row.result === 'not-met') refuseFourthRound('check');
+    // A red after the last fix round that the limit allows: the row is kept, and the result says
+    // to route back. The write succeeded, so the call does not fail.
+    const routeBack = row.result === 'not-met' ? fourthRound() : null;
     const missing = notFound ? [`not met: the shell (${proof.shell ?? 'unknown'}) did not find a command: ${notFound}. Put the tool on the PATH, or write the check without it, then run step check again.`] : [];
     const named = dirtyNamed.length ? [`recorded ${dirtyNamed.length} change(s) outside the planned files of the slice that are in no commit: ${dirtyNamed.map((d) => d.path).join(', ')}`] : [];
-    out(opt.json ? row : [checkLine(row), ...missing, ...named, ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : [])].join('\n'));
+    out(opt.json ? { ...row, ...(routeBack ? { warning: `route back: ${routeBack.message}`, next: routeBack.fix } : {}) } : [checkLine(row), ...missing, ...named, ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : []), ...(routeBack ? [`warning: route back: ${routeBack.message}`, `next: ${routeBack.fix}`] : [])].join('\n'));
     return 0;
   }
   const step = n == null ? null : Number(n);
@@ -1614,7 +1651,8 @@ export function runStep(pos, opt) {
     return { slice, event: 'complete', sha: sha(), planHash: plan.hash, ...(skip.length ? { skipped: skip.map((x) => ({ n: x, reason: opt.reason })) } : {}), branch };
   };
   const rows = {
-    start: () => ({ slice, event: 'start', step, title: opt.title ?? null, head: head(), branch }),
+    // The revision of the plan that the step starts on: a replan starts a new run of fix rounds.
+    start: () => { const rev = planRevOf(); return { slice, event: 'start', step, title: opt.title ?? null, head: head(), branch, ...(rev ? { planRev: rev } : {}) }; },
     done,
     // A stop that waits on the person is a question, whatever kind the caller gave: it does not count toward the split.
     stop: () => ({ slice, event: 'hard-stop', reason: opt.reason ?? null, kind: stopKind(opt.kind, opt.reason, { held: heldQuestions(dir).some((q) => !q.slice || q.slice === slice) }) }),

@@ -243,7 +243,7 @@ export function openWorkflow(root, slug, hooks = {}) {
         writeFileSync(path, `---\n${stringifyYaml(frontmatter ?? {})}\n---\n${body}`);
         const r = putChecked(dir, path, { root: projectRoot });
         if (r.errors.length) throw new Error(`record put: refused ${r.name}: ${r.errors.join('; ')}`);
-        return { name: r.name, file: r.file };
+        return { name: r.name, file: r.file, ...(r.warnings?.length ? { warnings: r.warnings } : {}) };
       } finally { rmSync(tmp, { recursive: true, force: true }); }
     }),
     edit: (name, change) => write('records.edit', recordName(name), [], () => {

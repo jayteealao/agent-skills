@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { addCheck, checkLine, checkState, checksOf, checksSection, countChecks, isProse, planChecks, unmetLines } from '../../lib/slice-checks.mjs';
+import { addCheck, checkLine, checkState, checksOf, checksSection, countChecks, isProse, planChecks, porcelainPaths, proseCheckWarnings, proseItems, unmetLines } from '../../lib/slice-checks.mjs';
 import { delegatesDecisions } from '../../lib/decisions.mjs';
 import { addRule, endRule, readRules } from '../../lib/project-rules.mjs';
 import { judgeSilence } from '../../lib/live-events.mjs';
@@ -84,6 +84,37 @@ test('each check of the plan needs its own result by name, and only the line mar
   assert.deepEqual(checkState([met('tests'), met('guard set'), { name: 'device check', result: 'not-run', required: false }], at).blocking, []);
   // A required check of the plan does not become optional because another line says optional.
   assert.equal(checkState([met('tests'), { name: 'guard set', result: 'not-run', required: false }, met('device check')], at).blocking.length, 1);
+});
+
+test('a bullet of ## Slice Checks with no command is prose, not a check, and the put of the plan warns about it', () => {
+  const body = '# Plan\n\n## Slice Checks\n\n- the tests of the slice: `npm test`\n- Run these once after the last step, in order.\n- the guard set: `npm run guards`\n\n## Risks\n';
+  const section = checksSection(body);
+  assert.equal(countChecks(section), 2);
+  assert.deepEqual(planChecks(section).map((c) => c.name), ['the tests of the slice', 'the guard set']);
+  assert.deepEqual(proseItems(section), ['Run these once after the last step, in order.']);
+  const w = proseCheckWarnings(body);
+  assert.equal(w.length, 1);
+  assert.match(w[0], /the slice check "Run these once after the last step, in order\." names no command, so it is not a check/);
+  assert.deepEqual(proseCheckWarnings('# Plan\n\n## Slice Checks\n\n- tests: `npm test`\n'), []);
+  // A section of prose alone lists no check: the end of the stage asks for no result.
+  assert.equal(countChecks(checksSection('## Slice Checks\n\n- none: the slice changes docs only\n')), 0);
+});
+
+test('an environment fault records a check that did not run, with its reason', () => {
+  const f = fixture();
+  try {
+    assert.throws(() => addCheck(f.dir, { slice: 'api', name: 'device', result: 'not-met', sha: 'HEAD', envFault: 'the emulator did not boot' }, git), /--env-fault records a check that did not run/);
+    assert.throws(() => addCheck(f.dir, { slice: 'api', name: 'device', result: 'not-run', envFault: '  ' }, git), /--env-fault needs the reason/);
+    const row = addCheck(f.dir, { slice: 'api', name: 'device', result: 'not-run', envFault: 'the emulator did not boot' }, git);
+    assert.equal(row.envFault, 'the emulator did not boot');
+    assert.equal(row.result, 'not-run');
+    assert.match(checkLine(row), /device: not-run \(environment fault: the emulator did not boot\)/);
+  } finally { f.done(); }
+});
+
+test('the paths of git status --porcelain -z keep their first letter, and a rename gives its new path', () => {
+  assert.deepEqual(porcelainPaths(' M .ai/x.md\0M  src/a.js\0R  src/new.js\0src/old.js\0 D gone.txt\0'), ['.ai/x.md', 'src/a.js', 'src/new.js', 'gone.txt']);
+  assert.deepEqual(porcelainPaths(''), []);
 });
 
 test('the end of an implement: a required check that did not run on the last code blocks, a check that is not met goes to verify', () => {

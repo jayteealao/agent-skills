@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { putChecked, tripwireWarnings } from '../../lib/record-put.mjs';
+import { proseCheckWarningsOf, putChecked, tripwireWarnings } from '../../lib/record-put.mjs';
 import { INDEX_NAME, frontmatterOfDoc, writeDoc } from '../../lib/records.mjs';
 import { rosterLimitProblems } from '../../lib/roster.mjs';
 import { placeIssue, sliceStates } from '../../lib/issue-place.mjs';
@@ -138,15 +138,45 @@ test('fix rounds: each commit after the first at which a slice check failed is o
   const f = workflow();
   try {
     const rows = [
+      { at: '2026-11-26T00:00:00Z', slice: 'a', name: 'unit', result: 'not-met', sha: 's0' },
       { at: '2026-11-27T01:00:00Z', slice: 'a', name: 'unit', result: 'not-met', sha: 's1' },
       { at: '2026-11-27T01:00:01Z', slice: 'a', name: 'lint', result: 'not-met', sha: 's1' },
       { at: '2026-11-27T02:00:00Z', slice: 'a', name: 'unit', result: 'not-met', sha: 's2' },
-      { at: '2026-11-27T03:00:00Z', slice: 'a', name: 'unit', result: 'met', sha: 's3' },
-      { at: '2026-11-26T00:00:00Z', slice: 'a', name: 'unit', result: 'not-met', sha: 's0' },
     ];
     writeFileSync(path.join(f.dir, CHECKS), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
     assert.equal(fixRounds(f.dir, 'a', '2026-11-27T00:00:00Z'), 1);
     assert.equal(fixRounds(f.dir, 'a'), 2);
+  } finally { f.done(); }
+});
+
+test('fix rounds: only a required check that is still failing counts; an environment fault never does', () => {
+  const f = workflow();
+  const put = (rows) => writeFileSync(path.join(f.dir, CHECKS), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  try {
+    const red = (name, sha, extra = {}) => ({ at: `2026-11-27T0${sha.slice(1)}:00:00Z`, slice: 'a', name, result: 'not-met', sha, required: true, ...extra });
+    // A check that went green counts no round, however often it was red before.
+    put([red('unit', 's1'), red('unit', 's2'), red('unit', 's3'), { ...red('unit', 's4'), result: 'met' }, red('lint', 's5')]);
+    assert.equal(fixRounds(f.dir, 'a'), 0);
+    // An optional check counts no round.
+    put([red('perf', 's1', { required: false }), red('perf', 's2', { required: false }), red('perf', 's3', { required: false }), red('perf', 's4', { required: false })]);
+    assert.equal(fixRounds(f.dir, 'a'), 0);
+    // A check that could not run for the environment keeps its earlier reds, and adds no round.
+    put([red('device', 's1'), red('device', 's2'), { at: '2026-11-27T03:00:00Z', slice: 'a', name: 'device', result: 'not-run', required: true, envFault: 'the emulator did not boot' }]);
+    assert.equal(fixRounds(f.dir, 'a'), 1);
+  } finally { f.done(); }
+});
+
+test('the put of a plan warns about a bullet of ## Slice Checks that names no command', () => {
+  const f = workflow();
+  try {
+    mkdirSync(path.join(f.dir, '.draft'), { recursive: true });
+    const draft = path.join(f.dir, '.draft', '04-plan-api.md');
+    writeFileSync(draft, '---\nslice-slug: api\n---\n## Slice Checks\n\n- tests: `npm test`\n- Run them once after the last step.\n');
+    const w = proseCheckWarningsOf(draft);
+    assert.equal(w.length, 1);
+    assert.match(w[0], /^the plan: the slice check "Run them once after the last step\." names no command, so it is not a check/);
+    writeFileSync(draft, '---\nslice-slug: api\n---\n## Slice Checks\n\n- tests: `npm test`\n');
+    assert.deepEqual(proseCheckWarningsOf(draft), []);
   } finally { f.done(); }
 });
 

@@ -57,7 +57,8 @@ node "<skill-dir>/scripts/wf.mjs" step check "<root>" <slug> <slice-slug> --name
 ```
 
 - A check over 8 minutes is a job ([../_talk.md](../_talk.md)): start it with `talk job`, wait for its end, then give `--job <the id>` in place of `--run`.
-- `--run` refuses while a planned file of the slice has a change that is not committed: commit it first. A change outside the planned files (an IDE folder, the local settings of another session) does not refuse: the check runs, and its proof names each such file with its hash. Do not stage or stash those files to make the check run. A plan that names no files counts every change as work of the slice.
+- `--run` and `--job` refuse while a planned file of the slice has a change that is not committed: commit it first. A change outside the planned files (an IDE folder, the local settings of another session) does not refuse: the check is recorded, and its proof names each such file with its hash. Do not stage or stash those files to make the check run. A plan that names no files counts every change as work of the slice. A job takes the state of the tree when it starts.
+- A check that could not run for a fault of the environment (an emulator that did not boot, a device that is gone) is `--env-fault "<what failed>"`, in place of `--run`, `--job` and `--result`. It is recorded as `not-run` with the reason, and it is never a fix round. It still blocks the end of the stage until the check runs.
 - The command runs in a POSIX shell, in a login shell that reads the profile of the person: Git Bash on Windows. The result names the shell. A check whose shell did not find a command is `not-met`, also when it exited 0: `if rg ...; then exit 1; fi` passes when `rg` is missing.
 - You cannot record `met` by your word. Record by hand only a check that did not pass (`--result not-met --sha HEAD`) or did not run (`--result not-run`).
 
@@ -70,7 +71,7 @@ node "<skill-dir>/scripts/wf.mjs" step check "<root>" <slug> <slice-slug> --name
 - A check must run on the last code of the slice. A check that ran before a later code commit is stale, and counts as `not-run`. A commit that changes only prose or the records does not make a check stale.
 - A measured run is a check. Take it again after the last commit that changes behaviour, or record it as `not-met` with its figures in `--note`.
 - A red that an earlier slice caused is `not-met` with `--carried-from <the base commit of the slice> --base-job <id>`. The job ran the same check in a scratch worktree at the base commit and failed there. With no such job, the red belongs to this slice.
-- The plan lists the checks. Each one needs its own record: `record stage-done implement` refuses while fewer checks are recorded than the plan lists.
+- The plan lists the checks. A check is a bullet that names its command in a code span; a bullet with no command is prose, not a check. Each check needs its own record: `record stage-done implement` refuses while fewer checks are recorded than the plan lists.
 - Run `step check "<root>" <slug> <slice-slug>` with no `--name` to see what still blocks the end of the stage.
 
 ## The fix loop
@@ -80,7 +81,7 @@ When a slice check or the receipt is red:
 1. Read every failure of the run. Fix all of them in one round. You choose how many commits the round makes. Each is a `fix:` commit about the product; it is not a plan step and gets no `step done`.
 2. Run again only the checks that failed, and the tests of the changed files with the command that `wf_query { "op": "profile affected" }` (CLI: `wf.mjs profile affected "<root>"`) prints. Never the whole suite between fixes. When they pass, run all the slice checks and the receipt once more.
 
-One round is steps 1 and 2. The limit counts the rounds of the slice over all its reds ([../_fix-loop.md](../_fix-loop.md), "Round budgets"). When `step start`, `step done` or `step check` refuses the next round, run `<wf> step stop "<projectRoot>" <slug> <slice-slug> --kind fail --reason "<the checks that are still red>"` and stop. Do not run a check again when no code changed since it passed.
+One round is steps 1 and 2. The limit counts the rounds of the slice over all its reds ([../_fix-loop.md](../_fix-loop.md), "Round budgets"). A round counts only for a required check that is still red: a check that went green, an optional check and an environment fault count none. A revised plan starts the count again. When `step check` records a red past the limit, its result carries a `warning` and a `next` that say to route back; `step start` and `step done` refuse the next round. Then run `<wf> step stop "<projectRoot>" <slug> <slice-slug> --kind fail --reason "<the checks that are still red>"` and stop. Do not run a check again when no code changed since it passed.
 
 ## The test receipt
 

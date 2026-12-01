@@ -8,6 +8,7 @@ import { notFoundLine, shellOf } from '../lib/agent-shell.mjs';
 import { JOB_BEAT_MS, killTree, readJob, stopMark, writeJob } from '../lib/jobs.mjs';
 import { markBusy } from '../lib/progress.mjs';
 import { pidAlive } from '../lib/proc.mjs';
+import { uncommittedFiles } from '../lib/slice-checks.mjs';
 import { release, renew } from '../lib/talk.mjs';
 
 const file = process.argv[2];
@@ -21,7 +22,8 @@ const quiet = (fn) => { try { return fn(); } catch { return null; } };
 const gitOut = (args) => { const r = spawnSync('git', ['-C', job.cwd, ...args], { encoding: 'utf8', windowsHide: true }); return r.status === 0 ? r.stdout.trim() : null; };
 const headOf = () => gitOut(['rev-parse', 'HEAD']);
 const head = headOf();
-const dirty = (gitOut(['status', '--porcelain', '--untracked-files=no']) ?? '').split(/\r?\n/).filter(Boolean).map((l) => l.slice(3));
+// The files that differ from HEAD, each with the hash of its content: a check names them in its proof.
+const dirty = head ? (quiet(() => uncommittedFiles(job.cwd)) ?? []) : [];
 
 // The log of a job is new: it opens for writing. An append handle breaks a Git Bash child on Windows
 // (it exits 1 and writes nothing), so 'a' is kept only for a log that holds something already.

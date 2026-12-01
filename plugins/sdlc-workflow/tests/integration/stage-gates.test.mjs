@@ -159,23 +159,96 @@ test('an accept of failing items is in the decision store, under the name that t
 
 const red = (f) => check(f, '--name', 'tests', '--run', `"${process.execPath}" -e "process.exit(1)"`);
 
-test('fix rounds count from the first red, and the red after the third round is refused at step check', () => {
+// Three fix rounds: a red at four commits.
+const threeRounds = (f, from = 2) => {
+  assert.equal(red(f).status, 0, 'the first red is the finding');
+  for (const n of [from, from + 1]) {
+    f.commit('src/a.js', `export const a = ${n};\n`, `fix ${n}`);
+    assert.equal(red(f).status, 0, `round ${n - from + 1}`);
+  }
+  f.commit('src/a.js', `export const a = ${from + 2};\n`, `fix ${from + 2}`);
+  return check(f, '--name', 'tests', '--run', `"${process.execPath}" -e "process.exit(1)"`, '--json');
+};
+
+test('fix rounds count from the first red; the red after the third round is kept and says to route back', () => {
   const f = fixture();
   try {
     assert.equal(f.cli('step', 'start', f.root, 'demo', 'api', '1').status, 0);
-    assert.equal(red(f).status, 0, 'the first red is the finding');
-    for (const n of [2, 3]) {
-      f.commit('src/a.js', `export const a = ${n};\n`, `fix ${n}`);
-      assert.equal(red(f).status, 0, `round ${n - 1}`);
-    }
-    f.commit('src/a.js', 'export const a = 4;\n', 'fix 4');
-    const r = red(f);
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /step check: route back: 3 fix rounds of api left a slice check failing \(the limit is 3\)/);
+    const r = threeRounds(f);
+    assert.equal(r.status, 0, 'the row is written, so the call succeeds');
+    const out = JSON.parse(r.stdout);
+    assert.equal(out.result, 'not-met');
+    assert.match(out.warning, /^route back: 3 fix rounds of api left a slice check failing \(the limit is 3\)/);
+    assert.match(out.next, /step stop .* --reason "3 fix rounds failed"/);
+    assert.equal(f.cli('step', 'check', f.root, 'demo', 'api', '--json').stdout.includes('"sha"'), true, 'the red is recorded');
     assert.match(f.cli('step', 'done', f.root, 'demo', 'api', '1', '--sha', 'HEAD').stderr, /step done: route back: 3 fix rounds/);
   } finally { f.done(); }
 });
 
+test('a replan after a stop starts the count of fix rounds again', () => {
+  const f = fixture();
+  try {
+    assert.equal(f.cli('step', 'start', f.root, 'demo', 'api', '1').status, 0);
+    assert.ok(JSON.parse(threeRounds(f).stdout).warning);
+    assert.equal(f.cli('step', 'stop', f.root, 'demo', 'api', '--reason', '3 fix rounds failed').status, 0);
+    // The plan is revised: the steps start again on it.
+    writeFileSync(path.join(f.dir, '04-plan-api.md'), `---\nschema: sdlc/v1\ntype: plan\nslug: demo\nslice-slug: api\n---\n${PLAN.replace('it parses', 'it parses with the new key')}`);
+    const r = f.cli('step', 'start', f.root, 'demo', 'api', '1');
+    assert.equal(r.status, 0, r.stderr);
+    f.commit('src/a.js', 'export const a = 10;\n', 'new plan');
+    const again = JSON.parse(check(f, '--name', 'tests', '--run', `"${process.execPath}" -e "process.exit(1)"`, '--json').stdout);
+    assert.equal(again.warning, undefined, 'the first red on the new plan is a finding, not a fourth round');
+  } finally { f.done(); }
+});
+
+test('step check --env-fault records a check that did not run, and never a fix round', () => {
+  const f = fixture();
+  try {
+    assert.equal(f.cli('step', 'start', f.root, 'demo', 'api', '1').status, 0);
+    let r = check(f, '--name', 'tests', '--env-fault', 'the emulator did not boot', '--run', 'true');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /--env-fault records a check that did not run/);
+    for (const n of [2, 3, 4, 5]) {
+      r = check(f, '--name', 'tests', '--env-fault', 'the emulator did not boot', '--json');
+      assert.equal(r.status, 0, r.stderr);
+      const row = JSON.parse(r.stdout);
+      assert.equal(row.result, 'not-run');
+      assert.equal(row.envFault, 'the emulator did not boot');
+      assert.equal(row.warning, undefined);
+      f.commit('src/a.js', `export const a = ${n};\n`, `try ${n}`);
+    }
+    assert.match(check(f).stdout, /tests: not-run \(environment fault: the emulator did not boot\)\nblocks the end of the stage: the check "tests" did not run/);
+  } finally { f.done(); }
+});
+
+test('step check --job: a change of a dotted file outside the plan is named in the proof, a change of a planned file refuses', () => {
+  const f = fixture();
+  const talk = (verb, ...args) => f.cli('talk', verb, f.root, 'demo', ...args);
+  const job = () => {
+    const r = talk('job', '--as', 'implement:api', '--', process.execPath, '-e', 'process.exit(0)');
+    const id = /J-[0-9TZ]+-[0-9a-f]+/.exec(r.stdout)?.[0];
+    assert.ok(id, r.stdout + r.stderr);
+    assert.match(talk('wait', '--as', 'implement:api', '--job', id, '--seconds', '30').stdout, /ended: exit 0/);
+    return id;
+  };
+  try {
+    writeFileSync(path.join(f.dir, '04-plan-api.md'), `---\nschema: sdlc/v1\ntype: plan\nslug: demo\nslice-slug: api\nfiles:\n  - src/a.js\n---\n${PLAN}`);
+    mkdirSync(path.join(f.root, '.idea'), { recursive: true });
+    f.commit('.idea/workspace.xml', '<a/>\n', 'ide');
+    // The first line of git status starts with a space: its path keeps its leading dot.
+    writeFileSync(path.join(f.root, '.idea', 'workspace.xml'), '<b/>\n');
+    let r = check(f, '--name', 'tests', '--job', job(), '--json');
+    assert.equal(r.status, 0, r.stderr);
+    const row = JSON.parse(r.stdout);
+    assert.equal(row.result, 'met');
+    assert.deepEqual(row.proof.dirty.map((d) => d.path), ['.idea/workspace.xml']);
+    assert.ok(row.proof.dirty[0].hash);
+    writeFileSync(path.join(f.root, 'src', 'a.js'), 'export const a = 3;\n');
+    r = check(f, '--name', 'tests', '--job', job());
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /the job J-\S+ ran on code of the slice that is not committed \(src\/a\.js\)/);
+  } finally { f.cli('talk', 'jobs', f.root, 'demo', '--stop'); f.done(); }
+});
 test('step check --run refuses code that is not committed', () => {
   const f = fixture();
   try {
