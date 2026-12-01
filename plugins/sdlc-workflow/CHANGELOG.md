@@ -5,6 +5,13 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.49] - 2026-12-01
+
+- fix(sdlc-workflow): the rules audit names each restated pair once
+- feat(sdlc-workflow): the rules audit reports only issues, carried reds that wait show in status, and decide end takes many ids
+- feat(sdlc-workflow): import a project's old carried list into wf, and audit rules and steers for conflicts
+- fix(sdlc-workflow): the stage that finds a red fixes it, and a red carries forward to a later slice that owes it
+
 ## [10.0.0-next.48] - 2026-12-01
 
 - docs(sdlc-workflow): the fix-round wording fits the implement load budget
