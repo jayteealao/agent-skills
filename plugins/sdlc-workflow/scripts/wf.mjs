@@ -443,6 +443,33 @@
  *   rule     list <root> [--json]
  *            the standing rules of the project
  *            Example: wf.mjs rule list .
+ *   rule     audit <root> [--all] [--workflow <slug>] [--full] [--json]
+ *            the rules of the project and the live steers of its open workflows (--all: closed
+ *            ones too), with the flags that code finds: an entry that a live entry says it
+ *            supersedes, one key with different texts, a text that asks for what the plugin now
+ *            does another way, a steer of a closed slice; each flag with the text of its entries,
+ *            and the steers counted by workflow. --workflow: the rules and every steer of one
+ *            workflow, for the reading pass; --full: every steer. The session judges the rest
+ *            and the person chooses what to end (reference/rules-audit.md)
+ *            Example: wf.mjs rule audit .
+ *   carried  import <root> [--file f] [--from <slug>] [--check] [--json]
+ *            move the old carried list of the project (.scratch/carried-reds.txt, one red a
+ *            line: <test>  # <why>) into wf: a line that names one open slice is carried to it,
+ *            with a note; every other line waits in the unplaced list for the person; a line
+ *            already in wf is skipped. --from names the workflow whose decision ids the lines
+ *            name. A drive runs it at its start when the file is there
+ *            Example: wf.mjs carried import . --from decision-gap-repairs --check
+ *   carried  list <root> [--names] [--json]
+ *            the carried reds of the project: owed by a slice, or waiting for the person.
+ *            --names: one name a line, for a launcher that leaves them out of full runs
+ *            Example: wf.mjs carried list . --names
+ *   carried  place <root> <name> --to <slug>:<slice> --reason r
+ *            the person places a red on an open slice, which then owes it
+ *            Example: wf.mjs carried place . "engine::it gate::golden" --to defence:keeper-depth --reason "it rewrites the depth read"
+ *   carried  drop <root> <name> --reason r [--to <slug>:<slice>]
+ *            the person takes a red out of wf: from the unplaced list and every slice that
+ *            owes it, or from the one slice of --to
+ *            Example: wf.mjs carried drop . "engine::it gate::golden" --reason "the test was deleted"
  *   rule     end <root> <key> --reason r [--json]
  *            take a rule out of the project
  *            Example: wf.mjs rule end . one-shared-body --reason "the keeper has its own body now"
@@ -802,7 +829,7 @@ import { STATUSES as PROGRESS_STATUSES } from '../lib/progress.mjs';
 import { STOP_KINDS, stopKind } from '../lib/steps.mjs';
 import { hostname } from 'node:os';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buildBrief } from '../lib/brief.mjs';
@@ -833,7 +860,8 @@ import { addScratchWorktree, removeScratchWorktrees, leftoverBranches } from '..
 import { orderReport, orderText, pairOf, samePlace, sliceFiles } from '../lib/slice-files.mjs';
 import { addDecision, answeredBy, applyTidy, decisionBrief, decisionLine, decisionShort, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
 import { rosterOf } from '../lib/roster-edit.mjs';
-import { addCarried, carriedInto, carriedLine, carryTarget, checkCarry } from '../lib/carried-reds.mjs';
+import { OLD_LIST, addCarried, carriedInto, carriedLine, carryTarget, checkCarry, dropCarried, knownNames, parseCarriedList, planImport, readCarried, readUnplaced, writeUnplaced } from '../lib/carried-reds.mjs';
+import { auditOf, auditRules, auditText } from '../lib/rules-audit.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
 import { addRule, adoptRule, endRule, readRules, ruleCandidates, ruleCheckLine, ruleLine } from '../lib/project-rules.mjs';
 import { SAFE_TOKEN, UNSAFE, diskFacts, dispatch, dispatchLine } from '../lib/dispatch.mjs';
@@ -873,7 +901,7 @@ import { WHOLE_SUITES, closeWholeRuns, coverageLine, coveredAt, dirtyOf, failedT
 import { affectedTests, suiteEnv } from '../lib/test-select.mjs';
 import { NO_SUITE, implementSuites, noSuiteReceipt, receiptState, treeChanges } from '../lib/test-receipt.mjs';
 import { loadRegistry, reservedWords } from '../lib/registry.mjs';
-import { scanWorkflowIndexes } from '../lib/workflow-index.mjs';
+import { TERMINAL_WORKFLOW_STATUSES, scanWorkflowIndexes } from '../lib/workflow-index.mjs';
 import { stageYoloDriver } from './stage-yolo-driver.mjs';
 import { linkedProject, localWorkflowsRoot, recordsHome, runRoot, workflowDir, workflowsRoot } from '../lib/records-root.mjs';
 import { briefText, costSummary, count, statusBrief, statusOf, stepGit } from '../lib/wf-status.mjs';
@@ -954,6 +982,14 @@ async function runDrive(pos, opt) {
   if (sandboxed) throw ask(`drive: ${sandboxed}`, 'The person approves this same command to run outside the sandbox of Codex (the approval prompt of the command, or a session with full access). Then run it again.');
   if (opt.detach) return detachDrive({ pos, opt, projectRoot, slug, run, runDir, pin: staged.pin });
   if (opt.resume && !existsSync(runDir)) throw redo(`drive: no earlier run ${run} in .scratch/wf/drive/`, 'Run drive again with no --resume to start a new run, or with the name of a run folder in .scratch/wf/drive/.');
+  // The old carried list of the project moves into wf before the first stage reads its carried reds.
+  // A line that names no open slice waits for the person; the drive goes on either way.
+  if (existsSync(resolve(projectRoot, OLD_LIST))) {
+    try {
+      const m = await importCarried(projectRoot);
+      if (m.placed.length || m.unplaced.length) process.stderr.write(`[drive ${run}] carried reds: imported ${m.placed.length} from ${OLD_LIST} onto their slices; ${m.unplaced.length} wait for the person (wf.mjs carried list)\n`);
+    } catch (e) { process.stderr.write(`[drive ${run}] carried reds: the import of ${OLD_LIST} failed: ${e.message}\n`); }
+  }
   // A work packet runs the reference of its pinned plugin version.
   const args = driveArgs({ projectRoot, referenceRoot: staged.pin ? join(staged.pin.skillDir, 'reference') : REFERENCE_ROOT, slug, run, staged, slice, answered, delegate: Boolean(opt.delegate), reviewFindings: Boolean(opt['review-findings']), planAhead: !opt['no-plan-ahead'], verifyBehind: !opt['no-verify-behind'], pairSlices: Boolean(opt['pair-slices']) });
   // The journal gets the end of this run whatever happens, so a watch of the run ends with it.
@@ -2262,10 +2298,128 @@ function runWorktree(pos, opt) {
 // A rule and, on the next line, the check that the review applies to each diff.
 const ruleWithCheck = (r) => [ruleLine(r), ruleCheckLine(r)].filter(Boolean).join('\n  ');
 
+/** The workflows of a project, each with its folder, whether it is open, and its roster. */
+async function projectWorkflows(projectRoot) {
+  const list = await scanWorkflowIndexes({ projectRoot });
+  return list.map((w) => {
+    let roster = [];
+    try { roster = rosterOf(w.workflowDir); } catch { roster = []; }
+    return { slug: w.directorySlug ?? w.slug, dir: w.workflowDir, open: !TERMINAL_WORKFLOW_STATUSES.has(String(w.frontmatter?.status ?? w.status ?? '')), roster };
+  });
+}
+
+/**
+ * Move the old carried list of a project (`.scratch/carried-reds.txt`) into wf: each line that
+ * names one open slice is carried to it, with a note; every other line waits in the unplaced list
+ * for the person. A line already in wf is skipped, so the import runs again safely. `check`: only
+ * report. Returns the plan with what was written.
+ */
+async function importCarried(projectRoot, { file = null, from = null, check = false } = {}) {
+  const path = resolve(projectRoot, file ?? OLD_LIST);
+  if (!existsSync(path)) return { file: path, missing: true, placed: [], unplaced: [], skipped: [] };
+  const workflows = await projectWorkflows(projectRoot);
+  let fromWf = null;
+  if (from) {
+    const w = workflows.find((x) => x.slug === from);
+    if (!w) throw refuse(`carried import: no workflow ${from}`, agentFix('Give --from the workflow whose decision ids the lines name, or leave it out.'));
+    fromWf = { slug: from, decisions: liveDecisions(decisionsOf(w.dir)) };
+  }
+  const known = knownNames(wfRoot(projectRoot), workflows.map((w) => w.dir));
+  const plan = planImport(parseCarriedList(readFileSync(path, 'utf8')), workflows, { from: fromWf, known });
+  if (check) return { file: path, check: true, ...plan };
+  const source = relative(projectRoot, path).replace(/\\/g, '/');
+  for (const p of plan.placed) {
+    const dir = workflows.find((w) => w.slug === p.to.slug).dir;
+    addCarried(dir, { name: p.name, from: { slug: p.source?.slug ?? from ?? 'project', slice: p.source?.slice ?? null, source, ...(p.decisions.length ? { decisions: p.decisions } : {}) }, to: p.to, reason: p.why || `imported from ${source}` });
+    addDecision(dir, {
+      kind: 'note', by: 'stage', scope: { slice: p.to.slice },
+      key: `carried-red:import:${p.name}`.slice(0, 200),
+      question: `A red carried to this slice (imported from ${source})`,
+      answer: `The test "${p.name}" is red and this slice owes it: ${p.why || 'no reason was written'}. Fix it here, then record it met with step check --name "${p.name}" --run "<the command that runs this test>": the verify of this slice does not pass while it is owed.`,
+    }, { root: projectRoot });
+  }
+  for (const u of plan.unplaced) writeUnplaced(wfRoot(projectRoot), { name: u.name, why: u.why, source, decisions: u.decisions, guesses: u.guesses, ...(u.source ? { foundIn: `${u.source.slug}:${u.source.slice}` } : {}), ...(u.note ? { note: u.note } : {}) });
+  return { file: path, ...plan };
+}
+
+const importText = (r) => r.missing ? `no old carried list at ${r.file}` : [
+  `${r.check ? 'would import' : 'imported'} from ${r.file}: ${r.placed.length} carried to a slice, ${r.unplaced.length} waiting for the person, ${r.skipped.length} already in wf`,
+  ...r.placed.map((p) => `- ${p.name} → ${p.to.slug}:${p.to.slice} (${p.to.by})`),
+  ...r.unplaced.map((u) => `- ${u.name} → unplaced${u.source ? `; found in ${u.source.slug}:${u.source.slice} (${u.source.by})` : ''}${u.guesses.length ? `; guesses: ${u.guesses.join(', ')}` : ''}${u.note ? `; ${u.note}` : ''} (${u.why || 'no why'})`),
+  ...(r.check || !(r.placed.length || r.unplaced.length) ? [] : [`next: the person places or drops each unplaced red (carried place, carried drop). Then change the launcher of the project to read wf.mjs carried list --names, and delete ${r.file}.`]),
+].join('\n');
+
+async function runCarried(pos, opt) {
+  const [verb, root, name] = pos;
+  if (!['import', 'list', 'place', 'drop'].includes(verb) || !root) throw usage('carried: <import|list|place|drop> <root> are required');
+  const projectRoot = resolve(root);
+  if (verb === 'import') {
+    const r = await importCarried(projectRoot, { file: opt.file ?? null, from: opt.from ?? null, check: Boolean(opt.check) });
+    out(opt.json ? r : importText(r));
+    return 0;
+  }
+  const workflows = await projectWorkflows(projectRoot);
+  if (verb === 'list') {
+    const owed = [];
+    for (const w of workflows) {
+      let rows = [];
+      try { rows = readChecks(w.dir); } catch { rows = []; }
+      for (const s of new Set(readCarried(w.dir).map((e) => e.to).filter(Boolean))) for (const e of carriedInto(w.dir, s, rows)) if (e.state === 'owed') owed.push({ ...e, slug: w.slug });
+    }
+    const unplaced = readUnplaced(wfRoot(projectRoot));
+    // --names: one name a line, for a launcher that leaves the carried reds out of full runs.
+    if (opt.names) { out([...new Set([...owed.map((e) => e.name), ...unplaced.map((u) => u.name)])].join('\n')); return 0; }
+    out(opt.json ? { owed, unplaced } : [
+      `${owed.length} owed by a slice, ${unplaced.length} waiting for the person`,
+      ...owed.map((e) => `- ${e.name} → ${e.slug}:${e.to} (${e.reason})`),
+      ...unplaced.map((u) => `- ${u.name} → unplaced${(u.guesses ?? []).length ? `; guesses: ${u.guesses.join(', ')}` : ''} (${u.why || 'no why'})`),
+    ].join('\n'));
+    return 0;
+  }
+  if (!name) throw usage(`carried ${verb}: <name> is required: the name as carried list prints it`);
+  if (!String(opt.reason ?? '').trim()) throw redo(`carried ${verb}: --reason is required`, `Run the command again with --reason "<the person's reason>".`);
+  personOnly(verb === 'place' ? 'place a carried red' : 'drop a carried red');
+  const waiting = readUnplaced(wfRoot(projectRoot)).find((u) => u.name === name);
+  if (verb === 'place') {
+    const to = carryTarget(opt.to, null);
+    const w = workflows.find((x) => x.slug === to.slug);
+    if (!to.slug || !w) throw refuse(`carried place: --to needs <slug>:<slice> of a workflow of this project`, agentFix('Run the command again with --to <slug>:<slice>.'));
+    checkCarry({ from: { slug: 'project', slice: null }, to, roster: w.roster, reason: opt.reason, result: 'not-met' });
+    addCarried(w.dir, { name, from: { slug: 'project', slice: null, ...(waiting?.source ? { source: waiting.source } : {}) }, to, reason: opt.reason });
+    addDecision(w.dir, { kind: 'note', by: 'stage', scope: { slice: to.slice }, key: `carried-red:placed:${name}`.slice(0, 200), question: 'A red that the person placed on this slice', answer: `The test "${name}" is red and this slice owes it: ${String(opt.reason).trim()}. Fix it here, then record it met with step check --name "${name}" --run "<the command that runs this test>": the verify of this slice does not pass while it is owed.` }, { root: projectRoot });
+    if (waiting) writeUnplaced(wfRoot(projectRoot), { name, placed: `${to.slug}:${to.slice}`, reason: String(opt.reason).trim() });
+    out(`placed ${name} on ${to.slug}:${to.slice}`);
+    return 0;
+  }
+  // drop: from the unplaced list, or from every workflow that it was carried to (--to: only that one).
+  const only = opt.to ? carryTarget(opt.to, null) : null;
+  const dropped = [];
+  if (waiting && !only) { writeUnplaced(wfRoot(projectRoot), { name, dropped: String(opt.reason).trim() }); dropped.push('the unplaced list'); }
+  for (const w of workflows) {
+    if (only && w.slug !== only.slug) continue;
+    for (const to of new Set(readCarried(w.dir).filter((e) => e.name === name && !e.dropped && (!only || e.to === only.slice)).map((e) => e.to))) {
+      dropCarried(w.dir, { name, to, reason: opt.reason });
+      dropped.push(`${w.slug}:${to}`);
+    }
+  }
+  if (!dropped.length) throw refuse(`carried drop: no carried red ${name}`, agentFix('Run carried list to see the names, then run the command again with one of them.'));
+  out(`dropped ${name} from ${dropped.join(', ')}`);
+  return 0;
+}
+
 function runRule(pos, opt) {
   const [verb, root, key] = pos;
-  if (!['add', 'list', 'end', 'candidates', 'adopt'].includes(verb) || !root) throw usage('rule: <add|list|end|candidates|adopt> <root> are required');
+  if (!['add', 'list', 'end', 'candidates', 'adopt', 'audit'].includes(verb) || !root) throw usage('rule: <add|list|end|candidates|adopt|audit> <root> are required');
   const projectRoot = resolve(root);
+  if (verb === 'audit') {
+    return projectWorkflows(projectRoot).then((workflows) => {
+      const whole = auditRules(readRules(projectRoot), workflows, { all: Boolean(opt.all) || Boolean(opt.workflow) });
+      if (opt.workflow && !whole.workflows.includes(opt.workflow)) throw refuse(`rule audit: no workflow ${opt.workflow}`, agentFix('Run rule audit with no --workflow to see the workflows and their counts.'));
+      const a = opt.workflow ? auditOf(whole, opt.workflow) : whole;
+      out(opt.json ? (opt.full || opt.workflow ? a : { ...a, steers: undefined, steerCount: a.steers.length }) : auditText(a, { full: Boolean(opt.full) || Boolean(opt.workflow) }));
+      return 0;
+    });
+  }
   if (verb === 'list') {
     const rules = readRules(projectRoot);
     out(opt.json ? rules : rules.length ? rules.map(ruleWithCheck).join('\n') : 'no rules');
@@ -3148,6 +3302,7 @@ async function runMain(cmd, pos, opt) {
       case 'base': return runBase(pos, opt);
       case 'worktree': return runWorktree(pos, opt);
       case 'rule': return runRule(pos, opt);
+      case 'carried': return await runCarried(pos, opt);
       case 'slice-files': return runSliceFiles(pos, opt);
       case 'ship': return runShip(pos, opt);
       case 'drive': return await runDrive(pos, opt);

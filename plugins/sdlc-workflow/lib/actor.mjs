@@ -48,6 +48,7 @@ function personInFile(path, cwd) {
 // The operations of the person, by their words (the script of a sibling first), and what each does.
 const PERSON_OPS = [
   ['rule add', 'change a rule of the project'], ['rule adopt', 'change a rule of the project'], ['rule end', 'change a rule of the project'],
+  ['carried place', 'place a carried red'], ['carried drop', 'drop a carried red'],
   ['report decide', 'decide what to build'],
   ['standing set', 'set a standing answer'], ['standing clear', 'clear a standing answer'], ['standing decline', 'decline a standing answer'],
   ['consent grant', 'grant consent'], ['consent revoke', 'revoke consent'],

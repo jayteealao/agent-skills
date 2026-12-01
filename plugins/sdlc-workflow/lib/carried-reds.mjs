@@ -87,7 +87,10 @@ export function addCarried(dir, { name, command = null, from, to, reason, sha = 
  */
 export function carriedInto(dir, slice, rows) {
   const mine = rows.filter((r) => r.slice === slice && r.name);
-  return readCarried(dir).filter((e) => e.to === slice).map((e) => {
+  const all = readCarried(dir);
+  // A red that the person dropped is no longer carried: a drop row after it takes it out.
+  const droppedAfter = (e) => all.some((d) => d.dropped && d.name === e.name && d.to === e.to && String(d.at ?? '') >= String(e.at ?? ''));
+  return all.filter((e) => e.to === slice && !e.dropped && !droppedAfter(e)).map((e) => {
     const since = Date.parse(e.at ?? '');
     const runs = mine.filter((r) => r.name === e.name && (!Number.isFinite(since) || Date.parse(r.at ?? '') >= since));
     const last = runs[runs.length - 1] ?? null;
@@ -130,4 +133,112 @@ export function carriedLines(dir, slice, rows) {
     for (const r of carriedFromBase(rows, s)) out.push(`- ${tag}red at the base: ${r.name} (red at ${String(r.base).slice(0, 8)})`);
   }
   return out;
+}
+
+// ---- The old carried list of a project, and the reds that no open slice owns yet -------------
+//
+// A project that kept its carried reds in a text file (`.scratch/carried-reds.txt`, one red a
+// line: `<test id>  # <why>`) moves them into wf with `carried import`. Each line goes to the open
+// slice that it names (a slice name in its why, or the slice of a decision it names when the
+// import is given the workflow of those decisions). A line that names no open slice is not placed
+// by a guess: it waits in the unplaced list of the project, with its guesses, until the person
+// places it (`carried place`) or drops it (`carried drop`). The project's launcher then reads the
+// list from `carried list --names`, and the file is retired.
+
+/** The old carried list of a project, where projects kept it. */
+export const OLD_LIST = '.scratch/carried-reds.txt';
+/** The reds that no open slice owns yet, in the records root of the project. */
+export const UNPLACED_FILE = '_carried-unplaced.jsonl';
+
+const SLICE_NAME = /\b[a-z0-9]+(?:-[a-z0-9]+)+\b/g;
+
+/** The lines of an old carried list: `{ name, why, decisions, findings, names }`; comments and blanks are left out. */
+export function parseCarriedList(text) {
+  const out = [];
+  for (const raw of String(text ?? '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const at = line.indexOf('#');
+    const name = (at < 0 ? line : line.slice(0, at)).trim().replace(/\s+/g, ' ');
+    const why = at < 0 ? '' : line.slice(at + 1).trim();
+    if (!name) continue;
+    out.push({ name, why, decisions: [...new Set(why.match(/\bD-\d+\b/g) ?? [])], findings: [...new Set(why.match(/\b[A-Z]{2,5}-\d+\b/g)?.filter((x) => !x.startsWith('D-')) ?? [])], names: [...new Set(why.match(SLICE_NAME) ?? [])] });
+  }
+  return out;
+}
+
+/**
+ * Where each line of an old list goes.
+ *
+ * @param {object[]} lines parseCarriedList
+ * @param {{ slug: string, dir: string, open: boolean, roster: { slug: string, status: string }[] }[]} workflows
+ * @param {object} [o]
+ * @param {{ slug: string, decisions: object[] } | null} [o.from] the workflow whose decision ids the lines name, with its live decisions
+ * @param {Set<string>} [o.known] the names already carried or unplaced: a line of one is skipped
+ * @returns {{ placed: object[], unplaced: object[], skipped: object[] }}
+ */
+export function planImport(lines, workflows, { from = null, known = new Set() } = {}) {
+  const placed = [];
+  const unplaced = [];
+  const skipped = [];
+  const openSlice = (w, s) => w.open && w.roster.some((r) => r.slug === s && !SLICE_CLOSED.has(r.status));
+  const where = (s) => workflows.filter((w) => w.roster.some((r) => r.slug === s));
+  for (const l of lines) {
+    if (known.has(l.name)) { skipped.push({ ...l, why: l.why, reason: 'already in wf' }); continue; }
+    const targets = new Map();
+    const guesses = new Set();
+    for (const s of l.names) {
+      for (const w of where(s)) {
+        if (openSlice(w, s)) targets.set(`${w.slug}:${s}`, { slug: w.slug, slice: s, by: `the slice named in its why (${s})` });
+        else guesses.add(`${w.slug}:${s} (${w.roster.find((r) => r.slug === s)?.status ?? 'closed'})`);
+      }
+    }
+    // A decision id names the slice where the red was found and carried from, in the workflow that
+    // the import was given: the source of the red, never the slice that fixes it.
+    let source = null;
+    if (from) {
+      for (const id of l.decisions) {
+        const s = from.decisions.find((d) => d.id === id)?.scope?.slice;
+        if (s) { source = { slug: from.slug, slice: s, by: id }; break; }
+      }
+    }
+    const found = source ? { source } : {};
+    if (targets.size === 1) placed.push({ ...l, ...found, to: [...targets.values()][0] });
+    else unplaced.push({ ...l, ...found, guesses: targets.size > 1 ? [...targets.keys()].map((k) => `${k} (one of ${targets.size} open slices of that name)`) : [...guesses], ...(l.findings.length ? { note: `names ${l.findings.join(', ')}` } : {}) });
+  }
+  return { placed, unplaced, skipped };
+}
+
+/** The unplaced reds of a project: each red that is waiting, with its guesses. */
+export function readUnplaced(root) {
+  const file = join(root, UNPLACED_FILE);
+  if (!existsSync(file)) return [];
+  const rows = [];
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try { rows.push(JSON.parse(line)); } catch { /* a torn line is left out */ }
+  }
+  // The newest row of each name decides: a placed or dropped red is no longer waiting.
+  const last = new Map();
+  for (const r of rows) last.set(r.name, r);
+  return [...last.values()].filter((r) => !r.placed && !r.dropped);
+}
+
+/** Add a red to the unplaced list, or close it there (`placed` or `dropped`). */
+export function writeUnplaced(root, row, { now = nowIso() } = {}) {
+  appendRecord(join(root, UNPLACED_FILE), `${JSON.stringify({ at: now, ...row })}\n`);
+}
+
+/** Every name carried into a workflow of the project, or waiting unplaced. */
+export function knownNames(root, dirs) {
+  const names = new Set(readUnplaced(root).map((r) => r.name));
+  for (const d of dirs) for (const e of readCarried(d)) if (!e.dropped) names.add(e.name);
+  return names;
+}
+
+/** Take a red out of a workflow that it was carried to. Returns the drop row. */
+export function dropCarried(dir, { name, to, reason }, { now = nowIso() } = {}) {
+  const row = { at: now, name: String(name), to, dropped: String(reason).trim() };
+  appendRecord(join(dir, CARRIED_FILE), `${JSON.stringify(row)}\n`);
+  return row;
 }

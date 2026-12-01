@@ -54,6 +54,7 @@ Use the first row that matches the text. A near match is a Levenshtein distance 
 | asks about the state of one workflow ("where is export") | `/wf status <slug>` |
 | asks whether built work runs ("does it actually work") | `/wf probe <slug>`, or `/wf probe sweep` when the text names no workflow |
 | names a loop, a project contract, documentation or design setup | the matching key or sub-key |
+| asks to audit, clean up or find conflicts in the project rules, the steers, or the carried reds | read `reference/rules-audit.md` and follow it |
 | asks for new work of any kind | `/wf intake <text>` |
 
 A question about the code of the project is not help. "Why does the export fail" is new work, so its route is `/wf intake why does the export fail`.

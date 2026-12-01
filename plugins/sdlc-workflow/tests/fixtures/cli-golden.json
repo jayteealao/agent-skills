@@ -35,7 +35,7 @@
    "describe"
   ],
   "exit": 0,
-  "out": "wf.mjs <command> ...: help <command> gives the forms and flags of one; describe --full gives every form\ndispatch: Step 0 of SKILL.md: the key, the reference and where the key's argume…\nhelp: the commands, or the forms and the flags of one command (also <comman…\ndescribe: every command form in a line each (--full: every form with its about…\nskill-dir: the absolute folder of the wf skill, the `<skill-dir>` of every refer…\nrecords <link|status|sync|push|flush|close|retry|dismiss|migrate|claim|take|release|decline|parked|join|images|rewrite>: the records repo: link a project (its records move into the clone, an…\nmsg <post|list|read>: messages between machines and projects: one file each in the workflow…\ndesign <init|next|status|doctor|foundation|component|components|screen|list|explore|tokens|track|check|review-pack|review-done|round|approve|waive|versions|approved|restore|rounds|viewports|areas|refs|comments|capture-path|captures|state|publish|migrate|server>: make .ai/design/: the manifest, tokens.css, the git rule, the repo en…\nmodernize: convert an old workflow: the record files into the YAML layout, and t…\npage <brief|put|check>: the page of a brainstorm: the brief of the page agent, the check and…\ngh <flush|status|backfill>: the GitHub layer: send the queued issue edits and comments in order u…\ndoctor: the checks of a project: a warn: line for each pre-push command that…\nsetup: the first-run setup: the .ai/ tree, the project line, the merge metho…\nclose: close a workflow: the close record and the index fields (--decline: r…\nstatus: every workflow with its group and next command;\ntarget: the first argument of handoff, ship, retro, recap and status: {scope,…\nindex: rebuild .ai/workflows/INDEX.md from the 00-index.md files\ncost: the sums of the slug's cost ledger (cost-<yyyy-mm>.jsonl) per key\nstamp: the frontmatter template of an artifact type, with every required fie…\nboard <add|apply|digest|set|prose|render|adopt|move|regroup|remove>: [--thread t] [--text x] [--why w] [--source s] [--name n] [--area a]…\nreceipt: run the suites of the test profile (the implement suites, or --suites…\nslice <drop|move|add|carry|split|merge>: drop a slice from the roster: the roster, the slice record and the in…\nissue <place>: place the issue <id> of the talk from its investigation 05i-issue-<ke…\nreport <add|list|show|decide|built>: [--area a] [--stage s] [--command c] [--error e] [--json] file a repo…\ndecide <add|list|end|tidy|answered|hold|wait|drop|import>: [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [-…\nrule <add|list|end|candidates|adopt>: add a standing rule of the project (.ai/sdlc-config.json `rules`): ea…\ntalk <post|reply|read|close|ping|wait|claim|release|resources|job|jobs|list>: [--refs a,b] [--wants-reply --fallback f] [--key k] [--issue] [--json…\ncontrol <stop|clear|show>: ask the run of <slug> to stop: after the agent that runs now (current…\nstep <start|done|check|stop|retry|complete|where>: \nprofile <show|set|record|run|covered|affected|timebox|budget|hooks>: the suites of the test profile with their commands and times, and the…\nprogress <set|show|watch>: [--run id] [--driver d] [--reason r] [--resume cmd] [--walk all|slice…\ndefer <check>: run the clearing-probe of each open deferral;\nbrief: the brief of a stage agent: the stage card, the slice and its accepta…\nfindings <add|list|set|table|metrics>: [--dimensions a,b] [--files a,b] [--run id] [--json] merge the findin…\nrecord <put|get|draft|edit|set|stage-done|list|where|migrate|evidence>: check each draft (.draft/<old name>.md, or every draft) and write it…\nconsent <check|grant|revoke>: whether the model may start /wf for the workflow (its own consent, or…\nbase <check>: fetch the base and compare it with the remote one: fast-forward a bas…\nworktree <add|remove>: make a detached copy of the repo at <commit> in .scratch/worktrees/<s…\nslice-files: the planned files of the slices: with two slices, the files that both…\nship <facts|ready|merge|finish>: the merge rules of the repo: allowed methods, rulesets, protection, m…\ndrive: [--review-findings] [--time-box <minutes>] [--detach] [--no-watch] [-…\ninbox: everything that waits on the person, across every workflow, oldest fi…\nrequires: the inputs of a stage run in one call, from the Requires table of the…\nstanding <suggest|list|check|clear|decline|set>: the standing answers of the project: suggest lists the questions whos…\n",
+  "out": "wf.mjs <command> ...: help <command> gives the forms and flags of one; describe --full gives every form\ndispatch: Step 0 of SKILL.md: the key, the reference and where the key's argume…\nhelp: the commands, or the forms and the flags of one command (also <comman…\ndescribe: every command form in a line each (--full: every form with its about…\nskill-dir: the absolute folder of the wf skill, the `<skill-dir>` of every refer…\nrecords <link|status|sync|push|flush|close|retry|dismiss|migrate|claim|take|release|decline|parked|join|images|rewrite>: the records repo: link a project (its records move into the clone, an…\nmsg <post|list|read>: messages between machines and projects: one file each in the workflow…\ndesign <init|next|status|doctor|foundation|component|components|screen|list|explore|tokens|track|check|review-pack|review-done|round|approve|waive|versions|approved|restore|rounds|viewports|areas|refs|comments|capture-path|captures|state|publish|migrate|server>: make .ai/design/: the manifest, tokens.css, the git rule, the repo en…\nmodernize: convert an old workflow: the record files into the YAML layout, and t…\npage <brief|put|check>: the page of a brainstorm: the brief of the page agent, the check and…\ngh <flush|status|backfill>: the GitHub layer: send the queued issue edits and comments in order u…\ndoctor: the checks of a project: a warn: line for each pre-push command that…\nsetup: the first-run setup: the .ai/ tree, the project line, the merge metho…\nclose: close a workflow: the close record and the index fields (--decline: r…\nstatus: every workflow with its group and next command;\ntarget: the first argument of handoff, ship, retro, recap and status: {scope,…\nindex: rebuild .ai/workflows/INDEX.md from the 00-index.md files\ncost: the sums of the slug's cost ledger (cost-<yyyy-mm>.jsonl) per key\nstamp: the frontmatter template of an artifact type, with every required fie…\nboard <add|apply|digest|set|prose|render|adopt|move|regroup|remove>: [--thread t] [--text x] [--why w] [--source s] [--name n] [--area a]…\nreceipt: run the suites of the test profile (the implement suites, or --suites…\nslice <drop|move|add|carry|split|merge>: drop a slice from the roster: the roster, the slice record and the in…\nissue <place>: place the issue <id> of the talk from its investigation 05i-issue-<ke…\nreport <add|list|show|decide|built>: [--area a] [--stage s] [--command c] [--error e] [--json] file a repo…\ndecide <add|list|end|tidy|answered|hold|wait|drop|import>: [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [-…\nrule <add|list|audit|end|candidates|adopt>: add a standing rule of the project (.ai/sdlc-config.json `rules`): ea…\ncarried <import|list|place|drop>: move the old carried list of the project (.scratch/carried-reds.txt,…\ntalk <post|reply|read|close|ping|wait|claim|release|resources|job|jobs|list>: [--refs a,b] [--wants-reply --fallback f] [--key k] [--issue] [--json…\ncontrol <stop|clear|show>: ask the run of <slug> to stop: after the agent that runs now (current…\nstep <start|done|check|stop|retry|complete|where>: \nprofile <show|set|record|run|covered|affected|timebox|budget|hooks>: the suites of the test profile with their commands and times, and the…\nprogress <set|show|watch>: [--run id] [--driver d] [--reason r] [--resume cmd] [--walk all|slice…\ndefer <check>: run the clearing-probe of each open deferral;\nbrief: the brief of a stage agent: the stage card, the slice and its accepta…\nfindings <add|list|set|table|metrics>: [--dimensions a,b] [--files a,b] [--run id] [--json] merge the findin…\nrecord <put|get|draft|edit|set|stage-done|list|where|migrate|evidence>: check each draft (.draft/<old name>.md, or every draft) and write it…\nconsent <check|grant|revoke>: whether the model may start /wf for the workflow (its own consent, or…\nbase <check>: fetch the base and compare it with the remote one: fast-forward a bas…\nworktree <add|remove>: make a detached copy of the repo at <commit> in .scratch/worktrees/<s…\nslice-files: the planned files of the slices: with two slices, the files that both…\nship <facts|ready|merge|finish>: the merge rules of the repo: allowed methods, rulesets, protection, m…\ndrive: [--review-findings] [--time-box <minutes>] [--detach] [--no-watch] [-…\ninbox: everything that waits on the person, across every workflow, oldest fi…\nrequires: the inputs of a stage run in one call, from the Requires table of the…\nstanding <suggest|list|check|clear|decline|set>: the standing answers of the project: suggest lists the questions whos…\n",
   "err": "",
   "changed": []
  },
@@ -1733,6 +1733,98 @@
    "err": ""
   }
  },
+ "rule     audit <root> [--all] [--workflow <slug>] [--full] [--json]": {
+  "args": [
+   "rule",
+   "audit",
+   "."
+  ],
+  "exit": 0,
+  "out": "audit: 1 rule(s), 0 live steer(s) in 0 workflow(s), 0 flag(s)\n\n## Flags (found by code; the conflicts that only reading finds are not here)\n- none\n\n## Steers by workflow (read one with --workflow <slug>, every one with --full)\n\n## Rules of the project\n- rule one-shared-body: One body model for every player.\n",
+  "err": "",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "rule     audit <root> [--all] [--workflow <slug>] [--full] [--json]\n         the rules of the project and the live steers of its open workflows (--all: closed\n         ones too), with the flags that code finds: an entry that a live entry says it\n         supersedes, one key with different texts, a text that asks for what the plugin now\n         does another way, a steer of a closed slice; each flag with the text of its entries,\n         and the steers counted by workflow. --workflow: the rules and every steer of one\n         workflow, for the reading pass; --full: every steer. The session judges the rest\n         and the person chooses what to end (reference/rules-audit.md)\n         Example: wf.mjs rule audit .\n",
+   "err": ""
+  }
+ },
+ "carried  import <root> [--file f] [--from <slug>] [--check] [--json]": {
+  "args": [
+   "carried",
+   "import",
+   ".",
+   "--from",
+   "decision-gap-repairs",
+   "--check"
+  ],
+  "exit": 0,
+  "out": "no old carried list at <root>/.scratch/carried-reds.txt\n",
+  "err": "",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "carried  import <root> [--file f] [--from <slug>] [--check] [--json]\n         move the old carried list of the project (.scratch/carried-reds.txt, one red a\n         line: <test>  # <why>) into wf: a line that names one open slice is carried to it,\n         with a note; every other line waits in the unplaced list for the person; a line\n         already in wf is skipped. --from names the workflow whose decision ids the lines\n         name. A drive runs it at its start when the file is there\n         Example: wf.mjs carried import . --from decision-gap-repairs --check\n",
+   "err": ""
+  }
+ },
+ "carried  list <root> [--names] [--json]": {
+  "args": [
+   "carried",
+   "list",
+   ".",
+   "--names"
+  ],
+  "exit": 0,
+  "out": "\n",
+  "err": "",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "carried  list <root> [--names] [--json]\n         the carried reds of the project: owed by a slice, or waiting for the person.\n         --names: one name a line, for a launcher that leaves them out of full runs\n         Example: wf.mjs carried list . --names\n",
+   "err": ""
+  }
+ },
+ "carried  place <root> <name> --to <slug>:<slice> --reason r": {
+  "args": [
+   "carried",
+   "place",
+   ".",
+   "engine::it gate::golden",
+   "--to",
+   "defence:keeper-depth",
+   "--reason",
+   "it rewrites the depth read"
+  ],
+  "exit": 1,
+  "out": "",
+  "err": "wf.mjs: carried place: --to needs <slug>:<slice> of a workflow of this project\nwf.mjs: the forms of carried place:\ncarried  place <root> <name> --to <slug>:<slice> --reason r\n         the person places a red on an open slice, which then owes it\n         Example: wf.mjs carried place . \"engine::it gate::golden\" --to defence:keeper-depth --reason \"it rewrites the depth read\"\nfix.who: agent\nfix.do: Run the command again with --to <slug>:<slice>.\n",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "carried  place <root> <name> --to <slug>:<slice> --reason r\n         the person places a red on an open slice, which then owes it\n         Example: wf.mjs carried place . \"engine::it gate::golden\" --to defence:keeper-depth --reason \"it rewrites the depth read\"\n",
+   "err": ""
+  }
+ },
+ "carried  drop <root> <name> --reason r [--to <slug>:<slice>]": {
+  "args": [
+   "carried",
+   "drop",
+   ".",
+   "engine::it gate::golden",
+   "--reason",
+   "the test was deleted"
+  ],
+  "exit": 1,
+  "out": "",
+  "err": "wf.mjs: carried drop: no carried red engine::it gate::golden\nfix.who: agent\nfix.do: Run carried list to see the names, then run the command again with one of them.\n",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "carried  drop <root> <name> --reason r [--to <slug>:<slice>]\n         the person takes a red out of wf: from the unplaced list and every slice that\n         owes it, or from the one slice of --to\n         Example: wf.mjs carried drop . \"engine::it gate::golden\" --reason \"the test was deleted\"\n",
+   "err": ""
+  }
+ },
  "rule     end <root> <key> --reason r [--json]": {
   "args": [
    "rule",
@@ -3216,7 +3308,7 @@
  "48: nosuch": {
   "exit": 2,
   "out": "",
-  "err": "wf.mjs: no command nosuch\nUsage: wf.mjs <command> ...\nCommands: dispatch, help, describe, skill-dir, records, msg, design, modernize, page, gh, doctor, setup, close, status, target, index, cost, stamp, board, receipt, slice, issue, report, decide, rule, talk, control, step, profile, progress, defer, brief, findings, record, consent, base, worktree, slice-files, ship, drive, inbox, requires, standing\nRun wf.mjs help <command> for its forms and flags.\nAny form takes --args-file <file.json>, or --args - with the JSON on stdin: its fields by name, for a text that the shell would change.\n",
+  "err": "wf.mjs: no command nosuch\nUsage: wf.mjs <command> ...\nCommands: dispatch, help, describe, skill-dir, records, msg, design, modernize, page, gh, doctor, setup, close, status, target, index, cost, stamp, board, receipt, slice, issue, report, decide, rule, carried, talk, control, step, profile, progress, defer, brief, findings, record, consent, base, worktree, slice-files, ship, drive, inbox, requires, standing\nRun wf.mjs help <command> for its forms and flags.\nAny form takes --args-file <file.json>, or --args - with the JSON on stdin: its fields by name, for a text that the shell would change.\n",
   "changed": []
  },
  "49: record nosuch": {
