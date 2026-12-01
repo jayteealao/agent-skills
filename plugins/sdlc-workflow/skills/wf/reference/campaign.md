@@ -152,8 +152,9 @@ An issue that no packet holds becomes a proposal (`work/proposed.json`), from th
 ## Move a packet
 
 The person can change the order of the list: `wf_person { "op": "campaign move", "source": "<source-slug>", "packet-key": "<packet-key>", "after": "<packet-key>", "why": "<the person's words>" }` (or `before`). CLI: `<cmd> move "<root>" <source-slug> <packet-key> --after <packet-key> [--why "<the person's words>"]`. The orders are numbered 1 to n again, `--why` becomes the packet's `why-here`, and the list is written again. Do not edit the order in a packet file or the board: the list is generated from the board, and a hand edit is lost.
-- A packet that has started (`open`, `built` or `done`) keeps its place.
-- No packet goes before a started packet: the walk would start it while that one is open. `move` names the last started packet; offer a place after it.
+- A packet whose build began keeps its place: it is `built` or `done`, or it is `open` and its driver ran or a slice of its roster went past plan. An `open` packet whose build has not begun (opened early for its steers) moves like a `written` one.
+- No packet goes before a packet whose build began: the walk would start it in the middle of that build. `move` names the last such packet; offer a place after it.
+- A packet that moves off order 1 needs `--why`: `move` asks for it. The packet that was first and now comes second says why on its own: "The person put <key> in front of it."
 - A stacked list keeps its order, and `move` waits while the driver runs.
 
 ## Split a packet

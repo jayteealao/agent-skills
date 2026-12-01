@@ -1943,7 +1943,7 @@ test('proposed packets: a run proposes, the walk never builds a proposal, and th
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test('move: the person places a confirmed proposal or a packet that has not started; a started packet keeps its place, and none goes before it', () => {
+test('move: the person places a confirmed proposal or a packet whose build has not begun, open ones too; a packet whose build began keeps its place, and none goes before it', () => {
   const root = makeRepo();
   try {
     const packet = (key, order) => ({ key, title: key, shape: 'intake', slug: `demo-${key}`, entry: 'x', state: 'proposed', order, ...(order > 1 ? { 'why-here': 'After the one before.' } : {}), items: order === 1 ? ['d-one'] : [], goal: `Build ${key}.`, 'acceptance-criteria': [`${key} runs.`], ...WRITE_UP });
@@ -1968,14 +1968,23 @@ test('move: the person places a confirmed proposal or a packet that has not star
     assert.match(fm(path.join(wf(root, SRC), 'work', 'demo-paint.md'))['why-here'] ?? readFileSync(path.join(wf(root, SRC), 'work', 'demo-paint.md'), 'utf8'), /paint dries/);
     assert.equal(run(['move', root, SRC, 'paint', '--before', 'wheels']).changed, false, 'a packet already in its place does not move');
 
-    // A started packet keeps its place, and nothing goes in front of it.
+    // An open packet whose build has not begun (opened early for its steers) moves, and others go in front of it.
     assert.equal(run(['open', root, SRC, 'engine']).ok, true);
-    const own = run(['move', root, SRC, 'engine', '--after', 'wheels']);
+    assert.equal(run(['move', root, SRC, 'wheels', '--before', 'engine']).ok, true, 'a packet goes before an open packet that has not built');
+    assert.match(JSON.parse(readFileSync(path.join(wf(root, SRC), 'brainstorm-board.json'), 'utf8')).work.find((w) => w.key === 'engine')['why-here'], /The person put wheels in front of it/, 'the packet that was first says why it comes second');
+    assert.equal(run(['move', root, SRC, 'engine', '--after', 'paint']).ok, true, 'an open packet that has not built moves');
+    assert.deepEqual(orders(), { wheels: 1, brakes: 2, paint: 3, engine: 4 });
+
+    // Once its driver ran, the packet keeps its place, and nothing goes in front of it.
+    writeFileSync(path.join(wf(root, 'demo-engine'), '.driver-journal.jsonl'), ['run-start', 'run-end'].map((event) => `${JSON.stringify({ event, at: new Date().toISOString() })}\n`).join(''));
+    const own = run(['move', root, SRC, 'engine', '--before', 'paint']);
     assert.equal(own.ok, false);
-    assert.match(own.error, /started packet keeps its place/);
-    const front = run(['move', root, SRC, 'wheels', '--before', 'engine']);
-    assert.equal(front.ok, false);
-    assert.match(front.error, /cannot go before engine, which started/);
-    assert.deepEqual(orders(), { engine: 1, brakes: 2, paint: 3, wheels: 4 }, 'a refused move changes nothing');
+    assert.match(own.error, /build began: a started packet keeps its place/);
+    const front = run(['move', root, SRC, 'paint', '--after', 'engine']);
+    assert.equal(front.ok, true, 'a packet may go after it');
+    const back = run(['move', root, SRC, 'paint', '--before', 'engine']);
+    assert.equal(back.ok, false);
+    assert.match(back.error, /cannot go before engine, whose build began/);
+    assert.deepEqual(orders(), { wheels: 1, brakes: 2, engine: 3, paint: 4 }, 'a refused move changes nothing');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

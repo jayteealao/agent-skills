@@ -1520,11 +1520,29 @@ function confirmCmd(root, src, [n], f) {
   return { ok: true, n: prop.n, state: 'confirmed', key, order: placed, revision: w.revision };
 }
 
+// A slice in one of these states has not been built yet.
+const SLICE_UNBUILT = new Set(['defined', 'planned', 'dropped', 'deferred', 'skipped']);
+
+/**
+ * True when the build of a packet began: it is built or done, or it is open and its driver ran or
+ * a slice of its roster went past plan. Opening a packet only writes its records folder (no
+ * branch, no commit), so an open packet whose build has not begun can move, and others can go in
+ * front of it.
+ */
+function buildBegan(root, packet) {
+  if (!packet) return false;
+  if (['built', 'done'].includes(packet.state)) return true;
+  if (packet.state !== 'open') return false;
+  const dir = wfDir(root, packet['packet-slug']);
+  try { if (parseJsonLines(readFileSync(join(dir, '.driver-journal.jsonl'), 'utf8')).lines.length) return true; } catch { /* no run yet */ }
+  return (rosterEntries(dir) ?? []).some((e) => !SLICE_UNBUILT.has(String(e.status)));
+}
+
 /**
  * Place packet `key` of the board right after the packet `after`, or right before `before`, and
- * number the orders 1 to n again. Returns `{ work, order, from }`, or `{ error, fix }`. A started
- * packet keeps its place, and no packet goes in front of a started one: the walk would start it
- * while that one is open.
+ * number the orders 1 to n again. Returns `{ work, order, from }`, or `{ error, fix }`. A packet
+ * whose build began keeps its place, and no packet goes in front of one: the walk would start it
+ * in the middle of that build.
  */
 function placePacket(work, packets, key, { after = null, before = null, root, src }) {
   const usage = agentFix('Name one packet: --after <packet-key> or --before <packet-key>.', campaignLine(root, 'move', src, key, '--after', '<packet-key>'));
@@ -1532,11 +1550,11 @@ function placePacket(work, packets, key, { after = null, before = null, root, sr
   const anchor = String(after ?? before);
   if (anchor === key) return { error: `${key} cannot be placed next to itself`, fix: usage };
   const stateOf = (k) => packets.find((p) => p.key === k)?.state ?? 'written';
-  const started = (k) => ['open', 'built', 'done'].includes(stateOf(k));
+  const started = (k) => buildBegan(root, packets.find((p) => p.key === k));
   const ranked = work.filter((w) => Number.isInteger(w.order)).sort((a, b) => a.order - b.order);
   const moving = ranked.find((w) => w.key === key);
   if (!moving) return { error: `the list ${src} has no packet ${key}`, fix: agentFix('Run status: it lists the packets of the list with their keys.', campaignLine(root, 'status', src)) };
-  if (started(key)) return { error: `${key} is ${stateOf(key)}: a started packet keeps its place in the list`, fix: personFix(`${key} has started, so it keeps its place. The person can move the packets that have not started around it.`) };
+  if (started(key)) return { error: `${key} is ${stateOf(key)} and its build began: a started packet keeps its place in the list`, fix: personFix(`The build of ${key} began, so it keeps its place. The person can move the packets whose build has not begun around it.`) };
   const rest = ranked.filter((w) => w !== moving);
   const at = rest.findIndex((w) => w.key === anchor);
   if (at < 0) return { error: `the list ${src} has no packet ${anchor}`, fix: agentFix('Run status: it lists the packets of the list with their keys.', campaignLine(root, 'status', src)) };
@@ -1544,16 +1562,19 @@ function placePacket(work, packets, key, { after = null, before = null, root, sr
   const behind = rest.slice(pos).filter((w) => started(w.key)).map((w) => w.key);
   if (behind.length) {
     const last = [...rest].reverse().find((w) => started(w.key));
-    return { error: `${key} cannot go before ${behind.join(', ')}, which started: the walk would start ${key} while ${behind.length === 1 ? 'it is' : 'they are'} open`, fix: personFix(`Ask the person for a place after the last packet that started (${last.key}), for example: ${campaignLine(root, 'move', src, key, '--after', last.key)}`) };
+    return { error: `${key} cannot go before ${behind.join(', ')}, whose build began: the walk would start ${key} in the middle of ${behind.length === 1 ? 'that build' : 'those builds'}`, fix: personFix(`Ask the person for a place after the last packet whose build began (${last.key}), for example: ${campaignLine(root, 'move', src, key, '--after', last.key)}`) };
   }
   const orders = new Map([...rest.slice(0, pos), moving, ...rest.slice(pos)].map((w, i) => [w.key, i + 1]));
-  return { work: work.map((w) => (orders.has(w.key) ? { ...w, order: orders.get(w.key) } : w)), order: orders.get(key), from: moving.order };
+  // A packet that was first and now comes after the moved one says why: the person put it there.
+  const why = (w) => (orders.get(w.key) > 1 && w.key !== key && !String(w['why-here'] ?? '').trim() ? { 'why-here': `The person put ${key} in front of it.` } : {});
+  return { work: work.map((w) => (orders.has(w.key) ? { ...w, order: orders.get(w.key), ...why(w) } : w)), order: orders.get(key), from: moving.order, needsWhy: orders.get(key) > 1 && !String(moving['why-here'] ?? '').trim() };
 }
 
 /**
  * The person's order: packet `key` moves right after `--after`, or right before `--before`, and
- * the list is written again. `--why` replaces its why-here. Only a packet that has not started
- * moves, never in front of a started packet, and not while the driver runs.
+ * the list is written again. `--why` replaces its why-here. Only a packet whose build has not
+ * begun moves (an open packet may), never in front of one whose build began, and not while the
+ * driver runs.
  */
 function moveCmd(root, src, [key], f) {
   personOnly('change the order of a list');
@@ -1571,6 +1592,7 @@ function moveCmd(root, src, [key], f) {
   const p = placePacket(work, packets, key, { after: f.after ?? null, before: f.before ?? null, root, src });
   if (p.error) return { ok: false, error: p.error, fix: p.fix };
   const why = String(f.why ?? '').trim();
+  if (p.needsWhy && !why) return { ok: false, error: `${key} would come after other packets with no why-here`, fix: personFix(`Ask the person why ${key} comes after the packets before it, then run: ${campaignLine(root, 'move', src, key, f.after ? '--after' : '--before', String(f.after ?? f.before), '--why', '"<the person\'s words>"')}`) };
   board.work = why ? p.work.map((w) => (w.key === key ? { ...w, 'why-here': why } : w)) : p.work;
   if (p.order === p.from && !why) return { ok: true, key, order: p.order, changed: false };
   writeFileAtomic(boardPath, `${JSON.stringify(board, null, 2)}\n`);
