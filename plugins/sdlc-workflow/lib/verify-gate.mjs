@@ -20,6 +20,18 @@ export function acKey(ac) {
   return (m ? m[0] : s).replace(/[-\s]/g, '').toUpperCase()
 }
 
+/**
+ * The identity of an accepted or failing item: the AC token of acKey when the item starts with one;
+ * else the text before its first ':' without case, punctuation or spaces. "strength-gap" and
+ * "Strength gap: 3 of 5 pass" are one item.
+ */
+export function itemKey(item) {
+  const s = String(item ?? '').trim()
+  if (/^AC[-\s]?[\w.]+/i.test(s)) return acKey(s)
+  const head = s.includes(':') ? s.slice(0, s.indexOf(':')) : s
+  return head.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+}
+
 /** The stage results of a driver outcome: each chain of a slug run, or the one chain of a slice run, and the slug-wide review once. */
 export function stageResults(o) {
   if (!o) return []
@@ -136,8 +148,8 @@ export function verifyClean(t, residual) {
   const residualKnown = t.substantiveResidual === false
   if (Array.isArray(t.acceptedItems) && t.acceptedItems.length > 0 && residualKnown &&
     t.result !== 'blocked-runtime-evidence-missing' && Array.isArray(t.failingItems)) {
-    const accepted = new Set(t.acceptedItems.map(a => acKey(a && a.item)))
-    if (t.failingItems.every(i => accepted.has(acKey(i)))) return true
+    const accepted = new Set(t.acceptedItems.map(a => itemKey(a && a.item)))
+    if (t.failingItems.every(i => accepted.has(itemKey(i)))) return true
   }
   const converged = t.convergence === 'converged' || t.convergence === 'not-needed'
   if (!converged || t.substantiveResidual === true) return false

@@ -9,7 +9,7 @@ import { INDEX_NAME, frontmatterOfDoc } from './records.mjs';
 import { isProse, sliceCheckState } from './slice-checks.mjs';
 import { stageFileOf } from './stage-done.mjs';
 import { coveredAt } from './suite-runs.mjs';
-import { acKey, probeGaps, recordTerminal, verifyResultProblems } from './verify-gate.mjs';
+import { acKey, itemKey, probeGaps, recordTerminal, verifyResultProblems } from './verify-gate.mjs';
 
 const git = (root, args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', windowsHide: true });
 const list = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
@@ -134,9 +134,9 @@ const ACCEPT_BY = (e) => e.by === 'person' || e.by === 'delegate' || settledBySt
  */
 export function acceptHeld(live, slice, by, items) {
   const forSlice = (e) => !e.scope?.slice || e.scope.slice === slice;
-  // An item is named by its AC token (acKey): `AC3 fails` and `ac3` are one item.
+  // An item is named by its key (itemKey): `AC3 fails` and `ac3` are one item, and so are `strength-gap` and `Strength gap: 3 of 5`.
   const prefix = `verify-accept:${slice}:`;
-  const keyed = (who, item) => live.some((e) => who(e) && e.kind === 'answer' && String(e.key ?? '').startsWith(prefix) && acKey(String(e.key).slice(prefix.length)) === acKey(item));
+  const keyed = (who, item) => live.some((e) => who(e) && e.kind === 'answer' && String(e.key ?? '').startsWith(prefix) && itemKey(String(e.key).slice(prefix.length)) === itemKey(item));
   if (by === 'person' || by === 'delegate') {
     const who = (e) => e.by === by;
     const whole = by === 'person' ? live.filter((e) => who(e) && e.kind === 'answer' && e.key === `verify-accept:${slice}`) : [];

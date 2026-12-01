@@ -22,6 +22,14 @@ const OVERLAP = [
   line(30, 'agent-end', 'verify:a', { status: 'complete' }),
 ];
 
+test('an agent-end with no agent closes the open stage of its stage and slice', () => {
+  const st = freshRunState();
+  applyLines('demo', st, [line(0, 'agent-start', 'implement:x', { stage: 'implement', slice: 'x' }), line(1, 'agent-start', 'implement:y', { stage: 'implement', slice: 'y' })]);
+  const events = applyLines('demo', st, [{ at: at(20), event: 'agent-end', stage: 'implement', slice: 'x', status: 'complete' }]);
+  assert.deepEqual(Object.keys(st.openStages), ['implement:y']);
+  assert.equal(events.find((e) => e.event === 'stage-end').agent, 'implement:x');
+});
+
 test('a verify that ends beside a running implement: 60 minutes of silence is neither quiet nor ended', () => {
   const st = freshRunState();
   applyLines('demo', st, OVERLAP);

@@ -257,6 +257,20 @@ export const STAGE_RESULT = {
         },
         // verify → every item that still fails after the fix rounds, accepted or not ([] when none).
         failingItems: { type: 'array', items: { type: 'string' } },
+        // verify → the verify record as it stands when the agent returns: its status, result,
+        // accepted-by and accepted-items, and acceptHeld (record stage-done verify ran with no
+        // refusal, so the decision store holds the accept). The driver falls back to it when the
+        // terminal does not clear (recordAccepted).
+        record: {
+          type: 'object',
+          properties: {
+            status: { type: 'string' },
+            result: { type: 'string' },
+            acceptedBy: { type: 'string' },
+            acceptedItems: { type: 'array', items: { type: 'string' } },
+            acceptHeld: { type: 'boolean' },
+          },
+        },
       },
     },
     // Recorded autonomous calls. Every entry MUST carry a `class` stamp

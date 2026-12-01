@@ -77,6 +77,62 @@ test('a verify that does not return stops cleanly, and the self verify runs no v
   assert.deepEqual([stop.status, self.calls.length], ['hard-stop', 0]);
 });
 
+// An accept the person recorded while the verify agent waited on its held question: the terminal
+// does not clear it, the verify record does.
+const HELD_RECORD = { status: 'complete', result: 'partial', acceptedBy: 'D-12', acceptedItems: ['strength-gap'], acceptHeld: true }
+const UNCLEAN_ACCEPT = { ...CODE_FAIL, terminal: { convergence: 'escalated', result: 'partial', substantiveResidual: true,
+  acceptedItems: [{ item: 'strength-gap', by: 'D-12' }], failingItems: ['strength-gap'], record: HELD_RECORD } };
+
+test('a verify whose record holds an accept passes on round 1 and is never sent back', async () => {
+  const h = verifyHarness([UNCLEAN_ACCEPT, CODE_FAIL]);
+  const res = await h.driveVerify('auth', { priorDeferrals: [] });
+  assert.equal(h.calls.length, 1, 'no second fix round');
+  assert.deepEqual([res.status, res.accepted], ['complete', true]);
+  const { fixRoundLeft, evaluateGate } = scope({});
+  assert.equal(fixRoundLeft(UNCLEAN_ACCEPT), false, 'the chain does not send it back to implement');
+  assert.equal(evaluateGate('verify', UNCLEAN_ACCEPT), 'proceed');
+  // The self verify of an implement agent passes the same way.
+  const self = verifyHarness([CLEAN]);
+  const first = await self.driveVerify('auth', { priorDeferrals: [] }, { first: UNCLEAN_ACCEPT });
+  assert.deepEqual([first.status, first.accepted, self.calls.length], ['complete', true, 0]);
+});
+
+test('a record accept that is not held, not complete, or blocked on evidence does not pass', async () => {
+  for (const record of [
+    { ...HELD_RECORD, acceptHeld: false },
+    { ...HELD_RECORD, status: 'in-progress' },
+    { ...HELD_RECORD, acceptedItems: [] },
+    { ...HELD_RECORD, acceptedBy: '' },
+    { ...HELD_RECORD, result: 'blocked-runtime-evidence-missing' },
+  ]) {
+    const h = verifyHarness([{ ...UNCLEAN_ACCEPT, terminal: { ...UNCLEAN_ACCEPT.terminal, record } }, CODE_FAIL]);
+    const res = await h.driveVerify('auth', { priorDeferrals: [] });
+    assert.equal(res.status, 'hard-stop', JSON.stringify(record));
+    assert.equal(h.calls.length, 2);
+  }
+});
+
+test('a person accept by decision id counts from the answers or from the held record', () => {
+  const { personAccepted } = scope({});
+  const t = { acceptedItems: [{ item: 'AC-3', by: 'D-7' }] };
+  assert.equal(personAccepted(t), false, 'an unknown decision id does not accept');
+  assert.equal(personAccepted(t, { answered: { id: 'D-7', key: 'k' } }), true);
+  assert.equal(personAccepted(t, { answered: { all: [{ id: 'D-2' }, { id: 'D-7' }] } }), true);
+  assert.equal(personAccepted({ ...t, record: { ...HELD_RECORD, acceptedBy: 'D-7' } }), true, 'the decision store holds it');
+  assert.equal(personAccepted({ ...t, record: { ...HELD_RECORD, acceptedBy: 'D-8' } }), false);
+  assert.equal(personAccepted({ acceptedItems: [{ item: 'AC-3', by: 'person' }] }), false, 'by person needs an answer or a held record');
+  assert.equal(personAccepted({ acceptedItems: [{ item: 'AC-3', by: 'person' }] }, { answered: { key: 'k' } }), true);
+});
+
+test('a clean-by-accept verify matches items without case, punctuation or the text after a colon', async () => {
+  const accepted = { ...CLEAN, terminal: { convergence: 'escalated', result: 'partial', substantiveResidual: false,
+    acceptedItems: [{ item: 'strength-gap', by: 'D-12' }, { item: 'AC-3', by: 'D-12' }], failingItems: ['Strength gap: 3 of 5 lifts pass', 'AC3: the chart is late'] } };
+  const h = verifyHarness([accepted]);
+  const res = await h.driveVerify('auth', { priorDeferrals: [] });
+  assert.equal(res.status, 'complete');
+  assert.equal(h.calls.length, 1);
+});
+
 // ---- the self verify of an xs or s slice --------------------------------------
 
 test('the self verify returns its questions, and the question stop names them', async () => {
@@ -120,6 +176,20 @@ test('a journal line from flags equals the line from JSON', () => {
     const b = appendJournalLine(path.join(dir, 'b.jsonl'), null, { run: 'r1', seq: '3', event: 'agent-end', agent: 'verify:auth', phase: 'Drive', stage: 'verify', slice: 'auth', status: 'complete' }, 0);
     assert.deepEqual(b, a);
     assert.equal(readFileSync(path.join(dir, 'b.jsonl'), 'utf8'), readFileSync(path.join(dir, 'a.jsonl'), 'utf8'));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('an agent-end written by hand with no agent takes the agent, run and seq of its open start', () => {
+  const root = project();
+  try {
+    const file = path.join(root, 'j', 'journal.jsonl');
+    appendJournalLine(file, null, { run: 'r1', seq: '4', event: 'agent-start', agent: 'implement:x', phase: 'Drive', stage: 'implement', slice: 'x' }, 0);
+    appendJournalLine(file, null, { run: 'r1', seq: '5', event: 'agent-start', agent: 'implement:y', phase: 'Drive', stage: 'implement', slice: 'y' }, 0);
+    const end = appendJournalLine(file, '{"event":"agent-end","stage":"implement","slice":"x"}', { status: 'complete' }, 0);
+    assert.deepEqual([end.agent, end.run, end.seq], ['implement:x', 'r1', 4]);
+    // A slice with no start gets the label of its stage and slice.
+    const lone = appendJournalLine(file, '{"event":"agent-end","stage":"verify","slice":"z"}', {}, 0);
+    assert.deepEqual([lone.agent, lone.run, lone.seq], ['verify:z', undefined, undefined]);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

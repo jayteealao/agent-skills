@@ -2,9 +2,34 @@ import { REVIEW_CLEAN_VERDICTS } from '../../../../lib/enums.mjs'
 import { acKey, isRuntimeEvidenceClass, stageResults, verifyClean } from '../../../../lib/verify-gate.mjs'
 
 // The answer of the person accepted the slice with its failing items: verify lists each of them
-// in terminal.acceptedItems with by 'person'.
-export function personAccepted(t) {
-  return !!t && Array.isArray(t.acceptedItems) && t.acceptedItems.some(a => a && a.by === 'person')
+// in terminal.acceptedItems with by 'person', or with by the id of the decision that accepts them.
+// A decision id counts when it is an answer that reached this stage (`answered`, with each of its
+// `all`), or when the verify record names it in accepted-by and the decision store holds it
+// (terminal.record, see recordAccepted): an answer the person gave while the verify agent waited on
+// its held question reaches the store, not the answers that the chain started with.
+export function personAccepted(t, { answered = null, record = null } = {}) {
+  if (!t || !Array.isArray(t.acceptedItems)) return false
+  const ids = new Set([answered && answered.id, ...((answered && Array.isArray(answered.all)) ? answered.all.map(x => x && x.id) : [])].filter(Boolean).map(String))
+  const rec = record || t.record || null
+  const held = (by) => recordAccepted(rec) && String(rec.acceptedBy).trim() === by
+  return t.acceptedItems.some(a => {
+    const by = String((a && a.by) || '').trim()
+    if (!by) return false
+    if (by === 'person') return !!answered || held('person')
+    return /^D-\d+$/.test(by) && (ids.has(by) || held(by))
+  })
+}
+
+// recordAccepted() — the verify record, as the verify agent read it when it returned
+// (terminal.record), says a held decision accepted the slice: status complete, accepted-by set,
+// accepted-items not empty, no bare blocked-runtime-evidence-missing, and `record stage-done verify`
+// ran with no refusal (acceptHeld: its gate checks the accept against the decision store). The same
+// record clears the slice for orient and for record stage-done, so the driver never sends it back.
+export function recordAccepted(rec) {
+  if (!rec || typeof rec !== 'object') return false
+  const items = Array.isArray(rec.acceptedItems) ? rec.acceptedItems.filter(i => String(i ?? '').trim()) : []
+  return String(rec.status || '') === 'complete' && !!String(rec.acceptedBy || '').trim() && items.length > 0 &&
+    rec.acceptHeld === true && String(rec.result || '') !== 'blocked-runtime-evidence-missing'
 }
 
 // What did not pass in a verify result, for the verify that runs after it: its residual items and
@@ -22,7 +47,7 @@ export function failedItems(raw) {
 export function evaluateGate(stage, res) {
   const t = (res && res.terminal) || {}
   if (stage === 'verify') {
-    return verifyClean(t, res && res.residual) ? 'proceed' : 'hard-stop'   // same rule as driveVerify — deferral-only partial proceeds
+    return verifyClean(t, res && res.residual) || recordAccepted(t.record) ? 'proceed' : 'hard-stop'   // same rule as driveVerify — deferral-only partial or held accept proceeds
   }
   if (stage === 'review') {
     // The review fixes every finding itself: only a BLOCKER that it could not fix stops the run.
@@ -172,9 +197,12 @@ export function clearingTripwire(priorDeferrals) {
 
 // fixRoundLeft() — whether a verify that returned 'hard-stop' stopped for a code reason only: an
 // acceptance criterion still fails after its fix round. A steering conflict, a question for the
-// person, a route back, or missing evidence that was not deferred is not fixed by another round.
+// person, a route back, missing evidence that was not deferred, or an accepted verify is not fixed
+// by another round.
 export function fixRoundLeft(res) {
-  if (!res || res.status !== 'hard-stop' || res.routeBack || res.transient) return false
+  if (!res || res.status !== 'hard-stop' || res.routeBack || res.transient || res.accepted === true) return false
+  // A record that a held decision accepted is never sent back to implement.
+  if (res.terminal && recordAccepted(res.terminal.record)) return false
   if (res.steeringConflict && String(res.steeringConflict).trim()) return false
   if (/^\s*steering\b/i.test(String(res.hardStopReason || ''))) return false
   if (Array.isArray(res.questions) && res.questions.length) return false

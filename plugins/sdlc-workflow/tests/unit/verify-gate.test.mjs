@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  acKey, classificationIndex, isRuntimeEvidenceClass, notRuntimeAcs, probeGaps, reconcileDeferrals,
+  acKey, classificationIndex, isRuntimeEvidenceClass, itemKey, notRuntimeAcs, probeGaps, reconcileDeferrals,
   recordTerminal, runtimeDeferralCount, verifyClean, verifyResultProblems, verifyRosterStatus,
 } from '../../lib/verify-gate.mjs';
 
@@ -217,6 +217,15 @@ test('verifyClean: an accept clears only the failing items it names', () => {
   assert.equal(verifyClean(t({}), []), false, 'no failingItems: the accept cannot be checked');
   assert.equal(verifyClean(t({ failingItems: ['AC-9'], substantiveResidual: undefined }), []), false);
   assert.equal(verifyClean({ convergence: 'converged', result: 'partial', deferrals: [{ ac: 'AC1' }] }, []), false, 'a partial with no residual answer is not clean');
+});
+
+test('itemKey: an item is one item whatever its case, punctuation or the text after a colon', () => {
+  assert.equal(itemKey('strength-gap'), itemKey('Strength gap: 3 of 5 lifts pass'));
+  assert.equal(itemKey('AC-3'), itemKey('ac3: the chart is late'));
+  assert.notEqual(itemKey('strength-gap'), itemKey('speed-gap'));
+  const t = { convergence: 'escalated', result: 'fail', substantiveResidual: false, acceptedItems: [{ item: 'strength-gap', by: 'D-1' }] };
+  assert.equal(verifyClean({ ...t, failingItems: ['Strength gap: 3 of 5'] }, []), true);
+  assert.equal(verifyClean({ ...t, failingItems: ['Strength gap: 3 of 5', 'speed gap'] }, []), false);
 });
 
 test('probeGaps: a residual whose recorded classification is not runtime-evidence owes no receipt (the SC-10 hard-stop)', () => {

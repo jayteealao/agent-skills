@@ -366,10 +366,18 @@ export function workRulesFor(stage) {
     (clauseIn('resources', stage) ? RESOURCE_RULE : '') + JOBS_RULE
 }
 
+// The verify record as the verify agent leaves it, for the driver: an accept recorded while the
+// agent waited on a held question is in the record and the decision store, not in the answers the
+// run started with.
+export const VERIFY_RECORD_FIELD = `record ({ status, result, acceptedBy, acceptedItems } of the verify record ` +
+  `frontmatter as it stands when you return (accepted-by and accepted-items as written; '' and [] when unset), ` +
+  `and acceptHeld: true only when record stage-done verify ran after accepted-by was written and did not refuse)`
+
 // The terminal fields that one stage returns.
 export function terminalFieldsOf(stage) {
   if (stage === 'verify') return `convergence + result + deferrals ([{ac, reason, probe}]; [] if none) + substantiveResidual + ` +
-    `acceptedItems + failingItems (every item that still fails after the fix rounds, accepted or not; [] when none)`
+    `acceptedItems + failingItems (every item that still fails after the fix rounds, accepted or not; [] when none) + ` +
+    VERIFY_RECORD_FIELD
   if (stage === 'review') return 'verdict + blockerCount (= metric-findings-blocker, OPEN) + couldNotFixBlockers'
   return 'statusField'
 }
@@ -420,7 +428,7 @@ export function selfVerifyClause(sliceArg, idx, deferCmd) {
     sliceStatusClause(sliceArg) +
     `\nReturn the verify as \`verify\`: { status, artifactPath, terminal: { convergence, result, deferrals ` +
     `([{ac, reason, probe}]; [] if none), substantiveResidual, acceptedItems, failingItems (every item that still ` +
-    `fails after the fix rounds, accepted or not; [] when none) }, residual, sliceWriteBack, hardStopReason, ` +
+    `fails after the fix rounds, accepted or not; [] when none), ${VERIFY_RECORD_FIELD} }, residual, sliceWriteBack, hardStopReason, ` +
     `questions (status 'questions' only, in the shape of the question contract) }. The top-level fields stay the ` +
     `implement result.` + selfVerifyEndClause(sliceArg)
 }

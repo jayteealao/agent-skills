@@ -179,7 +179,18 @@ export function applyLines(slug, st, lines, { emitFrom = null, artifactOf = () =
       if (emit) events.push({ event: 'run-end', slug, run: line.run || st.run, stoppedAt: line.stoppedAt || null, inferred: false, at: line.at || null });
       continue;
     }
-    const { stage, slice } = stageOf(line);
+    let { stage, slice } = stageOf(line);
+    // An agent-end that names its stage and slice and no agent (written by hand) closes the open
+    // stage agent of that stage and slice.
+    let endKey = line.agent;
+    if (line.event === 'agent-end' && !String(line.agent ?? '').trim() && STAGE_KINDS.includes(line.stage)) {
+      stage = line.stage;
+      slice = line.slice || null;
+      endKey = Object.keys(st.openStages || {}).findLast((k) => {
+        const at = stageOf({ agent: k });
+        return at.stage === stage && (at.slice || null) === slice;
+      }) ?? (slice ? `${stage}:${slice}` : stage);
+    }
     // A stage agent blocks in `decide wait` for the person's answer. The line gives one
     // `question` event with each held question that no earlier line sent. The agent calls the
     // command again every few minutes, and those lines send nothing new.
@@ -214,12 +225,12 @@ export function applyLines(slug, st, lines, { emitFrom = null, artifactOf = () =
       continue;
     }
     if (line.event !== 'agent-end') continue;
-    const startedAt = st.openStages[line.agent] || null;
-    delete st.openStages[line.agent];
+    const startedAt = st.openStages[endKey] || null;
+    delete st.openStages[endKey];
     if (!emit) continue;
     const artifact = artifactOf(stage, slice);
     events.push({
-      event: 'stage-end', slug, run: line.run || st.run, stage, slice, agent: line.agent, parallel: 1,
+      event: 'stage-end', slug, run: line.run || st.run, stage, slice, agent: endKey, parallel: 1,
       status: line.status || null, errors: Number.isFinite(Number(line.errors)) ? Number(line.errors) : null,
       startedAt, at: line.at || null, artifact: artifact ? artifact.rel : null, artifactStatus: artifact ? artifact.status : null,
       ...(stage === 'merge' ? mergeFields(line) : {}),

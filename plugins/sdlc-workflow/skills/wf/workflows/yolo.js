@@ -95,6 +95,18 @@ function acKey(ac) {
   return (m ? m[0] : s).replace(/[-\s]/g, '').toUpperCase()
 }
 
+/**
+ * The identity of an accepted or failing item: the AC token of acKey when the item starts with one;
+ * else the text before its first ':' without case, punctuation or spaces. "strength-gap" and
+ * "Strength gap: 3 of 5 pass" are one item.
+ */
+function itemKey(item) {
+  const s = String(item ?? '').trim()
+  if (/^AC[-\s]?[\w.]+/i.test(s)) return acKey(s)
+  const head = s.includes(':') ? s.slice(0, s.indexOf(':')) : s
+  return head.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+}
+
 /** The stage results of a driver outcome: each chain of a slug run, or the one chain of a slice run, and the slug-wide review once. */
 function stageResults(o) {
   if (!o) return []
@@ -211,8 +223,8 @@ function verifyClean(t, residual) {
   const residualKnown = t.substantiveResidual === false
   if (Array.isArray(t.acceptedItems) && t.acceptedItems.length > 0 && residualKnown &&
     t.result !== 'blocked-runtime-evidence-missing' && Array.isArray(t.failingItems)) {
-    const accepted = new Set(t.acceptedItems.map(a => acKey(a && a.item)))
-    if (t.failingItems.every(i => accepted.has(acKey(i)))) return true
+    const accepted = new Set(t.acceptedItems.map(a => itemKey(a && a.item)))
+    if (t.failingItems.every(i => accepted.has(itemKey(i)))) return true
   }
   const converged = t.convergence === 'converged' || t.convergence === 'not-needed'
   if (!converged || t.substantiveResidual === true) return false
@@ -1108,6 +1120,20 @@ const STAGE_RESULT = {
         },
         // verify → every item that still fails after the fix rounds, accepted or not ([] when none).
         failingItems: { type: 'array', items: { type: 'string' } },
+        // verify → the verify record as it stands when the agent returns: its status, result,
+        // accepted-by and accepted-items, and acceptHeld (record stage-done verify ran with no
+        // refusal, so the decision store holds the accept). The driver falls back to it when the
+        // terminal does not clear (recordAccepted).
+        record: {
+          type: 'object',
+          properties: {
+            status: { type: 'string' },
+            result: { type: 'string' },
+            acceptedBy: { type: 'string' },
+            acceptedItems: { type: 'array', items: { type: 'string' } },
+            acceptHeld: { type: 'boolean' },
+          },
+        },
       },
     },
     // Recorded autonomous calls. Every entry MUST carry a `class` stamp
@@ -1428,9 +1454,34 @@ const RUN_END_RESULT = {
 }
 // --- module: gates ---
 // The answer of the person accepted the slice with its failing items: verify lists each of them
-// in terminal.acceptedItems with by 'person'.
-function personAccepted(t) {
-  return !!t && Array.isArray(t.acceptedItems) && t.acceptedItems.some(a => a && a.by === 'person')
+// in terminal.acceptedItems with by 'person', or with by the id of the decision that accepts them.
+// A decision id counts when it is an answer that reached this stage (`answered`, with each of its
+// `all`), or when the verify record names it in accepted-by and the decision store holds it
+// (terminal.record, see recordAccepted): an answer the person gave while the verify agent waited on
+// its held question reaches the store, not the answers that the chain started with.
+function personAccepted(t, { answered = null, record = null } = {}) {
+  if (!t || !Array.isArray(t.acceptedItems)) return false
+  const ids = new Set([answered && answered.id, ...((answered && Array.isArray(answered.all)) ? answered.all.map(x => x && x.id) : [])].filter(Boolean).map(String))
+  const rec = record || t.record || null
+  const held = (by) => recordAccepted(rec) && String(rec.acceptedBy).trim() === by
+  return t.acceptedItems.some(a => {
+    const by = String((a && a.by) || '').trim()
+    if (!by) return false
+    if (by === 'person') return !!answered || held('person')
+    return /^D-\d+$/.test(by) && (ids.has(by) || held(by))
+  })
+}
+
+// recordAccepted() — the verify record, as the verify agent read it when it returned
+// (terminal.record), says a held decision accepted the slice: status complete, accepted-by set,
+// accepted-items not empty, no bare blocked-runtime-evidence-missing, and `record stage-done verify`
+// ran with no refusal (acceptHeld: its gate checks the accept against the decision store). The same
+// record clears the slice for orient and for record stage-done, so the driver never sends it back.
+function recordAccepted(rec) {
+  if (!rec || typeof rec !== 'object') return false
+  const items = Array.isArray(rec.acceptedItems) ? rec.acceptedItems.filter(i => String(i ?? '').trim()) : []
+  return String(rec.status || '') === 'complete' && !!String(rec.acceptedBy || '').trim() && items.length > 0 &&
+    rec.acceptHeld === true && String(rec.result || '') !== 'blocked-runtime-evidence-missing'
 }
 
 // What did not pass in a verify result, for the verify that runs after it: its residual items and
@@ -1448,7 +1499,7 @@ function failedItems(raw) {
 function evaluateGate(stage, res) {
   const t = (res && res.terminal) || {}
   if (stage === 'verify') {
-    return verifyClean(t, res && res.residual) ? 'proceed' : 'hard-stop'   // same rule as driveVerify — deferral-only partial proceeds
+    return verifyClean(t, res && res.residual) || recordAccepted(t.record) ? 'proceed' : 'hard-stop'   // same rule as driveVerify — deferral-only partial or held accept proceeds
   }
   if (stage === 'review') {
     // The review fixes every finding itself: only a BLOCKER that it could not fix stops the run.
@@ -1598,9 +1649,12 @@ function clearingTripwire(priorDeferrals) {
 
 // fixRoundLeft() — whether a verify that returned 'hard-stop' stopped for a code reason only: an
 // acceptance criterion still fails after its fix round. A steering conflict, a question for the
-// person, a route back, or missing evidence that was not deferred is not fixed by another round.
+// person, a route back, missing evidence that was not deferred, or an accepted verify is not fixed
+// by another round.
 function fixRoundLeft(res) {
-  if (!res || res.status !== 'hard-stop' || res.routeBack || res.transient) return false
+  if (!res || res.status !== 'hard-stop' || res.routeBack || res.transient || res.accepted === true) return false
+  // A record that a held decision accepted is never sent back to implement.
+  if (res.terminal && recordAccepted(res.terminal.record)) return false
   if (res.steeringConflict && String(res.steeringConflict).trim()) return false
   if (/^\s*steering\b/i.test(String(res.hardStopReason || ''))) return false
   if (Array.isArray(res.questions) && res.questions.length) return false
@@ -2343,10 +2397,18 @@ function workRulesFor(stage) {
     (clauseIn('resources', stage) ? RESOURCE_RULE : '') + JOBS_RULE
 }
 
+// The verify record as the verify agent leaves it, for the driver: an accept recorded while the
+// agent waited on a held question is in the record and the decision store, not in the answers the
+// run started with.
+const VERIFY_RECORD_FIELD = `record ({ status, result, acceptedBy, acceptedItems } of the verify record ` +
+  `frontmatter as it stands when you return (accepted-by and accepted-items as written; '' and [] when unset), ` +
+  `and acceptHeld: true only when record stage-done verify ran after accepted-by was written and did not refuse)`
+
 // The terminal fields that one stage returns.
 function terminalFieldsOf(stage) {
   if (stage === 'verify') return `convergence + result + deferrals ([{ac, reason, probe}]; [] if none) + substantiveResidual + ` +
-    `acceptedItems + failingItems (every item that still fails after the fix rounds, accepted or not; [] when none)`
+    `acceptedItems + failingItems (every item that still fails after the fix rounds, accepted or not; [] when none) + ` +
+    VERIFY_RECORD_FIELD
   if (stage === 'review') return 'verdict + blockerCount (= metric-findings-blocker, OPEN) + couldNotFixBlockers'
   return 'statusField'
 }
@@ -2397,7 +2459,7 @@ function selfVerifyClause(sliceArg, idx, deferCmd) {
     sliceStatusClause(sliceArg) +
     `\nReturn the verify as \`verify\`: { status, artifactPath, terminal: { convergence, result, deferrals ` +
     `([{ac, reason, probe}]; [] if none), substantiveResidual, acceptedItems, failingItems (every item that still ` +
-    `fails after the fix rounds, accepted or not; [] when none) }, residual, sliceWriteBack, hardStopReason, ` +
+    `fails after the fix rounds, accepted or not; [] when none), ${VERIFY_RECORD_FIELD} }, residual, sliceWriteBack, hardStopReason, ` +
     `questions (status 'questions' only, in the shape of the question contract) }. The top-level fields stay the ` +
     `implement result.` + selfVerifyEndClause(sliceArg)
 }
@@ -2999,6 +3061,14 @@ async function driveVerify(sliceArg, idx, extra = {}) {
     if (!last) return { stage: 'verify', slice: sliceArg, status: 'hard-stop', artifactPath: '', terminal: {}, transient: true, hardStopReason: 'verify did not return (subagent skipped or hit a transient API error) — re-run to retry this slice; resume skips completed stages' }
     // The answer needs a new plan or new code: the walk goes back to that stage, before any gate.
     if (extra.answered && (last.routeBack === 'plan' || last.routeBack === 'implement')) return last
+    const t0 = last.terminal || {}
+    // The terminal did not clear, but the verify record says a held decision accepted the slice
+    // (an accept the person recorded while this agent waited on its held question): the record is
+    // what orient and record stage-done read, so the slice passes and is never sent back.
+    if (last.status !== 'stopped' && last.status !== 'questions' && !verifyClean(t0, last.residual) && recordAccepted(t0.record)) {
+      log(`verify:${sliceArg} accepted by ${t0.record.acceptedBy} in the verify record (${t0.record.acceptedItems.join(', ')}) with result=${t0.result || t0.record.result}`)
+      return { ...last, status: 'complete', accepted: true }
+    }
     // A first round that stopped for a code reason gets the second fix round.
     if (round === 1 && !extra.first && fixRoundLeft(last)) {
       log(`verify:${sliceArg} round 1 stopped for a code reason (result=${(last.terminal || {}).result}) — the second fix round runs`)
@@ -3006,10 +3076,11 @@ async function driveVerify(sliceArg, idx, extra = {}) {
     }
     if (last.status === 'hard-stop' || last.status === 'stopped' || last.status === 'questions') return last
     // The person accepted the slice with its failing or residual items: it passes on that answer.
-    // Only an answered verify can accept; no fix round runs after it. The accepted items stay in
-    // terminal.acceptedItems with by 'person', so the hand-back names them.
-    if (extra.answered && personAccepted(last.terminal)) {
-      log(`verify:${sliceArg} accepted by ${extra.answered.by || 'person'} (${extra.answered.key || 'answer'}) with result=${(last.terminal || {}).result}`)
+    // An answered verify accepts with by 'person'; any verify accepts with the id of a decision of
+    // the person that the answers or the decision store hold. No fix round runs after it. The
+    // accepted items stay in terminal.acceptedItems, so the hand-back names them.
+    if (personAccepted(last.terminal, { answered: extra.answered || null })) {
+      log(`verify:${sliceArg} accepted by ${(extra.answered && extra.answered.by) || 'person'} (${(extra.answered && extra.answered.key) || 'decision store'}) with result=${(last.terminal || {}).result}`)
       return { ...last, accepted: true }
     }
     const t = last.terminal || {}

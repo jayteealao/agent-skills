@@ -20,6 +20,14 @@ export async function driveVerify(sliceArg, idx, extra = {}) {
     if (!last) return { stage: 'verify', slice: sliceArg, status: 'hard-stop', artifactPath: '', terminal: {}, transient: true, hardStopReason: 'verify did not return (subagent skipped or hit a transient API error) — re-run to retry this slice; resume skips completed stages' }
     // The answer needs a new plan or new code: the walk goes back to that stage, before any gate.
     if (extra.answered && (last.routeBack === 'plan' || last.routeBack === 'implement')) return last
+    const t0 = last.terminal || {}
+    // The terminal did not clear, but the verify record says a held decision accepted the slice
+    // (an accept the person recorded while this agent waited on its held question): the record is
+    // what orient and record stage-done read, so the slice passes and is never sent back.
+    if (last.status !== 'stopped' && last.status !== 'questions' && !verifyClean(t0, last.residual) && recordAccepted(t0.record)) {
+      log(`verify:${sliceArg} accepted by ${t0.record.acceptedBy} in the verify record (${t0.record.acceptedItems.join(', ')}) with result=${t0.result || t0.record.result}`)
+      return { ...last, status: 'complete', accepted: true }
+    }
     // A first round that stopped for a code reason gets the second fix round.
     if (round === 1 && !extra.first && fixRoundLeft(last)) {
       log(`verify:${sliceArg} round 1 stopped for a code reason (result=${(last.terminal || {}).result}) — the second fix round runs`)
@@ -27,10 +35,11 @@ export async function driveVerify(sliceArg, idx, extra = {}) {
     }
     if (last.status === 'hard-stop' || last.status === 'stopped' || last.status === 'questions') return last
     // The person accepted the slice with its failing or residual items: it passes on that answer.
-    // Only an answered verify can accept; no fix round runs after it. The accepted items stay in
-    // terminal.acceptedItems with by 'person', so the hand-back names them.
-    if (extra.answered && personAccepted(last.terminal)) {
-      log(`verify:${sliceArg} accepted by ${extra.answered.by || 'person'} (${extra.answered.key || 'answer'}) with result=${(last.terminal || {}).result}`)
+    // An answered verify accepts with by 'person'; any verify accepts with the id of a decision of
+    // the person that the answers or the decision store hold. No fix round runs after it. The
+    // accepted items stay in terminal.acceptedItems, so the hand-back names them.
+    if (personAccepted(last.terminal, { answered: extra.answered || null })) {
+      log(`verify:${sliceArg} accepted by ${(extra.answered && extra.answered.by) || 'person'} (${(extra.answered && extra.answered.key) || 'decision store'}) with result=${(last.terminal || {}).result}`)
       return { ...last, accepted: true }
     }
     const t = last.terminal || {}

@@ -77,7 +77,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  AGENT_SILENT_MS, STAGE_KINDS, STAGE_FILE, STALE_FLOOR_MS, applyLines, decisionSignalOf, frontmatterField, judgeSilence, liveLimitMs, stageOf,
+  AGENT_SILENT_MS, STAGE_KINDS, STAGE_FILE, STALE_FLOOR_MS, applyLines, decisionSignalOf, frontmatterField, judgeSilence, liveLimitMs, parseJsonLines, stageOf,
 } from '../lib/live-events.mjs';
 import { RUN_DECISIONS_KEY, decisionsOf, delegatesDecisions, liveDecisions, runDelegatedIn } from '../lib/decisions.mjs';
 import { readDoc } from '../lib/records.mjs';
@@ -1001,7 +1001,38 @@ export function appendJournalLine(file, json, flags = {}, nowMs = Date.now()) {
     rotateJsonLines(file, (r) => Boolean(r.run) && r.run !== line.run);
     rotateCommentary(path.join(path.dirname(file), 'commentary.md'));
   }
+  if (line.event === 'agent-end' && !String(line.agent ?? '').trim() && line.stage) fillAgentEnd(file, line);
   appendRecord(file, `${JSON.stringify(line)}\n`);
+  return line;
+}
+
+/**
+ * An agent-end line that names its stage and slice and no agent (written by hand, without the
+ * flags of its start) takes the agent, the run and the seq of the newest agent-start of that stage
+ * and slice that has no end yet (else the newest one at all), so a watch closes that agent. With
+ * no such start, the agent is `<stage>:<slice>`.
+ */
+export function fillAgentEnd(file, line) {
+  const slice = line.slice ? String(line.slice) : null;
+  const stage = String(line.stage);
+  let lines = [];
+  try { lines = parseJsonLines(readFileSync(file, 'utf8')).lines; } catch { /* no journal yet */ }
+  const matches = (l) => {
+    if (!l || l.event !== 'agent-start' || (line.run && l.run && String(l.run) !== String(line.run))) return false;
+    const at = stageOf(l);
+    return at.stage === stage && (at.slice || null) === slice;
+  };
+  const open = new Map();
+  for (const l of lines) {
+    if (!l || !l.agent) continue;
+    const key = `${l.run ?? ''}\u0000${l.agent}`;
+    if (l.event === 'agent-start') { open.delete(key); open.set(key, l); }
+    else if (l.event === 'agent-end') open.delete(key);
+  }
+  const start = [...open.values()].findLast(matches) ?? lines.findLast(matches);
+  line.agent = start ? String(start.agent) : slice ? `${stage}:${slice}` : stage;
+  if (start && !line.run && start.run) line.run = String(start.run);
+  if (start && line.seq === undefined && start.seq !== undefined && Number.isFinite(Number(start.seq))) line.seq = Number(start.seq);
   return line;
 }
 
