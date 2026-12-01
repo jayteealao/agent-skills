@@ -10,6 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { run } from '../../scripts/orchestrate.mjs';
+import { readLedger } from '../../lib/findings.mjs';
+import { workflowDir } from '../../lib/records-root.mjs';
 import { actAsPerson } from '../helpers/person.mjs';
 
 // The writes of the person in this file run with the proof of a confirmed wf_person call.
@@ -223,6 +225,33 @@ test('a code validator writes findings to the ledger; the standing rules are jud
     const bad = file(root, 'rv.json', { verdicts: [{ outcome: 'OUT-STAND-RULES', verdict: 'pass', set: 'working', observed: 'x' }] });
     refused(o(root, 'result', String(v), bad), /end proof/);
     assert.match(o(root, 'result', String(v), bad, '--check').errors.join(' '), /end proof/, 'the check names the same error and records nothing');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a review of fix commits resolves only the findings that the fixes named, and a reported ledger id is that entry', () => {
+  const root = makeRoot();
+  try {
+    approved(root, [behaviour('OUT-A-001'), measure('OUT-A-002'), measure('OUT-A-003')]);
+    const git = (...a) => execFileSync('git', ['-C', root, '-c', 'user.email=t@example.com', '-c', 'user.name=t', ...a], { encoding: 'utf8' }).trim();
+    const finding = (key) => ({ key, dimension: 'correctness', severity: 'HIGH', file: 'a.js', issue: `issue ${key}`, fix: 'a fix', rule: true });
+    const review = unit(root, { role: 'code-validator', title: 'cv', serves: [] }, { status: 'done', did: 'r', commands: [], findings: ['k1', 'k2', 'k3', 'k4', 'k5'].map(finding) });
+    const ids = ok(review.r).findings.added;
+    assert.equal(ids.length, 5);
+    const base = git('rev-parse', 'HEAD');
+    writeFileSync(path.join(root, 'a.js'), 'fixed\n');
+    git('add', 'a.js');
+    git('commit', '-q', '-m', 'fix');
+    const sha = git('rev-parse', 'HEAD');
+    ok(unit(root, { role: 'builder', title: 'fix', serves: ['OUT-A-001'], files: ['a.js'], 'fix-of': review.n, findings: [ids[0], ids[1]] }, { status: 'done', did: 'fixed two', commands: [], commits: [sha] }).r);
+    // The re-review still finds the second one, and names it by its ledger id.
+    const again = ok(unit(root, { role: 'code-validator', title: 'cv fix', serves: [], range: { from: base } }, { status: 'done', did: 'r', commands: [], findings: [{ ...finding(ids[1]), rule: false }] }).r);
+    assert.deepEqual(again.findings.added, [], 'a reported ledger id is never a new finding');
+    assert.deepEqual(again.findings['seen-again'], [ids[1]]);
+    assert.deepEqual(again.findings.resolved, [ids[0]], 'only a finding that a fix named is resolved');
+    const ledger = readLedger(workflowDir(root, S));
+    const status = Object.fromEntries(ledger.findings.map((f) => [f.id, f.status]));
+    for (const id of ids.slice(2)) assert.equal(status[id], 'open', `${id} was not fixed, and stays open`);
+    assert.equal(ledger.findings.find((f) => f.id === ids[1]).rule, 'k2', 'the entry keeps its rule');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

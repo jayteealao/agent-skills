@@ -576,7 +576,7 @@ function checkUnit(root, slug, s, input, f) {
   if (findingIds.length) {
     let ledger = [];
     try { ledger = list(readLedger(workflowDir(root, slug))?.findings); } catch { /* no ledger */ }
-    const low = findingIds.filter((id) => { const x = ledger.find((y) => y.id === id); return !x || !['rule-break', 'outcome-fail'].includes(x.class ?? findingClass(x)); });
+    const low = findingIds.filter((id) => { const x = ledger.find((y) => y.id === id); return !x || !['rule-break', 'outcome-fail'].includes(x.class ?? findingClass({ ...x, rule: Boolean(x.rule) })); });
     if (low.length && !str(f.reason)) throw refuse(`${low.join(', ')}: below the bar of a fix (no rule break at MED or higher, no outcome named); it stays open as a known issue`, agentFix('Leave those findings out of the unit, or run unit again with --reason "<why it is worth a fix>"; the reason is recorded as a choice of the run.'));
     if (low.length) reasons.push({ key: `orchestrate-fix-below-bar-${low.join('-')}`, question: `Fix the findings ${low.join(', ')}, below the bar?`, answer: str(f.reason) });
   }
@@ -1146,15 +1146,40 @@ function linesOf(cwd, commits) {
   return total;
 }
 
+/**
+ * The findings that a review of fix commits re-checks, or null for a review that reads its whole scope.
+ * A review with a range that holds the commits of fix units checks those fixes only: it may resolve
+ * the findings that they named, and no other.
+ */
+function fixesReviewed(root, run, u) {
+  if (!u.range?.from) return null;
+  const to = !u.range.to || u.range.to === 'HEAD' ? u['head-at-start'] || 'HEAD' : u.range.to;
+  const r = git(codeRoot(root, run), 'rev-list', `${u.range.from}..${to}`);
+  if (r.status !== 0) return null;
+  const inRange = r.stdout.split(/\r?\n/).filter(Boolean);
+  const fixes = run.units.filter((x) => x.n !== u.n && list(x.findings).length && list(x.commits).map(str).some((c) => c && inRange.some((h) => h.startsWith(c) || c.startsWith(h))));
+  return fixes.length ? new Set(fixes.flatMap((x) => list(x.findings).map(str))) : null;
+}
+
 /** The findings of a review into the ledger, in this process: each with its class. */
-function ledgerFindings(root, slug, u, found) {
+function ledgerFindings(root, slug, u, found, resolvable = null) {
   const dir = workflowDir(root, slug);
-  const dims = [...new Set(found.map((x) => str(x.dimension)).filter(Boolean))];
-  // A finding with a rule is stored with the name of the rule; the ledger keeps no class, so the class is read from what it keeps.
-  const rows = found.map(({ rule, ...x }) => ({ ...x, severity: str(x.severity).toUpperCase() === 'MEDIUM' ? 'MED' : str(x.severity).toUpperCase(), ...(rule === true ? { rule: str(x.key) || 'written-rule' } : typeof rule === 'string' && rule ? { rule } : {}) }));
   const slice = u.end ? 'end' : u.milestone ?? null;
   const m = updateLedger(dir, (ledger) => {
-    const r = mergeRun(ledger, rows, { source: 'review', dimensions: dims, slice, run: `orchestrate-${u.n}` });
+    const mine = list(ledger?.findings).filter((e) => e.source === 'review' && (e.slice ?? null) === slice);
+    const byId = new Map(mine.map((e) => [e.id, e]));
+    // A finding with a rule is stored with the name of the rule; the ledger keeps no class, so the class is read from what it keeps.
+    // A reviewer that reports a finding by its ledger id (COR-4) reports that entry again, not a new one.
+    const rows = found.map(({ rule, key, ...x }) => {
+      const entry = byId.get(str(key));
+      const row = { ...x, severity: str(x.severity).toUpperCase() === 'MEDIUM' ? 'MED' : str(x.severity).toUpperCase(), ...(entry ? { id: entry.id } : key !== undefined ? { key } : {}) };
+      if (rule === true && !entry?.rule) row.rule = (!entry && str(key)) || 'written-rule';
+      else if (typeof rule === 'string' && rule) row.rule = rule;
+      return row;
+    });
+    // A review of fix commits checks the dimensions of the findings that the fixes named, also when it finds nothing.
+    const dims = [...new Set([...rows.map((x) => str(x.dimension)), ...(resolvable ? mine.filter((e) => resolvable.has(e.id)).map((e) => str(e.dimension)) : [])].filter(Boolean))];
+    const r = mergeRun(ledger, rows, { source: 'review', dimensions: dims, slice, run: `orchestrate-${u.n}`, ...(resolvable ? { resolvable } : {}) });
     writeLedger(dir, r.ledger);
     return r;
   });
@@ -1252,7 +1277,8 @@ function resultCmd(root, slug, [n, file], f = {}) {
     }
     if (role.review) {
       const found = list(r.findings);
-      if (found.length) answer.findings = ledgerFindings(root, slug, u, found);
+      const resolvable = fixesReviewed(root, s.run, u);
+      if (found.length || resolvable) answer.findings = ledgerFindings(root, slug, u, found, resolvable);
       // The standing rules are judged once, at the end proof: its review fails them with each rule break at MED or higher that is open.
       const stand = s.contract.outcomes.find((o) => o.id === 'OUT-STAND-RULES' && endJudged(o));
       if (u.end && stand && head) {

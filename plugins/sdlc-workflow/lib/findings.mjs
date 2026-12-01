@@ -98,10 +98,13 @@ const rank = (s) => SEVERITIES.indexOf(s);
  * and a run of the whole packet (slice null) only the entries with no slice.
  * `files`, when it is not empty, is the scope of the run: a finding with a file outside it is
  * dropped and listed in `outOfScope`. A finding with no file stays.
+ * A found item with `id` is that entry of the ledger (of the same source and slice), whatever its key.
+ * `resolvable`, when given, holds the only ids that the run may resolve by not finding them again:
+ * a review of fix commits only re-checks the findings that those fixes named.
  * Returns { ledger, added, resurfaced, resolved, outOfScope, verdict, reopenedFixed } and writes
  * nothing; `reopenedFixed` lists the `fixed` entries that the run found again and opened.
  */
-export function mergeRun(ledger, found, { source = 'review', dimensions = [], slice = null, run = null, files = null, now = nowIso() } = {}) {
+export function mergeRun(ledger, found, { source = 'review', dimensions = [], slice = null, run = null, files = null, resolvable = null, now = nowIso() } = {}) {
   if (!SOURCES.includes(source)) throw refuse(`source must be one of ${SOURCES.join(', ')}`, agentFix('Run the command again with a --source that the error lists.'));
   const inPacket = Array.isArray(files) && files.length ? new Set(files.map(norm)) : null;
   const outOfScope = [];
@@ -132,12 +135,14 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
       // The twin is refuted only when both copies are refuted.
       if (!g.refuted) delete twin.refuted;
       if (g.changesAcceptance) twin.changesAcceptance = true;
+      if (g.id && !twin.id) twin.id = g.id;
       continue;
     }
     merged.push(g);
   }
   for (const f of merged) {
-    const old = findings.find((e) => !seen.has(e.id) && sameFinding(e, f));
+    const byId = f.id ? findings.find((e) => e.id === f.id && !seen.has(e.id) && e.source === f.source && sliceOf(e) === sliceOf(f)) : null;
+    const old = byId ?? findings.find((e) => !seen.has(e.id) && sameFinding(e, f));
     if (old) {
       seen.add(old.id);
       old['last-seen-at'] = now;
@@ -204,11 +209,13 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
     added.push(entry.id);
   }
   const resolved = [];
+  const onlyResolve = resolvable == null ? null : new Set([...resolvable].map(String));
   for (const e of findings) {
     if (seen.has(e.id) || e.source !== source || sliceOf(e) !== slice || e.status !== 'open' || !checked.has(e.dimension)) continue;
     // A residual is an item that a verify accepted. A later accept of another slice says nothing about it:
     // it closes only when a review fixes it, with findings set.
     if (e.dimension === 'residual') continue;
+    if (onlyResolve && !onlyResolve.has(e.id)) continue;
     e.status = 'resolved';
     e['resolved-at'] = now;
     resolved.push(e.id);

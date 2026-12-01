@@ -318,11 +318,47 @@ export const RESOURCE_DEFAULT_MAX = 1;
 export const RESOURCE_RE = /^(check|gradle|browser|emulator:[^\s]+|device:[^\s]+|quota:[^\s]+|port:\d+)$/;
 const posix = (p) => str(p).split('\\').join('/').replace(/^\.\//, '');
 
-/** True when two file sets meet: an equal path, or one path is a folder of the other. */
+// A folder entry may end in a slash (`cmd/fleet/`): the slash is not part of the path.
+const entryOf = (p) => posix(p).replace(/\/+$/, '');
+const isGlob = (p) => /[*?]/.test(p);
+const nests = (x, y) => x === y || x === '' || y === '' || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
+/** The regex of a glob: `**` crosses folders, `*` and `?` stay in one. */
+function globRe(g) {
+  let re = '';
+  for (let i = 0; i < g.length; i++) {
+    const c = g[i];
+    if (c === '*' && g[i + 1] === '*') {
+      i++;
+      if (g[i + 1] === '/') { i++; re += '(?:.*/)?'; } else re += '.*';
+    } else if (c === '*') re += '[^/]*';
+    else if (c === '?') re += '[^/]';
+    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`);
+}
+/** The folder of a glob before its first wildcard: `src/ui/*.ts` gives `src/ui`, `*.go` gives ''. */
+const globHead = (g) => { const head = g.slice(0, g.search(/[*?]/)); return head.slice(0, Math.max(0, head.lastIndexOf('/'))); };
+function entriesMeet(x, y) {
+  const gx = isGlob(x);
+  const gy = isGlob(y);
+  if (!gx && !gy) return nests(x, y);
+  // Two globs: they may meet whenever their folders nest. A wrong yes only makes a builder wait.
+  if (gx && gy) return nests(globHead(x), globHead(y));
+  const [g, p] = gx ? [x, y] : [y, x];
+  const re = globRe(g);
+  // The path, or a folder that holds it, matches the glob; or the path is a folder that holds what the
+  // glob matches; or the glob crosses folders (`**`) from a folder that holds the path.
+  const parts = p.split('/');
+  for (let i = parts.length; i > 0; i--) if (re.test(parts.slice(0, i).join('/'))) return true;
+  const head = globHead(g);
+  return head === p || head.startsWith(`${p}/`) || (g.includes('**') && nests(head, p));
+}
+
+/** True when two file sets meet: an equal path, one path is a folder of the other, or a path matches a glob. */
 export function filesMeet(a, b) {
-  const A = list(a).map(posix).filter(Boolean);
-  const B = list(b).map(posix).filter(Boolean);
-  return A.some((x) => B.some((y) => x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`)));
+  const A = list(a).map(entryOf).filter(Boolean);
+  const B = list(b).map(entryOf).filter(Boolean);
+  return A.some((x) => B.some((y) => entriesMeet(x, y)));
 }
 
 /** The limit of a resource: `max` of run.yaml for its key or its kind (`emulator`), else 1. */

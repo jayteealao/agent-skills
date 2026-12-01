@@ -63,6 +63,17 @@ test('a re-run keeps the id and surfaced-at, resolves a checked dimension, and l
   assert.equal(four.ledger.runs.length, 4);
 });
 
+test('resolvable limits what a run resolves by absence, and a found id is that entry', () => {
+  const keyed = (key, line) => ({ ...sqlInjection, key, line });
+  const one = mergeRun(EMPTY, [keyed('a', '1'), keyed('b', '20'), keyed('c', '40')], { now: T1 }).ledger;
+  // A run of fix commits: it re-checks SEC-1 and SEC-2 only, and reports SEC-2 by its id with another key.
+  const two = mergeRun(one, [{ ...sqlInjection, id: 'SEC-2', key: 'other', line: '90' }], { dimensions: ['security'], resolvable: ['SEC-1', 'SEC-2'], now: T2 });
+  assert.deepEqual([two.added, two.resurfaced, two.resolved], [[], ['SEC-2'], ['SEC-1']]);
+  assert.equal(two.ledger.findings.find((f) => f.id === 'SEC-3').status, 'open', 'a finding that no fix named stays open');
+  // With no resolvable, a run resolves every entry of a checked dimension that it does not find.
+  assert.deepEqual(mergeRun(one, [], { dimensions: ['security'], now: T2 }).resolved, ['SEC-1', 'SEC-2', 'SEC-3']);
+});
+
 test('a triage status survives a re-run, and a retired id is never reused', () => {
   const one = mergeRun(EMPTY, [sqlInjection], { now: T1 }).ledger;
   setStatus(one, 'SEC-1', 'deferred', 'the next release', { now: T1 });
