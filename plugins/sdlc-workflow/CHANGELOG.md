@@ -5,6 +5,15 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.48] - 2026-12-01
+
+- docs(sdlc-workflow): the fix-round wording fits the implement load budget
+- fix(sdlc-workflow): slice checks read the tree and the plan as they are, and the fix-round limit counts only reds that stand
+- fix(sdlc-workflow): an op takes a code field, long JSON lines page in full, the shell note names multi-word ops, and the slug-wide review finds its base
+- fix(sdlc-workflow): scratch worktrees survive long paths, suites run in Git Bash, old deferrals do not block writes
+- fix(sdlc-workflow): an accepted verify passes on its record, and a hand-written agent-end closes its agent
+- fix(sdlc-workflow): orchestrate matches folder and glob entries of a unit, and a review of fix commits resolves only the fixed findings
+
 ## [10.0.0-next.47] - 2026-12-01
 
 - fix(sdlc-workflow): campaign move counts a packet as started once its build began, not once it opened
