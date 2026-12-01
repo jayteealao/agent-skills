@@ -114,3 +114,18 @@ test('a cleared deferral names its evidence', () => {
     assert.equal(ok.status, 0, ok.stderr);
   } finally { f.done(); }
 });
+
+test('an older deferral with a cleared-by of an earlier form does not block a write of another entry', () => {
+  const f = fixture();
+  try {
+    writeDoc(f.dir, INDEX_NAME, { frontmatter: { ...frontmatterOfDoc(f.dir, INDEX_NAME), 'runtime-evidence-deferrals': [{ slice: 'docs', ac: 'AC-1', reason: 'old', 'cleared-by': 'partial: accepted at the time' }, { slice: 'ui', ac: 'AC-2', reason: 'needs a device' }] } });
+    const add = run(['record', 'set', f.root, 'demo', 'index', 'runtime-evidence-deferrals+={"slice":"api","ac":"AC-3","reason":"needs a device"}']);
+    assert.equal(add.status, 0, add.stderr);
+    const clear = run(['record', 'set', f.root, 'demo', 'index', 'runtime-evidence-deferrals[1].cleared-by=probe:device-login']);
+    assert.equal(clear.status, 0, clear.stderr);
+    const list = frontmatterOfDoc(f.dir, INDEX_NAME)['runtime-evidence-deferrals'];
+    assert.equal(list.length, 3);
+    assert.equal(list[0]['cleared-by'], 'partial: accepted at the time', 'the old entry is kept as it was');
+    assert.equal(run(['record', 'set', f.root, 'demo', 'index', 'runtime-evidence-deferrals[2].cleared-by=trust me']).status, 1, 'a changed cleared-by is still checked');
+  } finally { f.done(); }
+});

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dirname } from 'node:path';
 
-import { gitBash, notFoundLine, shellOf } from '../../../lib/agent-shell.mjs';
+import { gitBash, notFoundLine, posixLeadingPath, shellOf } from '../../../lib/agent-shell.mjs';
 
 test('on Windows a command line runs in a login Git Bash in the folder of the call; with no Git Bash, in cmd.exe', () => {
   const env = { PATH: 'C:\\bin' };
@@ -15,6 +15,16 @@ test('on Windows a command line runs in a login Git Bash in the folder of the ca
   const c = shellOf('dir', { env, platform: 'win32', bash: null });
   assert.deepEqual([c.file, c.shell, c.name], ['dir', true, 'cmd.exe']);
   assert.equal(shellOf('ls', { env, platform: 'linux' }).name, '/bin/sh');
+});
+
+test('in Git Bash a command line that starts with a Windows path names it in the form of bash', () => {
+  assert.equal(posixLeadingPath('C:\\work\\app\\gradlew.bat test --info'), '/c/work/app/gradlew.bat test --info');
+  assert.equal(posixLeadingPath('"C:\\Program Files\\Tool\\run.exe" a\\b'), '"/c/Program Files/Tool/run.exe" a\\b', 'the rest of the line is kept');
+  assert.equal(posixLeadingPath("  'D:/x/y.sh' z"), "  '/d/x/y.sh' z");
+  for (const s of ['./gradlew test', 'npm test', 'echo C:\\x', '/c/x/y']) assert.equal(posixLeadingPath(s), s);
+  const env = { PATH: 'C:\\bin' };
+  assert.deepEqual(shellOf('C:\\a\\gradlew.bat build', { env, platform: 'win32', bash: 'C:\\Git\\bin\\bash.exe' }).args, ['-lc', '/c/a/gradlew.bat build']);
+  assert.equal(shellOf('C:\\a\\gradlew.bat build', { env, platform: 'win32', bash: null }).file, 'C:\\a\\gradlew.bat build', 'cmd.exe takes the Windows form');
 });
 
 test('SDLC_SHELL names the bash, or cmd for cmd.exe; else Git Bash is found next to git', () => {

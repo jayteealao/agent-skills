@@ -32,10 +32,29 @@ export function gitBash({ env = process.env, exists = existsSync, where = () => 
   return found;
 }
 
+// A command line that starts with a Windows path: an optional quote, a drive, a separator, and the
+// rest of the path up to the closing quote or, with no quote, the first space.
+const LEADING_WIN_PATH = /^(\s*)(?:(["'])([A-Za-z]):[\\/]([^"']*)\2|([A-Za-z]):[\\/]([^\s"']*))/;
+
+/**
+ * The command line with a leading Windows path in the form of Git Bash: `C:\tools\gradlew.bat test`
+ * becomes `/c/tools/gradlew.bat test`. bash reads a backslash as an escape, so the Windows form
+ * names no file there (exit 127). The rest of the line is kept as it is.
+ */
+export function posixLeadingPath(command) {
+  const s = String(command);
+  const m = LEADING_WIN_PATH.exec(s);
+  if (!m) return s;
+  const [all, lead, quote, qDrive, qRest, drive, rest] = m;
+  const posix = `/${(qDrive ?? drive).toLowerCase()}/${(qRest ?? rest).replace(/\\/g, '/')}`;
+  return `${lead}${quote ? `${quote}${posix}${quote}` : posix}${s.slice(all.length)}`;
+}
+
 /**
  * How to start one command line: `{ file, args, shell, env, name }` for spawn and spawnSync.
  * `name` is the shell that runs it. The node that runs wf comes first on the PATH, so `node` is
- * found where the agent's shell would find it.
+ * found where the agent's shell would find it. In Git Bash, a leading Windows path is written in
+ * the form of bash (posixLeadingPath).
  */
 export function shellOf(command, { env = process.env, platform = process.platform, bash = undefined } = {}) {
   const sep = platform === 'win32' ? ';' : ':';
@@ -44,7 +63,7 @@ export function shellOf(command, { env = process.env, platform = process.platfor
   if (platform !== 'win32') return { file: String(command), args: [], shell: true, env: withNode, name: '/bin/sh' };
   const b = bash === undefined ? gitBash({ env }) : bash;
   // CHERE_INVOKING keeps the login shell in the folder of the call: without it, the profile goes home.
-  if (b) return { file: b, args: ['-lc', String(command)], shell: false, env: { ...withNode, CHERE_INVOKING: '1' }, name: 'Git Bash (login)' };
+  if (b) return { file: b, args: ['-lc', posixLeadingPath(command)], shell: false, env: { ...withNode, CHERE_INVOKING: '1' }, name: 'Git Bash (login)' };
   return { file: String(command), args: [], shell: true, env: withNode, name: 'cmd.exe' };
 }
 

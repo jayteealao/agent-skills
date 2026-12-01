@@ -6,15 +6,17 @@
 // CAUTION: `git worktree remove --force` deletes through a junction or a symbolic link, into the
 // files that the link names. The remove refuses a worktree that holds a link.
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmdirSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 export const SCRATCH_WORKTREES = '.scratch/worktrees';
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const MAX_DIRS = 50_000;
 
+// core.longpaths: a copy can hold build output deeper than the 260 characters of a Windows path,
+// and without it the remove fails after git has already let go of the worktree.
 function git(cwd, args) {
-  const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true, timeout: 600_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  const r = spawnSync('git', ['-c', 'core.longpaths=true', '-C', cwd, ...args], { encoding: 'utf8', windowsHide: true, timeout: 600_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
   return { ok: !r.error && r.status === 0, out: (r.stdout ?? '').trim(), err: (r.stderr ?? r.error?.message ?? '').trim() };
 }
 const slash = (p) => String(p).replace(/\\/g, '/').replace(/\/+$/, '');
@@ -101,9 +103,48 @@ function ignoreScratch(root) {
   appendFileSync(exclude, '\n.scratch/\n');
 }
 
+/** Delete a folder and all it holds; long paths and a file that is briefly busy are retried. */
+function deleteTree(dir) {
+  try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* checked below */ }
+  return !existsSync(dir);
+}
+
+/**
+ * Why the folder `dir` must not be deleted as the leftover of a scratch worktree, or null when it
+ * may. A leftover is what a remove that failed half way leaves: git no longer lists it, and its
+ * files are build output of a commit. It may be deleted only when it is a real folder inside
+ * .scratch/worktrees/ of the project (not reached through a link), git lists no worktree there,
+ * it is not a repository of its own (a .git folder, or a .git file whose git folder still
+ * exists), and it holds no link.
+ */
+function leftoverProblem(root, dir) {
+  const top = join(resolve(root), SCRATCH_WORKTREES);
+  let st;
+  try { st = lstatSync(dir); } catch { return 'it cannot be read'; }
+  if (st.isSymbolicLink() || !st.isDirectory()) return 'it is not a plain folder';
+  if (!within(dir, top) || fold(dir) === fold(top) || slash(relative(top, dir)).startsWith('..')) return `it is not inside ${SCRATCH_WORKTREES}`;
+  if (worktrees(root).some((w) => within(w.path, dir))) return 'git lists a worktree there';
+  const dotGit = join(dir, '.git');
+  let g = null;
+  try { g = lstatSync(dotGit); } catch { /* no .git: plain files */ }
+  if (g) {
+    if (!g.isFile()) return 'it holds a repository of its own (.git)';
+    let text = '';
+    try { text = readFileSync(dotGit, 'utf8'); } catch { return 'its .git file cannot be read'; }
+    const m = /^gitdir:\s*(.+?)\s*$/m.exec(text);
+    if (!m) return 'its .git file names no git folder';
+    if (existsSync(resolve(dir, m[1]))) return `its .git file names the git folder ${m[1]}, which still exists`;
+  }
+  const scan = linksUnder(dir);
+  if (scan.links.length) return `it holds links: ${scan.links.slice(0, 3).join(', ')}`;
+  if (!scan.complete) return 'the link scan did not finish';
+  return null;
+}
+
 /**
  * Make the scratch worktree `name` of a workflow at `commit`, detached. One that is already there
- * at the same commit is kept. Returns { ok, path, commit, reused } or { ok: false, error }.
+ * at the same commit is kept. The leftover folder of a remove that failed half way is deleted
+ * first (see leftoverProblem). Returns { ok, path, commit, reused } or { ok: false, error }.
  */
 export function addScratchWorktree(root, slug, name, commit) {
   const dir = scratchWorktreeDir(root, slug, name);
@@ -114,7 +155,11 @@ export function addScratchWorktree(root, slug, name, commit) {
     if (have.head === sha.out) return { ok: true, path: dir, commit: sha.out, reused: true };
     return { ok: false, path: dir, error: `worktree: ${dir} is at ${String(have.head).slice(0, 12)}, not ${sha.out.slice(0, 12)}. Remove it first.` };
   }
-  if (existsSync(dir)) return { ok: false, path: dir, error: `worktree: ${dir} exists but is not a worktree. Look at it, then delete it.` };
+  if (existsSync(dir)) {
+    const why = leftoverProblem(root, dir);
+    if (why) return { ok: false, path: dir, error: `worktree: ${dir} exists but is not a worktree, and it is kept: ${why}. Look at it, then delete it.` };
+    if (!deleteTree(dir)) return { ok: false, path: dir, error: `worktree: ${dir} is the leftover of an earlier copy, and it could not be deleted. Close what holds its files, then delete it.` };
+  }
   ignoreScratch(root);
   const r = git(root, ['worktree', 'add', '--detach', dir, sha.out]);
   if (!r.ok) return { ok: false, path: dir, error: `worktree: git worktree add failed: ${r.err.split('\n')[0]}` };
@@ -173,10 +218,30 @@ export function removeScratchWorktrees(root, slug, name = null) {
       continue;
     }
     const r = git(root, ['worktree', 'remove', '--force', w.path]);
-    if (r.ok) out.removed.push(w.path);
-    else out.failed.push({ path: w.path, reason: r.err.split('\n')[0] || 'git worktree remove failed' });
+    if (r.ok) { out.removed.push(w.path); continue; }
+    const reason = r.err.split('\n')[0] || 'git worktree remove failed';
+    // git can fail half way (a path too long, a file that is busy) after the checks above passed:
+    // the rest of the folder is deleted here, so no leftover blocks the next add. A locked
+    // worktree stays locked. The links are scanned again, as the delete must never follow one.
+    const again = existsSync(w.path) ? linksUnder(w.path) : { links: [], complete: true };
+    if (!/locked/i.test(r.err) && !again.links.length && again.complete && deleteTree(w.path)) out.removed.push(w.path);
+    else out.failed.push({ path: w.path, reason });
   }
   git(root, ['worktree', 'prune']);
+  // The leftover folders of an earlier remove that failed half way: git lists them no more.
+  let names = [];
+  if (name !== null) names = existsSync(scope) ? [scope] : [];
+  else {
+    try { names = readdirSync(scope, { withFileTypes: true }).filter((e) => e.isDirectory() || e.isSymbolicLink()).map((e) => join(scope, e.name)); } catch { names = []; }
+  }
+  const listed = worktrees(root);
+  for (const dir of names) {
+    if (listed.some((w) => within(w.path, dir))) continue;
+    const why = leftoverProblem(root, dir);
+    if (why) out.refused.push({ path: dir, reason: `it is not a worktree, and ${why}` });
+    else if (deleteTree(dir)) out.removed.push(dir);
+    else out.failed.push({ path: dir, reason: 'the leftover folder could not be deleted' });
+  }
   pruneEmpty(scope, join(resolve(root), '.scratch'));
   return out;
 }

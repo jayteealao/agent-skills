@@ -22,6 +22,7 @@ import { readMachineConfig } from './home.mjs';
 import { resolveProjectRoot } from './project-root.mjs';
 import { MONTH_FILE_RE, chunkCostFile, splitCostLedger } from './cost-ledger.mjs';
 import { appendRecord } from './atomic-write.mjs';
+import { notFoundLine, shellOf } from './agent-shell.mjs';
 import {
   AI_DIR, EVIDENCE_DIR, RUN_FILES, evidenceDir, linkedProject, recordsRel, runDir, runRoot, workflowDir,
 } from './records-root.mjs';
@@ -74,7 +75,7 @@ export const SUITE_LOG_TAIL = 40;
  * `env` adds variables to the run (SDLC_BASE, SDLC_CHANGED_FILES of lib/test-select.mjs).
  * Returns { status, error, log, tail }: tail is the end of the log when the suite failed, else ''.
  */
-export function runSuiteLogged(projectRoot, suite, command, { now = new Date(), tailLines = SUITE_LOG_TAIL, env = null } = {}) {
+export function runSuiteLogged(projectRoot, suite, command, { now = new Date(), tailLines = SUITE_LOG_TAIL, env = null, shellOpts = {} } = {}) {
   // A project whose .ai/ cannot be written keeps its logs in the temp folder of the machine.
   let dir;
   try { dir = ensureLocalFolder(runRoot(projectRoot), join(runRoot(projectRoot), SUITE_LOG_DIR)); } catch {
@@ -83,10 +84,13 @@ export function runSuiteLogged(projectRoot, suite, command, { now = new Date(), 
   }
   const safe = String(suite).replace(/[^A-Za-z0-9._-]/g, '_');
   const log = join(dir, `${safe}-${now.toISOString().replace(/[:.]/g, '')}-${process.pid}.log`);
+  // The suite runs in the shell of a job and a step check: a login Git Bash on Windows, where
+  // `./gradlew` and a POSIX command line work as they do in the agent's own shell.
+  const sh = shellOf(command, { env: { ...process.env, ...(env ?? {}) }, ...shellOpts });
   const fd = openSync(log, 'w');
   let r;
   try {
-    r = spawnSync(command, { cwd: projectRoot, shell: true, stdio: ['ignore', fd, fd], windowsHide: true, ...(env ? { env: { ...process.env, ...env } } : {}) });
+    r = spawnSync(sh.file, sh.args, { cwd: projectRoot, shell: sh.shell, stdio: ['ignore', fd, fd], windowsHide: true, env: sh.env });
   } finally { closeSync(fd); }
   // Keep the newest logs of the suite; a log that cannot be removed stays.
   const mine = readdirSync(dir).filter((n) => n.startsWith(`${safe}-`) && n.endsWith('.log')).sort();
@@ -94,10 +98,15 @@ export function runSuiteLogged(projectRoot, suite, command, { now = new Date(), 
     try { rmSync(join(dir, old), { force: true }); } catch { /* kept */ }
   }
   let tail = '';
+  let notFound = null;
   if (r.status !== 0) {
-    try { tail = readFileSync(log, 'utf8').trimEnd().split(/\r?\n/).slice(-tailLines).join('\n'); } catch { tail = ''; }
+    let text = '';
+    try { text = readFileSync(log, 'utf8'); } catch { text = ''; }
+    tail = text.trimEnd().split(/\r?\n/).slice(-tailLines).join('\n');
+    // A failed suite whose shell did not find a command says so: the tests did not run.
+    notFound = notFoundLine(r.status, text.slice(-64 * 1024));
   }
-  return { status: r.status, error: r.error ?? null, log, tail };
+  return { status: r.status, error: r.error ?? null, log, tail, shell: sh.name, ...(notFound ? { notFound } : {}) };
 }
 
 /** The path that a writer writes a run file of the workflow to; the folder exists. */

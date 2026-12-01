@@ -129,7 +129,8 @@ function dump(data) {
  * `git status --porcelain` (` M path`); only the trailing newlines go.
  */
 function git(cwd, args, { raw = false } = {}) {
-  const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  // core.longpaths: a worktree can hold build output deeper than the 260 characters of a Windows path.
+  const r = spawnSync('git', ['-c', 'core.longpaths=true', '-C', cwd, ...args], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
   const out = r.stdout ?? '';
   return { status: r.status, stdout: raw ? out.replace(/[\r\n]+$/, '') : out.trim(), stderr: (r.stderr ?? '').trim() };
 }

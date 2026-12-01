@@ -1667,7 +1667,10 @@ export function runStep(pos, opt) {
 // ---------------------------------------------------------------- profile
 
 // The lines that name the log of a suite run, and the end of the log when the suite failed.
-const suiteLogLines = (r) => [`log: ${r.log}`, ...(r.tail ? ['the end of the log:', r.tail] : [])];
+const suiteLogLines = (r) => [
+  ...(r.notFound ? [`the shell (${r.shell ?? 'unknown'}) did not find a command: ${r.notFound}. Put the tool on the PATH, or change the command of the suite with profile set.`] : []),
+  `log: ${r.log}`, ...(r.tail ? ['the end of the log:', r.tail] : []),
+];
 
 // The golden files are made again in review, or in a slice whose plan has a step for it.
 function goldenAllowed(projectRoot, stage) {
@@ -1750,7 +1753,7 @@ export function runProfile(pos, opt) {
     const pass = r.status === 0;
     const head = pass ? headNow : null;
     const failed = pass ? [] : failedTestsOfLog(r.log);
-    if (headNow && !r.error) writeSuiteReceipt(projectRoot, { suite: a, command: suite.command, sha: headNow, result: pass ? 'pass' : 'fail', exit: r.status, failed, dirty, seconds, log: r.log, ...(stage ? { slug: stage.slug, stage: stage.stage, slice: stage.slice } : {}) });
+    if (headNow && !r.error) writeSuiteReceipt(projectRoot, { suite: a, command: suite.command, sha: headNow, result: pass ? 'pass' : 'fail', exit: r.status, failed, dirty, seconds, log: r.log, shell: r.shell, ...(r.notFound ? { notFound: r.notFound } : {}), ...(stage ? { slug: stage.slug, stage: stage.stage, slice: stage.slice } : {}) });
     // A time that cannot be recorded is a warning: the suite ran, and its result stands.
     // What went into the profile, so a reader needs no profile show after the run.
     let recorded = null;
@@ -1762,7 +1765,7 @@ export function runProfile(pos, opt) {
       process.stderr.write(`WARNING: the ${a} suite took ${seconds}s, over the long-run budget of ${budget.long}s. Before the next run, offer the faster paths of _long-runs.md: run the touched part, a pilot, a sample, a split, or the packet end.\n`);
     }
     out(opt.json
-      ? { suite: a, command: suite.command, seconds, pass, exit: r.status, log: r.log, ...(r.tail ? { tail: r.tail } : {}), ...(head ? { passedAt: head } : {}), ...(failed.length ? { failed } : {}), recorded }
+      ? { suite: a, command: suite.command, seconds, pass, exit: r.status, log: r.log, shell: r.shell, ...(r.notFound ? { notFound: r.notFound } : {}), ...(r.tail ? { tail: r.tail } : {}), ...(head ? { passedAt: head } : {}), ...(failed.length ? { failed } : {}), recorded }
       : [`${a}: ${pass ? `pass at ${head ? head.slice(0, 8) : 'an unknown commit'}` : `fail (exit ${r.status ?? r.error?.code})`} in ${seconds}s, recorded`, ...(failed.length ? [`failed: ${failed.join('; ')}`] : []), ...suiteLogLines(r)].join('\n'));
     return pass ? 0 : 1;
   }
@@ -3228,9 +3231,9 @@ async function runMain(cmd, pos, opt) {
           const failed = r.status === 0 ? [] : failedTestsOfLog(r.log);
           if (!r.error) {
             try { recordRun(projectRoot, name, seconds); } catch (e) { process.stderr.write(`wf.mjs: the time of the ${name} suite was not recorded: ${e.message}\n`); }
-            writeSuiteReceipt(projectRoot, { suite: name, command: suite.command, sha: head.stdout.trim(), result: r.status === 0 ? 'pass' : 'fail', exit: r.status, failed, dirty, seconds, log: r.log, slug, slice, stage: 'implement' });
+            writeSuiteReceipt(projectRoot, { suite: name, command: suite.command, sha: head.stdout.trim(), result: r.status === 0 ? 'pass' : 'fail', exit: r.status, failed, dirty, seconds, log: r.log, shell: r.shell, ...(r.notFound ? { notFound: r.notFound } : {}), slug, slice, stage: 'implement' });
           }
-          runs.push({ suite: name, command: suite.command, pass: r.status === 0, seconds, log: r.log, ...(failed.length ? { failed } : {}), ...(r.tail ? { tail: r.tail } : {}) });
+          runs.push({ suite: name, command: suite.command, pass: r.status === 0, seconds, log: r.log, shell: r.shell, ...(r.notFound ? { notFound: r.notFound } : {}), ...(failed.length ? { failed } : {}), ...(r.tail ? { tail: r.tail } : {}) });
           if (r.status !== 0) break;
         }
         const pass = runs.length === names.length && runs.every((r) => r.pass);

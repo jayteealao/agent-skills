@@ -123,6 +123,72 @@ test('remove: a copy that holds a link is kept, and the files that the link name
   } finally { r.done(); rmSync(outside, { recursive: true, force: true }); }
 });
 
+test('remove: a copy with build output past the 260 characters of a Windows path goes, and leaves no folder', () => {
+  const r = repo();
+  try {
+    const a = addScratchWorktree(r.root, 'wf1', 'base', r.first);
+    let deep = path.join(a.path, 'build');
+    while (deep.length < 320) deep = path.join(deep, 'intermediates-of-a-long-build');
+    mkdirSync(deep, { recursive: true });
+    writeFileSync(path.join(deep, 'classes.dex'), 'x');
+    const out = removeScratchWorktrees(r.root, 'wf1', 'base');
+    assert.deepEqual([out.removed.length, out.refused.length, out.failed.length], [1, 0, 0], JSON.stringify(out));
+    assert.equal(existsSync(a.path), false);
+    assert.equal(worktrees(r.root).length, 1);
+    assert.equal(addScratchWorktree(r.root, 'wf1', 'base', r.first).ok, true);
+  } finally { r.done(); }
+});
+
+test('add and remove: the leftover folder of a remove that failed half way is deleted, and only a leftover', () => {
+  const r = repo();
+  const outside = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'swt-out-')));
+  try {
+    // git let go of the copy, and part of its files stayed: a .git file that names a pruned git folder.
+    const dir = scratchWorktreeDir(r.root, 'wf1', 'base');
+    mkdirSync(path.join(dir, 'build', 'out'), { recursive: true });
+    writeFileSync(path.join(dir, 'build', 'out', 'x.bin'), 'x');
+    writeFileSync(path.join(dir, '.git'), `gitdir: ${path.join(r.root, '.git', 'worktrees', 'gone')}\n`);
+    const a = addScratchWorktree(r.root, 'wf1', 'base', r.first);
+    assert.equal(a.ok, true, a.error);
+    assert.equal(existsSync(path.join(dir, 'build')), false);
+    assert.equal(git(a.path, 'rev-parse', 'HEAD'), r.first);
+    assert.equal(removeScratchWorktrees(r.root, 'wf1').removed.length, 1);
+
+    // A repository of its own is not a leftover: add and remove keep it.
+    const own = scratchWorktreeDir(r.root, 'wf1', 'own');
+    mkdirSync(own, { recursive: true });
+    git(own, 'init', '-q');
+    writeFileSync(path.join(own, 'work.txt'), 'mine');
+    const refused = addScratchWorktree(r.root, 'wf1', 'own', r.first);
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /repository of its own/);
+    const kept = removeScratchWorktrees(r.root, 'wf1', 'own');
+    assert.deepEqual([kept.removed.length, kept.refused.length], [0, 1], JSON.stringify(kept));
+    assert.equal(readFileSync(path.join(own, 'work.txt'), 'utf8'), 'mine');
+
+    // A leftover that holds a link is kept, and the files of the link survive.
+    writeFileSync(path.join(outside, 'keep.txt'), 'keep');
+    const linked = scratchWorktreeDir(r.root, 'wf1', 'linked');
+    mkdirSync(linked, { recursive: true });
+    symlinkSync(outside, path.join(linked, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+    const l = addScratchWorktree(r.root, 'wf1', 'linked', r.first);
+    assert.equal(l.ok, false);
+    assert.match(l.error, /holds links: node_modules/);
+    const sweep = removeScratchWorktrees(r.root, 'wf1');
+    assert.equal(sweep.removed.length, 0, JSON.stringify(sweep));
+    assert.equal(sweep.refused.length, 2, JSON.stringify(sweep));
+    assert.equal(readFileSync(path.join(outside, 'keep.txt'), 'utf8'), 'keep');
+
+    // A plain leftover with no .git goes with the remove of its workflow.
+    const plain = scratchWorktreeDir(r.root, 'wf2', 'base');
+    mkdirSync(path.join(plain, 'target'), { recursive: true });
+    writeFileSync(path.join(plain, 'target', 'x'), 'x');
+    const gone = removeScratchWorktrees(r.root, 'wf2');
+    assert.deepEqual([gone.removed.length, gone.refused.length, gone.failed.length], [1, 0, 0], JSON.stringify(gone));
+    assert.equal(existsSync(plain), false);
+  } finally { r.done(); rmSync(outside, { recursive: true, force: true }); }
+});
+
 test('wf.mjs worktree add prints the path; remove exits 0, then 1 while a copy stays', () => {
   const r = repo();
   const outside = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'swt-out-')));

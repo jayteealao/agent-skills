@@ -180,7 +180,7 @@ export function setRecordPaths(dir, name, args, { slug = basename(dir), root = n
   // (`slices[api].status`) changes the list that is on disk now, not a copy read before.
   const written = updateFields(dir, name, (fm) => {
     const before = isRoster && Array.isArray(fm.slices) ? structuredClone(fm.slices) : null;
-    const deferralsBefore = JSON.stringify(fm['runtime-evidence-deferrals'] ?? null);
+    const deferralsBefore = structuredClone(Array.isArray(fm['runtime-evidence-deferrals']) ? fm['runtime-evidence-deferrals'] : []);
     const def = defOfType(schema, fm.type ?? (name === INDEX_NAME ? 'index' : null));
     const fmBefore = structuredClone(fm);
     for (const c of changes) {
@@ -209,11 +209,15 @@ export function setRecordPaths(dir, name, args, { slug = basename(dir), root = n
       const limits = rosterLimitProblems(dir, fm.slices, limitsOf(root), { stored: before, decisions, override: fm['limit-override'] ?? null });
       if (limits.length) throw refuse(`record set: the roster: ${limits.join('; ')}`, agentFix('Keep the roster inside the limits: split the slice or the packet. When the person accepts the roster as it is, write the id of that answer as limit-override.'));
     }
-    // A deferral is cleared by its evidence: a receipt, or a decision that the store holds.
-    if (Array.isArray(fm['runtime-evidence-deferrals']) && JSON.stringify(fm['runtime-evidence-deferrals']) !== deferralsBefore) {
-      const ids = new Set(decisionsOf(dir).filter((e) => !e['superseded-by']).map((e) => e.id));
-      for (const d of fm['runtime-evidence-deferrals']) {
-        const v = d && typeof d === 'object' ? d['cleared-by'] : null;
+    // A deferral is cleared by its evidence: a receipt, or a decision that the store holds. Only a
+    // cleared-by that this write changes is checked, so an older entry with a value of an earlier
+    // form does not block an append or a change of another entry.
+    if (Array.isArray(fm['runtime-evidence-deferrals'])) {
+      const clearedOf = (d) => (d && typeof d === 'object' ? d['cleared-by'] ?? null : null);
+      const changed = fm['runtime-evidence-deferrals'].filter((d, i) => JSON.stringify(clearedOf(d)) !== JSON.stringify(clearedOf(deferralsBefore[i])));
+      const ids = changed.length ? new Set(decisionsOf(dir).filter((e) => !e['superseded-by']).map((e) => e.id)) : new Set();
+      for (const d of changed) {
+        const v = clearedOf(d);
         if (v == null || v === '') continue;
         const s = String(v).trim();
         if (/^D-\d+$/.test(s) ? !ids.has(s) : !CLEARING.test(s)) throw refuse(`record set: cleared-by ${s} of the deferral of ${d.slice ?? '?'} names no evidence: it takes a probe or verify receipt (probe:<descriptor>) or the id of a live decision`, agentFix('Clear the deferral with the evidence that cleared it: the receipt of the probe or verify run, or the id of the decision of the person that accepts it.'));
