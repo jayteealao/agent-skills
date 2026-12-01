@@ -132,7 +132,7 @@ export function auditRules(rules, workflows, { all = false, entries = (dir) => d
     for (const m of `${s.question ?? ''} ${s.text}`.matchAll(RESTATES)) {
       for (const id of m[1].match(DECISION) ?? []) {
         named.add(id);
-        if (id !== s.id && liveIds.has(id)) add('restates', `${s.id} says it ${verbOf(m[0])} ${id}, and ${id} is still live: a stage reads both`, [at(s), `${s.where}:${id}`], { end: [`${s.where}:${id}`], quotes: [`${at(s)}: "${quote(s.text, m.index)}"`] });
+        if (id !== s.id && liveIds.has(id) && !issues.some((x) => x.kind === 'restates' && x.entries[0] === at(s) && x.entries[1] === `${s.where}:${id}`)) add('restates', `${s.id} says it ${verbOf(m[0])} ${id}, and ${id} is still live: a stage reads both`, [at(s), `${s.where}:${id}`], { end: [`${s.where}:${id}`], quotes: [`${at(s)}: "${quote(s.text, m.index)}"`] });
       }
     }
     for (const id of new Set(s.text.match(DECISION) ?? [])) {
