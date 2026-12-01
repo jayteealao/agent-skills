@@ -5,6 +5,11 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.46] - 2026-12-01
+
+- feat(sdlc-workflow): the person can move a packet in the list, and confirm places a proposal where the person names
+- fix(sdlc-workflow): a test run never waits forever, and the design checks always end their browser
+
 ## [10.0.0-next.45] - 2026-11-29
 
 - fix(sdlc-workflow): answers from a nested clone reach the project log; slug mode starts the slice roster; step check runs beside unrelated changes
