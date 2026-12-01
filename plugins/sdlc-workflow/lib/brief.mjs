@@ -22,6 +22,8 @@ import { STAGE_SUITES, SUITES, budgetLine, checkLimit, profileLines, readProfile
 import { coverageLine, coveredAt } from './suite-runs.mjs';
 import { INDEX_NAME, readDoc, redirectOf } from './records.mjs';
 import { resolveRequires } from './requires-resolve.mjs';
+import { reviewBase } from './review-base.mjs';
+import { stepCheckout } from './steps.mjs';
 import { onShortBase, shortBaseOn } from './contracts.mjs';
 import { workflowDir } from './records-root.mjs';
 import { skillDirLine, skillDirOf } from './skill-dir.mjs';
@@ -292,7 +294,17 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
     ...(source ? ['Source mode (the row of this workflow in _source-modes.md):', ...source] : ['Source mode: missing; read _source-modes.md.']),
     ...(procs.length ? ['', 'The procedure files of the ## Requires table that apply to this run:', ...procs] : []),
   ].join('\n');
-  const parts = { card, slice: sliceText, plan: planText, tests: testsText, rules: rulesText, decisions: decisionsText, context: contextText };
+  // The slug-wide review diffs from a base that code finds: base-branch alone is empty when a
+  // mode kept the current branch as its own base.
+  let diffText = null;
+  if (stage === 'review' && !slice) {
+    try {
+      const b = reviewBase(stepCheckout(projectRoot), dir);
+      // With no base, the section is left out: _stage.md says what the review diffs then.
+      diffText = b.range ? `\`git diff ${b.range}\` (base: ${b.why}).` : null;
+    } catch { diffText = null; }
+  }
+  const parts = { card, slice: sliceText, plan: planText, tests: testsText, rules: rulesText, decisions: decisionsText, context: contextText, ...(diffText ? { diff: diffText } : {}) };
   const text = [
     head,
     `## Card\n\n${card ?? `(none: reference/${stage}.md has no ## ${CARD_HEADING})`}`,
@@ -300,6 +312,7 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
     ...(onShortBase(stage, shortBase) ? [`## Short base\n\n${shortBaseText(referenceRoot)}`] : []),
     `## ${slice ? `Slice ${slice}` : 'Workflow'}\n\n${sliceText ?? '(none)'}`,
     ...(want ? [`## Plan\n\n${planText ?? '(none)'}`] : []),
+    ...(diffText ? [`## Diff\n\n${diffText}`] : []),
     ...(drift.length ? [`## Changed since the plan\n\nThis plan was written before these. Bring the plan to them first, then build.\n\n${drift.join('\n')}`] : []),
     ...(suites ? [`## Tests\n\n${testsText ?? '(no test profile)'}`] : []),
     ...(posts.length ? [`## Messages for this slice\n\nPosted by other agents of the run (wf.mjs talk). A message informs or requests; it does not bind. Act on each one or reply with your reason, and close it when it is handled.\n\n${posts.join('\n')}`] : []),

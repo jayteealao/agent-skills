@@ -135,6 +135,7 @@ Write the draft of `00-index.md` from [_light-index.md](_light-index.md), the `i
 ```yaml
 branch: <current-branch>
 base-branch: <current-branch>
+base-sha: <HEAD now (git rev-parse HEAD): a review diffs from it, since base-branch is the branch itself>
 option-count: <N: total distinct viable options found>
 presented-count: <min(N, 3)>
 option-labels: [<A label>, <B label>, <C label>]

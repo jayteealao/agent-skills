@@ -184,6 +184,7 @@
         "branch-strategy": { "enum": ["dedicated", "shared", "none"] },
         "branch": { "type": "string" },
         "base-branch": { "type": "string" },
+        "base-sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "The commit the work starts from: HEAD at intake, for a mode that keeps the current branch (base-branch is then the branch itself). The slug-wide review diffs from it." },
         "review-scope": { "enum": ["per-slice", "slug-wide"] },
         "pr-url": { "type": "string" },
         "pr-number": { "type": ["integer", "null"] },

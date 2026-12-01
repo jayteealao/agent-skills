@@ -142,7 +142,7 @@ function schemaOf(tool) {
     additionalProperties: true,
     properties: {
       op: { type: 'string', enum: ops, description: 'the operation; the other fields are the arguments of its form, by the names of wf.mjs help (`n`, `sha`, `answer`, `key`)' },
-      ...(code ? { code: { type: 'string', description: 'in place of op: the body of an async function of wf and open' } } : {}),
+      ...(code ? { code: { type: 'string', description: 'in place of op: the body of an async function of wf and open; with op, the --code field of the op' } } : {}),
       ...(tool === 'wf_run' ? { dryRun: { type: 'boolean', description: 'with code: run it and keep no change' } } : {}),
       ...common,
       ...(tool === 'wf_wait' ? { for: { type: 'string', enum: ['run', 'job'], description: 'in place of op: run, the next event of the run (a journal line, a message, a job end); job, the end of the job `job`' }, job: { type: 'string', description: 'for job: the id of the job' }, cursor: { type: 'string', description: 'for run: the cursor of the last call' }, as: { type: 'string', description: 'your name in the run (verify:api): only the messages for you' }, seconds: { type: 'integer' } } : {}),
@@ -334,8 +334,8 @@ export async function callTool(name, args = {}, ctx = {}) {
     const start = await run('step start', { slug: rest.slug, slice: rest.slice, n: Number(n) + 1, ...(nextTitle ? { title: nextTitle } : {}) });
     return start.ok ? { ok: true, data: { done: done.data, start: start.data }, after: await afterOf('step', rest, run), warnings: [...done.warnings, ...start.warnings] } : { ...start, done: done.data };
   }
-  if ((name === 'wf_query' || name === 'wf_run') && typeof args.code === 'string') {
-    if (args.op) return fail(`${name}: give op or code, not both`);
+  // Code mode only with no op: with an op, `code` is a field of the op (design component link --code).
+  if ((name === 'wf_query' || name === 'wf_run') && typeof args.code === 'string' && !args.op) {
     const r = await invokeCode({ root, checkout: args.checkout ?? root, caller, slug: args.slug ?? null, code: args.code, mode: name === 'wf_run' ? 'run' : 'query', dryRun: Boolean(args.dryRun), env: ctx.env ?? {} });
     if (r.ok) return { ok: true, data: r.value, ops: r.ops, ...(name === 'wf_run' ? { changed: r.changed, applied: r.applied } : {}), ...(r.kept ? { kept: r.kept } : {}), warnings: r.kept ? [`another writer changed ${r.kept.join(', ')} while the code ran: the file keeps that change, and what this code wrote to it stays too`] : [] };
     return fail(r.error ?? 'the code failed', { kept: false, ops: r.ops ?? 0 });
@@ -345,6 +345,10 @@ export async function callTool(name, args = {}, ctx = {}) {
   if (name === 'wf_job' && JOB_VERBS.includes(String(args.op ?? '').replace(/^job /, ''))) return jobVerb(String(args.op).replace(/^job /, ''), args, ctx);
   if (!args.op) return fail(`${name} needs op${name === 'wf_query' || name === 'wf_run' ? ' or code' : ''}; its operations are: ${opsOf(name).join(', ')}`);
   const op = fullOp(name, args.op);
+  // `code` with an op is the field of that op; an op with no such field meant code mode.
+  if ((name === 'wf_query' || name === 'wf_run') && typeof args.code === 'string' && !allOps().get(op)?.flags.some((f) => f.name === 'code')) {
+    return fail(`${name}: give op or code, not both: ${op} has no field code, and code mode (the body of a function) takes no op`);
+  }
   const why = name === 'wf_person' && PERSON_DECIDE.includes(op) ? null : refusal(name, op, args);
   if (why) return fail(why);
   // A job runs on in its own process and returns at once; `wait: true` runs it in the call.

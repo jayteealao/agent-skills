@@ -15,7 +15,8 @@ import { sdlcHomeDir } from '../lib/home.mjs';
 import { serverAlive } from '../lib/mcp-callers.mjs';
 
 export const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
-const SCRIPT_CALL = /\bnode(?:\.exe)?\s+["']?[^"'\s]*[\\/](?:wf|campaign|orchestrate|optimize|goal|prototype|ideate-sources|design-boards)\.mjs["']?[^|;&>\r\n]*/;
+// The path of the script may be quoted (with spaces) or bare (`/c/x/wf.mjs`, `~/x/wf.mjs`).
+const SCRIPT_CALL = /\bnode(?:\.exe)?\s+(?:"[^"\r\n]*[\\/]|'[^'\r\n]*[\\/]|[^"'\s]*[\\/])(wf|campaign|orchestrate|optimize|goal|prototype|ideate-sources|design-boards)\.mjs["']?([^|;&>\r\n]*)/;
 
 export const shellCallsFile = (env = process.env) => env.SDLC_MCP_SHELL_CALLS || join(sdlcHomeDir(), 'mcp-shell-calls.jsonl');
 
@@ -23,11 +24,21 @@ export const shellCallsFile = (env = process.env) => env.SDLC_MCP_SHELL_CALLS ||
 export async function toolCallOf(command) {
   const m = SCRIPT_CALL.exec(String(command ?? ''));
   if (!m) return null;
-  const { parseCliLine, renderCall } = await import('../lib/ops/render.mjs');
-  // A single-quoted token is one word, as a double-quoted one is.
-  const line = m[0].replace(/'([^']*)'/g, '"$1"').trim();
+  const { parseCliLine, renderCall, words } = await import('../lib/ops/render.mjs');
+  const { registry } = await import('../lib/ops/registry.mjs');
+  // The line as the references write it: the script alone, with no path. A single-quoted token
+  // is one word, as a double-quoted one is.
+  const line = `${m[1]}.mjs ${m[2].replace(/'([^']*)'/g, '"$1"').trim()}`;
   const c = parseCliLine(line);
-  return { op: c?.op ?? null, call: c ? renderCall(c.op, c.fields) : null };
+  if (c) return { op: c.op, call: renderCall(c.op, c.fields) };
+  // The words of an operation (the longest that matches), when its arguments do not parse.
+  const argv = words(m[2].replace(/'([^']*)'/g, '"$1"'));
+  const all = m[1] === 'wf' ? argv : [m[1], ...argv];
+  for (let k = Math.min(all.length, 4); k > 0; k -= 1) {
+    const op = all.slice(0, k).join(' ');
+    if (registry().has(op)) return { op, call: renderCall(op, {}) };
+  }
+  return { op: null, call: null };
 }
 
 export async function run(input, env = process.env) {

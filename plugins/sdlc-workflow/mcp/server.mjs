@@ -76,8 +76,10 @@ export function pageOf(r, call = null) {
   let out;
   for (;; n = Math.floor(n * 0.8)) {
     to = Math.min(body.length, from + n);
+    // Cut at the last line end, unless it is in the first half of the window: a long line
+    // (a string of the JSON on one line) is cut in its middle, so a page is never nearly empty.
     const nl = body.lastIndexOf('\n', to);
-    if (to < body.length && nl > from) to = nl + 1;
+    if (to < body.length && nl > from && nl + 1 - from >= (to - from) / 2) to = nl + 1;
     out = withData(body.slice(from, to), { of: 'characters', count: body.length, from, to }, to, body.length, `characters ${from} to ${to} of ${body.length}`);
     if (JSON.stringify(out).length <= PAGE_LIMIT || n < 1000) break;
   }

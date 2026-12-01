@@ -14,7 +14,7 @@ import { SIBLINGS, allOps, argvOf, callOf, headerBlocks } from '../../lib/ops/fo
 import { fixOf, workerEnv } from '../../lib/ops/invoke.mjs';
 import { coverage, refusal, registry } from '../../lib/ops/registry.mjs';
 import { callOfCommand, fullOp, inlineFields, toolList } from '../../mcp/tools.mjs';
-import { INSTRUCTIONS, PAGE_ARG, PAGE_LIMIT, handle, toolResult } from '../../mcp/server.mjs';
+import { INSTRUCTIONS, PAGE_ARG, PAGE_LIMIT, handle, pageOf, toolResult } from '../../mcp/server.mjs';
 
 // Claude Code cuts the instructions of a server and each description of a tool that loads at the
 // start at 4,096 characters, with no warning: the text past the cut is lost.
@@ -166,6 +166,32 @@ test('a result over the page limit comes in pages: a list by items, a text by li
   assert.ok(JSON.stringify(t).length <= PAGE_LIMIT);
   assert.equal(t.page.of, 'characters');
   assert.ok(t.data.endsWith('\n'), 'a text page ends at a line end');
+});
+
+test('a long line of the JSON text is cut in its middle, so the first page is never nearly empty', () => {
+  const r = { ok: true, data: { brief: 'x'.repeat(44000) } };
+  const first = pageOf(r, { name: 'wf_context', args: { slug: 'demo' } });
+  assert.equal(first.page.of, 'characters');
+  assert.ok(first.page.to > PAGE_LIMIT / 2, `the first page ends at ${first.page.to}`);
+  assert.ok(JSON.stringify(first).length <= PAGE_LIMIT);
+  const second = pageOf(r, { name: 'wf_context', args: { slug: 'demo', [PAGE_ARG]: first.page.to } });
+  assert.equal(second.page.from, first.page.to);
+  assert.ok(second.page.to > second.page.from + PAGE_LIMIT / 2);
+});
+
+test('the shell note names the exact call of a wf line with a bare path and a multi-word op', async () => {
+  const { toolCallOf } = await import('../../hooks/shell-wf-note.mjs');
+  const link = await toolCallOf('node /c/x/wf.mjs design component link . order-row --code src/Row.tsx --name Row');
+  assert.equal(link.op, 'design component link');
+  assert.match(link.call, /^wf_run \{ "op": "design component link", .*"code": "src\/Row\.tsx"/);
+  const list = await toolCallOf('node ~/.claude/plugins/x/wf.mjs decide list . demo');
+  assert.equal(list.call, 'wf_read { "slug": "demo", "items": [{ "op": "decide list" }] }');
+  assert.equal((await toolCallOf('node "C:/a b/wf.mjs" step done . demo api 3 --sha HEAD')).op, 'step done');
+  assert.equal((await toolCallOf("node '/a b/campaign.mjs' status . x && echo hi")).op, 'campaign status');
+  // The words of the op still name it when its arguments do not parse.
+  assert.equal((await toolCallOf('node /x/wf.mjs decide list')).op, 'decide list');
+  assert.equal((await toolCallOf('node /x/wf.mjs frob')).call, null);
+  assert.equal(await toolCallOf('echo wf.mjs'), null);
 });
 
 test('the hook refuses wf_person for a sub-agent, and lets the session call it', () => {

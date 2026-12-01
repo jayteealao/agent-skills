@@ -186,6 +186,7 @@ close-reason: verdict-recorded
 closed-at: "<ISO 8601>"
 branch: <current-branch>
 base-branch: <current-branch>
+base-sha: <HEAD now (git rev-parse HEAD): a review diffs from it, since base-branch is the branch itself>
 recommended-routes:
   - {invocation: "<the ## Routing route for this verdict, with its from <slug> form>", reason: "<one phrase>", default: true}
   - {invocation: "<another viable route>", reason: "<one phrase>"}

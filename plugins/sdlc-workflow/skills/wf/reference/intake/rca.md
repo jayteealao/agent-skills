@@ -54,7 +54,7 @@ You are a **diagnostician**, not a fixer.
    - Otherwise → **new RCA**. This is an ordinary `<wf-dir>/` directory; there is no synthetic `__rca__` slug. The renderer discovers it via the standard workflow walk and projects `01-rca.md` through the `01-rca` → rca route.
    - **Inbound provenance:** apply `_intake-provenance.md` on an explicit `from <source-slug>` token. A `discover` verdict routed here carries ranked counter-hypotheses that are literally candidate root causes; seed Step 2's sub-agent prompts with them and record `origin-discover` on the index.
 2. **New slug:** name it per "New slug" of [_intake-context.md](_intake-context.md), with the form `rca-<short-symptom>`.
-3. **Branch posture (do not switch branches):** investigation is read-only; create no branch and switch no branch. Record the current branch in the index as `branch` and `base-branch` so the eventual fix workflow knows where the diagnosis was performed.
+3. **Branch posture (do not switch branches):** investigation is read-only; create no branch and switch no branch. Record the current branch in the index as `branch` and `base-branch` so the eventual fix workflow knows where the diagnosis was performed, and HEAD (`git rev-parse HEAD`) as `base-sha`: base-branch is the branch itself, so a review diffs from base-sha.
 4. **Read project context (lightweight):** `README.md` (top 100 lines) for project shape; `AGENTS.md` if present for conventions; the workflow folder names under `.ai/workflows/` to spot related active workflows the symptom might be tied to.
 
 # Step 1 — Symptom intake
@@ -130,6 +130,7 @@ Write the draft of `00-index.md` from [_light-index.md](_light-index.md), the `r
 ```yaml
 branch: <current-branch-recorded-at-step-0>
 base-branch: <current-branch-recorded-at-step-0>
+base-sha: <HEAD recorded at step 0 (git rev-parse HEAD)>
 recommended-routes:
   - {invocation: "<route>", reason: "<one phrase>", default: true}
   - {invocation: "<route>", reason: "<one phrase>"}

@@ -124,7 +124,7 @@ Write the full `type: index`, the same index as a standard feature workflow.
 
 1. Run `wf_query { "op": "stamp", "slug": "<slug>", "type": "index" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" stamp index --slug <slug>`). It prints every field that the schema requires.
 2. Write the output to the draft `<wf-dir>/.draft/00-index.md`. Remove the `# one of:` comments.
-3. Fill `title`, `branch` (the current branch name) and `base-branch`. Then set or add these adoption values:
+3. Fill `title`, `branch` (the current branch name) and `base-branch`. When `base-branch` is the current branch too, add `base-sha`: the fork point of the adopted work (`git merge-base HEAD <trunk>`), or HEAD when the work is not committed yet; a review diffs from it. Then set or add these adoption values:
 
 ```yaml
 provenance: adopted

@@ -1,6 +1,6 @@
 // What the eval of the wf tools found: several steps go in one call, help names the tool call and
 // the fields of an operation, and a job of no workflow is waited for by its id.
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -66,6 +66,26 @@ test('code mode: the code may declare a name of the sandbox (open, process, modu
     assert.equal(r.ok, true, JSON.stringify(r.error));
     assert.deepEqual(r.data, ['object', 3]);
   } finally { p.done(); }
+});
+
+test('with an op, code is the field of the op (design component link --code), not code mode', async () => {
+  const p = project({ findings: false, suite: false });
+  const saved = process.env.SDLC_HOME;
+  process.env.SDLC_HOME = join(p.root, '..', 'home');
+  try {
+    mkdirSync(join(p.root, 'src'), { recursive: true });
+    writeFileSync(join(p.root, 'src', 'Row.tsx'), 'export function Row() { return null; }\n');
+    for (const args of [{ op: 'design init' }, { op: 'design component add', key: 'row' }]) {
+      const r = await callTool('wf_run', args, { root: p.root });
+      assert.equal(r.ok, true, JSON.stringify(r.error));
+    }
+    const link = await callTool('wf_run', { op: 'design component link', key: 'row', code: 'src/Row.tsx', name: 'Row' }, { root: p.root });
+    assert.equal(link.ok, true, JSON.stringify(link.error));
+    assert.match(link.data, /Row in src\/Row\.tsx/);
+  } finally {
+    if (saved === undefined) delete process.env.SDLC_HOME; else process.env.SDLC_HOME = saved;
+    p.done();
+  }
 });
 
 test('describe of one command is its help, with the calls', async () => {
