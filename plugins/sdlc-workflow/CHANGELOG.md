@@ -5,6 +5,11 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.52] - 2026-12-02
+
+- fix(sdlc-workflow): design comments with no slug, typed answers as proof, and a file of the person's entries
+- feat(sdlc-workflow): a driven run checks each slice against its plan while it runs
+
 ## [10.0.0-next.51] - 2026-12-02
 
 - fix(sdlc-workflow): briefs come whole with what binds first, and the tools take the names agents use
