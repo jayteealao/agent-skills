@@ -106,7 +106,8 @@ function readItem(item) {
 
 // wf_person records an entry of the person that the answer log cannot prove (an answer typed in
 // the chat, a steer, an approval), and ends or replaces one: decide add and decide end, by the person.
-const PERSON_DECIDE = ['decide add', 'decide end'];
+// decide import moves the old answer logs of the person into the store: the person's too.
+export const PERSON_DECIDE = ['decide add', 'decide end', 'decide import'];
 const opsOf = (tool) => opsOfTool(tool).concat(tool === 'wf_person' ? PERSON_DECIDE : [], tool === 'wf_job' ? ['status', 'logs', 'stop', 'list'] : []);
 
 /**

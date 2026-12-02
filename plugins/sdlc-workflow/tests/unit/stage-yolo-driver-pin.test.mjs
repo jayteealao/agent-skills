@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { stageYoloDriver, REPIN_KEY } from '../../scripts/stage-yolo-driver.mjs';
 import { addDecision } from '../../lib/decisions.mjs';
 import { readDoc } from '../../lib/records.mjs';
-import { actAsPerson } from '../helpers/person.mjs';
+import { actAsPerson, withoutProof } from '../helpers/person.mjs';
 
 // --repin is a choice of the person: the test process carries the host proof.
 actAsPerson();
@@ -99,22 +99,25 @@ test('a workflow that is not a packet stages the installed version and records n
   } finally { t.done(); }
 });
 
-test('--repin moves a packet to the installed version only after a steer of the person', () => {
+test('--repin moves a packet to the installed version only after a steer of the person, once a steer', () => {
   const t = setup();
   try {
     t.stage(t.v1);
     assert.throws(() => t.stage(t.v2, { repin: true }), /plugin-version steer/);
-    const prior = process.env.WF_ACTOR;
-    process.env.WF_ACTOR = 'implement:s1';
-    try {
-      assert.throws(() => t.stage(t.v2, { repin: true }), /agent of a run/);
-    } finally {
-      if (prior === undefined) delete process.env.WF_ACTOR; else process.env.WF_ACTOR = prior;
+    addDecision(t.dir, { kind: 'steer', by: 'stage', key: REPIN_KEY, question: 'Move it?', answer: 'yes' });
+    assert.throws(() => t.stage(t.v2, { repin: true }), /plugin-version steer/, 'a steer of a stage is not the person');
+    const { entry } = addDecision(t.dir, { kind: 'steer', by: 'person', key: REPIN_KEY, question: 'Move this packet to the installed plugin version?', answer: 'yes, move it now' });
+    // The main session of an agent host, with no wf_person token: the steer of the person is the proof.
+    const prior = process.env.CLAUDECODE;
+    process.env.CLAUDECODE = '1';
+    let moved;
+    try { moved = withoutProof(() => t.stage(t.v2, { repin: true })); } finally {
+      if (prior === undefined) delete process.env.CLAUDECODE; else process.env.CLAUDECODE = prior;
     }
-    addDecision(t.dir, { kind: 'steer', by: 'person', key: REPIN_KEY, question: 'Move this packet to the installed plugin version?', answer: 'yes, move it now' });
-    const moved = t.stage(t.v2, { repin: true });
     assert.equal(moved.version, V2);
-    assert.deepEqual(moved.pin.repinned, { from: V1, to: V2 });
+    assert.deepEqual(moved.pin.repinned, { from: V1, to: V2, by: entry.id });
+    assert.equal(readDoc(t.dir, '00-index.md').frontmatter['repinned-by'], entry.id);
+    assert.throws(() => t.stage(t.v2, { repin: true }), /already moved the packet once/, 'one steer moves the packet once');
     assert.equal(moved.pin.newer, undefined);
     assert.match(stagedDriver(moved), /driver 99\.0\.0-fake\.2/);
     assert.equal(readDoc(t.dir, '00-index.md').frontmatter['plugin-version'], V2);

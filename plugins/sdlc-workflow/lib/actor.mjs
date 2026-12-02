@@ -46,17 +46,17 @@ function personInFile(path, cwd) {
 }
 
 // The operations of the person, by their words (the script of a sibling first), and what each does.
-const PERSON_OPS = [
-  ['rule add', 'change a rule of the project'], ['rule adopt', 'change a rule of the project'], ['rule end', 'change a rule of the project'],
+export const PERSON_OPS = [
+  ['rule add', 'add a rule of the project'], ['rule adopt', 'add a rule of the project'], ['rule end', 'end a rule of the project'],
   ['carried place', 'place a carried red'], ['carried drop', 'drop a carried red'],
   ['report decide', 'decide what to build'],
   ['standing set', 'set a standing answer'], ['standing clear', 'clear a standing answer'], ['standing decline', 'decline a standing answer'],
   ['consent grant', 'grant consent'], ['consent revoke', 'revoke consent'],
   ['design approve', 'record an approval'], ['design waive', 'waive a design check'],
   ['decide import', 'import the old answer logs'],
-  ['campaign skip', 'skip a packet'], ['campaign unskip', 'skip a packet'], ['campaign ahead', 'skip a packet'], ['campaign digest', 'record an approval'], ['campaign reshape', 'change the shape of a list'], ['campaign confirm', 'confirm a proposed packet'], ['campaign move', 'change the order of a list'],
+  ['campaign skip', 'skip a packet'], ['campaign unskip', 'skip a packet'], ['campaign ahead', 'let a packet run ahead'], ['campaign digest', 'record an approval'], ['campaign reshape', 'change the shape of a list'], ['campaign confirm', 'confirm a proposed packet'], ['campaign move', 'change the order of a list'],
   ['orchestrate contract approve', 'record an approval'], ['orchestrate contract design', 'record an approval'],
-  ['orchestrate change approve', 'record an approval'], ['orchestrate change accept', 'record an approval'], ['orchestrate change refuse', 'record an approval'],
+  ['orchestrate change approve', 'record an approval'], ['orchestrate change refuse', 'record an approval'],
   ['orchestrate answer', 'record an entry by the person'], ['orchestrate agents', 'record an entry by the person'],
   ['orchestrate limit', 'raise a limit of the run'], ['orchestrate live', 'let the run work on a live checkout'], ['orchestrate waive', 'waive a guard of an effect'],
   ['prototype exit', 'end a prototype'],

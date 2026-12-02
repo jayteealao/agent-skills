@@ -6,11 +6,11 @@
  * The lead agent owns the loop of a run (skills/wf/reference/orchestrate.md). This script holds
  * the state of the run and refuses each change that breaks a rule:
  *
- *   contract put <root> <slug> <file>              write the draft contract from a JSON file
+ *   contract put <root> <slug> <file>              write the draft contract from a JSON file (format: reference/orchestrate/_contract.md; each error is named at once)
  *   contract get <root> <slug>                     the contract
  *   contract design <root> <slug> <id> --checklist <file> --words <w>   the approved design of a design outcome
  *   contract approve <root> <slug> --words <w> [--one-unit yes|no --reason r] [--path full|light]
- *   change propose <root> <slug> <file> --why <w>  propose changes of the approved contract
+ *   change propose <root> <slug> <file> --why <w>  propose changes of the approved contract (the changes file: reference/orchestrate/_changes.md)
  *   change approve|refuse <root> <slug> --words <w>
  *   path <root> <slug> up --reason <r>             move a light-path contract to the full path
  *   hold <root> <slug> <id> --question <q> [--evidence e]
@@ -19,8 +19,8 @@
  *   limit <root> <slug> <target> --words <w> [--units n] [--reviews n] [--budget name=n]   the person raises a limit
  *   live <root> <slug> --checkout <path> --words <w>   the builders work in another checkout: the root runs the live product
  *   waive <root> <slug> --effect <e> --words <w>   the person allows a run without the guard of one effect
- *   milestones <root> <slug> <file>                write the milestones from a JSON file
- *   unit <root> <slug> <file> [--dispatch --agent <id> --host h] [--dry-run] [--reason r] [--session-link l]   add one unit and write its task
+ *   milestones <root> <slug> <file>                write the milestones from a JSON file: { milestones: [{ key (lower-case, digits, -), title, outcomes, units }] }; each open outcome that is not standing is in one
+ *   unit <root> <slug> <file> [--dispatch --agent <id> --host h] [--dry-run] [--reason r] [--session-link l]   add one unit and write its task (shape and rules: reference/orchestrate.md, Dispatch: a role of the roles, serves or harness for a builder, resources of the listed forms, findings for a fix of a review, --reason for a later milestone)
  *   unit amend <root> <slug> <n> --files <paths> --reason <r>   widen the files of a unit
  *   unit drop <root> <slug> <n> --reason <r>       remove a unit that never started
  *   dispatch <root> <slug> <n> --agent <id> [--task <file>] [--effort e] [--continue <n>] [--in-place]

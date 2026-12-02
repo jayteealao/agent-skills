@@ -19,6 +19,8 @@
  *   open    <root> <source> <packet-key>             write the workflow folder of a build packet (section 5)
  *   split   <root> <source> <packet-key> --slices a,b --into <key> [--title t] [--reason r]
  *                                                   move slices that have not started to a new packet right after it
+ *                                                   (the packet is open and its run has ended; --into is lower-case
+ *                                                   with hyphens; no slice that stays depends on one that moves)
  *   land    <root> <source> [<packet-key>] [--trunk t]  put the walk's checkout on the list branch packets/<source>
  *                                                   (stacked PRs: on the layer of the packet, a gh-stack branch)
  *   start   <root> <source> <packet-key> [--trunk t] set base-branch of the packet; a migrated packet commits, rebases and merges first

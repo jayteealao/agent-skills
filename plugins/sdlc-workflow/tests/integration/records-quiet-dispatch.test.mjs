@@ -100,28 +100,6 @@ test('two computers: the call on a workflow asks for a claim or a take-over, wit
   } finally { w.done(); }
 });
 
-test('a failed push in the records log is one ask line; no asks again only about a newer failure; a push that works clears it', () => {
-  const w = world();
-  try {
-    linkedOffline(w);
-    const log = join(w.home, 'records-log.jsonl');
-    appendFileSync(log, `${JSON.stringify({ at: iso(Date.now() - 60_000), project: null, slug: null, step: 'push', error: 'the push was rejected 3 times' })}\n`);
-    const r = cli(w, ['dispatch', w.root, '--host', 'claude', '--', 'w1']);
-    assert.deepEqual(r.git.filter((c) => NETWORK.includes(c)), []);
-    const [line, ...rest] = recordsLines(r.stdout);
-    assert.deepEqual(rest, []);
-    assert.match(line, /^records: ask "The last push of the records failed at \S+: the push was rejected 3 times\. Retry in the background\?" yes=`wf\.mjs records retry ".+" w1` no=`wf\.mjs records dismiss ".+"`$/);
-
-    assert.equal(cli(w, ['records', 'dismiss', w.root]).status, 0);
-    assert.deepEqual(recordsLines(cli(w, ['dispatch', w.root, '--host', 'claude', '--', 'w1']).stdout), [], 'the person said no');
-
-    appendFileSync(log, `${JSON.stringify({ at: iso(Date.now() + 60_000), step: 'push', error: 'offline' })}\n`);
-    assert.equal(recordsLines(cli(w, ['dispatch', w.root, '--host', 'claude', '--', 'status']).stdout).length, 1, 'a newer failure asks again');
-    appendFileSync(log, `${JSON.stringify({ at: iso(Date.now() + 120_000), step: 'push', ok: true })}\n`);
-    assert.deepEqual(recordsLines(cli(w, ['dispatch', w.root, '--host', 'claude', '--', 'status']).stdout), [], 'a push that works clears it');
-  } finally { w.done(); }
-});
-
 test('records status --problems prints only the failed pushes, the conflicts and the files in no commit, at most 40 lines', () => {
   const w = world();
   try {

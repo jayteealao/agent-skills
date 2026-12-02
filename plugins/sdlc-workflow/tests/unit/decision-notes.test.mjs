@@ -47,6 +47,8 @@ test('a build stage cannot write a steer; the refusal names the note and the set
 test('a note needs its slice, only that slice reads it, and an end takes it out', () => {
   const f = fixture();
   try {
+    // A workflow with slices: a note names its slice (before the slices, it may be for all of it).
+    writeFileSync(path.join(f.dir, '03-slice.md'), ['---', 'type: slice', 'slices:', '  - slug: api', '    status: defined', '  - slug: web', '    status: defined', '---', ''].join('\n'));
     assert.throws(() => addDecision(f.dir, { kind: 'note', answer: 'x', stage: 'implement' }), /a note needs the slice/);
     const n = addDecision(f.dir, { kind: 'note', answer: 'the route test is red until web lands', stage: 'implement', scope: { slice: 'web' } });
     assert.equal(n.entry.by, 'stage');

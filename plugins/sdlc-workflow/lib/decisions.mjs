@@ -181,6 +181,22 @@ export const STANDING_BY = ['standing rule', 'standing default'];
 
 export const settledByStanding = (by) => byStanding(by) || STANDING_BY.includes(by);
 
+/** A note for the whole workflow: written before it had slices, for one slice or file of none. */
+export const wideNote = (e) => e?.kind === 'note' && !cleanScope(e.scope).slice && !cleanScope(e.scope).files;
+
+/**
+ * True when the workflow has slices: its 03-slice record names at least one. A note of a workflow
+ * with no slices yet may be for the whole workflow.
+ */
+export function hasSlices(slugDir) {
+  const file = join(slugDir, '03-slice.md');
+  if (!existsSync(file)) return false;
+  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(file, 'utf8'));
+  let fm = null;
+  try { fm = m ? parse(m[1]) : null; } catch { return true; }
+  return Array.isArray(fm?.slices) ? fm.slices.length > 0 : true;
+}
+
 /**
  * The live entries in a scope, in the order of writing. `by: 'standing'` takes the cases that a
  * standing answer settled. A `settled` entry is given only when `kind` asks for it: it is a record
@@ -194,7 +210,7 @@ export function liveDecisions(list, query = {}, { by = null, kind = null } = {})
   return list.filter((e) => isLive(e) && inScope(e, query)
     && (e.kind !== 'settled' || Boolean(kinds?.includes('settled')))
     && (e.kind !== 'note' || !cleanScope(e.scope).slice || !q.slice || cleanScope(e.scope).slice === q.slice)
-    && (e.kind !== 'note' || Boolean(q.slice) || Boolean(q.files) || Boolean(kinds?.includes('note')))
+    && (e.kind !== 'note' || Boolean(q.slice) || Boolean(q.files) || Boolean(kinds?.includes('note')) || wideNote(e))
     && (!by || (by === 'standing' ? settledByStanding(e.by) : e.by === by)) && (!kinds || kinds.includes(e.kind)));
 }
 
@@ -256,7 +272,7 @@ export function dropAnswered(list, questions, query = {}) {
  * `input.source` names where. An agent of a run may carry such a copy (a packet takes the
  * decisions of its brainstorm); it still never writes a new entry in the name of the person.
  */
-export function appendEntry(list, input, { now = nowIso(), copied = false, root = null, env = process.env } = {}) {
+export function appendEntry(list, input, { now = nowIso(), copied = false, root = null, env = process.env, sliced = true } = {}) {
   const kind = input.kind ?? 'answer';
   // With no --by, the entry is the entry of a stage: `by: person` is always said, and proven.
   const by = input.by ?? 'stage';
@@ -277,8 +293,11 @@ export function appendEntry(list, input, { now = nowIso(), copied = false, root 
   if (kind === 'steer' && STAGE_WRITERS.includes(input.stage)) {
     throw refuse(`the ${input.stage} stage does not write a steer: a steer is a standing rule of the person`, agentFix('For a hand-off to another slice, run the command again with --kind note --slice <the slice it is for>. For a choice that you settled, use --kind settled --class implementation-detail --slice <your slice>. To record the words of the person, give --by person and leave --stage out.'));
   }
-  if (kind === 'note' && !cleanScope(input.scope).slice && !cleanScope(input.scope).files) {
-    throw refuse('a note needs the slice that it is for', agentFix('Run the command again with --slice <the slice that must read the note>, or with --files <paths> for a note about some files.'));
+  // A note is for one slice or some files. Before the workflow has slices, a note with neither is
+  // for the whole workflow: the slice stage reads it and narrows it onto the slices it makes, and
+  // until then it reaches every brief.
+  if (kind === 'note' && sliced && !cleanScope(input.scope).slice && !cleanScope(input.scope).files) {
+    throw refuse('a note needs the slice that it is for', agentFix('Run the command again with --slice <the slice that must read the note>, or with --files <paths> for a note about some files. (Only a workflow with no slices yet takes a note with neither.)'));
   }
   if (input.class != null && !CLASSES.includes(input.class)) throw refuse(`class must be one of ${CLASSES.join(', ')}`, agentFix('Run the command again with a --class that the error lists.'));
   if (kind === 'settled' && !input.class) throw refuse('a settled entry needs --class', agentFix(`Run the command again with --class, one of ${CLASSES.join(', ')}.`));
@@ -344,7 +363,7 @@ export function addDecision(slugDir, input, { now = nowIso(), root = null, env =
       if (proven) importLegacyLocked(slugDir, { now });
     }
     const list = readDecisions(slugDir);
-    const r = appendEntry(list, input, { now, root: root ?? projectRootOf(slugDir), env });
+    const r = appendEntry(list, input, { now, root: root ?? projectRootOf(slugDir), env, sliced: hasSlices(slugDir) });
     writeDecisions(slugDir, list);
     return r;
   });

@@ -81,6 +81,7 @@
  *             Example: wf.mjs records rewrite list
  *   msg      <post|list|read> <root> <slug> [<id>] [--kind k --text t] [--to <project>] [--unread]
  *             messages between machines and projects: one file each in the workflow's inbox/.
+ *             --kind is handoff, review-request, question-for-project or note.
  *             --to reads a project that is not linked here from the records repo, and a post
  *             to it pushes only the message file
  *             Example: wf.mjs msg post . demo --kind note --text "the API is ready"
@@ -357,7 +358,9 @@
  *             rung-5 placement of issue place, or a decision of the person, adds one; the same
  *             placement a second time changes nothing. --ac is one criterion a line; --ac-file is a
  *             JSON list of criteria (a wf tool call gives ac as a list). --before
- *             names slices that now wait for it, and none of them may have started
+ *             names slices that now wait for it, and none of them may have started. <slice> is
+ *             lower-case words joined by -, and the roster stays within the slice and step
+ *             limits of the project
  *             Example: wf.mjs slice add . demo cache-key --scope "the cache key includes the user" --ac "Given logout When login Then no stale page" --after auth --placement 05i-issue-t12.md
  *   slice    carry <root> <slug> <slice> --issue <id> --text t
  *                (--placement <05i-issue-k.md> | --by person --decision <id>) [--json]
@@ -393,7 +396,8 @@
  *             does what its docs do not say, a feature it lacks, a doc that the code contradicts,
  *             a step that cost time for no gain. Triaged when it is filed: its area (the op or
  *             stage it names), its severity, and the earlier report it repeats. Kept on this
- *             computer in <sdlc home>/reports/; the person decides in the Reports app
+ *             computer in <sdlc home>/reports/; the person decides in the Reports app. --title
+ *             is at least 8 characters
  *             Example: wf.mjs report add . demo --kind bug --title "campaign split refuses after a stop" --body "..."
  *   report   list [--state new|build|later|reject|built|all] [--json]
  *             the groups of reports, the highest priority first (new ones when no --state)
@@ -415,7 +419,18 @@
  *   decide   add <root> <slug> --file <answers.json> [--by b] [--stage s] [--full] [--json]
  *             record a decision; a live entry with the same key and scope is superseded, and
  *             each record that names it gets superseded-decisions.<old id>: <new id>. A file
- *             prints the ids it added, superseded and settled (--full: each entry)
+ *             prints the ids it added, superseded and settled (--full: each entry).
+ *             --kind: answer (default), steer, approval, try-out, delegate, note, settled.
+ *             --by: person, policy, delegate, stage (or standing:<id>). --class:
+ *             implementation-detail or intent-bearing. answer, approval, try-out and delegate
+ *             need --key; settled needs --class. A build stage (plan, implement, verify, review)
+ *             writes no steer: a hand-off is a note, its own choice a settled entry. A note
+ *             names --slice (an open slice: not complete or dropped) or --files; before the
+ *             workflow has slices it may name neither, and is then for the whole workflow until
+ *             the slice stage narrows it. --file is a non-empty JSON list of entries, or
+ *             { answers } / { decisions }, each with the fields of the flags (key, question,
+ *             answer, kind, by, class, stage, slice, files); --by is the default of the entries with no
+ *             by, but never person: each entry by the person names by: person itself
  *             Example: wf.mjs decide add . demo --file .ai/workflows/demo/.draft/answers.json
  *   decide   list <root> <slug> [--packet p] [--slice s] [--files f,g] [--by b] [--kind k[,k2]] [--rules] [--since D-012] [--limit n] [--all] [--full] [--json]
  *             the live entries in a scope (--all: every entry, the history too; --by standing: the
@@ -515,8 +530,9 @@
  *   talk     post <root> <slug> --as a --to x[,y] --text t [--kind info|request|handover|done]
  *                [--refs a,b] [--wants-reply --fallback f] [--key k] [--issue] [--json]
  *             post a message to the agents of the run. --as is your name: <stage>:<slice>,
- *             driver or session. --to is a slice, <stage>:<slice>, driver, session or all; a
- *             slice that has not started reads it when it starts. --wants-reply needs
+ *             driver or session. --to is a slice, <stage>:<slice>, driver, session or all, never
+ *             person and never a slice that is complete or dropped; a slice that has not
+ *             started reads it when it starts. --wants-reply needs
  *             --fallback, what you do when no reply comes. A message informs or requests; it
  *             never binds, and a decision of the person is never asked here. --issue: an issue
  *             outside your own acceptance criteria, for the placer of the run (--to defaults to
@@ -584,6 +600,9 @@
  *   step     start <root> <slug> <slice> <n> [--title t]
  *             Example: wf.mjs step start . demo api 3 --title "add the route"
  *   step     done <root> <slug> <slice> <n> (--sha s|HEAD | --no-change) [--no-start]
+ *             end step n: it needs its start (step start; --no-start when the step was done
+ *             before its start was recorded), and --sha a commit made since that start, or
+ *             --no-change when the step changed no file
  *             Example: wf.mjs step done . demo api 3 --sha HEAD
  *   step     check <root> <slug> <slice> [--name n (--run "<command>" | --job <id> |
  *                --result not-met|not-run [--sha s|HEAD] | --env-fault "<reason>") [--optional]
@@ -684,7 +703,10 @@
  *   findings add <root> <slug> <found.json> [--source review|audit|pr-bot] [--slice x]
  *                [--dimensions a,b] [--files a,b] [--run id] [--json]
  *             merge the findings of one run into findings.yaml by the merge law; --files (or
- *             affectedFiles of found.json) is the scope: a finding in another file is dropped
+ *             affectedFiles of found.json) is the scope: a finding in another file is dropped.
+ *             found.json is a list, or { findings, affectedFiles }; each finding has severity
+ *             (BLOCKER|HIGH|MED|LOW|NIT, in capitals), dimension (never empty), issue, and file
+ *             and line when it has a place
  *             Example: wf.mjs findings add . demo .ai/workflows/demo/.draft/found.json --source review --slice api
  *   findings list <root> <slug> [--source s] [--slice x] [--open] [--full] [--json]
  *             the entries of the ledger (--open: open, deferred and could-not-fix only), one
@@ -726,7 +748,11 @@
  *             Paths: field=v, a.b=v, list[<slug>].field=v, list[0].field=v, list+=v, list-=v.
  *             A value outside the enum of the schema is refused with the allowed values. A roster
  *             status moves defined → in-progress → complete, or to dropped; --reopen moves a
- *             complete slice back to in-progress, with its reason.
+ *             complete slice back to in-progress, with its reason. The roster keeps the slice
+ *             limits of the project unless limit-override names an answer of the person. On
+ *             06-verify, result=pass is refused while metric-acceptance-met is under its total,
+ *             a metric is met only on a mock rung, or the interactive check is deferred. The
+ *             cleared-by of a runtime-evidence deferral is probe:<what ran> or a live D-n.
  *             A <name> of get, draft, edit and set is the record name with or without .md
  *             and its number, index, or a stage name (implement-api, 05-implement, review);
  *             a name that fits several records lists them, and exit 1
@@ -865,6 +891,7 @@ import { orderReport, orderText, pairOf, samePlace, sliceFiles } from '../lib/sl
 import { addDecision, answeredBy, applyTidy, decisionBrief, decisionLine, decisionShort, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
 import { rosterOf } from '../lib/roster-edit.mjs';
 import { OLD_LIST, runOf, addCarried, carriedInto, carriedLine, carryTarget, checkCarry, dropCarried, knownNames, parseCarriedList, planImport, readCarried, readUnplaced, writeUnplaced } from '../lib/carried-reds.mjs';
+import { SCOPE_RECORDS, bindingScope } from '../lib/scope-hint.mjs';
 import { auditOf, auditRules, auditText, existsIn } from '../lib/rules-audit.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
 import { addRule, adoptRule, endRule, readRules, ruleCandidates, ruleCheckLine, ruleLine } from '../lib/project-rules.mjs';
@@ -1353,6 +1380,7 @@ export function runDecide(pos, opt) {
         const list = Array.isArray(doc) ? doc : doc.answers ?? doc.decisions ?? [];
         if (!list.length) throw redo(`decide add: ${opt.file} holds no answers`, 'Write the answers into the file as a JSON array, or give one answer with --answer, then run decide add again.');
         // --by is the default of the entries with no by, but never the person: each entry by the person says so.
+        if (opt.by === 'person') process.stderr.write('wf.mjs: --by person is not a default of a file: each entry by the person names by: person itself; the entries with no by are by stage\n');
         const defaults = { by: opt.by && opt.by !== 'person' ? opt.by : null, stage: opt.stage ?? null, kind: opt.kind ?? null, cls: opt.class ?? null };
         // Each entry is proven on its own, and the call writes all of them or none.
         checkDecideAll(dir, list, defaults, { root: resolve(root) });
@@ -1379,6 +1407,11 @@ export function runDecide(pos, opt) {
     }
     case 'list': {
       const all = decisionsOf(dir, { all: Boolean(opt.all) });
+      // The questions held for the person are in the index until they are answered: say so, on
+      // stderr, so a search of the list for a held key does not read as "never asked".
+      const heldNow = heldQuestions(dir);
+      if (heldNow.length) process.stderr.write(`wf.mjs: ${heldNow.length} question(s) held for the person, not in this list until answered: ${heldNow.map((q) => q.key).join(', ')} (decide answered --key <key>; decide wait --key <key>)
+`);
       let rows = opt.all ? all : liveDecisions(all, scopeOf(opt), { by: opt.by, kind: opt.kind });
       // --rules: the standing rules of the project come first, so one command gives an agent
       // every rule that binds it.
@@ -1457,7 +1490,10 @@ export function runDecide(pos, opt) {
     case 'answered': {
       if (!opt.key) throw usage('decide answered: --key is required');
       const hit = answeredBy(decisionsOf(dir), opt.key, scopeOf(opt));
-      out(opt.json ? { answered: Boolean(hit), entry: hit } : hit ? decisionLine(hit) : `not answered: ${opt.key}`);
+      // A key that waits for the person says so: a held question is in the index, not in the store.
+      const held = hit ? null : heldQuestions(dir).find((q) => q.key === opt.key) ?? null;
+      const wait = held ? `held for the person, not answered yet: ${held.question ?? held.text ?? opt.key}. Wait for the answer with decide wait --key ${opt.key}; do not ask it again.` : null;
+      out(opt.json ? { answered: Boolean(hit), entry: hit, ...(held ? { held: true, question: held.question ?? held.text ?? null } : {}) } : hit ? decisionLine(hit) : held ? `${opt.key}: ${wait}` : `not answered: ${opt.key}`);
       return hit ? 0 : 1;
     }
     case 'hold': {
@@ -2085,6 +2121,13 @@ function runRecord(pos, opt) {
         return keys ? pick(d.doc.frontmatter ?? {}, keys) : d.doc;
       };
       const many = rest.length > 1;
+      // A read of the intake or the shape names what binds the work beyond it (later steers, the
+      // steers of the brainstorm aimed at the packet, held questions): on stderr, so the record
+      // stays as it is for record put, and a tool result carries it as a warning.
+      if (found.some((d) => SCOPE_RECORDS.test(d.n)) && opt.field === undefined && !keys) {
+        const s = bindingScope(dir, { root: word(root) });
+        if (s) process.stderr.write(`${s.text}\n`);
+      }
       // A whole record over 20 KB comes back as its outline in JSON too, with the read of each part.
       const whole = (d) => !opt.outline && opt.section === undefined && opt.field === undefined && !keys;
       const jsonPart = (d) => (whole(d) && !opt.full && Buffer.byteLength(docText(d.doc), 'utf8') > BIG_RECORD

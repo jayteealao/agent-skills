@@ -57,7 +57,6 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { personOnly } from '../lib/actor.mjs';
 import { answeredBy, decisionsOf } from '../lib/decisions.mjs';
 import { sdlcHomeDir } from '../lib/home.mjs';
 import { INDEX_NAME, readDoc, setFields } from '../lib/records.mjs';
@@ -166,12 +165,18 @@ function packetPin(projectRoot, slug, { currentRoot, currentVersion, repin, stor
   const out = {};
   let version = ix['plugin-version'] ?? null;
   if (repin) {
-    personOnly('move a packet to another plugin version');
+    // The proof is the steer: only the person records an entry by the person (wf_person, or an
+    // answer picked in the question tool, which the answer log witnesses). Each steer moves the
+    // packet once, so an old steer does not move it again at a later version.
     const steer = answeredBy(decisionsOf(dir), REPIN_KEY);
     if (!steer || steer.kind !== 'steer' || steer.by !== 'person') {
-      throw refuse(`stage-yolo-driver: --repin needs the words of the person as a ${REPIN_KEY} steer of ${slug}`, agentFix(`Record what the person said as a steer with the key ${REPIN_KEY} (decide add, kind steer), then run the staging again with --repin.`));
+      throw refuse(`stage-yolo-driver: --repin needs the words of the person as a ${REPIN_KEY} steer of ${slug}`, agentFix(`Record what the person said as a steer with the key ${REPIN_KEY}, by the person (an answer picked in the question tool: wf_decide decide add with by person; else wf_person decide add), then run the staging again with --repin.`));
     }
-    if (version !== currentVersion) out.repinned = { from: version, to: currentVersion };
+    if (steer.id && ix['repinned-by'] === steer.id) {
+      throw refuse(`stage-yolo-driver: the ${REPIN_KEY} steer ${steer.id} of ${slug} already moved the packet once`, agentFix(`Ask the person again; record their new words as a ${REPIN_KEY} steer, then run the staging again with --repin.`));
+    }
+    if (version !== currentVersion) out.repinned = { from: version, to: currentVersion, by: steer.id ?? null };
+    if (steer.id) setFields(dir, INDEX_NAME, { 'repinned-by': steer.id });
     version = null;
   }
   const record = (v) => setFields(dir, INDEX_NAME, { 'plugin-version': v });

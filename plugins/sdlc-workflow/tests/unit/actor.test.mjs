@@ -97,7 +97,7 @@ test('the hook refuses the commands of the person for a call of a sub-agent only
   const wf = 'node "/p/scripts/wf.mjs"';
   assert.equal(personOnlyCommand(`${wf} decide add /r demo --kind answer --by person --key k --answer x`), 'record an entry by the person');
   assert.equal(personOnlyCommand(`${wf} decide add /r demo --kind steer --answer x`), 'write a steer or an approval');
-  assert.equal(personOnlyCommand(`${wf} rule add /r --text x`), 'change a rule of the project');
+  assert.equal(personOnlyCommand(`${wf} rule add /r --text x`), 'add a rule of the project');
   assert.equal(personOnlyCommand(`${wf} standing set /r run-decisions --by person`), 'set a standing answer');
   assert.equal(personOnlyCommand('node "/p/scripts/orchestrate.mjs" contract approve /r demo --words ok'), 'record an approval');
   assert.equal(personOnlyCommand('node "/p/scripts/campaign.mjs" digest /r src KEY --answer none'), 'record an approval');

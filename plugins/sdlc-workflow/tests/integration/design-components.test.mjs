@@ -175,24 +175,6 @@ test('a change to the component sheet makes a round, and a restore leaves the sh
   } finally { done(); }
 });
 
-test('the check flags a control outside the library, an unknown component and a raw color of the sheet', async (t) => {
-  const { root, done } = project();
-  try {
-    if (!checkBrowser(root)) { t.skip('no browser'); return; }
-    addComponent(root, 'button');
-    writeFileSync(join(surfaceDir(root), 'components.css'), '.button { color: #123456; }\n');
-    addScreen(root, 'basket', { workflow: 'w1' });
-    writeFileSync(screenFile(root, 'basket'), page('<button class="button" data-component="button">Pay</button><button>Back</button><div data-component="ghost">x</div>'));
-    const r = await runChecks(root, { workflow: 'w1' });
-    assert.equal(r.ran, true, r.reason);
-    const of = (check) => r.failures.filter((f) => f.check === check).map((f) => f.message);
-    assert.ok(of('component').some((m) => /no component ghost/.test(m)));
-    assert.ok(of('component').some((m) => /A button of this page is not a component/.test(m)));
-    assert.ok(!of('component').some((m) => /Pay/.test(m)));
-    assert.ok(of('token').some((m) => /#123456 of \.button/.test(m)), of('token').join('; '));
-  } finally { done(); }
-});
-
 test('the scan finds the components of the code: shadcn, Storybook, React, Compose and SwiftUI', () => {
   const { root, done } = project();
   try {

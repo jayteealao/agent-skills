@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { KINDS, addDecision, appendEntry, decisionsOf, liveDecisions, personHere, projectRootOf, readDecisions } from './decisions.mjs';
+import { KINDS, addDecision, appendEntry, decisionsOf, hasSlices, liveDecisions, personHere, projectRootOf, readDecisions } from './decisions.mjs';
 import { SLICE_CLOSED } from './enums.mjs';
 import { limitsOf } from './limits.mjs';
 import { PATH_FORMS, applySet, enumAt, parseSetArg } from './record-path.mjs';
@@ -301,6 +301,7 @@ export function refuseUncoveredStandingEntry(dir, { key, answer, by, questionCla
 
 export function checkDecideAll(dir, list, defaults = {}, { root = null } = {}) {
   const store = readDecisions(dir);
+  const sliced = hasSlices(dir);
   const copy = structuredClone(store);
   copy.lastId = store.lastId;
   for (const a of list) {
@@ -308,7 +309,7 @@ export function checkDecideAll(dir, list, defaults = {}, { root = null } = {}) {
     refuseStageAnswerToHeld(dir, { key: a.key, kind: a.kind ?? defaults.kind, by: a.by ?? defaults.by });
     refuseUncoveredStandingEntry(dir, { key: a.key, answer: a.answer, by: a.by ?? defaults.by }, root);
     refuseDelegateOverPerson(dir, { key: a.key, answer: a.answer, by: a.by ?? defaults.by, kind: a.kind ?? defaults.kind });
-    appendEntry(copy, decideInput(a, defaults), { root });
+    appendEntry(copy, decideInput(a, defaults), { root, sliced });
   }
 }
 
