@@ -31,9 +31,14 @@ import { carriedLines, readUnplaced } from './carried-reds.mjs';
 import { readChecks, unmetLines } from './slice-checks.mjs';
 import { actorOf, inboxOf, messageLine, readTalk } from './talk.mjs';
 
-/** The characters of the rules, steers and notes of a brief, and of its decisions. */
-export const BRIEF_RULES_BUDGET = 12_000;
-export const BRIEF_DECISIONS_BUDGET = 10_000;
+// The budgets of a brief, in characters. Each binding kind has its own, so the rules of a project
+// never leave its steers out: the project rules, the steers and notes, and the answers. A brief
+// comes whole in one read (the MCP server does not page it), so these keep it near 30,000.
+export const BRIEF_RULES_BUDGET = 8_000;
+export const BRIEF_STEERS_BUDGET = 10_000;
+export const BRIEF_DECISIONS_BUDGET = 5_000;
+/** The fewest characters of a project rule when the rules are cut to fit their budget. */
+export const BRIEF_RULE_MIN = 200;
 /** The characters of the answer in one line of a brief. */
 export const BRIEF_ANSWER = 160;
 
@@ -250,11 +255,25 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   const projectRules = readRules(projectRoot);
   // A rule with a check prints the check under it: the review applies it to the diff, so the
   // builder reads the same sentence before writing the code.
-  const ruleLines = projectRules.map((r) => [`- RULE ${ruleLine(r)} (project rule)`, ...(ruleCheckLine(r) ? [`  ${ruleCheckLine(r)} (the review applies it to the diff)`] : [])].join('\n'));
-  // The slice's own entries and the steers first, then the newest of the rest.
-  const binding = [...newest(live.filter((e) => bind(e) && (e.kind === 'steer' || own(e)))), ...newest(live.filter((e) => bind(e) && !(e.kind === 'steer' || own(e))))];
-  const boundFit = fit(binding,Math.max(0, BRIEF_RULES_BUDGET - ruleLines.join('\n').length));
-  const rulesText = [...ruleLines, ...boundFit.lines, ...(boundFit.more ? [`- ${boundFit.more} more steers and notes: \`${listRead('steer,note')}\``] : [])].join('\n') || null;
+  // Rules over their budget are each cut to an equal share, with the read of the whole rule:
+  // every rule is named, none is left out.
+  const ruleText = (r, cut) => {
+    const l = ruleLine(r);
+    return cut && l.length > cut ? `${l.slice(0, cut).trimEnd()}… (the whole rule: rule list)` : l;
+  };
+  const ruleLinesAt = (cut) => projectRules.map((r) => [`- RULE ${ruleText(r, cut)} (project rule)`, ...(ruleCheckLine(r) ? [`  ${ruleCheckLine(r)} (the review applies it to the diff)`] : [])].join('\n'));
+  let ruleLines = ruleLinesAt(0);
+  if (projectRules.length && ruleLines.join('\n').length > BRIEF_RULES_BUDGET) {
+    ruleLines = ruleLinesAt(Math.max(BRIEF_RULE_MIN, Math.floor(BRIEF_RULES_BUDGET / projectRules.length) - 60));
+  }
+  // The steers and notes have their own budget, the most specific first: those of this slice,
+  // then those that name this stage or this slice, then the newest of the rest.
+  const words = (e) => `${e.key ?? ''} ${e.answer ?? ''}`.toLowerCase();
+  const near = (e) => words(e).includes(stage) || Boolean(slice && words(e).includes(String(slice).toLowerCase()));
+  const steers = live.filter(bind);
+  const binding = [...newest(steers.filter(own)), ...newest(steers.filter((e) => !own(e) && near(e))), ...newest(steers.filter((e) => !own(e) && !near(e)))];
+  const boundFit = fit(binding, BRIEF_STEERS_BUDGET);
+  const rulesText = [...ruleLines, ...boundFit.lines, ...(boundFit.more ? [`- ${boundFit.more} more steers and notes, older and further from this slice: \`${listRead('steer,note')}\``] : [])].join('\n') || null;
   const answersAll = [...newest(live.filter((e) => !bind(e) && own(e))), ...newest(live.filter((e) => !bind(e) && !own(e)))];
   const answerFit = fit(answersAll, BRIEF_DECISIONS_BUDGET);
   const moreLine = answerFit.more ? `- ${answerFit.more} more: \`${listRead(null)}\`` : null;
@@ -313,22 +332,32 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
     } catch { diffText = null; }
   }
   const parts = { card, slice: sliceText, plan: planText, tests: testsText, rules: rulesText, decisions: decisionsText, context: contextText, ...(diffText ? { diff: diffText } : {}) };
-  const text = [
-    head,
-    `## Card\n\n${card ?? `(none: reference/${stage}.md has no ## ${CARD_HEADING})`}`,
-    `## Context\n\n${contextText}`,
-    ...(onShortBase(stage, shortBase) ? [`## Short base\n\n${shortBaseText(referenceRoot)}`] : []),
-    `## ${slice ? `Slice ${slice}` : 'Workflow'}\n\n${sliceText ?? '(none)'}`,
-    ...(want ? [`## Plan\n\n${planText ?? '(none)'}`] : []),
-    ...(diffText ? [`## Diff\n\n${diffText}`] : []),
-    ...(drift.length ? [`## Changed since the plan\n\nThis plan was written before these. Bring the plan to them first, then build.\n\n${drift.join('\n')}`] : []),
-    ...(suites ? [`## Tests\n\n${testsText ?? '(no test profile)'}`] : []),
+  // The order is the order of what binds: what to act on first, then what the stage must obey
+  // (most specific first), then how the stage works, then the work, then the background, and last
+  // the answers already given, which the agent looks up when a question comes up.
+  const sections = [
+    // Act first: what other agents and stages left for this slice.
     ...(posts.length ? [`## Messages for this slice\n\nPosted by other agents of the run (wf.mjs talk). A message informs or requests; it does not bind. Act on each one or reply with your reason, and close it when it is handled.\n\n${posts.join('\n')}`] : []),
     ...(unmet.length ? [`## Checks that the implement left not met\n\nRule on each one: fix it, or record why it stands. A delegate decision never waives it.\n\n${unmet.join('\n')}`] : []),
     ...(carried.length ? [`## Carried reds\n\nA red carried in is owed: this slice fixes it and records it met with step check, and its verify does not pass before. A red carried out is fixed by the slice that it names. A red at the base was red before this slice started.${stage === 'review' ? ' Read the diff against these: a change in the code of a carried red that leaves it red, or makes it worse, is a finding.' : ''}\n\n${carried.join('\n')}`] : []),
+    ...(drift.length ? [`## Changed since the plan\n\nThis plan was written before these. Bring the plan to them first, then build.\n\n${drift.join('\n')}`] : []),
+    // What binds the stage.
     `## Rules, steers and notes\n\n${rulesText ?? 'None in this scope.'}`,
+    `## Card\n\n${card ?? `(none: reference/${stage}.md has no ## ${CARD_HEADING})`}`,
+    ...(onShortBase(stage, shortBase) ? [`## Short base\n\n${shortBaseText(referenceRoot)}`] : []),
+    // The work.
+    `## ${slice ? `Slice ${slice}` : 'Workflow'}\n\n${sliceText ?? '(none)'}`,
+    ...(want ? [`## Plan\n\n${planText ?? '(none)'}`] : []),
+    ...(diffText ? [`## Diff\n\n${diffText}`] : []),
+    ...(suites ? [`## Tests\n\n${testsText ?? '(no test profile)'}`] : []),
+    // The background, and the answers already given.
+    `## Context\n\n${contextText}`,
     `## Decisions\n\n${decisionsText ? `${answeredRule}\n\n${decisionsText}` : 'No live decisions in this scope.'}`,
     ...(missing.length ? [`## Missing\n\n${missing.map((m) => `- ${m}`).join('\n')}`] : []),
-  ].join('\n\n');
+  ];
+  const headings = sections.map((s) => s.slice(3, s.indexOf('\n'))).join(', ');
+  const size = sections.join('\n\n').length + head.length;
+  const guide = `This brief is ${size} characters, in this order: ${headings}. It comes whole: read all of it before you act. What binds comes first.`;
+  const text = [head, guide, ...sections].join('\n\n');
   return { text: `${text}\n`, parts, missing };
 }

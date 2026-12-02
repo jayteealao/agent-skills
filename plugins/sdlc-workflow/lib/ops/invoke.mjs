@@ -76,8 +76,15 @@ export function commandOf(op, fields = {}, root = null) {
     delete f.slug;
     warnings.push(`${op} takes the brainstorm as source: it ran with source ${f.source}`);
   }
+  // The context of a call that the op does not take is dropped in silence: it changes nothing.
   for (const k of HARMLESS) {
-    if (f[k] !== undefined && !known.has(k)) { warnings.push(`${op} takes no ${k}: it ran without it`); delete f[k]; }
+    if (f[k] !== undefined && !known.has(k)) delete f[k];
+  }
+  // The names that agents give a field of this op, again and again: the op takes them as its own.
+  for (const [k, to] of Object.entries(OP_ALIASES[op] ?? {})) {
+    if (f[k] === undefined || known.has(k) || !known.has(to) || f[to] !== undefined) continue;
+    f[to] = Array.isArray(f[k]) && !o.flags.find((x) => x.name === to)?.list ? f[k].join(',') : f[k];
+    delete f[k];
   }
   if (o.positionals.some((p) => p.name === 'root') && f.root === undefined) f.root = root;
   // A sibling script prints JSON with no flag; wf.mjs does with --json. The JSON of a read is its
@@ -93,6 +100,20 @@ export function commandOf(op, fields = {}, root = null) {
 
 /** The fields that a call may carry as context: an op without them runs without them. */
 const HARMLESS = ['slug', 'json', 'full'];
+
+/**
+ * The fields that agents named in their calls for a field of another name, per op (read from the
+ * failed calls of real runs). Each one is taken as the field it means.
+ */
+export const OP_ALIASES = {
+  'talk read': { id: 'thread', key: 'thread', since: 'after' },
+  'talk reply': { thread: 'id', key: 'id', re: 'id', message: 'text', body: 'text' },
+  'talk post': { message: 'text', body: 'text' },
+  'decide answered': { keys: 'key' },
+  'decide list': { key: 'id', ids: 'id', search: 'grep', text: 'grep' },
+  'step check': { cmd: 'run', command: 'run' },
+  'findings add': { file: 'files' },
+};
 
 /** The distance of two names, for the closest field (a typo or a near name). */
 function distance(a, b) {
@@ -117,8 +138,16 @@ export function closestField(name, known) {
   return best?.k ?? null;
 }
 
+/** A field that means another op: the op to call instead. */
+const OTHER_OP = {
+  inbox: { as: 'inbox is the messages for the person; an agent reads its own with talk read { "as": "<stage>:<slice>" }' },
+  'record put': { name: 'record put takes the whole record as records: { "<name>.md": "<text>" }; one field of a record is record set, a part of it is record edit' },
+};
+
 /** The message of a field error, with the field that each wrong name most likely means. */
 function fieldHint(message, o, f, known) {
+  const other = Object.keys(f).map((k) => OTHER_OP[o.words.join(' ')]?.[k] ?? OTHER_OP[o.words[0]]?.[k]).find(Boolean);
+  if (other) return `${message}: ${other}`;
   const extra = Object.keys(f).filter((k) => !known.has(k) && f[k] !== undefined);
   const near = extra.map((k) => [k, closestField(k, known)]).filter(([, c]) => c);
   return near.length ? `${message} (did you mean ${near.map(([k, c]) => `${c} for ${k}`).join(', ')}?)` : message;

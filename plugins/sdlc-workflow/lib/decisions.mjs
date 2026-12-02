@@ -273,7 +273,9 @@ export function dropAnswered(list, questions, query = {}) {
  * decisions of its brainstorm); it still never writes a new entry in the name of the person.
  */
 export function appendEntry(list, input, { now = nowIso(), copied = false, root = null, env = process.env, sliced = true } = {}) {
-  const kind = input.kind ?? 'answer';
+  // `decision` is what agents call an answer (the list of kinds says "answer (a decision or a
+  // choice)"): it is taken as answer.
+  const kind = input.kind === 'decision' ? 'answer' : input.kind ?? 'answer';
   // With no --by, the entry is the entry of a stage: `by: person` is always said, and proven.
   const by = input.by ?? 'stage';
   const copy = copied && typeof input.source === 'string' && input.source.trim() !== '';

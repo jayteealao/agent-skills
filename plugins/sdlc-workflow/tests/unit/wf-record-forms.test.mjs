@@ -304,7 +304,7 @@ test('help: a bare call lists the commands; <command> help and an unknown form p
 test('the refusals name what they need: the kinds of decide add, the question of consent grant', () => {
   const f = fixture();
   try {
-    const kind = run(['decide', 'add', f.root, 'demo', '--key', 'db', '--answer', 'x', '--kind', 'decision']);
+    const kind = run(['decide', 'add', f.root, 'demo', '--key', 'db', '--answer', 'x', '--kind', 'choice']);
     assert.equal(kind.status, 1);
     assert.match(kind.stderr, /the kinds are: answer \(a decision or a choice\), steer/);
     const consent = run(['consent', 'grant', f.root, 'demo']);

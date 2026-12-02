@@ -149,7 +149,12 @@ export function tailOf(log, lines = JOB_TAIL) {
 export function jobState(projectRoot, slug, id, { alive = pidAlive, now = Date.now() } = {}) {
   const file = jobFile(projectRoot, slug, id);
   const job = readJob(file);
-  if (!job) throw refuse(`talk: no job ${id}`, agentFix('Run talk jobs to see the jobs of this workflow.'));
+  if (!job) {
+    // A job of wf has an id J-…; another id is most often a background task of the host, which wf
+    // does not know: the host tells its end.
+    const host = !/^J-/i.test(String(id));
+    throw refuse(`talk: no job ${id}${host ? ': a job of wf has an id J-…, from talk job, profile run or the start of a long run; this id is not one (a background task of your host ends in a notice of the host, not in wf_wait)' : ''}`, agentFix(host ? 'Wait for a background task of your host with the host; wait with wf only for a J- id that wf gave you. Run talk jobs to see the jobs of this workflow.' : 'Run talk jobs to see the jobs of this workflow.'));
+  }
   // A runner that never wrote its process did not start.
   if (job.state === 'running' && !Number.isInteger(job.runnerPid) && now - Date.parse(job.startedAt) > 30_000) return { ...job, state: 'lost' };
   // A pid that the system gave to another process looks alive: a runner that wrote no beat for

@@ -213,3 +213,12 @@ test('record put takes its records map as JSON text too, and still refuses text 
     assert.match(inlineFields(root, 'record put', { slug: 'demo', records: 'not a map' }).error, /records is a map/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('a brief comes whole: the stage reads it before it acts, so it is not paged', () => {
+  const text = `${'- a line of the brief\n'.repeat(2500)}`;
+  const r = { ok: true, data: text, warnings: [], next: [] };
+  assert.ok(JSON.stringify(r).length > PAGE_LIMIT);
+  assert.equal(pageOf(r, { name: 'wf_context', args: { op: 'brief', slug: 'demo', stage: 'implement' } }), r);
+  assert.equal(pageOf(r, { name: 'wf_context', args: { slug: 'demo', stage: 'implement' } }), r);
+  assert.ok(pageOf(r, { name: 'wf_context', args: { op: 'status', slug: 'demo' } }).page, 'another read is still paged');
+});

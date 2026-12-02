@@ -520,12 +520,15 @@ export function sectionsOf(body) {
 
 const plainHeading = (h) => String(h).replace(/^#+\s*/, '').trim().toLowerCase();
 
-/** The one section whose heading is `heading` (the case aside; a unique prefix fits too), or an error that names the headings. */
+/** The one section whose heading is `heading` (the case aside; a unique prefix, or a unique heading that holds the words, fits too), or an error that names the headings. */
 function findSection(body, heading, verb) {
   const { lines, sections } = sectionsOf(body);
   const want = plainHeading(heading);
   let hits = sections.filter((s) => s.heading.toLowerCase() === want);
   if (!hits.length) hits = sections.filter((s) => s.heading.toLowerCase().startsWith(want));
+  // Then a heading that holds the words ("checks" fits "Slice Checks"), the punctuation aside.
+  const words = (t) => t.toLowerCase().replace(/[`*_:()]/g, '').replace(/\s+/g, ' ').trim();
+  if (!hits.length && want) hits = sections.filter((s) => words(s.heading).includes(words(want)));
   const list = sections.map((s) => s.heading).join(' | ') || 'none';
   if (!hits.length) throw refuse(`${verb}: no section "${heading}"; the ## headings are: ${list}`, agentFix('Run the command again with one of the headings that the error lists.'));
   if (hits.length > 1 && new Set(hits.map((s) => s.heading)).size === 1) {

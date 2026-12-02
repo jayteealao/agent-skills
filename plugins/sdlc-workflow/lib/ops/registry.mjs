@@ -141,6 +141,8 @@ export function refusal(tool, op, fields = {}) {
   const row = registry().get(op);
   if (!row) return `${op} is no operation of wf; the operations of ${tool} are: ${opsOfTool(tool).join(', ')}`;
   if (row.tool === tool) return null;
+  // A batch of reads takes any operation that only reads (one of wf_query), not only its own.
+  if (tool === 'wf_read' && row.tool === 'wf_query') return null;
   if (tool === 'wf_query' && row.readWith && fields[row.readWith]) return null;
   if (tool === 'wf_query' && row.readWith) return `${op} writes; ${tool} runs it only with ${row.readWith}: true, else call ${row.tool}`;
   return `${op} belongs to ${row.tool}: call that tool`;

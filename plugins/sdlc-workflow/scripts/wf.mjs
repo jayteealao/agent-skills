@@ -432,8 +432,9 @@
  *             answer, kind, by, class, stage, slice, files); --by is the default of the entries with no
  *             by, but never person: each entry by the person names by: person itself
  *             Example: wf.mjs decide add . demo --file .ai/workflows/demo/.draft/answers.json
- *   decide   list <root> <slug> [--packet p] [--slice s] [--files f,g] [--by b] [--kind k[,k2]] [--rules] [--since D-012] [--limit n] [--all] [--full] [--json]
- *             the live entries in a scope (--all: every entry, the history too; --by standing: the
+ *   decide   list <root> <slug> [--packet p] [--slice s] [--files f,g] [--by b] [--kind k[,k2]] [--rules] [--since D-012] [--id D-1,D-2] [--grep text] [--limit n] [--all] [--full] [--json]
+ *             the live entries in a scope (--id: those entries by id or key, live or not; --grep: the
+ *             entries and rules whose key, question or answer match the text, any case) (--all: every entry, the history too; --by standing: the
  *             cases that a standing answer settled), one short line each, the newest that fit
  *             12,000 characters (--limit n: the newest n; --full: every field). Use it to read what is decided;
  *             use decide answered to test one key before a question is asked
@@ -498,8 +499,9 @@
  *   rule     adopt <root> --from <slug>:<id> [--key k] [--check-text c] [--json]
  *            make one steer a rule of the project, and end each steer of any workflow that says the same
  *            Example: wf.mjs rule adopt . --from demo:D-012
- *   decide   answered <root> <slug> --key k [--packet p] [--slice s] [--files f,g] [--json]
- *             exit 0 and the entry when a live entry answers the key, exit 1 when none does. A
+ *   decide   answered <root> <slug> --key k[,k2] [--packet p] [--slice s] [--files f,g] [--json]
+ *             exit 0 and the entry when a live entry answers the key, exit 1 when none does
+ *             (several keys: one line each, exit 0 when every one is answered). A
  *             standing answer (key standing:<kind>) answers each key <kind>:<case>.
  *             Use it before a question is asked; use decide list to read every decision
  *             Example: wf.mjs decide answered . demo --key db
@@ -1416,6 +1418,16 @@ export function runDecide(pos, opt) {
       // --rules: the standing rules of the project come first, so one command gives an agent
       // every rule that binds it.
       let rules = opt.rules ? readRules(resolve(root)) : [];
+      // --id D-1,D-2: those entries, live or not. --grep <text>: the entries whose key, question
+      // or answer holds the text (a regular expression, any case), the rules too: what an agent
+      // piped the list through rg for.
+      if (opt.id) { const ids = new Set(String(opt.id).split(',').map((s) => s.trim()).filter(Boolean)); rows = decisionsOf(dir, { all: true }).filter((e) => ids.has(e.id) || ids.has(e.key)); }
+      if (opt.grep) {
+        let re;
+        try { re = new RegExp(String(opt.grep), 'i'); } catch { re = new RegExp(String(opt.grep).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); }
+        rows = rows.filter((e) => re.test(`${e.key ?? ''}\n${e.question ?? ''}\n${e.answer ?? ''}`));
+        rules = rules.filter((r) => re.test(`${r.key ?? ''}\n${r.text ?? ''}`));
+      }
       // --since <id>: only the entries that are newer, for an agent that reads the list again while it works.
       if (opt.since) {
         const num = (id) => Number(String(id ?? '').replace(/\D/g, '')) || 0;
@@ -1489,6 +1501,19 @@ export function runDecide(pos, opt) {
     }
     case 'answered': {
       if (!opt.key) throw usage('decide answered: --key is required');
+      // --key a,b,c: each key in one call, one line (or one item) each; exit 0 when all are answered.
+      const keys = String(opt.key).split(',').map((k) => k.trim()).filter(Boolean);
+      if (keys.length > 1) {
+        const store = decisionsOf(dir);
+        const heldAll = heldQuestions(dir);
+        const each = keys.map((key) => {
+          const entry = answeredBy(store, key, scopeOf(opt));
+          const held = entry ? null : heldAll.find((q) => q.key === key) ?? null;
+          return { key, answered: Boolean(entry), entry, ...(held ? { held: true } : {}) };
+        });
+        out(opt.json ? { keys: each } : each.map((x) => (x.entry ? decisionLine(x.entry) : x.held ? `${x.key}: held for the person, not answered yet (decide wait --key ${x.key})` : `not answered: ${x.key}`)).join('\n'));
+        return each.every((x) => x.answered) ? 0 : 1;
+      }
       const hit = answeredBy(decisionsOf(dir), opt.key, scopeOf(opt));
       // A key that waits for the person says so: a held question is in the index, not in the store.
       const held = hit ? null : heldQuestions(dir).find((q) => q.key === opt.key) ?? null;
@@ -2116,6 +2141,8 @@ function runRecord(pos, opt) {
       const found = docs.filter((d) => d.doc);
       const part = (d) => {
         if (opt.outline) return outlineOf(d.doc);
+        // --section frontmatter: the fields of the record, which are no ## section.
+        if (opt.section !== undefined && /^(front-?matter|fields|yaml)$/i.test(String(opt.section).trim())) return d.doc.frontmatter ?? {};
         if (opt.section !== undefined) return sectionText(d.doc.body, String(opt.section));
         if (opt.field !== undefined) return getPath(d.doc.frontmatter ?? {}, String(opt.field));
         return keys ? pick(d.doc.frontmatter ?? {}, keys) : d.doc;
@@ -2140,7 +2167,7 @@ function runRecord(pos, opt) {
           if (many) process.stdout.write(`==> ${d.n} <==\n`);
           const v = part(d);
           if (opt.outline) process.stdout.write(`${outlineText(d.n, v)}\n`);
-          else if (opt.section !== undefined) process.stdout.write(v);
+          else if (opt.section !== undefined) process.stdout.write(typeof v === 'string' ? v : stringifyYaml(v).replace(/\n?$/, '\n'));
           else if (opt.field !== undefined) process.stdout.write(v !== null && typeof v === 'object' ? stringifyYaml(v).replace(/\n?$/, '\n') : `${v}\n`);
           else if (keys) process.stdout.write(stringifyYaml(v).replace(/\n?$/, '\n'));
           else {
@@ -3188,7 +3215,17 @@ export async function main(argv = process.argv.slice(2)) {
   if (!argv.length) { out(helpText()); return 0; }
   if (argv[0] === 'help' || argv[0] === '--help' || argv[0] === '-h' || argv.includes('--help') || (argv[1] === 'help' && argv.length === 2)) {
     const want = argv[0] === 'help' ? argv[1] : argv[0]?.startsWith('-') ? undefined : argv[0];
-    const text = helpText(want);
+    let text = helpText(want);
+    // A sibling script (campaign, orchestrate, …): its forms, from its own header.
+    if (text === null) {
+      const { SIBLINGS, headerBlocks, scriptOf } = await import('../lib/ops/forms.mjs');
+      const first = String(want ?? '').split(/\s+/)[0];
+      if (SIBLINGS.includes(first)) {
+        const sub = String(want).split(/\s+/)[1];
+        const blocks = headerBlocks(scriptOf(first), { prefix: first }).filter((b) => !sub || b.form.startsWith(`${first} ${sub}`));
+        if (blocks.length) text = blocks.map((b) => [b.form.trim(), ...(b.about ? [`    ${b.about}`] : [])].join('\n')).join('\n');
+      }
+    }
     if (text === null) { process.stderr.write(`wf.mjs: no command ${want}\n${helpText()}\n`); return 2; }
     out(text);
     return 0;

@@ -65,7 +65,24 @@ test('buildBrief: card, slice sections, the plan sections of the stage, and the 
     assert.doesNotMatch(b.parts.plan, /Current State/);
     assert.deepEqual(b.parts.decisions.split('\n').map((l) => l.slice(2, 7)), ['D-001', 'D-003']);
     assert.equal(b.parts.tests, '- fast: `npm test` (120s measured)\n- affected: `npm test -- {files}` (60s estimated)\n- budget: not chosen; the person chooses it once for the repo (_check-budget.md)\n\nTime box: 10 minutes. Longest check of this stage: 600s (from the time box). A longer command is a long run: follow _long-runs.md.');
-    assert.match(b.text, /^# Brief: implement demo api\n\nwf-dir: [^\n]+\/demo\n\nskill-dir: [^\n]+\nEach `<skill-dir>` [^\n]+\nENV: [^\n]+\n\nOutput boundary:[^\n]+\nStanding steer: [^\n]+\n\n## Card\n/);
+    assert.match(b.text, /^# Brief: implement demo api\n\nwf-dir: [^\n]+\/demo\n\nskill-dir: [^\n]+\nEach `<skill-dir>` [^\n]+\nENV: [^\n]+\n\nOutput boundary:[^\n]+\nStanding steer: [^\n]+\n\nThis brief is \d+ characters, in this order: Rules, steers and notes, Card, Slice api, Plan, Tests, Context, Decisions\. It comes whole[^\n]+\n\n## Rules, steers and notes\n/);
+  } finally { f.done(); }
+});
+
+test('buildBrief: the rules of the project never leave the steers out, and the steers of the slice come first', () => {
+  const f = fixture();
+  try {
+    // Rules far over their budget: each is cut to a share, and every steer still has its room.
+    const rules = Array.from({ length: 30 }, (_, i) => ({ key: `rule-${i}`, text: `Rule ${i}: ${'a long sentence of the rule. '.repeat(40)}`, at: '2026-12-01T00:00:00Z' }));
+    writeFileSync(path.join(f.root, '.ai', 'sdlc-config.json'), JSON.stringify({ rules }));
+    addDecision(f.dir, { by: 'person', kind: 'steer', key: 'old-wide', answer: 'An old steer of the workflow.' });
+    addDecision(f.dir, { by: 'person', kind: 'steer', key: 'mine', answer: 'The steer of this slice.', scope: { slice: 'api' } });
+    const b = buildBrief({ projectRoot: f.root, referenceRoot: f.ref, slug: 'demo', stage: 'implement', slice: 'api' });
+    assert.equal((b.parts.rules.match(/^- RULE /gm) ?? []).length, 30, 'every rule is named');
+    assert.match(b.parts.rules, /… \(the whole rule: rule list\)/);
+    assert.match(b.parts.rules, /\[mine\] The steer of this slice/);
+    assert.match(b.parts.rules, /\[old-wide\] An old steer/);
+    assert.ok(b.text.indexOf('## Rules, steers and notes') < b.text.indexOf('## Card'), 'what binds comes before the card');
   } finally { f.done(); }
 });
 

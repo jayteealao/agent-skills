@@ -35,7 +35,7 @@ The kind of a common word:
 
 `<wf>` is `node "<skill-dir>/scripts/wf.mjs"`. The forms and the flags of each command: `wf_query { "op": "help", "command": "decide" }` (CLI: `<wf> help decide`). A stage uses:
 
-- `decide list`: the live entries of a scope; `--kind steer,note --slice <slice> --rules` gives the rules, steers and notes of a slice, and `--since <id>` only the newer ones.
+- `decide list`: the live entries of a scope; `--kind steer,note --slice <slice> --rules` gives the rules, steers and notes of a slice, and `--since <id>` only the newer ones. `--grep` filters.
 - `decide answered` (one key) and `decide drop` (a batch of questions): whether a question is already answered.
 - `decide hold` and `decide wait`: a question that a running stage holds for the person, with `--class intent`, or `--class default:<key>` of a standing key. A hold that a standing answer covers prints `settled ... by standing rule`: go on with that answer. One wait blocks for 4 minutes at most: give the shell call a timeout of 5 minutes, and run it again at `still waiting`.
 - `decide add`: an answer (`--file` for several), or a `settled` entry that a stage decided itself.

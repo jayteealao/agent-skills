@@ -88,7 +88,11 @@ export function runTalk(pos, opt, { out, journal = () => {}, command = [] } = {}
       return 0;
     }
     case 'read': {
-      const actor = actorArg(opt, 'talk read');
+      // A thread or the issues are read by anyone: with no --as, the read is the session's and
+      // leaves no receipt, so it marks nothing read for an agent.
+      const anyone = (opt.thread || opt.issues) && !opt.as && !opt.stage;
+      if (anyone) opt = { ...opt, peek: true };
+      const actor = anyone ? 'session' : actorArg(opt, 'talk read');
       const events = readTalk(dir);
       // --issues: the issues of the run, for the placer (driver or lead) and the session. No receipt.
       if (opt.issues) {

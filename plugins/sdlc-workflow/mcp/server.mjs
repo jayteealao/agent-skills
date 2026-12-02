@@ -39,6 +39,15 @@ const send = (o) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...
 
 /** The most characters of one result; a larger one comes in pages. */
 export const PAGE_LIMIT = 12_000;
+/**
+ * The most characters of a brief: the stage reads it whole before it acts, so it is not paged
+ * below this. Its budgets (lib/brief.mjs) keep it far under; this guards against a runaway.
+ */
+export const WHOLE_LIMIT = 80_000;
+
+/** True for a call that returns a brief: wf_context with op brief, or with a stage and no op. */
+const wholeRead = (call) => call?.name === 'wf_context' && (call.args?.op === 'brief' || (Boolean(call.args?.stage) && !call.args?.op && !call.args?.argv));
+
 /** The argument of a call that asks for a later page: the index of the first item, or of the first character. */
 export const PAGE_ARG = 'pageFrom';
 
@@ -49,10 +58,11 @@ export const PAGE_ARG = 'pageFrom';
  * the next page. `call` is `{ name, args }` of the tool call, or null for a Task.
  */
 export function pageOf(r, call = null) {
-  if (JSON.stringify(r).length <= PAGE_LIMIT) return r;
+  const LIMIT = wholeRead(call) ? WHOLE_LIMIT : PAGE_LIMIT;
+  if (JSON.stringify(r).length <= LIMIT) return r;
   const from = Math.max(0, Math.floor(Number(call?.args?.[PAGE_ARG]) || 0));
   const again = (to) => (call ? [{ tool: call.name, arguments: { ...call.args, [PAGE_ARG]: to }, why: 'the next page of this result' }] : []);
-  const said = (what) => `the result is larger than ${PAGE_LIMIT} characters, so it comes in pages: this is ${what}; ask for less (a filter, a section, --limit) or call next for the next page`;
+  const said = (what) => `the result is larger than ${LIMIT} characters, so it comes in pages: this is ${what}; ask for less (a filter, a section, --limit) or call next for the next page`;
   // The list to page: the data itself, or its largest list field.
   let key = null;
   let list = Array.isArray(r.data) ? r.data : null;
@@ -66,12 +76,12 @@ export function pageOf(r, call = null) {
     const pageTo = (to) => withData(build(list.slice(from, to)), { of: key ? `data.${key}` : 'data', count: list.length, from, to }, to, list.length,
       `items ${from + 1} to ${to} of ${list.length}${key ? ` of data.${key}` : ''}`);
     let to = from;
-    while (to < list.length && JSON.stringify(pageTo(to + 1)).length <= PAGE_LIMIT) to += 1;
+    while (to < list.length && JSON.stringify(pageTo(to + 1)).length <= LIMIT) to += 1;
     if (to > from) return pageTo(to);
   }
   // Text: the data as it is, or its JSON text, from the character `from`, cut at a line end.
   const body = typeof r.data === 'string' ? r.data : JSON.stringify(r.data, null, 1);
-  let n = PAGE_LIMIT - 1500;
+  let n = LIMIT - 1500;
   let to;
   let out;
   for (;; n = Math.floor(n * 0.8)) {
@@ -81,7 +91,7 @@ export function pageOf(r, call = null) {
     const nl = body.lastIndexOf('\n', to);
     if (to < body.length && nl > from && nl + 1 - from >= (to - from) / 2) to = nl + 1;
     out = withData(body.slice(from, to), { of: 'characters', count: body.length, from, to }, to, body.length, `characters ${from} to ${to} of ${body.length}`);
-    if (JSON.stringify(out).length <= PAGE_LIMIT || n < 1000) break;
+    if (JSON.stringify(out).length <= LIMIT || n < 1000) break;
   }
   return out;
 }
