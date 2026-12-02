@@ -26,11 +26,16 @@ const SEPARATOR = /^\s*(?:[—–:(]|-\s)/;
  * by a separator (a dash, a colon, an open bracket) and the words of the agent.
  */
 export function answerMatches(answer, option) {
-  const want = fold(answer);
+  // A quote around the person's words is not a change of them: "'Steer on 43' — …" is their answer.
+  const want = fold(answer).replace(/^["'“‘`]+/, '');
   const got = fold(option);
   if (!want || !got) return false;
   if (want === got) return true;
-  return want.startsWith(got) && SEPARATOR.test(want.slice(got.length));
+  if (!want.startsWith(got)) return false;
+  const rest = want.slice(got.length).replace(/^["'”’`]+/, '');
+  // A picked option is followed by a dash, a colon or a bracket. A typed answer (the Other field)
+  // is long and the person's own: any punctuation after it starts the agent's words.
+  return rest === '' || SEPARATOR.test(rest) || (got.length >= 24 && /^\s*[.,;!?]/.test(rest));
 }
 
 /** Whether one logged answer is the answer of an entry: the same question, and the answer of the option. */

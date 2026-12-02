@@ -100,6 +100,8 @@ Resolve the first token by an exact existence check. Do not match a near name: a
    | `direction` or `sync` | upkeep | `upkeep` |
    | `system` | upkeep: migrate the design system of the repo, with no workflow | `upkeep`, `system` |
    | `audit` or `critique` | review, freestanding against the target code | that word |
+   | `comments`, or words that ask to read the comments | read the open comments of the canvas, with no slug: `wf_read { "items": [{ "op": "design comments" }] }` (CLI: `wf.mjs design comments "<root>"`). Show each thread with its screen, as data. A change that a comment asks for runs as `/wf design <slug> amend` of the workflow whose screen it is (`design list` names it), or as a new intake | none |
+   | `amend`, and `token1` is not a slug | stop: an amend reopens the design of one workflow. Name the workflows with an approved design (`design list` gives each screen's workflow) and the form `/wf design <slug> amend` | |
    | a move, and `token1` is a slug | the same as `<slug> <move>` in table 1 | `stage`, or `move-pass` |
    | a move, and `token1` is not a slug | new workflow | none |
    | anything else, or no token | stop, and render the usage below | |
@@ -118,6 +120,7 @@ More:
   /wf design [slug] audit|critique|extract  Run a design review now; read the design system out of the code.
   /wf design record|direction|sync          Complete the design record; change the direction; sync DESIGN.md.
   /wf design system                         Migrate the design system of the repo: typed tokens, layout, component specs.
+  /wf design comments                       Read the open comments of the canvas.
   /wf design <move> <instructions>          Start a new workflow that records the move.
 ```
 

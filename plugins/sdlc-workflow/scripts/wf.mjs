@@ -3227,6 +3227,12 @@ export async function main(argv = process.argv.slice(2)) {
     if (text === null) {
       const { SIBLINGS, headerBlocks, scriptOf } = await import('../lib/ops/forms.mjs');
       const first = String(want ?? '').split(/\s+/)[0];
+      // An op of two words (`help "design comments"`): the forms of the command that start with it.
+      const sub0 = String(want ?? '').split(/\s+/)[1];
+      if (!SIBLINGS.includes(first) && sub0) {
+        const blocks = headerBlocks().filter((b) => b.name === first && b.form.replace(/\s+/g, ' ').startsWith(`${first} ${sub0}`));
+        if (blocks.length) text = blocks.map((b) => [b.form.replace(/^(\S+)\s+/, '$1 ').trim(), ...(b.about ? [`    ${b.about}`] : [])].join('\n')).join('\n');
+      }
       if (SIBLINGS.includes(first)) {
         const sub = String(want).split(/\s+/)[1];
         const blocks = headerBlocks(scriptOf(first), { prefix: first }).filter((b) => !sub || b.form.startsWith(`${first} ${sub}`));

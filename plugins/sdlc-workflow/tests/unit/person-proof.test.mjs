@@ -230,3 +230,12 @@ test('the CLI operations of the person refuse with no proof before any change: o
     assert.equal(decisionsOf(f.dir).length, 0);
   } finally { f.done(); }
 });
+
+test('an answer typed in the Other field proves an entry that starts with it, quoted or followed by punctuation', () => {
+  const typed = 'Steer on 43 what else missing, in what other actions is this missing';
+  assert.equal(answerMatches(`"${typed}" — expanded: the foot surface of a pass`, typed), true, 'quoted, then a dash');
+  assert.equal(answerMatches(`${typed}. Expanded: the foot surface of a pass`, typed), true, 'a full stop after a long typed answer');
+  assert.equal(answerMatches(`${typed} and also the keeper`, typed), false, 'words that run on are not the person\'s');
+  assert.equal(answerMatches('Steer on 43 what else missing', typed), false, 'a part of the typed answer');
+  assert.equal(answerMatches('Postgres. And MySQL too', 'Postgres'), false, 'a short picked option still needs its separator');
+});

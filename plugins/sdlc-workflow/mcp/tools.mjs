@@ -2,8 +2,8 @@
 // operation of wf.mjs (`op`) and gives its arguments by name, as the form in `wf.mjs help` names
 // them: `{ "op": "step done", "slug": "demo", "slice": "api", "n": 3, "sha": "HEAD" }`. Within
 // a tool, the first word of the operation may be left out (`"op": "done"` in wf_step).
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join, resolve } from 'node:path';
 
 import { allOps, callOf } from '../lib/ops/forms.mjs';
 import { workflowDir } from '../lib/records-root.mjs';
@@ -254,7 +254,16 @@ export async function callTool(name, args = {}, ctx = {}) {
   // (lib/answer-witness.mjs), and refuses the rest.
   const decideAdd = name === 'wf_decide' && (args.op === 'add_many' || ['decide add', 'add'].includes(String(args.op ?? '')));
   const mainDecide = decideAdd && ctx.caller === 'session' && !ctx.identity?.agent_id;
-  if (name === 'wf_person' && ['decide add', 'add', 'add_many'].includes(String(args.op ?? '')) && (entriesOf(args) ?? []).some((e) => e?.by !== 'person')) {
+  // A call with a file: its entries are in the file, and each names its own by.
+  const personEntries = () => {
+    if (!args.file) return entriesOf(args) ?? [];
+    try {
+      const raw = JSON.parse(readFileSync(isAbsolute(String(args.file)) ? String(args.file) : join(root, String(args.file)), 'utf8'));
+      const list = Array.isArray(raw) ? raw : raw?.answers ?? raw?.decisions ?? [];
+      return Array.isArray(list) ? list : [];
+    } catch { return []; } // decide add refuses a file it cannot read, with its own message
+  };
+  if (name === 'wf_person' && ['decide add', 'add', 'add_many'].includes(String(args.op ?? '')) && personEntries().some((e) => e?.by !== 'person')) {
     return fail('wf_person records only entries by the person', { fix: 'Give each entry by: "person". A choice of your own goes to wf_decide.' });
   }
   const caller = name === 'wf_person' || mainDecide ? 'person' : (ctx.caller && ctx.caller !== 'person' ? ctx.caller : 'agent');

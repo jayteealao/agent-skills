@@ -37,3 +37,18 @@ test('the words of every person gate in the code name an op of the person', () =
   }
   assert.deepEqual(missing, [], 'add the op to PERSON_OPS (lib/actor.mjs) and to wf_person, or let the gate take the proof that the docs ask for');
 });
+
+test('wf_person decide add with a file reads the by of each entry of the file', async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const os = await import('node:os');
+  const { callTool } = await import('../../mcp/tools.mjs');
+  const root = mkdtempSync(path.join(os.tmpdir(), 'person-file '));
+  try {
+    writeFileSync(path.join(root, 'mine.json'), JSON.stringify([{ key: 'a', question: 'Q?', answer: 'x', by: 'person' }]));
+    writeFileSync(path.join(root, 'mixed.json'), JSON.stringify([{ key: 'a', question: 'Q?', answer: 'x', by: 'person' }, { key: 'b', question: 'R?', answer: 'y', by: 'stage' }]));
+    const ok = await callTool('wf_person', { op: 'decide add', slug: 'demo', file: 'mine.json' }, { root, caller: 'session' });
+    assert.doesNotMatch(String(ok.error?.message ?? ''), /records only entries by the person/, 'every entry by the person passes the check');
+    const mixed = await callTool('wf_person', { op: 'decide add', slug: 'demo', file: 'mixed.json' }, { root, caller: 'session' });
+    assert.match(String(mixed.error?.message ?? ''), /records only entries by the person/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
