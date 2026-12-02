@@ -200,8 +200,10 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
     const text = doc(name);
     if (!text) missing.push(rel(name));
     else {
+      // The steps under another name (`## Steps`) are the same section.
+      const stepNames = ['Step-by-Step Plan', 'Steps', 'Implementation Steps', 'Plan Steps'];
       planText = want.map((h) => {
-        const s = sectionOf(text, h);
+        const s = h === 'Step-by-Step Plan' ? stepNames.map((n) => sectionOf(text, n)).find((x) => x !== null) ?? null : sectionOf(text, h);
         return s ? `### ${h}\n\n${capped(s, rel(name))}` : null;
       }).filter(Boolean).join('\n\n') || null;
     }

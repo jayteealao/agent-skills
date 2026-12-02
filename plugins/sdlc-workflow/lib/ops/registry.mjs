@@ -19,7 +19,7 @@ import { allOps } from './forms.mjs';
 const ROWS = {
   wf_context: 'dispatch | brief | requires | status',
   wf_read: 'record get | record list | record where | decide list | decide answered | findings list | findings table | findings metrics | talk read | talk list | msg list | msg read | inbox | design comments | step where',
-  wf_query: `help | describe | skill-dir | target | cost | stamp | doctor | base check | slice-files | ship facts | defer check | progress show
+  wf_query: `help | describe | skill-dir | target | cost | stamp | doctor | base check | slice-files | ship facts | defer check | progress show | progress evidence
     | profile show | profile timebox | profile hooks | profile covered | profile affected | consent check | standing suggest | standing list | standing check
     | rule list | rule candidates | rule audit | carried list | records status | records images | records rewrite list | records rewrite check | records rewrite verify | records parked | records parked show | board digest | page brief | page check | gh status | talk resources | talk jobs
     | design next | design status | design doctor | design list | design tokens | design components | design versions | design approved

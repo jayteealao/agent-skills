@@ -1132,3 +1132,27 @@ test('end carries the reason, and a second end of the same run appends nothing',
     assert.equal(W.appendRunEnd(root, 'demo', null, Date.now()).run, 'r2');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('fidelity: each 5 steps a running slice records as done give one fidelity event, in a delegated run too', async () => {
+  const { appendStep } = await import(new URL('../../lib/steps.mjs', import.meta.url));
+  const { workflowDir } = await import(new URL('../../lib/records-root.mjs', import.meta.url));
+  const root = makeRepo();
+  const lockDir = tmpDir('locks');
+  const projectsDir = tmpDir('projects');
+  try {
+    const dir = workflowDir(root, SLUG);
+    const step = (n) => appendStep(dir, { slice: 'board', event: 'done', step: n, sha: `${n}`.padStart(40, 'a') });
+    step(1);
+    const w = W.createWatcher({ projectRoot: root, slugs: [SLUG], now: clockAt(0), lockDir, projectsDir });
+    assert.deepEqual(w.pollFidelity(), [], 'the steps done before the watch are history');
+    for (const n of [2, 3, 4, 5]) step(n);
+    assert.deepEqual(w.pollFidelity(), [], 'four more steps are not yet a look');
+    step(6);
+    const ev = w.pollFidelity();
+    assert.equal(ev.length, 1);
+    assert.deepEqual({ event: ev[0].event, slice: ev[0].slice, stepsDone: ev[0].stepsDone }, { event: 'fidelity', slice: 'board', stepsDone: 6 });
+    assert.ok(W.isNews(ev[0]), 'a fidelity look wakes the session');
+    step(6);
+    assert.deepEqual(w.pollFidelity(), [], 'a step done again counts once');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

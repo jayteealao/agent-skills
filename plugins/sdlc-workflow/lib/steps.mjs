@@ -50,6 +50,10 @@ export function stopKind(kind, reason, { held = false } = {}) {
 // A slice whose implement failed SPLIT_AFTER_STOPS times since the last retry is a split question.
 export { SPLIT_AFTER_STOPS };
 export const PLAN_SECTION = 'Step-by-Step Plan';
+/** The other names that plans gave the section of their steps: each is read as the same section. */
+export const PLAN_SECTION_NAMES = [PLAN_SECTION, 'Steps', 'Implementation Steps', 'Plan Steps'];
+/** The heading of the steps that a body uses, or the canonical name when it has none. */
+export const planSectionOf = (body) => PLAN_SECTION_NAMES.find((h) => sectionOf(String(body ?? ''), h) !== null) ?? PLAN_SECTION;
 /** The most steps that the plan of one slice has, by default; a project sets `slices.maxSteps` (lib/limits.mjs). */
 export const STEP_LIMIT = DEFAULT_MAX_STEPS;
 
@@ -128,14 +132,15 @@ const titleOf = (text) => {
  */
 export function readPlan(body) {
   const text = String(body ?? '');
-  const section = sectionOf(text, PLAN_SECTION);
+  const heading = planSectionOf(text);
+  const section = sectionOf(text, heading);
   if (section === null) return { steps: [], warnings: [], found: false, hash: null, texts: new Map() };
   // The section as lines of the body, so that a warning names the line of the body.
   const all = text.split(/\r?\n/);
   let first = 0;
   for (let i = 0, f = false; i < all.length; i += 1) {
     if (FENCE.test(all[i])) f = !f;
-    if (!f && new RegExp(`^##\\s+${PLAN_SECTION}\\s*#*\\s*$`, 'i').test(all[i].replace(/`/g, ''))) { first = i + 1; break; }
+    if (!f && new RegExp(`^##\\s+${heading}\\s*#*\\s*$`, 'i').test(all[i].replace(/`/g, ''))) { first = i + 1; break; }
   }
   const lines = [];
   for (let i = first, f = false; i < all.length; i += 1) {

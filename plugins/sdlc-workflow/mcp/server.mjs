@@ -45,8 +45,10 @@ export const PAGE_LIMIT = 12_000;
  */
 export const WHOLE_LIMIT = 80_000;
 
-/** True for a call that returns a brief: wf_context with op brief, or with a stage and no op. */
-const wholeRead = (call) => call?.name === 'wf_context' && (call.args?.op === 'brief' || (Boolean(call.args?.stage) && !call.args?.op && !call.args?.argv));
+/** True for a call that is read whole: a brief (wf_context with op brief, or a stage and no op), or the evidence of a slice. */
+const wholeRead = (call) => (call?.name === 'wf_context' && (call.args?.op === 'brief' || (Boolean(call.args?.stage) && !call.args?.op && !call.args?.argv)))
+  // The evidence of a slice is read whole by its reviewer too.
+  || (call?.name === 'wf_query' && /^(progress )?evidence$/.test(String(call.args?.op ?? '')));
 
 /** The argument of a call that asks for a later page: the index of the first item, or of the first character. */
 export const PAGE_ARG = 'pageFrom';

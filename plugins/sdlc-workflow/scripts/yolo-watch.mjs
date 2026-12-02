@@ -84,6 +84,7 @@ import { readDoc } from '../lib/records.mjs';
 import { heldQuestions } from '../lib/decide-wait.mjs';
 import { readTalk, watchEventsOf } from '../lib/talk.mjs';
 import { readProgress } from '../lib/progress.mjs';
+import { readSteps } from '../lib/steps.mjs';
 import { pidAlive, isMainModule } from '../lib/proc.mjs';
 import { clearStopRequest, lastRunEndAt, madeAfterLastRun, madeForGoneRun } from '../lib/stop-request.mjs';
 import { STAGE_SUITES, readProfile, timeBox } from '../lib/test-profile.mjs';
@@ -112,6 +113,8 @@ export const STOP_AFTER = Object.freeze(['current', 'step', 'plan', 'implement',
 export { STALE_FLOOR_MS };
 export const DEFAULT_PROTECTED = Object.freeze(['PRODUCT.md', 'DESIGN.md']);
 const STATE_FILE = '.watch-state.json';
+/** The steps a slice records as done between two fidelity looks. */
+export const FIDELITY_EVERY = 5;
 const CONTROL_FILE = '.control.json';
 // The events that are not news: they go to commentary.md, and a --once watch keeps polling
 // after them. Every other event (stage-end, decision, question, stop, stale, protected-change,
@@ -736,6 +739,7 @@ export function createWatcher({
       else if (ev.event === 'talk') fact([ev.slug], `talk ${ev.id} · ${ev.by} → ${ev.to.join(', ')}${ev.re ? ` (re ${ev.re})` : ''} · ${ev.text}`, ev.at);
       else if (ev.event === 'talk-ping') fact([ev.slug], `talk ping · ${ev.of} of ${ev.from} has no ${ev.auto ? 'receipt' : 'answer'} from ${ev.to.join(', ')}`, ev.at);
       else if (ev.event === 'talk-fallback') fact([ev.slug], `talk · ${ev.by} got no reply to ${ev.of} and took its fallback: ${ev.fallback}`, ev.at);
+      else if (ev.event === 'fidelity') fact([ev.slug], `fidelity look due · slice ${ev.slice} · ${ev.stepsDone} steps done`, ev.at);
       else if (ev.event === 'commit') fact(Array.isArray(ev.slugs) ? ev.slugs : [], `commit \`${ev.sha}\` · ${ev.subject}`, ev.committedAt);
       // A look-in of a delegated run wakes no session: its record is this line.
       else if (ev.event === 'look-in' && ev.quiet) {
@@ -803,6 +807,35 @@ export function createWatcher({
     return [{ event: 'look-in', slugs: [...states.keys()], running, ...(quiet ? { quiet: true } : {}), at: iso(t) }];
   }
 
+  // The fidelity look: each FIDELITY_EVERY steps that a slice records as done, the session asks a
+  // reviewer whether the slice still does its plan (reference/yolo/_fidelity.md). The counts live in
+  // the saved state, so a restart does not repeat one; the steps done before the watch started are
+  // history. It is news in a delegated run too: the session acts on drift while the stage can.
+  function pollFidelity() {
+    const events = [];
+    for (const [slug, { st }] of states) {
+      if (st.ended || (st.run && st.endedRun === st.run)) continue;
+      let rows = [];
+      try { rows = readSteps(workflowDir(root, slug)); } catch { continue; }
+      const done = {};
+      for (const r of rows) {
+        if (!r.slice) continue;
+        if (r.event === 'complete') { delete done[r.slice]; continue; }
+        if (r.event === 'done') (done[r.slice] ||= new Set()).add(r.step);
+      }
+      const seen = (st.fidelity ||= {});
+      for (const [slice, steps] of Object.entries(done)) {
+        const n = steps.size;
+        if (seen[slice] === undefined || n < seen[slice]) { seen[slice] = n; continue; }
+        if (n - seen[slice] < FIDELITY_EVERY) continue;
+        seen[slice] = n;
+        events.push({ event: 'fidelity', slugs: [slug], slug, slice, stepsDone: n, reason: 'steps', at: iso(now()) });
+      }
+      for (const slice of Object.keys(seen)) if (!done[slice]) delete seen[slice];
+    }
+    return events;
+  }
+
   const allEnded = () => [...states.values()].every(({ st }) => st.ended);
 
   function finish() {
@@ -812,7 +845,7 @@ export function createWatcher({
 
   return {
     root, states, pollJournals, pollCommits, pollProtected, pollTalk,
-    pollLookIn, recordFacts, checkLocks, releaseLocks, allEnded, save: finish,
+    pollLookIn, pollFidelity, recordFacts, checkLocks, releaseLocks, allEnded, save: finish,
   };
 }
 
@@ -1158,6 +1191,7 @@ async function watch(root, slugs, flags) {
       events.push(...w.pollJournals());
       events.push(...w.pollTalk());
       events.push(...w.pollLookIn());
+      events.push(...w.pollFidelity());
       // Routine events go to commentary.md and wake no session; --all prints every event.
       if (!flags.all) for (const ev of events) if (isRoutine(ev) || ev.routine) ev.quiet = true;
       w.recordFacts(events);

@@ -685,6 +685,13 @@
  *             where the driver run stands, a dead run as stopped, with the ETA of the slice. Only
  *             the run: status --brief gives where the whole workflow stands
  *             Example: wf.mjs progress show . demo
+ *   progress evidence <root> <slug> <slice> [--json]
+ *             what a reviewer reads to judge whether a running slice does its plan: the goal and
+ *             each plan step with what the record says of it and its commit, the commits since the
+ *             slice started (each with its step, or none), the files the plan names that did not
+ *             change, the tests that changed, the steers, notes and rules with their checks, and
+ *             the slice checks. It judges nothing (reference/yolo/_fidelity.md)
+ *             Example: wf.mjs progress evidence . demo api
  *   progress watch <root> <slug> [--once] [--full] [--json]
  *             the live view of a driver run, for a second terminal: where the run stands, each
  *             running agent of a Codex run with its minutes and the command it is in, and the
@@ -3424,7 +3431,7 @@ async function runMain(cmd, pos, opt) {
       case 'drive': return await runDrive(pos, opt);
       case 'progress': {
         const [verb, root, slug] = pos;
-        if (!['set', 'show', 'watch'].includes(verb) || !root || !slug) throw usage('progress: <set|show|watch> <root> <slug> are required');
+        if (!['set', 'show', 'watch', 'evidence'].includes(verb) || !root || !slug) throw usage('progress: <set|show|watch|evidence> <root> <slug> are required');
         const dir = join(wfRoot(resolve(root)), slug);
         if (!existsSync(dir)) throw noFolder(`progress: no workflow folder ${dir}`, root);
         if (verb === 'set') {
@@ -3438,6 +3445,14 @@ async function runMain(cmd, pos, opt) {
             if (h) Object.assign(change, { hostPid: h.pid, host: hostname() });
           }
           writeProgress(dir, change);
+        }
+        if (verb === 'evidence') {
+          const slice = pos[3];
+          if (!slice) throw usage('progress evidence: <slice> is required');
+          const { fidelityEvidence, fidelityText } = await import('../lib/fidelity.mjs');
+          const e = fidelityEvidence(resolve(root), slug, slice, { checkout: stepCheckout(resolve(root)) });
+          out(opt.json ? e : fidelityText(e));
+          return 0;
         }
         if (verb === 'watch') {
           const frame = () => {
