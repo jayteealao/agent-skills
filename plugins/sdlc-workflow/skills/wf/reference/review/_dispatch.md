@@ -18,13 +18,35 @@ Workflow slug: {slug}
 Review scope: {review-scope}
 Selected slice: {slice or "(none — slug-wide)"}
 Acceptance checks: {the acceptance criteria of the slices in scope, from the brief}
+Plan and goal: {the `record get` commands of the plan records of the slices in scope and of `01-intake.md`}
 Work packet files: {the affected files of Step 1}
+Open findings of this dimension: {id, file, line and issue of each open entry of this dimension in scope, or "none"}
+Verify leads: {correctness only: the flaky count, the adversarial failures and the friction notes of Step 0, or "none"}
 
 Read the rubric and `<skill-dir>/reference/review/_severity.md`. When Focus names sections, read only
-those `###` sections of `# What to look for`; otherwise read every section. Perform the review for the scope.
+those `###` sections of `# What to look for`; otherwise read every section.
 
-WORK PACKET: look for issues ONLY in the work packet files above. Report only an issue that the
-change makes or touches. Do not report debt that the change did not cause.
+METHOD. Do these before you report any finding:
+1. Read what the change is for: the acceptance checks of the slices in scope, their plan steps, and the goal of the intake.
+2. Read each changed function whole. Find its callers with `rg -n "<name>"` and read them, and read its tests. A changed
+   contract breaks its callers: follow it into them, also into files that the diff does not touch.
+3. For each candidate, write its scenario: the input or the interleaving that fails, and the path it takes, citing
+   file:line on that path, lines outside the diff included. A candidate with no scenario is not a finding.
+4. Before you say that the change misuses a dependency, read the installed source of that dependency, per
+   `<skill-dir>/reference/_source-study.md` (the `study-sources` skill).
+Grade each finding by the impact that its scenario reaches in this codebase. The severity anchor of the rubric is the
+ceiling, not the grade. A "missing X" with no failure path is LOW or NIT.
+Report only issues that the change makes or touches.
+
+COVERAGE. Return "checked": the sections of the rubric that you worked through. Return "notChecked": one
+{ "what", "why" } for each section or file that you could not check. An empty findings list with an empty
+checked list reads as "did not look".
+OPEN FINDINGS. Check each open finding of your dimension again at HEAD. When it is still there, report it again
+as a finding. When it is gone, list it under "cleared" as { "id", "reason" }, the reason with file:line. Do not
+clear a finding that you did not check.
+
+WORK PACKET: look for issues ONLY in the work packet files above. Do not report debt that the
+change did not cause.
 
 PRE-EXISTING determination (per finding, mandatory): check whether the flagged line(s) appear
 in the diff above. Lines untouched by the diff → `preExisting: true` (the defect was already on
@@ -40,24 +62,33 @@ Write no file. Return only this JSON object:
   "findings": [ { "dimension": "{command-name}", "severity": "BLOCKER|HIGH|MED|LOW|NIT",
                   "confidence": "High|Med|Low", "file": "<path>", "line": "<n or n-m>",
                   "issue": "<one sentence>", "evidence": "<a short snippet>",
+                  "scenario": "<the failing input or interleaving, and its path with file:line>",
                   "fix": "<the minimal fix, for HIGH and above>",
                   "preExisting": false, "changesAcceptance": false } ],
+  "checked": [ "<a section of the rubric>" ],
+  "notChecked": [ { "what": "<a section or a file>", "why": "<why it was not checked>" } ],
+  "cleared": [ { "id": "<the id of an open finding>", "reason": "<why it is gone, with file:line>" } ],
   "decisionFidelity": [ { "key": "<carried key>", "verdict": "honored|narrowed|dropped",
                          "evidence": "<file:line or —>" } ] }
-A clean dimension returns "findings": []. Only the intent-fidelity rubric fills "decisionFidelity",
+A clean dimension returns "findings": [] and its "checked" list. Every finding has a "scenario": the
+coordinator drops a finding with no scenario before refutation. Only the intent-fidelity rubric fills "decisionFidelity",
 one entry per carried key of its Decision Fidelity table; every other dimension leaves it out.
 Only the project-rules rubric gives a finding "rule": "<the key of the broken rule>".
 ```
 
 ## Step 3b — the refuter prompt
 
-Send each group of up to 4 findings to one refuter. A refuter gets the findings, not the scout's reasoning.
+A refuter gets the findings with their scenarios, not the scout's reasoning. The number of refuters grows with the severity:
+
+- **BLOCKER and HIGH:** two refuters at **high** effort for each group of up to 4 such findings, each from one angle. Angle 1: "Look upstream: find the guard, the caller or the type that keeps the failing input or interleaving from reaching this code." Angle 2: "Run the scenario in your head line by line at HEAD: show where it does not happen as written." A finding stands when either refuter cannot refute it. It falls only when both refute it, and its `refuted` reason joins the two reasons.
+- **MED, LOW and NIT:** one refuter at **low** effort for each group of up to 4 findings.
 
 ```
 Try to refute each finding below against the code at HEAD. A finding is refuted when the code
 does not do what the finding says, when a guard elsewhere prevents the failure, or when the
 claimed failure cannot happen with the inputs that reach the code. Read the code; do not
 reason from the finding's text alone. When you cannot refute a finding, it stands.
+{BLOCKER and HIGH only: "Angle: " and the angle line of this refuter}
 
 Findings:
 {the findings, as JSON, each with its index}

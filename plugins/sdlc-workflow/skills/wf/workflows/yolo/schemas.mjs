@@ -342,7 +342,7 @@ export const FINDINGS_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['id', 'severity', 'file', 'issue'],
+        required: ['id', 'severity', 'file', 'issue', 'scenario'],
         // The finding shape of the findings ledger (_findings-ledger.md), plus a run-local id.
         properties: {
           id: { type: 'string' },
@@ -353,6 +353,8 @@ export const FINDINGS_SCHEMA = {
           issue: { type: 'string' },
           confidence: { type: 'string' },
           evidence: { type: 'string' },
+          // The failing input or interleaving and its path, with file:line. A finding without it is dropped.
+          scenario: { type: 'string' },
           fix: { type: 'string' },
           preExisting: { type: 'boolean' },
           changesAcceptance: { type: 'boolean' },
@@ -361,6 +363,12 @@ export const FINDINGS_SCHEMA = {
         },
       },
     },
+    // What the scout worked through, and what it could not check: an empty list of findings with an
+    // empty checked list reads as "did not look".
+    checked: { type: 'array', items: { type: 'string' } },
+    notChecked: { type: 'array', items: { type: 'object', properties: { what: { type: 'string' }, why: { type: 'string' } } } },
+    // The open findings of its dimension that the scout checked again and found gone, with the reason.
+    cleared: { type: 'array', items: { type: 'object', required: ['id', 'reason'], properties: { id: { type: 'string' }, reason: { type: 'string' } } } },
   },
 }
 
@@ -390,6 +398,9 @@ export const RUBRIC_SELECTION = {
     // The files of the work packet: the changed files, and the files that call, import or test
     // the changed code. The scouts look only there, and the merge drops a finding elsewhere.
     affectedFiles: { type: 'array', items: { type: 'string' } },
+    // The leads of the verify records for the correctness scout: the flaky count, the adversarial
+    // failures and the friction notes, one short line each.
+    verifyLeads: { type: 'array', items: { type: 'string' } },
   },
 }
 

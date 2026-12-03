@@ -350,9 +350,11 @@ export async function runStage(stage, sliceArg, idx, extra = {}) {
     ? `\n\nREVIEW SCAN GIVEN. A parallel scan per rubric has ALREADY run (${scan.dimensions.join(', ')}), and a ` +
       `refuter checked every finding. Skip Steps 2, 3 and 3b of review/_stage.md. At Step 4, write ` +
       `${DRAFT_DIR}/found.json as { "dimensions": ${JSON.stringify(scan.dimensions)}, ` +
-      `"affectedFiles": ${JSON.stringify(scan.affectedFiles || [])}, ` +
+      `"affectedFiles": ${JSON.stringify(scan.affectedFiles || [])}, "cleared": ${JSON.stringify(scan.cleared || [])}, ` +
       `"findings": <the list below, unchanged> } and run ${wf(`${WF_CMD} findings add "${projectRoot}" ${slug} ${DRAFT_DIR}/found.json --source review --run ${RUN_ID}${sliceArg ? ` --slice ${sliceArg}` : ''}`)}. A finding with \`refuted\` stays refuted; re-check a ` +
-      `survivor you doubt, but do not drop it.` +
+      `survivor you doubt, but do not drop it. Write ## Coverage of the review file from this coverage of the ` +
+      `scouts: ${JSON.stringify(scan.coverage || [])}; dropped with no scenario: ${Number(scan.noScenario) || 0}; ` +
+      `not confirmed: the ids that findings add prints as not confirmed.` +
       ` Findings: ${JSON.stringify(scan.findings)}` +
       promptFedLine(scan.files, `${DRAFT_DIR}/${sliceArg ? `07-review-${sliceArg}.md` : '07-review.md'} (the draft: run ${wf(`${REC('put')}`)} after you write it)`)
     : clauseIn('scan', stage) && extra.ledgerOnly

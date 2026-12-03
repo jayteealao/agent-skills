@@ -79,6 +79,18 @@ Only when `00-index.md` records `origin-packet` and the scope is slug-wide; omit
 |--------|---------|--------|
 | {domain} | `{command}` | {Clean / Issues / Blockers} |
 
+## Coverage
+
+What each scout checked, from its `checked` and `notChecked`. One row per scout, the second-pass scout of the fix commits included. A scout with no findings and an empty `checked` list did not look: write "did not look" in its row.
+
+| Scout | Checked | Not checked (why) | Findings |
+|-------|---------|-------------------|----------|
+| {dimension} | {the sections, or "did not look"} | {what: why, or —} | {count} |
+
+Under the table, one line each:
+- `Dropped with no scenario: {n}`: the findings that Step 3b dropped because they gave no failure scenario.
+- `Not confirmed: {ids, or none}`: the open findings that no scout found again and that the merge did not confirm gone. They stay open.
+
 ## Findings
 
 {The output of `wf_read { "items": [{ "op": "findings table" }] }` (CLI: `wf.mjs findings table`), unchanged: open rows first, then the closed rows (resolved, refuted, fixed, dismissed) for history.}
@@ -100,7 +112,7 @@ Present once any finding of this scope has status `fixed` or `could-not-fix`. On
 
 | ID | Sev | Status | Commit | Check | Notes |
 |----|-----|--------|--------|-------|-------|
-| {ID} | {SEV} | fixed / could-not-fix | {SHA or —} | {the test or suite that passed} | {the reason of a could-not-fix, or a one-line summary} |
+| {ID} | {SEV} | fixed / could-not-fix | {SHA or —} | {the test or suite that passed; for a BLOCKER or HIGH behaviour fix, the test that failed before the fix} | {the reason of a could-not-fix, or a one-line summary; the ids fixed by the same root-cause commit} |
 
 ## Soft Findings
 

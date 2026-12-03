@@ -191,6 +191,7 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
       if (f.issue) old.issue = f.issue;
       if (f.alsoIssues) old['also-issues'] = [...new Set([...(old['also-issues'] ?? []), ...f.alsoIssues])];
       if (f.evidence) old.evidence = f.evidence;
+      if (typeof f.scenario === 'string' && f.scenario.trim()) old.scenario = f.scenario.trim();
       if (typeof f.rule === 'string' && f.rule.trim()) old.rule = f.rule.trim();
       if (typeof f.outcome === 'string' && f.outcome.trim()) old.outcome = f.outcome.trim();
       if (f.preExisting != null) old['pre-existing'] = Boolean(f.preExisting);
@@ -226,6 +227,7 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
       issue: f.issue ?? '',
       ...(f.alsoIssues ? { 'also-issues': f.alsoIssues } : {}),
       evidence: f.evidence ?? null,
+      ...(typeof f.scenario === 'string' && f.scenario.trim() ? { scenario: f.scenario.trim() } : {}),
       fix: f.fix ?? null,
       ...(f.changesAcceptance ? { 'changes-acceptance': true } : {}),
       ...(f.needsRuntimeEvidence ? { 'needs-runtime-evidence': f.needsRuntimeEvidence } : {}),

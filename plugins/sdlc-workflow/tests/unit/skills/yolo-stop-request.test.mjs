@@ -256,7 +256,7 @@ const REVIEW_IDX = { branch: { base: 'main' }, slices: [] };
 
 test('the steering scout starts in the same batch as the rubric scouts', async () => {
   const sel = { rubrics: [{ rubric: 'correctness', file: 'review/correctness.md', focus: '' }, { rubric: 'security', file: 'review/security.md', focus: '' }], steeringPresent: true, stopped: false };
-  const h = reviewHarness(sel, [{ id: '1', severity: 'MED', file: 'a.js', issue: 'x' }]);
+  const h = reviewHarness(sel, [{ id: '1', severity: 'MED', file: 'a.js', issue: 'x', scenario: 'an empty list reaches a.js:1' }]);
   await h.driveReview(null, REVIEW_IDX, {});
   assert.deepEqual(h.calls.batches[0], ['scout:correctness', 'scout:security', 'scout:steering']);
   const scan = h.calls.stages[0].scan;
@@ -301,7 +301,7 @@ test('the slug-wide scan reads the whole packet diff, and an answered review run
   await h.driveReview(null, REVIEW_IDX, {});
   assert.match(h.calls.agents.find((a) => a.label === 'scout:correctness').prompt, /git -C "\/repo" diff main\.\.\.HEAD/);
   assert.equal(h.calls.stages.length, 1);
-  assert.deepEqual(Object.keys(h.calls.stages[0].scan).sort(), ['affectedFiles', 'dimensions', 'files', 'findings']);
+  assert.deepEqual(Object.keys(h.calls.stages[0].scan).sort(), ['affectedFiles', 'cleared', 'coverage', 'dimensions', 'files', 'findings', 'noScenario']);
   const plain = reviewHarness({ rubrics: [], stopped: false });
   await plain.driveReview(null, REVIEW_IDX, { answered: { key: 'k' } });
   assert.equal(plain.calls.agents.length, 0, 'an answer runs the writer only');
@@ -310,8 +310,8 @@ test('the slug-wide scan reads the whole packet diff, and an answered review run
 test('the scouts look only in the work packet, and a finding outside it gets no refuter', async () => {
   const selection = { rubrics: [{ rubric: 'correctness', file: 'review/correctness.md', focus: '' }], affectedFiles: ['/repo/src/a.js', 'src\\b.js'], stopped: false };
   const found = [
-    { id: '1', severity: 'HIGH', file: 'src/a.js', line: '3', issue: 'in the packet' },
-    { id: '2', severity: 'MED', file: '/repo/src/c.js', line: '9', issue: 'old debt elsewhere' },
+    { id: '1', severity: 'HIGH', file: 'src/a.js', line: '3', issue: 'in the packet', scenario: 'a null id reaches src/a.js:3' },
+    { id: '2', severity: 'MED', file: '/repo/src/c.js', line: '9', issue: 'old debt elsewhere', scenario: 'src/c.js:9' },
   ];
   const h = reviewHarness(selection, found);
   await h.driveReview(null, REVIEW_IDX, {});
@@ -319,8 +319,8 @@ test('the scouts look only in the work packet, and a finding outside it gets no 
   assert.ok(select.prompt.includes('git -C "/repo" diff --name-only main...HEAD'));
   assert.ok(h.calls.agents.find((a) => a.label === 'scout:correctness').prompt.includes('["src/a.js","src/b.js"]'));
   const refuters = h.calls.agents.filter((a) => a.label.startsWith('refute:'));
-  assert.equal(refuters.length, 1);
-  assert.doesNotMatch(refuters[0].prompt, /src\/c\.js/);
+  assert.equal(refuters.length, 2, 'a HIGH finding gets two refuters');
+  for (const r of refuters) assert.doesNotMatch(r.prompt, /src\/c\.js/);
   assert.deepEqual(h.calls.stages[0].scan.affectedFiles, ['src/a.js', 'src/b.js']);
   assert.deepEqual(h.calls.stages[0].scan.findings.map((f) => f.file), ['src/a.js']);
 });
