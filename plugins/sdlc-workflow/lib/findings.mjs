@@ -8,7 +8,9 @@
 //      last-seen-at moves, and a `resolved`, `refuted` or `fixed` entry opens again (a `fixed`
 //      one keeps the fix that did not hold in `fixed-before`)
 //   2. a new finding gets the next id of its dimension prefix (never a reused id), status open
-//   3. an open entry of a dimension that the run checked and did not find again is resolved
+//   3. an open entry of a dimension that the run checked and did not find again is resolved; when
+//      the caller asks for evidence, only when its scout cleared it or its lines changed (else it
+//      stays open with `unconfirmed-at`)
 //   4. an entry of a dimension that the run did not check stays as it is
 // A finding that its refuter refuted is kept with status `refuted` and the refuter's reason,
 // so a reader can tell a checked surface from an unread one. A run that names the files of
@@ -123,10 +125,14 @@ export function sameIssue(a, b) {
  * A found item with `id` is that entry of the ledger (of the same source and slice), whatever its key.
  * `resolvable`, when given, holds the only ids that the run may resolve by not finding them again:
  * a review of fix commits only re-checks the findings that those fixes named.
- * Returns { ledger, added, resurfaced, resolved, outOfScope, verdict, reopenedFixed } and writes
- * nothing; `reopenedFixed` lists the `fixed` entries that the run found again and opened.
+ * `cleared` and `touched` ask for evidence before an entry resolves. When either is given, an open
+ * entry that the run did not find again resolves only when its scout cleared it (`cleared`: ids, or
+ * { id, reason }) or when `touched(entry)` says that its lines changed since it was last seen.
+ * Otherwise it stays open and gets `unconfirmed-at`: a scout that missed a defect clears nothing.
+ * Returns { ledger, added, resurfaced, resolved, unconfirmed, outOfScope, verdict, reopenedFixed }
+ * and writes nothing; `reopenedFixed` lists the `fixed` entries that the run found again and opened.
  */
-export function mergeRun(ledger, found, { source = 'review', dimensions = [], slice = null, run = null, files = null, resolvable = null, now = nowIso() } = {}) {
+export function mergeRun(ledger, found, { source = 'review', dimensions = [], slice = null, run = null, files = null, resolvable = null, cleared = null, touched = null, now = nowIso() } = {}) {
   if (!SOURCES.includes(source)) throw refuse(`source must be one of ${SOURCES.join(', ')}`, agentFix('Run the command again with a --source that the error lists.'));
   const inPacket = Array.isArray(files) && files.length ? new Set(files.map(norm)) : null;
   const outOfScope = [];
@@ -172,6 +178,7 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
     if (old) {
       seen.add(old.id);
       old['last-seen-at'] = now;
+      delete old['unconfirmed-at'];
       // The entry follows its finding: the next run matches it at the place where this run saw it.
       if (f.file && f.line != null) { old.file = norm(f.file); old.line = String(f.line); }
       // A finding that the person or a triage set aside comes back as a graver one: it is open again.
@@ -236,20 +243,32 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
     added.push(entry.id);
   }
   const resolved = [];
+  const unconfirmed = [];
   const onlyResolve = resolvable == null ? null : new Set([...resolvable].map(String));
+  const evidence = cleared != null || touched != null;
+  const clearedWhy = new Map((Array.isArray(cleared) ? cleared : []).map((c) => (typeof c === 'string' ? [c, null] : [String(c?.id ?? ''), c?.reason ? String(c.reason) : null])));
   for (const e of findings) {
     if (seen.has(e.id) || e.source !== source || sliceOf(e) !== slice || e.status !== 'open' || !checked.has(e.dimension)) continue;
     // A residual is an item that a verify accepted. A later accept of another slice says nothing about it:
     // it closes only when a review fixes it, with findings set.
     if (e.dimension === 'residual') continue;
     if (onlyResolve && !onlyResolve.has(e.id)) continue;
+    if (evidence) {
+      // Not finding an entry again is no proof that it is gone: its scout cleared it, or its lines changed.
+      let why = null;
+      if (clearedWhy.has(e.id)) why = `cleared: ${clearedWhy.get(e.id) ?? 'its scout checked it and found it gone'}`;
+      else if (typeof touched === 'function' && touched(e)) why = 'its lines changed since it was last seen';
+      if (!why) { e['unconfirmed-at'] = now; unconfirmed.push(e.id); continue; }
+      e.reason = why;
+      delete e['unconfirmed-at'];
+    }
     e.status = 'resolved';
     e['resolved-at'] = now;
     resolved.push(e.id);
   }
   const verdict = verdictOf({ findings }, { source, slice });
-  const runs = [...ledger.runs, { at: now, source, slice, run, dimensions: [...checked].sort(), raw: found.length + outOfScope.length, added: added.length, resurfaced: resurfaced.length, resolved: resolved.length, ...(outOfScope.length ? { 'out-of-scope': outOfScope.length } : {}), verdict }];
-  return { ledger: { findings, runs }, added, resurfaced, resolved, outOfScope, verdict, reopenedFixed };
+  const runs = [...ledger.runs, { at: now, source, slice, run, dimensions: [...checked].sort(), raw: found.length + outOfScope.length, added: added.length, resurfaced: resurfaced.length, resolved: resolved.length, ...(unconfirmed.length ? { unconfirmed: unconfirmed.length } : {}), ...(outOfScope.length ? { 'out-of-scope': outOfScope.length } : {}), verdict }];
+  return { ledger: { findings, runs }, added, resurfaced, resolved, unconfirmed, outOfScope, verdict, reopenedFixed };
 }
 
 /**
@@ -371,6 +390,6 @@ export function findingsTable(ledger, scope = {}) {
   return [
     '| ID | Severity | Dimension | Where | Issue | Status |',
     '|---|---|---|---|---|---|',
-    ...[...rows].sort((a, b) => open(a) - open(b) || byId(a, b)).map((f) => `| ${f.id} | ${f.severity} | ${cell(f.dimension)} | ${f.file ? `\`${cell(f.file)}${f.line ? `:${cell(f.line)}` : ''}\`` : '—'} | ${cell(f.issue)}${f['pre-existing'] ? ' (pre-existing)' : ''} | ${f.status}${f.reason ? `: ${cell(f.reason)}` : ''} |`),
+    ...[...rows].sort((a, b) => open(a) - open(b) || byId(a, b)).map((f) => `| ${f.id} | ${f.severity} | ${cell(f.dimension)} | ${f.file ? `\`${cell(f.file)}${f.line ? `:${cell(f.line)}` : ''}\`` : '—'} | ${cell(f.issue)}${f['pre-existing'] ? ' (pre-existing)' : ''} | ${f.status}${OPEN_STATUSES.has(f.status) && f['unconfirmed-at'] ? ' (not found again, not confirmed gone)' : ''}${f.reason ? `: ${cell(f.reason)}` : ''} |`),
   ].join('\n');
 }

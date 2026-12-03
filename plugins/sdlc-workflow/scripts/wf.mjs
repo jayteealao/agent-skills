@@ -934,6 +934,7 @@ import { contractsFor, contractsLine, shortBaseOn, talkOpen } from '../lib/contr
 import { branchLine } from '../lib/intake-branch.mjs';
 import { checkDeferrals, deferralLine, shipStops } from '../lib/deferrals.mjs';
 import { OPEN_STATUSES, approveFindings, findingsTable, mergeRun, metricsOf, placeFinding, readLedger, setStatus, unplacedFindings, updateLedger, verdictOf, writeLedger } from '../lib/findings.mjs';
+import { touchedSince } from '../lib/findings-evidence.mjs';
 import { markBusy, progressLine, progressOf, readProgress, writeDriverOutcome, writeProgress } from '../lib/progress.mjs';
 import { pruneEvidence } from '../lib/evidence.mjs';
 import { COPY_LIMIT, copiesInList, foldPacket, foldState, listPackets, listSteersOf, packetOfWorkflow, packetScope, scopeText, similarSteers, tellBuilding } from '../lib/packet-scope.mjs';
@@ -2082,14 +2083,17 @@ export function runFindings(pos, opt) {
       const found = Array.isArray(doc) ? doc : doc.findings ?? [];
       const dimensions = opt.dimensions ? String(opt.dimensions).split(',').map((d) => d.trim()).filter(Boolean) : (doc.dimensions ?? []);
       const files = opt.files ? String(opt.files).split(',').map((f) => f.trim()).filter(Boolean) : (Array.isArray(doc.affectedFiles) ? doc.affectedFiles : null);
+      // An open entry that the run did not find again resolves only on evidence: the scout cleared
+      // it (`cleared` of found.json), or git shows that its lines changed since it was last seen.
+      const evidence = source === 'packet' ? {} : { cleared: Array.isArray(doc.cleared) ? doc.cleared : [], touched: touchedSince(stepCheckout(resolve(root))) };
       // The merge reads the ledger again under its lock, so a parallel writer loses no entry.
       const r = updateLedger(dir, (now) => {
         // A packet run adds and finds again; it never resolves an earlier packet finding.
-        const m = mergeRun(now, found, { ...scope, source: source ?? 'review', dimensions, files, run: opt.run ?? null, ...(source === 'packet' ? { resolvable: [], slice: null } : {}) });
+        const m = mergeRun(now, found, { ...scope, source: source ?? 'review', dimensions, files, run: opt.run ?? null, ...evidence, ...(source === 'packet' ? { resolvable: [], slice: null } : {}) });
         writeLedger(dir, m.ledger);
         return m;
       });
-      out(opt.json ? { added: r.added, resurfaced: r.resurfaced, resolved: r.resolved, outOfScope: r.outOfScope, verdict: r.verdict } : `added ${r.added.length}, seen again ${r.resurfaced.length}, resolved ${r.resolved.length}${r.outOfScope.length ? `, dropped ${r.outOfScope.length} outside the work packet` : ''}: ${r.verdict}`);
+      out(opt.json ? { added: r.added, resurfaced: r.resurfaced, resolved: r.resolved, unconfirmed: r.unconfirmed, outOfScope: r.outOfScope, verdict: r.verdict } : `added ${r.added.length}, seen again ${r.resurfaced.length}, resolved ${r.resolved.length}${r.unconfirmed.length ? `, not confirmed ${r.unconfirmed.length} (${r.unconfirmed.join(', ')}: still open)` : ''}${r.outOfScope.length ? `, dropped ${r.outOfScope.length} outside the work packet` : ''}: ${r.verdict}`);
       return 0;
     }
     case 'metrics': {

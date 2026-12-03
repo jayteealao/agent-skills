@@ -24,7 +24,8 @@ edit `findings.yaml` by hand, and never copy its rows into a second ledger.
 | `wf_read { "slug": "<slug>", "items": [{ "op": "findings list" }] }` (CLI: `wf.mjs findings list <root> <slug> [--open] [--json]`) | Prints the entries. |
 
 `<s>` is `review`, `audit`, `pr-bot` or `packet`. A run with no `--slice` is a run of the whole work
-packet. `found.json` is `{ "dimensions": [...], "affectedFiles": [...], "findings": [...] }`.
+packet. `found.json` is `{ "dimensions": [...], "affectedFiles": [...], "findings": [...], "cleared": [...] }`.
+`cleared` holds `{ "id", "reason" }` for each open finding that a scout checked again and found gone.
 `affectedFiles` (or `--files`) is the scope of the run: the files of the work packet. The merge
 drops a finding in any other file and counts it as `out-of-scope` in the `runs` entry. Each finding has
 `dimension` (required: a finding with no dimension is refused), `severity` (BLOCKER, HIGH, MED, LOW or NIT), `file`, `line`, `issue`, and can have
@@ -52,8 +53,14 @@ dimension that is not named clears nothing.
    first three letters, upper case). An ID is never used again. The status is `open`, or
    `refuted` when the refuter refuted it.
 4. **Resolve-sweep.** An `open` entry of the same source and scope, in a dimension that the run
-   checked, that the run did not find again, becomes `resolved`. An entry of a dimension that
-   the run did not check stays as it is.
+   checked, that the run did not find again, becomes `resolved` only on evidence:
+   - its scout listed it under `cleared` of `found.json`, with the reason it is gone; or
+   - `git diff` from the commit at its `last-seen-at` to `HEAD` changes its file within 3 lines
+     of its line, or removes the file.
+
+   Otherwise it stays `open` and gets `unconfirmed-at`: a scout that missed a defect clears
+   nothing. The command prints the ids that were not confirmed. An entry of a dimension that the
+   run did not check stays as it is. A packet run resolves nothing.
 5. **Triage decisions persist.** A run never changes `deferred`, `dismissed`, `could-not-fix`
    or `kept-by-person`. `fixed` is a claim, not a decision: it holds until a run finds the
    finding again (rule 2). Only `wf_run { "op": "findings set" }` (CLI: `wf.mjs findings set`) sets a triage status. A
@@ -98,7 +105,8 @@ edit rows in place: the ledger, not the file, keeps the history.
 - **Identity** — a finding's `id` and `surfaced-at` survive every re-run, so triage decisions
   and cross-run references stay attached to the same defect.
 - **Honest clearing** — `resolved` is earned only by a re-run of the same dimension that no
-  longer surfaces the finding. Deleting a row, skipping a dimension, or rewriting the file
-  cannot clear anything.
+  longer surfaces the finding, and gives evidence that it is gone: a clear with a reason, or a
+  change to its lines. Deleting a row, skipping a dimension, missing the finding, or rewriting
+  the file cannot clear anything.
 - **Legible coverage** — because refuted and resolved rows are kept, a reader can tell a
   surface that was checked and found clean from a surface that was never read.

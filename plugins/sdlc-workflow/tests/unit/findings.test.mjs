@@ -94,6 +94,39 @@ test('resolvable limits what a run resolves by absence, and a found id is that e
   assert.deepEqual(mergeRun(one, [], { dimensions: ['security'], now: T2 }).resolved, ['SEC-1', 'SEC-2', 'SEC-3']);
 });
 
+test('with evidence asked, a finding not found again, unchanged and not cleared, stays open and unconfirmed', () => {
+  const one = mergeRun(EMPTY, [sqlInjection, slowLoop], { now: T1 }).ledger;
+  const two = mergeRun(one, [], { dimensions: ['security', 'performance'], cleared: [], touched: () => false, now: T2 });
+  assert.deepEqual([two.resolved, two.unconfirmed], [[], ['SEC-1', 'PER-1']]);
+  const sec = two.ledger.findings.find((f) => f.id === 'SEC-1');
+  assert.deepEqual([sec.status, sec['unconfirmed-at']], ['open', T2]);
+  assert.equal(two.ledger.runs[1].unconfirmed, 2);
+  assert.equal(two.verdict, 'ship-with-caveats', 'an unconfirmed finding still counts');
+  assert.match(findingsTable(two.ledger), /\| SEC-1 .* \| open \(not found again, not confirmed gone\) \|/);
+  // Found again, it is confirmed: the mark goes.
+  const three = mergeRun(two.ledger, [sqlInjection], { dimensions: ['security'], cleared: [], touched: () => false, now: T2 });
+  assert.equal(three.ledger.findings.find((f) => f.id === 'SEC-1')['unconfirmed-at'], undefined);
+});
+
+test('with evidence asked, a finding resolves when its scout cleared it or when its lines changed', () => {
+  const one = mergeRun(EMPTY, [sqlInjection, slowLoop], { now: T1 }).ledger;
+  const two = mergeRun(one, [], {
+    dimensions: ['security', 'performance'],
+    cleared: [{ id: 'SEC-1', reason: 'the query takes a bound parameter now (src/db.js:40)' }],
+    touched: (e) => e.id === 'PER-1',
+    now: T2,
+  });
+  assert.deepEqual(two.resolved.sort(), ['PER-1', 'SEC-1']);
+  assert.deepEqual(two.unconfirmed, []);
+  const sec = two.ledger.findings.find((f) => f.id === 'SEC-1');
+  assert.deepEqual([sec.status, sec.reason], ['resolved', 'cleared: the query takes a bound parameter now (src/db.js:40)']);
+  assert.equal(two.ledger.findings.find((f) => f.id === 'PER-1').reason, 'its lines changed since it was last seen');
+  // A cleared id of another dimension, or one that the run found again, clears nothing.
+  const three = mergeRun(one, [sqlInjection], { dimensions: ['security'], cleared: ['SEC-1', 'PER-1'], touched: () => false, now: T2 });
+  assert.deepEqual([three.resolved, three.resurfaced], [[], ['SEC-1']]);
+  assert.equal(three.ledger.findings.find((f) => f.id === 'PER-1').status, 'open');
+});
+
 test('a triage status survives a re-run, and a retired id is never reused', () => {
   const one = mergeRun(EMPTY, [sqlInjection], { now: T1 }).ledger;
   setStatus(one, 'SEC-1', 'deferred', 'the next release', { now: T1 });

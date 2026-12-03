@@ -57,9 +57,11 @@
  *   wf.findings.list({ source, slice, open })
  *             the findings of the ledger; `open` keeps the findings that are not closed
  *             Example: wf.findings.list({ open: true })
- *   wf.findings.add(found, { source, slice, dimensions, run, files })
+ *   wf.findings.add(found, { source, slice, dimensions, run, files, cleared })
  *             merge one run of findings into the ledger; `files` is the work packet, and a
- *             finding in another file is dropped and listed in `outOfScope`
+ *             finding in another file is dropped and listed in `outOfScope`; an open finding
+ *             that the run did not find again resolves only when `cleared` names it ({ id, reason })
+ *             or its lines changed, else it stays open and is listed in `unconfirmed`
  *             Example: wf.findings.add([{ dimension: 'correctness', severity: 'HIGH', issue: 'x' }], { source: 'review' })
  *   wf.findings.set(id, { status, reason, commit, decision })
  *             change the status of one finding
@@ -97,13 +99,14 @@ import { afterChange } from './after-change.mjs';
 import { boardAdd, boardItems, boardMove, boardRegroup, boardRemove } from './board-ops.mjs';
 import { answeredBy, decisionsOf, liveDecisions } from './decisions.mjs';
 import { OPEN_STATUSES, mergeRun, readLedger, setStatus, updateLedger, writeLedger } from './findings.mjs';
+import { touchedSince } from './findings-evidence.mjs';
 import { noteAnswer } from './github-layer.mjs';
 import { getPath, parseSetArg } from './record-path.mjs';
 import { putChecked } from './record-put.mjs';
 import { DRAFT_DIR, draftPath, listDocs, outlineOf, readDoc, sectionText } from './records.mjs';
 import { runDir, workflowDir } from './records-root.mjs';
 import { ensureRunFolder } from './run-files.mjs';
-import { lastSlice, whereOf } from './steps.mjs';
+import { lastSlice, stepCheckout, whereOf } from './steps.mjs';
 import { checkDismissDecision, decideAdd, editRecord, noRecord, pick, recordName as plainName, resolveRecord, setRecordPaths } from './wf-ops.mjs';
 import { statusBrief, stepGit } from './wf-status.mjs';
 import { stringify as stringifyYaml } from './yaml.mjs';
@@ -282,11 +285,15 @@ export function openWorkflow(root, slug, hooks = {}) {
   const findings = {
     list: ({ source = null, slice = null, open = false } = {}) => read('findings.list', 'findings.yaml', [], () => readLedger(dir).findings
       .filter((f) => (!source || f.source === source) && (slice == null || f.slice === slice) && (!open || OPEN_STATUSES.has(f.status)))),
-    add: (found, { source = 'review', slice = null, dimensions = [], run = null, files = null } = {}) => write('findings.add', 'findings.yaml', [], () => updateLedger(dir, (ledger) => {
-      const r = mergeRun(ledger, found, { source, slice, dimensions, run, files });
-      writeLedger(dir, r.ledger);
-      return { added: r.added, resurfaced: r.resurfaced, resolved: r.resolved, outOfScope: r.outOfScope, verdict: r.verdict };
-    })),
+    // An entry that the run did not find again resolves only when `cleared` names it or its lines changed.
+    add: (found, { source = 'review', slice = null, dimensions = [], run = null, files = null, cleared = [] } = {}) => write('findings.add', 'findings.yaml', [], () => {
+      const evidence = source === 'packet' ? {} : { cleared: Array.isArray(cleared) ? cleared : [], touched: touchedSince(stepCheckout(projectRoot)) };
+      return updateLedger(dir, (ledger) => {
+        const r = mergeRun(ledger, found, { source, slice, dimensions, run, files, ...evidence });
+        writeLedger(dir, r.ledger);
+        return { added: r.added, resurfaced: r.resurfaced, resolved: r.resolved, unconfirmed: r.unconfirmed, outOfScope: r.outOfScope, verdict: r.verdict };
+      });
+    }),
     set: (id, { status, reason = null, commit = null, decision = null } = {}) => write('findings.set', 'findings.yaml', [id], () => {
       if (decision) checkDismissDecision(dir, decision, 'findings.set');
       return updateLedger(dir, (ledger) => {
