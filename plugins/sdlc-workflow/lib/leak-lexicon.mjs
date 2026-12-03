@@ -33,7 +33,7 @@ const SKILL_SUFFIXES = `${WF_KEYS}|meta|quick|next|resume|amend|extend|announce`
 const STAGE_NAMES =
   'intake|quick|shape|design|craft|slice|plan|implement|verify|review|handoff|' +
   'ship-run|ship-runs|ship|rollback|retro|recap|resume|rca|investigate|fix|hotfix|' +
-  'refactor|instrument|experiment|benchmark|close|index|docs|' +
+  'refactor|instrument|experiment|migrate|benchmark|tune|close|index|docs|' +
   'discover|ideate|adopt|probe|simplify|update-deps|task|audit|brainstorm|optimize|optimize-spec|prototype';
 
 /** Extract the internal roots (`.ai/**`, `.claude/**` / `.codex/**`) from the predicate text. */

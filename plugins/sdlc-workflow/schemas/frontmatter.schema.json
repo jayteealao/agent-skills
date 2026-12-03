@@ -1412,7 +1412,7 @@
         "next-invocation": {"type":"string"},
         "type": { "const": "augmentation" },
         "augmentation-type": {
-          "enum": ["benchmark", "experiment", "instrument", "rca", "tune"]
+          "enum": ["benchmark", "experiment", "instrument", "migrate", "rca", "tune"]
         },
         "parent-workflow": { "type": "string" }
       },
@@ -1466,6 +1466,22 @@
               "signals-designed":  { "type": "integer", "minimum": 0 },
               "pii-warnings": { "type": "boolean" },
               "status": { "const": "ready" },
+              "created-at": { "$ref": "#/$defs/iso8601" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "augmentation-type": { "const": "migrate" } } },
+          "then": {
+            "required": ["mode", "engine", "tool", "phases", "reversible", "scratch-db", "status", "created-at"],
+            "properties": {
+              "mode": { "enum": ["plan", "built", "verified"], "description": "augment/migrate.md: plan writes the path, implement builds it, verify runs it up and down." },
+              "engine": { "type": "string", "minLength": 1 },
+              "tool": { "type": "string", "minLength": 1 },
+              "phases": { "type": "array", "minItems": 1, "items": { "enum": ["expand", "migrate", "contract"] } },
+              "reversible": { "type": "boolean" },
+              "scratch-db": { "type": "string", "minLength": 1, "description": "How verify gets a scratch database, or none." },
+              "status": { "enum": ["ready", "complete"] },
               "created-at": { "$ref": "#/$defs/iso8601" }
             }
           }

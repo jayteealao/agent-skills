@@ -101,7 +101,7 @@ Ask the user, seeded by `inferred.additional-contracts-suggested`. Eight multi-s
 question: "Does this project have any of these contracts that the standard plan doesn't cover?"
 header: "Additional contracts"
 options:
-  - { label: "data-migration",          description: "Schema migrations have their own cadence + reversibility policy (Liquibase/Flyway/Alembic/Prisma/etc.)." }
+  - { label: "data-migration",          description: "Schema migrations have their own cadence + reversibility policy (Liquibase/Flyway/Alembic/Prisma/etc.). Each workflow plans its change with the migrate augmentation." }
   - { label: "feature-flag-rollout",    description: "Feature flags gate the rollout (LaunchDarkly/Statsig/Unleash/etc.). Flip cadence + cleanup policy." }
   - { label: "infrastructure-as-code",  description: "Terraform/Pulumi state has its own apply policy and drift-check cadence." }
   - { label: "mobile-app-store",        description: "TestFlight / Play Store review windows + phased rollout %." }

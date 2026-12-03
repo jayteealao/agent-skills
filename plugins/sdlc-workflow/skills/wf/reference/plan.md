@@ -42,6 +42,7 @@ You are running `/wf plan`, stage 4 of 9. It writes a step-by-step plan per slic
 | `runtime-adapters/_ladder.md` | procedure | mode:user-observable | |
 | `augment/instrument.md` | procedure | mode:instrument | |
 | `augment/experiment.md` | procedure | mode:experiment | |
+| `augment/migrate.md` | procedure | mode:migrate | |
 | `augment/benchmark.md` | procedure | mode:benchmark | |
 | `augment/profile.md` | procedure | mode:profile | |
 | `augment/tune.md` | procedure | mode:tune | |

@@ -39,6 +39,7 @@ You are running `/wf implement`, stage 5 of 9. You build one planned slice in th
 | `02c-craft.md` | artifact | if-present | |
 | `04b-instrument.md` | artifact | if-present | |
 | `04c-experiment.md` | artifact | if-present | |
+| `04d-migrate.md` | artifact | if-present | |
 | `05c-benchmark.md` | artifact | if-present | |
 | `implement/_artifact.md` | procedure | always | |
 | `_source-modes.md` | procedure | mode:no-brief | |
@@ -66,7 +67,7 @@ Apply [_workflow-rules.md](_workflow-rules.md).
 
 # Step 0 — Orient
 
-1. **Resolve the slug** from `$ARGUMENTS`: the first argument is the slug (the dispatcher refuses a call without one), and a second argument is the slice-slug.
+1. **Resolve the slug**: the first argument is the slug, and a second argument is the slice-slug.
 2. **Read `00-index.md`** with `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> index`). Take `current-stage`, `status`, `selected-slice`, `open-questions` and `workflow-type` from its frontmatter.
 3. **Check for reviews mode.** When the last argument is literally `reviews`, the run fixes review findings: load [implement/_reviews-mode.md](implement/_reviews-mode.md), skip the rest of Step 0, and follow that file.
 4. **Find the source mode.** The brief gives the row of `workflow-type` under `## Context`; read [_source-modes.md](_source-modes.md) only when the brief says it is missing, or when you run with no brief (list `no-brief` in `modes:`). Apply the row: the lead record, the acceptance source, the record names and the implement action. When the action is stop, give its route and stop. Wherever a step below names a suffixed file and the row names records without a suffix, use the name without the suffix.

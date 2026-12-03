@@ -52,7 +52,7 @@ Read every section when the dispatch names no focus. When it names `focus: <alia
 - **What's the migration path?** (For users upgrading from previous version)
 - **A schema change in code with no migration file is BLOCKER**.
 - Migration safety: a not NULL column with no default, a dropped column that holds data, a long `ALTER` on a big table with no batching, and a migration that breaks old code still running mid-rollout (see `api-contracts`, focus migrations).
-- Rollback after a data migration: state whether it is possible, how the database rolls back, and where the down migration is.
+- Rollback after a data migration: state whether it is possible, how the database rolls back, and where the down migration is. The `migrate` augmentation ([augment/migrate.md](../augment/migrate.md)) plans this before the build; review checks what was built.
 - Removal with no deprecation period; an optional parameter now required; changed error codes.
 - New required secrets or env vars are documented; the old config keeps working with a deprecation warning.
 - The lockfile matches the manifest; pre-release versions are marked.

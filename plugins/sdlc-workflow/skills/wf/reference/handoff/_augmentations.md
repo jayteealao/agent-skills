@@ -13,6 +13,7 @@ Load this file from [handoff.md](../handoff.md) Step 0, item 8, when the index h
    | `instrument` | "Added observability — N signals for previously unobserved code paths" |
    | `experiment` | "Wrapped behind feature flag with cohort split for measured rollout" |
    | `benchmark` | "Performance baseline taken; verify-stage comparison: <within tripwires / regression>" |
+   | `migrate` | "Schema change in <N> phases (expand, migrate, contract); run up and down on a scratch database: <passed / not run>" |
 
    Do not cite workflow artifact paths or sub-command names in an external field. One exception: when git tracks `.ai/design/`, the PR body may show each board and capture pair as images ([design/_surface.md](../design/_surface.md)).
 

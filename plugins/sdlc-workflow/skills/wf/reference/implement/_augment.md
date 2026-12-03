@@ -12,6 +12,7 @@ For each entry of the `augmentations:` list of `00-index.md`, do what its type s
 | `instrument` | `04b-instrument.md` | Build the instrumentation signals of the plan. Each dark-path entry has a designed signal: add its log, metric or trace call to the code you build, with the framework that the artifact names. |
 | `experiment` | `04c-experiment.md` | Wire up the experiment: the feature flag, the cohort split and the metric instrumentation of the artifact, with both the variant path and the control path. |
 | `benchmark` (mode: baseline) | `05c-benchmark.md` | Note the baseline numbers; the build may not regress them. `verify` runs the compare again (it loads `augment/benchmark.md` in compare mode). |
+| `migrate` | `04d-migrate.md` | Build the phases of `augment/migrate.md` in order, each as its plan step, with the down migration beside the up one. |
 | `tune` | `05d-tune.md` | Run the rounds of `augment/tune.md`: one lever per round, the harness as a slice check after the round's step, until the target is met, the budget is spent, or the number stalls. |
 
 **Start a tune loop yourself** when a slice check of the plan is a measured number and the first run misses it:

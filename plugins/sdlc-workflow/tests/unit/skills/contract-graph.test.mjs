@@ -85,6 +85,7 @@ export const PRODUCERS = [
   { match: /^04-plan(-.+)?\.md$/, templates: ['plan.md', 'intake/fix.md', 'intake/hotfix.md', 'intake/refactor.md', 'intake/update-deps.md', 'intake/_change-mode-tail.md', 'intake/adopt/_artifacts.md'] },
   { match: /^04b-instrument\.md$/, templates: ['augment/instrument/_artifact.md'] },
   { match: /^04c-experiment\.md$/, templates: ['augment/experiment/_artifact.md'] },
+  { match: /^04d-migrate\.md$/, templates: ['augment/migrate.md'] },
   { match: /^05-implement(-.+)?\.md$/, templates: ['implement/_artifact.md', 'intake/update-deps/_exec-artifacts.md', 'intake/adopt/_artifacts.md', 'intake/task.md'] },
   { match: /^05c-benchmark\.md$/, templates: ['augment/benchmark/_artifact.md'] },
   { match: /^05d-tune\.md$/, templates: ['augment/tune.md'] },

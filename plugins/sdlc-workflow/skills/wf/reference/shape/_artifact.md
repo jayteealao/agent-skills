@@ -15,7 +15,7 @@ created-at: "<iso-8601>"
 updated-at: "<iso-8601>"
 docs-needed: <true|false>
 docs-types: [<reference|how-to|tutorial|explanation|readme>]
-augmentations-needed: [<instrument|experiment|benchmark|profile|tune>]   # [] when none (Step 6b)
+augmentations-needed: [<instrument|experiment|migrate|benchmark|profile|tune>]   # [] when none (Step 6b)
 charter-scenario: <authored | "none — <reason>">   # Step 5b; compressed modes omit
 files-in-scope: [<path>]            # from ## Affected Areas; design reads it
 tags: []
@@ -80,6 +80,7 @@ Step 6b of [shape.md](../shape.md) chooses among them:
 |---|---|---|---|
 | `instrument` (observability) | A new flow could fail silently, or its adoption or latency matters: dark-path detection and signal design. | `04b-instrument.md` | the signals and dark paths; plan folds the signal design in, implement wires it |
 | `experiment` (rollout scaffolding) | The change is risky enough to want an A/B test, a feature flag, or a canary with metrics and a rollback. | `04c-experiment.md` | the hypothesis, the mechanism (A/B, flag, canary), the metrics and the rollback |
+| `migrate` (a safe schema or data change) | The brief or the diff touches a schema, a migration folder or a backfill: expand, migrate, contract, with a dry run, a down path and invariants. | `04d-migrate.md` per `augment/migrate.md` | the tables, the phases, the large tables, and whether the change must be reversible |
 | `benchmark` (perf baseline and compare) | A hot path, a data-structure change or a rendering loop: a baseline before implement, a compare after. The regression tripwires are >10% CPU and >25% memory. | `05c-benchmark.md` | what to measure, and the perf budget; verify compares against the tripwires |
 | `profile` (ad-hoc hotspot) | A specific known hotspot: flag the area so that plan can schedule it, or reach for it later with `/wf probe`. | | the hotspot |
 | `tune` (a number to reach) | An acceptance criterion is a measured number that the build must move into a range (a latency, a size, an accuracy): a bounded loop of rounds. | `05d-tune.md` per `augment/tune.md` | the metric, the target range, the harness command and the levers |
