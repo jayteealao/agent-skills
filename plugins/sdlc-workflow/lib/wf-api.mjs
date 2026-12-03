@@ -61,7 +61,7 @@
  *             merge one run of findings into the ledger; `files` is the work packet, and a
  *             finding in another file is dropped and listed in `outOfScope`
  *             Example: wf.findings.add([{ dimension: 'correctness', severity: 'HIGH', issue: 'x' }], { source: 'review' })
- *   wf.findings.set(id, { status, reason, commit, decision })
+ *   wf.findings.set(id, { status, reason, commit, decision, refutedBy })
  *             change the status of one finding
  *             Example: wf.findings.set('COR-1', { status: 'fixed', commit: '5fb0c03' })
  *   wf.status.summary()
@@ -287,10 +287,10 @@ export function openWorkflow(root, slug, hooks = {}) {
       writeLedger(dir, r.ledger);
       return { added: r.added, resurfaced: r.resurfaced, resolved: r.resolved, outOfScope: r.outOfScope, verdict: r.verdict };
     })),
-    set: (id, { status, reason = null, commit = null, decision = null } = {}) => write('findings.set', 'findings.yaml', [id], () => {
+    set: (id, { status, reason = null, commit = null, decision = null, refutedBy = null } = {}) => write('findings.set', 'findings.yaml', [id], () => {
       if (decision) checkDismissDecision(dir, decision, 'findings.set');
       return updateLedger(dir, (ledger) => {
-        const e = setStatus(ledger, id, status, reason, { commit, decision });
+        const e = setStatus(ledger, id, status, reason, { commit, decision, refutedBy });
         writeLedger(dir, ledger);
         return e;
       });

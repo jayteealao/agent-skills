@@ -18,7 +18,7 @@ edit `findings.yaml` by hand, and never copy its rows into a second ledger.
 | Command | What it does |
 |---|---|
 | `wf_run { "op": "findings add", "slug": "<slug>", "source": "<s>", "dimensions": "<a,b>", "found": "<the JSON>" }` (CLI: `wf.mjs findings add <root> <slug> <found.json> --source <s> [--slice <x>] --dimensions <a,b> [--files <a,b>]`) | Merges the findings of one run by the merge law below. |
-| `wf_run { "op": "findings set", "slug": "<slug>", "id": "<id>", "status": "<status>" }` (CLI: `wf.mjs findings set <root> <slug> <id> <status> [--reason <r>] [--commit <sha>] [--decision <D-id>]`) | Records a triage decision or a fix outcome on one entry. `--commit` names the commit of a fix step. `--decision` dismisses a finding that goes against a live answer, steer or approval of the person. |
+| `wf_run { "op": "findings set", "slug": "<slug>", "id": "<id>", "status": "<status>" }` (CLI: `wf.mjs findings set <root> <slug> <id> <status> [--reason <r>] [--commit <sha>] [--decision <D-id>] [--refuted-by <refuter>]`) | Records a triage decision or a fix outcome on one entry. `--commit` names the commit of a fix step. `--decision` dismisses a finding that goes against a live answer, steer or approval of the person. `--refuted-by` dismisses, with `--reason`, a finding that a refuter refuted against the code. |
 | `wf_read { "slug": "<slug>", "items": [{ "op": "findings table" }] }` (CLI: `wf.mjs findings table <root> <slug> [--source <s>] [--slice <x>]`) | Prints the verdict and the findings table of a review file. |
 | `wf_read { "slug": "<slug>", "items": [{ "op": "findings metrics" }] }` (CLI: `wf.mjs findings metrics <root> <slug> [--source <s>] [--slice <x>]`) | Prints the verdict, `commands-run` and the `metric-*` fields of a review file. |
 | `wf_read { "slug": "<slug>", "items": [{ "op": "findings list" }] }` (CLI: `wf.mjs findings list <root> <slug> [--open] [--json]`) | Prints the entries. |
@@ -56,7 +56,8 @@ dimension that is not named clears nothing.
    finding again (rule 2). Only `wf_run { "op": "findings set" }` (CLI: `wf.mjs findings set`) sets a triage status. A
    `deferred`, `dismissed`, `could-not-fix` or `kept-by-person` status needs a reason;
    `findings set` refuses `dismissed` and `kept-by-person` without `--decision`, a live answer of
-   the person, and refuses `resolved` and `refuted`, which only a review run writes.
+   the person. A `dismissed` with `--refuted-by <refuter>` needs no person, unless the person
+   kept or approved the finding. It refuses `resolved` and `refuted`, which only a review run writes.
 6. **One `runs` entry per run**, with the dimensions, the raw count and the verdict.
 7. **No row is deleted.** A refuted finding stays with the refuter's reason.
 

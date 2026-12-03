@@ -737,10 +737,12 @@
  *             the entries of the ledger (--open: open, deferred and could-not-fix only), one
  *             row each: id, severity, status, place, the issue cut to 120 characters (--full: every field)
  *             Example: wf.mjs findings list . demo --open
- *   findings set <root> <slug> <id> <status> [--reason r] [--commit sha] [--decision D-n]
+ *   findings set <root> <slug> <id> <status> [--reason r] [--commit sha] [--decision D-n] [--refuted-by a]
  *             the triage status of one entry; --commit names the commit of a fix step;
  *             --decision names the live answer of the person that dismisses or keeps a finding
- *             (dismissed and kept-by-person need it); resolved and refuted come only from a review
+ *             (dismissed and kept-by-person need it); --refuted-by names the refuter that refuted
+ *             a finding against the code: it dismisses with --reason and no person, unless the
+ *             person kept the finding; resolved and refuted come only from a review
  *             Example: wf.mjs findings set . demo F-3 fixed --commit 1a2b3c
  *   packet   scope <root> <slug> [--json]
  *             everything that binds a packet of a list: its shape and fold, its steers and the list
@@ -2118,7 +2120,7 @@ export function runFindings(pos, opt) {
           if (!full) throw refuse(`findings set: ${commit} is not a commit of this repo`, agentFix('Run findings set again with --commit <the sha of the fix commit>, as git log shows it.'));
           commit = full;
         }
-        const entry = setStatus(now, a, b, opt.reason ?? null, { commit, decision: opt.decision ?? null });
+        const entry = setStatus(now, a, b, opt.reason ?? null, { commit, decision: opt.decision ?? null, refutedBy: opt['refuted-by'] ?? null });
         writeLedger(dir, now);
         return entry;
       });
