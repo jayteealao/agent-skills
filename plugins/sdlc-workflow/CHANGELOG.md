@@ -5,6 +5,11 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.53] - 2026-12-03
+
+- fix(sdlc-workflow): Git Bash is found by Windows paths on every host, and a test skips a file git removed
+- feat(sdlc-workflow): a packet reads its list live, and a list's copies move to one place
+
 ## [10.0.0-next.52] - 2026-12-02
 
 - fix(sdlc-workflow): design comments with no slug, typed answers as proof, and a file of the person's entries
