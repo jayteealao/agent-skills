@@ -152,11 +152,14 @@ export function runTalk(pos, opt, { out, journal = () => {}, command = [] } = {}
         }
         hold = { dir: claimDir, scope: slug, resource: opt.claim, epoch: r.epoch, leaseMs: leaseOf(projectRoot, opt.claim, opt) };
       }
+      // The job runs in the folder of the call: an agent in a worktree tests its own copy, not the
+      // project root. The MCP server starts its worker in the checkout of the call, so the folder is
+      // the same there.
       // The host process of the run: the Codex driver names itself, another host is in the progress record of the run.
       const own = Number(process.env.SDLC_DRIVER_PID);
       const p = readProgress(dir);
       const hostPid = Number.isInteger(own) && own > 0 ? own : p && p.status === 'running' && p.host === hostname() && Number.isInteger(p.hostPid) ? p.hostPid : null;
-      const job = startJob(projectRoot, slug, { hostPid, command: commandLine(command), by: actor, name: opt.name ?? 'job', cwd: opt.cwd ? resolve(opt.cwd) : null, hold, ...(Number(opt['max-min']) > 0 ? { maxMs: Number(opt['max-min']) * 60_000 } : {}) });
+      const job = startJob(projectRoot, slug, { hostPid, command: commandLine(command), by: actor, name: opt.name ?? 'job', cwd: resolve(opt.cwd ?? process.cwd()), hold, ...(Number(opt['max-min']) > 0 ? { maxMs: Number(opt['max-min']) * 60_000 } : {}) });
       out(opt.json ? job : `started ${job.id}: output in ${job.log}\nWait for its end with: talk wait --as ${actor} --job ${job.id}. Do not end your turn while it runs.`);
       return 0;
     }

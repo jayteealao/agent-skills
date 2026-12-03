@@ -581,7 +581,8 @@
  *   talk     job <root> <slug> --as a [--name n] [--claim r] [--cwd d] [--max-min m] [--json] -- <command>
  *             start a long command as its own process, with its output in a log file, and
  *             return at once. --max-min ends it after m minutes (2 hours by default). A command
- *             line runs in a POSIX shell: Git Bash on Windows. With --claim the job keeps the resource that you hold and gives
+ *             line runs in a POSIX shell: Git Bash on Windows. It runs in the folder of the call
+ *             (the checkout of a tool call); --cwd names another. With --claim the job keeps the resource that you hold and gives
  *             it back at its end. Wait for the end with talk wait --job
  *             Example: wf.mjs talk job . demo --as verify:api --name end-run --claim test-machine -- npm test
  *   talk     jobs <root> <slug> [--stop [--as a]] [--json]

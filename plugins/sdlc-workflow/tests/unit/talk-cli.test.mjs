@@ -7,7 +7,7 @@ import path from 'node:path';
 
 import { runTalk } from '../../lib/talk-cli.mjs';
 import { readTalk } from '../../lib/talk.mjs';
-import { stopJobs } from '../../lib/jobs.mjs';
+import { listJobs, stopJobs } from '../../lib/jobs.mjs';
 
 function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), 'sdlc-talk-cli-'));
@@ -20,7 +20,13 @@ function fixture() {
   };
   return {
     root, dir, talk,
-    done: () => { try { stopJobs(root, 'demo'); } catch { /* none */ } rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); },
+    done: () => {
+      // A job runs in its folder: Windows removes the folder only after the job ended.
+      const until = Date.now() + 20_000;
+      while (Date.now() < until && listJobs(root, 'demo').some((j) => j.state === 'running')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+      try { stopJobs(root, 'demo'); } catch { /* none */ }
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    },
   };
 }
 
@@ -65,4 +71,18 @@ test('talk job records the folder that --cwd names', () => {
     assert.equal(r.code, 0);
     assert.equal(r.out.cwd, sub);
   } finally { f.done(); }
+});
+
+test('talk job with no --cwd runs in the folder of the call, not the project root, and talk jobs names it', () => {
+  const f = fixture();
+  const was = process.cwd();
+  try {
+    // An agent in a worktree calls with the project root as <root>.
+    const copy = path.join(f.root, 'worktree');
+    mkdirSync(copy);
+    process.chdir(copy);
+    const r = f.talk('job', { as: 'verify:api', name: 'where', json: true }, undefined, [process.execPath, '-e', '0']);
+    assert.equal(r.out.cwd, copy);
+    assert.match(f.talk('jobs').out, new RegExp(`in the folder ${copy.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}`));
+  } finally { process.chdir(was); f.done(); }
 });
