@@ -489,7 +489,8 @@ const short = (s, n = 160) => { const t = String(s ?? '').replace(/\s+/g, ' ').t
 /**
  * The events of the watch for the log entries that are newer than `seen`. A post that is not
  * for the session is routine: the watch writes it to the commentary and wakes nobody. A post for
- * the session, a ping and a fallback are news.
+ * the session, a post for the driver that is not an issue, a ping and a fallback are news: the
+ * driver reads only the issues of the talk, so the session answers a handover or a done for it.
  */
 export function watchEventsOf(slug, events, seen = 0) {
   const posts = messagesOf(events);
@@ -498,7 +499,7 @@ export function watchEventsOf(slug, events, seen = 0) {
     if (num(e.id) <= num(seen)) continue;
     const m = e.of ? posts.get(e.of) : null;
     if (e.ev === 'post') {
-      out.push({ event: 'talk', slug, id: e.id, by: e.by, to: e.to, kind: e.kind, re: e.re ?? null, text: short(e.text, 400), wantsReply: Boolean(e.wants), ...(e.to.includes('session') ? {} : { routine: true }), at: e.at });
+      out.push({ event: 'talk', slug, id: e.id, by: e.by, to: e.to, kind: e.kind, re: e.re ?? null, text: short(e.text, 400), wantsReply: Boolean(e.wants), ...(e.to.includes('session') || (e.to.includes('driver') && !e.issue) ? {} : { routine: true }), at: e.at });
     } else if (e.ev === 'ping' && m) {
       out.push({ event: 'talk-ping', slug, of: e.of, from: m.by, to: m.to, text: short(m.text, 240), auto: e.by === 'talk', ...(e.by === 'talk' ? { waitedSince: m.at } : { by: e.by }), at: e.at });
     } else if (e.ev === 'fallback' && m) {

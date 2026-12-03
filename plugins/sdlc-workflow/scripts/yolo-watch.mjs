@@ -764,7 +764,9 @@ export function createWatcher({
     for (const [slug, { st }] of states) {
       let log = [];
       try { log = readTalk(workflowDir(root, slug)); } catch { continue; }
-      const newest = log.length ? Number(String(log[log.length - 1].id).replace(/\D/g, '')) || 0 : 0;
+      // The newest id of the log and its history: a closed thread that moved to the history can
+      // hold newer ids than the last line of the log, and a smaller newest would replay it.
+      const newest = log.reduce((m, e) => Math.max(m, Number(String(e.id).replace(/\D/g, '')) || 0), 0);
       if (st.talkSeen === null || st.talkSeen === undefined || newest < st.talkSeen) { st.talkSeen = newest; continue; }
       if (newest > st.talkSeen) events.push(...watchEventsOf(slug, log, st.talkSeen));
       st.talkSeen = newest;
