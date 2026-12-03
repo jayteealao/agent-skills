@@ -30,6 +30,8 @@ commit, tag or push.
    check (`node pi/scripts/check.mjs`: the manifest, the pins and the version,
    and the upstream tool contracts when `npm install` ran in `pi/`). The last run of
    `.github/workflows/sdlc-gates.yml` on `master` is green (`gh run list`).
+   Then the live-run check prints its lines (see "Live runs" below). It
+   warns and never stops the release.
 2. **prepare.** The `## [Unreleased]` CHANGELOG section becomes
    `## [X.Y.Z] - <date>`. With no Unreleased text, the commit subjects since
    the last tag make the section. `package.json` takes the new version, and
@@ -77,6 +79,37 @@ time after a stop.
 Daily work rides `next`: each `npm run release next` ships the next
 prerelease of the coming major, on `master`, pinned by its SHA. One
 `npm run release major` ships the major from the last next.
+
+## Live runs
+
+The gates test the code. Only a driven run (`/wf yolo`, a campaign, an
+orchestrate run) in a real project shows that the agents can follow it. The
+preflight says which changed code no driven run has run.
+
+- **Changed areas.** The folders under `plugins/sdlc-workflow/` that a driven
+  run loads (`hooks`, `lib`, `mcp`, `reference`, `schemas`, `scripts`,
+  `skills`) that a commit since the last release tag changed. Each area
+  carries the time of its newest commit.
+- **A driven run.** The `run-end` line of a driver journal
+  (`.driver-journal.jsonl`, with its history file), or the progress record of
+  a driver whose status is `done` or `stopped`. It covers an area when it
+  ended after the newest change of that area.
+- **Where it reads.** Runs happen in other projects. The check reads the
+  workflows of every project in the records home (the linked projects), and of
+  each project root that `SDLC_RELEASE_PROJECTS` names, joined by the path
+  delimiter (`;` on Windows, `:` elsewhere):
+
+  ```bash
+  SDLC_RELEASE_PROJECTS="C:/dev/app-one;C:/dev/app-two" npm run release next
+  ```
+
+  When it finds no workflow folder to read, it prints one line: it could not
+  look.
+
+The check warns only, and the same at every level: a `WARNING live runs:`
+line names each area with no run after its last change, and the next line
+names the newest run it found. Whether to ship without a live run is the
+person's call. The check never changes the exit code.
 
 ## Rules
 

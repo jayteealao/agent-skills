@@ -6,7 +6,10 @@
  * after a failure resumes at the step that stopped. The run stops at the first failure.
  *
  *   preflight  on master, not behind origin/master, the paths the release writes are clean,
- *              every gate passes, and the last CI run on master is green
+ *              every gate passes, and the last CI run on master is green; then a warning,
+ *              which never stops the release, names each changed area of the code that no
+ *              driven run has run since its last change (SDLC_RELEASE_PROJECTS names the
+ *              project roots to read, beside the records home)
  *   prepare    the CHANGELOG section, the version in package.json and every carrier it
  *              stamps, the catalog line, the generated files, BUILD_SHA, and the move of
  *              each shipped plan to docs/internal/archived/
@@ -29,9 +32,12 @@
 import { isMainModule } from '../lib/proc.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, posix, resolve } from 'node:path';
+import { basename, delimiter, dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { recordsHome, workflowsRoot } from '../lib/records-root.mjs';
+import { lastRunEndAt } from '../lib/stop-request.mjs';
+import { readProgress } from '../lib/progress.mjs';
 import { BUILD_SHA_FILE, PI_PACKAGE, readClaudeInstalls, readCodexInstalls, readPiPackages, runDoctor, formatDoctorTable, versionVerdict, MARKETPLACE, PLUGIN_NAME } from '../lib/doctor.mjs';
 import { serverStatus } from '../lib/design-server.mjs';
 import { stampVersion } from './stamp-version.mjs';
@@ -202,6 +208,7 @@ function context(opts = {}) {
     now: opts.now ?? (() => new Date()),
     gates: opts.gates ?? GATES,
     checkCi: opts.checkCi ?? checkCi,
+    liveRuns: opts.liveRuns ?? liveRunCheck,
     install: opts.install ?? installHosts,
     doctor: opts.doctor ?? ((c) => runDoctor({ pluginRoot: c.root })),
     smoke: opts.smoke ?? smokeHosts,
@@ -265,6 +272,7 @@ function preflight(ctx, state) {
   const ci = ctx.checkCi(ctx);
   if (!ci.ok) stop(ci.reason, ci.fix);
   ctx.log(`[release]   CI: ${ci.reason}`);
+  ctx.liveRuns(ctx);
   state.sourceSha = ctx.mustGit('rev-parse', 'HEAD');
 }
 
@@ -282,6 +290,97 @@ export function checkCi(ctx) {
   if (last.status !== 'completed') return { ok: false, reason: `CI is still running on ${last.headSha.slice(0, 8)} (${last.url}); run the release again when it ends`, fix: personFix(`CI still runs on ${last.headSha.slice(0, 8)}: when it ends green, the person runs the release again.`) };
   if (last.conclusion !== 'success') return { ok: false, reason: `CI is ${last.conclusion} on ${last.headSha.slice(0, 8)} (${last.url})`, fix: personFix(`CI is ${last.conclusion} on ${last.headSha.slice(0, 8)}: its failure (${last.url}) is fixed and pushed first, then the person runs the release again when CI is green.`) };
   return { ok: true, reason: `green on ${last.headSha.slice(0, 8)}` };
+}
+
+// ---------------------------------------------------------------- live runs
+
+/** The areas of the plugin that a driven run loads: a change there wants a live run before it ships. */
+export const LIVE_RUN_AREAS = ['hooks', 'lib', 'mcp', 'reference', 'schemas', 'scripts', 'skills'];
+/** The project roots whose workflows the live-run check reads, joined by the path delimiter (`;` on Windows, `:` elsewhere). */
+export const LIVE_RUN_ENV = 'SDLC_RELEASE_PROJECTS';
+const JOURNAL = '.driver-journal.jsonl';
+
+/**
+ * The live-run areas that changed since the last release tag, each with the time (ms) of its
+ * newest commit: `git log --name-only --relative` from the plugin root, one `@<time>` line per commit.
+ */
+export function changedAreas(ctx) {
+  const tag = ctx.git('describe', '--tags', '--abbrev=0', '--match', 'v*').out;
+  const log = ctx.git('log', '--format=@%ct', '--name-only', '--relative', tag ? `${tag}..HEAD` : 'HEAD', '--', '.').out;
+  return { tag, areas: areasOfLog(log) };
+}
+
+/** The areas of a `--format=@%ct --name-only` log, newest change first per area. */
+export function areasOfLog(log) {
+  const newest = new Map();
+  let at = 0;
+  for (const line of String(log).split(/\r?\n/)) {
+    if (line.startsWith('@')) { at = Number(line.slice(1)) * 1000; continue; }
+    const area = line.includes('/') ? line.split('/')[0] : null;
+    if (area && LIVE_RUN_AREAS.includes(area) && at > (newest.get(area) ?? 0)) newest.set(area, at);
+  }
+  return [...newest].map(([area, changedAt]) => ({ area, changedAt })).sort((a, b) => a.area.localeCompare(b.area));
+}
+
+const subdirs = (dir) => { try { return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => join(dir, e.name)); } catch { return []; } };
+
+/**
+ * The workflow folders where driven runs of this machine leave their journal: the workflows of
+ * each project root that `SDLC_RELEASE_PROJECTS` names, and every project of the records home
+ * (the workflows of linked projects). `looked` is false when there was no folder to read.
+ */
+export function runFolders({ env = process.env, recordsDir = recordsHome() } = {}) {
+  const roots = String(env[LIVE_RUN_ENV] ?? '').split(delimiter).map((s) => s.trim()).filter(Boolean);
+  const homes = [...roots.map((r) => workflowsRoot(resolve(r))), ...subdirs(recordsDir)].filter((d) => existsSync(d));
+  const unique = [...new Set(homes.map((d) => resolve(d)))];
+  return { looked: unique.length > 0, homes: unique.length, dirs: unique.flatMap(subdirs) };
+}
+
+/** The newest end of a driven run in each workflow folder: the run-end line of its driver journal, or a driver's ended progress record. */
+export function drivenRuns(dirs) {
+  const out = [];
+  for (const dir of dirs) {
+    const ends = [lastRunEndAt(join(dir, JOURNAL))];
+    const p = readProgress(dir);
+    if (p?.driver && ['done', 'stopped'].includes(p.status)) ends.push(Date.parse(p.updatedAt ?? ''));
+    const endedAt = Math.max(...ends.filter(Number.isFinite), -Infinity);
+    if (Number.isFinite(endedAt)) out.push({ slug: basename(dir), endedAt });
+  }
+  return out;
+}
+
+const day = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+
+/**
+ * The lines the live-run check prints. An area is covered when a driven run ended after its
+ * newest change. It is a warning only: whether to ship without a live run is the person's call.
+ */
+export function liveRunWarning({ areas, runs, looked, tag = '' }) {
+  const since = tag ? ` since ${tag}` : '';
+  if (!areas.length) return [`live runs: no area that a driven run loads changed${since}`];
+  const names = areas.map((a) => a.area).join(', ');
+  if (!looked) return [`live runs: could not look for a driven run of ${names} (set ${LIVE_RUN_ENV} to the project roots that ran /wf yolo)`];
+  const last = runs.reduce((a, r) => (!a || r.endedAt > a.endedAt ? r : a), null);
+  const bare = areas.filter((a) => !last || last.endedAt < a.changedAt);
+  if (!bare.length) return [`live runs: ${last.slug} ended ${day(last.endedAt)}, after the last change of ${names}`];
+  return [
+    `WARNING live runs: no driven run ended after the last change of ${bare.map((a) => `${a.area} (${day(a.changedAt)})`).join(', ')}`,
+    `  the newest driven run: ${last ? `${last.slug}, ended ${day(last.endedAt)}` : 'none found'}; the release goes on, shipping without a live run is the person's call`,
+  ];
+}
+
+/** Print the live-run lines. It reads only, and nothing it meets stops the release. */
+export function liveRunCheck(ctx, { env, recordsDir } = {}) {
+  try {
+    const { tag, areas } = changedAreas(ctx);
+    const folders = areas.length ? runFolders({ env, recordsDir }) : { looked: true, dirs: [] };
+    const lines = liveRunWarning({ areas, runs: drivenRuns(folders.dirs), looked: folders.looked, tag });
+    for (const l of lines) ctx.log(`[release]   ${l}`);
+    return lines;
+  } catch (err) {
+    ctx.log(`[release]   live runs: could not look (${err.message})`);
+    return [];
+  }
 }
 
 function commitSubjects(ctx) {
