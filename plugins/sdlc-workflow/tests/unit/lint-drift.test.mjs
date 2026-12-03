@@ -6,8 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 
-import { PUBLIC_SKIP, WFDIR_SKIP, blockedCommand, checkForm, commandTexts, commentsOf, driverPointers, formsIn, hasStep, headingSlugs, lintCalls, lintCopies, lintDriverPointers, lintDrift, lintEnums, lintClimbs, lintHolds, lintInternalPointers, lintWfDir, lintWholeReads, numberingErrors, planIdsIn, publicFiles, runWfInMessage, stepList, testTitlesOf } from '../../scripts/lint-drift.mjs';
+import { PUBLIC_SKIP, WFDIR_SKIP, blockedCommand, checkForm, commandTexts, commentsOf, driverPointers, formsIn, hasStep, headingSlugs, lintCalls, lintCopies, lintDriverPointers, lintDrift, lintEnums, lintClimbs, lintHolds, lintImports, lintInternalPointers, lintWfDir, lintWholeReads, numberingErrors, planIdsIn, publicFiles, relativeImports, runWfInMessage, stepList, testTitlesOf } from '../../scripts/lint-drift.mjs';
 import { loadRegistry } from '../../lib/registry.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -232,4 +233,25 @@ test('commands: a blocked command in a span or a block is found; an example bloc
 test('messages: "Run `/wf" inside a quoted message is found, and outside one it is not', () => {
   assert.deepEqual(runWfInMessage('Stop: "Run `/wf plan <slug>` first."'), [7]);
   assert.deepEqual(runWfInMessage('Run `/wf plan <slug>` yourself.'), []);
+});
+
+test('imports: a relative import of an untracked or missing file is found and names the importer; a tracked one is not', () => {
+  assert.deepEqual(relativeImports("import a from './a.mjs';\nexport { b } from '../lib/b.mjs';\nimport {\n  c,\n} from './c.mjs';\nimport './d.mjs';\nimport x from 'node:fs';\n").map((i) => `${i.line} ${i.spec}`),
+    ['1 ./a.mjs', '2 ../lib/b.mjs', '3 ./c.mjs', '6 ./d.mjs']);
+  const root = mkdtempSync(path.join(tmpdir(), 'lint-imports-'));
+  try {
+    const git = (...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', windowsHide: true });
+    assert.equal(git('init', '-q').status, 0);
+    mkdirSync(path.join(root, 'lib'));
+    mkdirSync(path.join(root, 'scripts'));
+    writeFileSync(path.join(root, 'lib', 'kept.mjs'), 'export const k = 1;\n');
+    writeFileSync(path.join(root, 'lib', 'loose.mjs'), 'export const l = 1;\n');
+    writeFileSync(path.join(root, 'scripts', 'run.mjs'), "import { k } from '../lib/kept.mjs';\nimport { l } from '../lib/loose.mjs';\nimport { m } from '../lib/gone.mjs';\n");
+    assert.equal(git('add', '--', 'lib/kept.mjs', 'scripts/run.mjs').status, 0);
+    const found = lintImports(root);
+    assert.deepEqual(found.map((f) => `${f.file}:${f.line}`), ['scripts/run.mjs:2', 'scripts/run.mjs:3']);
+    assert.match(found[0].message, /lib\/loose\.mjs.*does not track/);
+    assert.match(found[1].message, /lib\/gone\.mjs.*does not exist/);
+    assert.deepEqual(lintImports(root, null), [], 'outside a git work tree the check has nothing to compare');
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -38,11 +38,14 @@
 //   calls     no tool call of a card or a driver has a placeholder that a word split cut
 //   climbs    no card or driver names <pluginRoot> or climbs out of the reference folder
 //             (`"as": "<your"`): the placeholder is one word of the call
+//   imports   every relative static import of lib, scripts, mcp, hooks and the drivers names a
+//             file that git tracks
 //
 //   node scripts/lint-drift.mjs [--json]     exit 1 when it finds any drift
 import { isMainModule } from '../lib/proc.mjs';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, posix, relative, resolve, sep } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { RETIRED_CONFIG_KEYS } from '../lib/config.mjs';
@@ -1078,6 +1081,46 @@ export function lintRunWf(root = PLUGIN_ROOT) {
   return out;
 }
 
+// ---------------------------------------------------------------- imports
+
+/** The folders whose relative static imports must name a tracked file. */
+export const IMPORT_DIRS = ['lib', 'scripts', 'mcp', 'hooks', 'skills/wf/workflows'];
+
+// `import … from './x'`, `export … from './x'` (the list may span lines) and `import './x'`.
+const IMPORT_RE = /^[ \t]*(?:(?:import|export)\b[^;'"`]*?\bfrom[ \t]*|import[ \t]*)['"](\.{1,2}\/[^'"\n]+)['"]/gm;
+
+/** The relative static import specifiers of one module's text, with their lines. */
+export function relativeImports(text) {
+  return [...String(text).matchAll(IMPORT_RE)].map((m) => ({ spec: m[1], line: lineOf(text, m.index) }));
+}
+
+/** The files that git tracks under root, as root-relative posix paths; null when root is not in a git work tree. */
+export function trackedFiles(root) {
+  const r = spawnSync('git', ['-C', root, 'ls-files', '-z', '--cached'], { encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0 || r.error) return null;
+  return new Set(r.stdout.split('\0').filter(Boolean));
+}
+
+/**
+ * Every relative static import of the code resolves to a file that git tracks. A module that
+ * imports a file that exists only in one checkout works there and fails in every installed copy.
+ */
+export function lintImports(root = PLUGIN_ROOT, tracked = trackedFiles(root)) {
+  if (!tracked) return [];
+  const out = [];
+  for (const rel of IMPORT_DIRS.flatMap((d) => walk(root, d, ['.mjs', '.js', '.cjs']))) {
+    if (!tracked.has(rel)) continue;
+    const text = readFileSync(join(root, rel), 'utf8');
+    for (const { spec, line } of relativeImports(text)) {
+      const target = posix.normalize(posix.join(posix.dirname(rel), spec.replace(/[?#].*$/, '')));
+      if (tracked.has(target)) continue;
+      const why = existsSync(join(root, target)) ? 'a file that git does not track' : 'a file that does not exist';
+      out.push({ check: 'imports', file: rel, line, message: `imports \`${spec}\` (${target}), ${why}: commit it or change the import` });
+    }
+  }
+  return out;
+}
+
 /** Each built driver is the build of its modules: the modules build, and the committed script is their output. */
 export function lintDrivers(root = PLUGIN_ROOT) {
   const specs = DRIVER_BUILDS.filter((s) => existsSync(join(root, s.dir)));
@@ -1094,6 +1137,7 @@ export async function lintDrift(root = PLUGIN_ROOT) {
     ...registryErrors(reg, root).map((message) => ({ check: 'hosts', file: 'skills/wf/keys.json', line: 1, message })),
     ...generate({ root, write: false }).map((file) => ({ check: 'generated', file, line: 1, message: 'out of date; run npm run generate' })),
     ...lintDrivers(root),
+    ...lintImports(root),
     ...namingProblems(root).map((message) => ({ check: 'named', file: 'lib/ops/registry.mjs', line: 1, message })),
     ...lintForms(root, reg),
     ...lintLinks(root),

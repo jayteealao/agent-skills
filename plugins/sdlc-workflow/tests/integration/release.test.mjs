@@ -96,7 +96,7 @@ function fixture() {
   return { root, work, remote, cleanup };
 }
 
-const quiet = { log: () => {}, checkCi: () => ({ ok: true, reason: 'not checked' }), install: () => {}, smoke: () => [], restartDesign: () => ({ restarted: false, reason: 'not running' }), pointShim: () => ({ ok: true, version: 'x' }), generate: () => [] };
+const quiet = { log: () => {}, checkCi: () => ({ ok: true, reason: 'not checked' }), liveRuns: () => [], install: () => {}, smoke: () => [], restartDesign: () => ({ restarted: false, reason: 'not running' }), pointShim: () => ({ ok: true, version: 'x' }), generate: () => [] };
 const doctorOk = () => ({ ok: true, shipped: 'x', buildId: null, hosts: { claude: [], codex: [], codexConfig: null }, cleanup: { done: true, left: [] }, verdicts: { claude: 'absent', codex: 'absent' } });
 
 test('release next: end to end, with a stop at a gate and a stop at doctor, each resumed', async () => {
