@@ -89,6 +89,8 @@ function normal(text, places) {
     .replace(/\b[0-9a-f]{40}\b/g, '<sha>').replace(/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,12}\b/g, '<sha>')
     .replace(/\bJ-<stamp>-[a-z0-9]+/g, '<job>').replace(/\bpid \d+/g, 'pid <n>').replace(/"pid": \d+/g, '"pid": <n>').replace(/"quietMinutes": \d+/g, '"quietMinutes": <n>')
     .replace(/\bR-\d{8}-[0-9a-f]{6}\b/g, 'R-<id>')
+    // The size of a brief counts the real plugin path, so it changes with the folder of the checkout.
+    .replace(/This brief is \d+ characters/g, 'This brief is <n> characters')
     .replace(/\b\d+(\.\d+)? ?(ms|s|min)\b/g, '<n> $2').replace(/\\/g, '/');
 }
 
