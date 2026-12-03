@@ -258,7 +258,10 @@ function age(dir) {
   for (const d of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, d.name);
     if (d.isDirectory()) { age(p); continue; }
-    if (statSync(p).mtimeMs < Date.now() - 30_000) continue;
+    // git may remove a file of its own (a maintenance lock) between the read of the folder and this.
+    let at;
+    try { at = statSync(p).mtimeMs; } catch (e) { if (e.code === 'ENOENT') continue; throw e; }
+    if (at < Date.now() - 30_000) continue;
     aged += 1;
     const t = new Date(Date.now() - 3_600_000 + aged * 1000);
     utimesSync(p, t, t);

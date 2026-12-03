@@ -5,7 +5,7 @@
 // the result names the shell. With no Git Bash, cmd.exe runs it, and the result says so.
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, win32 } from 'node:path';
 
 /** The exit codes of a command that the shell did not find: 127 in a POSIX shell, 9009 in cmd.exe. */
 export const NOT_FOUND_CODES = Object.freeze(new Set([127, 9009]));
@@ -25,9 +25,9 @@ export function gitBash({ env = process.env, exists = existsSync, where = () => 
   if (own) return own.toLowerCase() === 'cmd' ? null : own;
   if (cached !== undefined && env === process.env) return cached;
   const fromGit = where().split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-    .map((g) => join(dirname(dirname(g)), 'bin', 'bash.exe'));
-  const roots = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA && join(env.LOCALAPPDATA, 'Programs')].filter(Boolean);
-  const found = [...fromGit, ...roots.map((r) => join(r, 'Git', 'bin', 'bash.exe'))].find((p) => exists(p)) ?? null;
+    .map((g) => win32.join(win32.dirname(win32.dirname(g)), 'bin', 'bash.exe'));
+  const roots = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA && win32.join(env.LOCALAPPDATA, 'Programs')].filter(Boolean);
+  const found = [...fromGit, ...roots.map((r) => win32.join(r, 'Git', 'bin', 'bash.exe'))].find((p) => exists(p)) ?? null;
   if (env === process.env) cached = found;
   return found;
 }
