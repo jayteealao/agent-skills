@@ -76,7 +76,7 @@ import {
   openProposal, packetsView, pathUp, proposeChanges, renderEvidence, runView, scrubSecrets, settleProposal, startBlock, stateAfterVerdicts,
   verdictView, voidRound, REFUSED_MODEL_RE, VERDICTS, SETS, UNJUDGED_WHY, modelEntry, MAX_BUILDERS, UNITS_PER_OUTCOME, REVIEWS_PER_MILESTONE,
   RESOURCE_RE, budgetBlock, budgetQuestion, unvalidatedBefore, findingClass, outcomeWarnings, measureJudge, barCheck, ranNoTest, knownRunner,
-  failingItems, endJudged, choreTooLarge, outcomeUnits, milestoneOf, vendorView, standInOnly, resourceMax, filesMeet,
+  failingItems, endJudged, choreTooLarge, outcomeUnits, milestoneOf, vendorView, standInOnly, resourceMax, filesMeet, repoOfUnit,
 } from '../lib/orchestrate.mjs';
 import { renderTask } from '../lib/orchestrate-tasks.mjs';
 import { endTerminal, launch, rosterOf, screenOf, sendText, sendTurn, terminalOf, terminalsOf, waitFor, exec } from '../lib/orchestrate-runner.mjs';
@@ -258,7 +258,7 @@ function contractCmd(root, slug, [action, a], f) {
         const bad = outcomes.filter((o) => o.state === 'passed' && !done.has(str(o.packet)));
         if (bad.length) throw refuse(`${bad.map((o) => o.id).join(', ')}: an outcome starts as passed only when its packet is a done work packet of the list`, agentFix('Leave state out of each outcome that the error names, then run contract put again.'));
       }
-      const draft = draftContract({ slug, source, outcomes, commands: input.commands ?? {}, now: nowIso() });
+      const draft = draftContract({ slug, source, outcomes, commands: input.commands ?? {}, repos: input.repos ?? [], mergeOrder: input['merge-order'] ?? [], now: nowIso() });
       draft.outcomes = draft.outcomes.map((o) => (o.state === 'passed' ? { ...o, 'passed-by': 'walk' } : o));
       // A design approval survives a new put of the same outcome.
       for (const o of draft.outcomes) {
@@ -277,6 +277,7 @@ function contractCmd(root, slug, [action, a], f) {
         ok: true, status: 'draft', outcomes: draft.outcomes.length, design: draft.outcomes.filter((o) => o.kind === 'design' && !o.proof['design-approved']).map((o) => o.id),
         ...(warnings.length ? { warnings, do: 'Split each outcome that a warning names into one outcome for each result, or keep it with "keep": "<why>" in the outcome. Then put the contract again.' } : {}),
         ...(draft.budgets ? { budgets: draft.budgets } : {}),
+        ...(draft.repos ? { repos: draft.repos.map((r) => r.name), 'merge-order': draft['merge-order'] } : {}),
         next: 'Run the design phase for each outcome of `design`, then show the contract to the person (with its budgets) and record the approval.',
       };
     });
@@ -519,9 +520,12 @@ function taskOf(root, slug, s, u) {
   const set = SETS.includes(u.set) && u.set !== 'none' ? u.set : 'working';
   const serial = deviceOf(u);
   const ok = serial ? deviceApproval(root, slug, serial) : null;
+  // A contract over several repos: a unit whose outcomes are all of one repo works in that repo.
+  const repo = repoOfUnit(s.contract, u.serves);
+  const code = repo ? resolve(root, repo.root) : codeRoot(root, s.run);
   return renderTask(u, {
-    skillDir: posix(SKILL_DIR), root: posix(root), checkout: u.checkout ? posix(u.checkout) : r.builds || r.measures ? posix(codeRoot(root, s.run)) : null, slug,
-    branch: branchOf(codeRoot(root, s.run)), resultFile: resultPath(root, slug, u.n), checkCommand: line(root, slug, 'result', `${u.n} "${resultPath(root, slug, u.n)}" --check`),
+    skillDir: posix(SKILL_DIR), root: posix(root), checkout: u.checkout ? posix(u.checkout) : r.builds || r.measures ? posix(code) : null, slug,
+    branch: repo?.branch ?? branchOf(code), resultFile: resultPath(root, slug, u.n), checkCommand: line(root, slug, 'result', `${u.n} "${resultPath(root, slug, u.n)}" --check`),
     steers: steersText(root, slug), outcomes: list(u.serves).map((id) => s.contract.outcomes.find((o) => o.id === id)).filter(Boolean),
     contractPath: posix(contractPath(root, slug)), evidenceDir: posix(join(odir(root, slug), 'evidence')), trailer: trailerOf(s.run), base: s.run.base ?? null,
     holdout: r.holdout ? posix(join(hd, set)) : null, holdoutSets: u.role === 'scenario' ? { working: posix(join(hd, 'working')), reserve: posix(join(hd, 'reserve')) } : null,

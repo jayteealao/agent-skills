@@ -74,7 +74,7 @@ export function outcomeErrors(o) {
 export function normalizeOutcome(o) {
   return {
     id: str(o.id), says: str(o.says), kind: o.kind, proof: o.proof ?? {}, needs: list(o.needs).map(str).filter(Boolean),
-    source: str(o.source), ...(str(o.packet) ? { packet: str(o.packet) } : {}), ...(str(o.area) ? { area: str(o.area) } : {}),
+    source: str(o.source), ...(str(o.packet) ? { packet: str(o.packet) } : {}), ...(str(o.area) ? { area: str(o.area) } : {}), ...(str(o.repo) ? { repo: str(o.repo) } : {}),
     ...(o.checked ? { checked: o.checked } : {}), ...(str(o.keep) ? { keep: str(o.keep) } : {}),
     ...(list(o.prerequisites).length ? { prerequisites: list(o.prerequisites).map(str).filter(Boolean) } : {}),
     state: STATES.includes(o.state) ? o.state : 'open',
@@ -93,10 +93,58 @@ export function contractErrors(outcomes) {
   return errors;
 }
 
+export const REPO_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
+
+/** The repos of a contract in their stored shape: [{ name, root, branch?, base? }]. */
+export const normalizeRepos = (repos) => list(repos).map((r) => ({
+  name: str(r?.name), root: str(r?.root), ...(str(r?.branch) ? { branch: str(r.branch) } : {}), ...(str(r?.base) ? { base: str(r.base) } : {}),
+}));
+
+/**
+ * The errors of the repos of a contract that spans several repos. Each repo has a name and a
+ * root; the merge order names each repo once; an outcome's `repo` names a repo of the list.
+ * A contract with no repos works in the repo of the run, and an outcome then names no repo.
+ */
+export function reposErrors(repos, mergeOrder, outcomes) {
+  const rs = normalizeRepos(repos);
+  const names = rs.map((r) => r.name);
+  const errors = [];
+  if (!rs.length) {
+    if (list(mergeOrder).length) errors.push('merge-order names repos, and the contract has no repos');
+    for (const o of outcomes) if (str(o?.repo)) errors.push(`${str(o.id) || '(no id)'}: repo ${o.repo}, and the contract has no repos`);
+    return errors;
+  }
+  for (const r of rs) {
+    if (!REPO_NAME_RE.test(r.name)) errors.push(`repos: the name "${r.name}" is lowercase letters, digits and dashes`);
+    if (!r.root) errors.push(`repos: ${r.name || '(no name)'} has no root; write the path of its checkout`);
+  }
+  for (const n of new Set(names.filter((x, i) => x && names.indexOf(x) !== i))) errors.push(`repos: two repos are named ${n}`);
+  const order = list(mergeOrder).map(str);
+  const missing = names.filter((n) => !order.includes(n));
+  const unknown = order.filter((n) => !names.includes(n));
+  if (missing.length) errors.push(`merge-order: it leaves out ${missing.join(', ')}; name each repo once, in the order its PR merges`);
+  if (unknown.length) errors.push(`merge-order: ${unknown.join(', ')} is not a repo of the contract`);
+  if (new Set(order).size !== order.length) errors.push('merge-order: a repo is named twice');
+  for (const o of outcomes) {
+    if (isStanding(o)) continue;
+    if (!str(o?.repo)) errors.push(`${str(o?.id) || '(no id)'}: name the repo that the outcome is built in, one of ${names.join(', ')}`);
+    else if (!names.includes(str(o.repo))) errors.push(`${o.id}: repo ${o.repo} is not a repo of the contract (${names.join(', ')})`);
+  }
+  return errors;
+}
+
+/** The repo of a unit: the one repo of the outcomes that it serves, or null (the repo of the run). */
+export function repoOfUnit(contract, serves) {
+  const rs = list(contract?.repos);
+  if (!rs.length) return null;
+  const names = [...new Set(list(serves).map((id) => list(contract.outcomes).find((o) => o.id === id)?.repo).filter(Boolean))];
+  return names.length === 1 ? rs.find((r) => r.name === names[0]) ?? null : null;
+}
+
 /** A draft contract from the outcomes of the interview. The standing outcomes are added at the approval. */
-export function draftContract({ slug, source, outcomes, commands = {}, now }) {
+export function draftContract({ slug, source, outcomes, commands = {}, repos = [], mergeOrder = [], now }) {
   const own = outcomes.filter((o) => !isStanding(o));
-  const errors = contractErrors(own);
+  const errors = [...contractErrors(own), ...reposErrors(repos, mergeOrder, own)];
   if (errors.length) throw refuse(`the contract has ${errors.length} error(s):\n${errors.join('\n')}`, agentFix('Correct each outcome that the error names in the contract file, then run contract put again.'));
   if (!str(commands.tests)) throw refuse('the contract names no test command', agentFix('Write the command that builds and tests the repo into commands.tests of the contract file, or the word none when the repo has no tests, then run contract put again.'));
   if (!own.length) throw refuse('the contract has no outcome', agentFix('Write at least one outcome from the interview into the contract file, then run contract put again.'));
@@ -104,6 +152,7 @@ export function draftContract({ slug, source, outcomes, commands = {}, now }) {
     schema: 'sdlc/v1', type: 'contract', slug, status: 'draft', path: null, revision: 0,
     source: { kind: source?.kind ?? 'instruction', ...(source?.slug ? { slug: source.slug } : {}), ...(source?.['list-revision'] != null ? { 'list-revision': source['list-revision'] } : {}) },
     commands: { tests: str(commands.tests), rules: str(commands.rules), ci: str(commands.ci) || DEFAULT_CI },
+    ...(normalizeRepos(repos).length ? { repos: normalizeRepos(repos), 'merge-order': list(mergeOrder).map(str) } : {}),
     'created-at': now, 'approved-at': null, outcomes: own.map(normalizeOutcome), changes: [],
   };
 }
@@ -193,6 +242,7 @@ export function proposeChanges(contract, changes, { why, now }) {
     if (isStanding(ch.outcome)) errors.push(`${id}: a standing outcome does not change`);
     if (ch.kind === 'add' && ids.has(id)) errors.push(`add ${id}: the contract has this id already; use rewrite`);
     if (ch.kind === 'rewrite' && !ids.has(id)) errors.push(`rewrite ${id}: not an outcome of the contract; use add`);
+    if (list(contract.repos).length) errors.push(...reposErrors(contract.repos, contract['merge-order'], [ch.outcome ?? {}]));
   }
   if (errors.length) throw refuse(`the proposal has ${errors.length} error(s):\n${errors.join('\n')}`, agentFix('Correct each change that the error names in the changes file, then run change propose again.'));
   const n = list(contract.changes).length + 1;
