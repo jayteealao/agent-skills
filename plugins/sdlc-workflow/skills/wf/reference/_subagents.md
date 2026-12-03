@@ -51,7 +51,7 @@ pass** is one wave of them.
   the tier to the host (the section of your host). **low** for mechanical, bounded extraction
   (inventories, structured reads, per-package research) and for rubric-driven
   review dimensions; **medium** for standard research, the judgment-heavy
-  review rubrics (`architecture`, `security`), and fix
+  review rubrics (`correctness`, `architecture`, `security`), and fix
   dispatch; **high** only for judge and verify children (causal diagnosis is **medium**);
   **summary** only for the look-in reader of the watch (C7 of
   [yolo/_commentary.md](yolo/_commentary.md)), a read-only child that reads

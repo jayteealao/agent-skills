@@ -195,7 +195,7 @@ test('the slug-wide review gets every answer, also with slice slug-wide, and run
 test('the review fan-out agents write journal lines', async () => {
   const { calls } = await run({}, (label) => {
     if (label === 'orient') return orientResult();
-    if (label === 'scout:correctness') return { findings: [{ id: 'C-1', severity: 'HIGH', file: 'a.js', line: 1, issue: 'x' }] };
+    if (label === 'scout:correctness') return { findings: [{ id: 'C-1', severity: 'MED', file: 'a.js', line: 1, issue: 'x', scenario: 'an empty list reaches a.js:1' }] };
     if (label && label.startsWith('refute:')) return { verdicts: [{ id: 'correctness:C-1', refuted: false, reason: 'a.js:1' }] };
     return common(label);
   });

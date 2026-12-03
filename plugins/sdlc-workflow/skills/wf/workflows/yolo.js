@@ -438,6 +438,61 @@ function reChallengeClause(priorDeferrals, deferCmd) {
     `no longer stands must be verified now (produce the evidence and clear the deferral); a wall that still ` +
     `stands gets a FRESH probe receipt on this run's deferral — never the old reason copied forward.`
 }
+// --- module: lib/review-method.mjs ---
+// The method of a review scout, and the tiers of its refuters. One source for the two prompts: the
+// scout prompt of review/_dispatch.md Step 3 holds SCOUT_METHOD and SCOUT_COVERAGE word for word
+// (a unit test checks it), and the yolo driver builds its scout prompt from the same constants.
+// Pure: the driver build inlines this module.
+
+/** What a scout does before it reports a finding. `<skill-dir>` is the skill folder of the run. */
+const SCOUT_METHOD = [
+  'METHOD. Do these before you report any finding:',
+  '1. Read what the change is for: the acceptance checks of the slices in scope, their plan steps, and the goal of the intake.',
+  '2. Read each changed function whole. Find its callers with `rg -n "<name>"` and read them, and read its tests. A changed',
+  '   contract breaks its callers: follow it into them, also into files that the diff does not touch.',
+  '3. For each candidate, write its scenario: the input or the interleaving that fails, and the path it takes, citing',
+  '   file:line on that path, lines outside the diff included. A candidate with no scenario is not a finding.',
+  '4. Before you say that the change misuses a dependency, read the installed source of that dependency, per',
+  '   `<skill-dir>/reference/_source-study.md` (the `study-sources` skill).',
+  'Grade each finding by the impact that its scenario reaches in this codebase. The severity anchor of the rubric is the',
+  'ceiling, not the grade. A "missing X" with no failure path is LOW or NIT.',
+  'Report only issues that the change makes or touches.',
+].join('\n');
+
+/** What a scout returns besides its findings: what it checked, what it could not, and the open findings it cleared. */
+const SCOUT_COVERAGE = [
+  'COVERAGE. Return "checked": the sections of the rubric that you worked through. Return "notChecked": one',
+  '{ "what", "why" } for each section or file that you could not check. An empty findings list with an empty',
+  'checked list reads as "did not look".',
+  'OPEN FINDINGS. Check each open finding of your dimension again at HEAD. When it is still there, report it again',
+  'as a finding. When it is gone, list it under "cleared" as { "id", "reason" }, the reason with file:line. Do not',
+  'clear a finding that you did not check.',
+].join('\n');
+
+/** The method block with the skill folder of the run in place of `<skill-dir>`. */
+const scoutMethod = (skillDir) => SCOUT_METHOD.replace(/<skill-dir>/g, String(skillDir ?? '<skill-dir>'));
+
+/** True when a finding carries a failure scenario: the input or interleaving and its path. */
+const hasScenario = (f) => Boolean(f && typeof f.scenario === 'string' && f.scenario.trim());
+
+/** The severities whose findings get two refuters at high effort; the others get one. */
+const DEEP_REFUTE_SEVERITIES = Object.freeze(['BLOCKER', 'HIGH']);
+
+/** The two angles of the refuters of a BLOCKER or HIGH finding. */
+const REFUTE_ANGLES = Object.freeze([
+  { key: 'guard', text: 'Look upstream: find the guard, the caller or the type that keeps the failing input or interleaving from reaching this code.' },
+  { key: 'run', text: 'Run the scenario in your head line by line at HEAD: show where it does not happen as written.' },
+]);
+
+/**
+ * The verdict of a finding that two refuters checked: it falls only when both refute it, and it
+ * stands when either one cannot. Returns the reason of the refuters, or null when it stands.
+ */
+function bothRefuted(verdicts) {
+  const list = (verdicts ?? []).filter(Boolean);
+  if (list.length < 2 || !list.every((v) => v.refuted === true)) return null;
+  return list.map((v) => String(v.reason || 'refuted')).join(' | ');
+}
 // --- module: lib/issue-keys.mjs ---
 // The names of the issue records and questions, by the talk id of the issue. lib/issue-place.mjs
 // and the yolo driver use them; the build of the driver (scripts/build-drivers.mjs) inlines this
@@ -1210,7 +1265,7 @@ const FINDINGS_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['id', 'severity', 'file', 'issue'],
+        required: ['id', 'severity', 'file', 'issue', 'scenario'],
         // The finding shape of the findings ledger (_findings-ledger.md), plus a run-local id.
         properties: {
           id: { type: 'string' },
@@ -1221,6 +1276,8 @@ const FINDINGS_SCHEMA = {
           issue: { type: 'string' },
           confidence: { type: 'string' },
           evidence: { type: 'string' },
+          // The failing input or interleaving and its path, with file:line. A finding without it is dropped.
+          scenario: { type: 'string' },
           fix: { type: 'string' },
           preExisting: { type: 'boolean' },
           changesAcceptance: { type: 'boolean' },
@@ -1229,6 +1286,12 @@ const FINDINGS_SCHEMA = {
         },
       },
     },
+    // What the scout worked through, and what it could not check: an empty list of findings with an
+    // empty checked list reads as "did not look".
+    checked: { type: 'array', items: { type: 'string' } },
+    notChecked: { type: 'array', items: { type: 'object', properties: { what: { type: 'string' }, why: { type: 'string' } } } },
+    // The open findings of its dimension that the scout checked again and found gone, with the reason.
+    cleared: { type: 'array', items: { type: 'object', required: ['id', 'reason'], properties: { id: { type: 'string' }, reason: { type: 'string' } } } },
   },
 }
 
@@ -1258,6 +1321,9 @@ const RUBRIC_SELECTION = {
     // The files of the work packet: the changed files, and the files that call, import or test
     // the changed code. The scouts look only there, and the merge drops a finding elsewhere.
     affectedFiles: { type: 'array', items: { type: 'string' } },
+    // The leads of the verify records for the correctness scout: the flaky count, the adversarial
+    // failures and the friction notes, one short line each.
+    verifyLeads: { type: 'array', items: { type: 'string' } },
   },
 }
 
@@ -2842,9 +2908,11 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
     ? `\n\nREVIEW SCAN GIVEN. A parallel scan per rubric has ALREADY run (${scan.dimensions.join(', ')}), and a ` +
       `refuter checked every finding. Skip Steps 2, 3 and 3b of review/_stage.md. At Step 4, write ` +
       `${DRAFT_DIR}/found.json as { "dimensions": ${JSON.stringify(scan.dimensions)}, ` +
-      `"affectedFiles": ${JSON.stringify(scan.affectedFiles || [])}, ` +
+      `"affectedFiles": ${JSON.stringify(scan.affectedFiles || [])}, "cleared": ${JSON.stringify(scan.cleared || [])}, ` +
       `"findings": <the list below, unchanged> } and run ${wf(`${WF_CMD} findings add "${projectRoot}" ${slug} ${DRAFT_DIR}/found.json --source review --run ${RUN_ID}${sliceArg ? ` --slice ${sliceArg}` : ''}`)}. A finding with \`refuted\` stays refuted; re-check a ` +
-      `survivor you doubt, but do not drop it.` +
+      `survivor you doubt, but do not drop it. Write ## Coverage of the review file from this coverage of the ` +
+      `scouts: ${JSON.stringify(scan.coverage || [])}; dropped with no scenario: ${Number(scan.noScenario) || 0}; ` +
+      `not confirmed: the ids that findings add prints as not confirmed.` +
       ` Findings: ${JSON.stringify(scan.findings)}` +
       promptFedLine(scan.files, `${DRAFT_DIR}/${sliceArg ? `07-review-${sliceArg}.md` : '07-review.md'} (the draft: run ${wf(`${REC('put')}`)} after you write it)`)
     : clauseIn('scan', stage) && extra.ledgerOnly
@@ -3274,7 +3342,10 @@ async function driveReview(sliceArg, idx, extra = {}) {
     `Return rubrics: one entry per selected rubric as { rubric, file, focus, reason }, where file is the rubric's ` +
     `path relative to ${referenceRoot} (review/<name>.md, or design/audit.md / design/critique.md for the two ` +
     `design dimensions) and focus is the alias section to read, or empty for the whole rubric. Return ` +
-    `steeringPresent: true when the steering command prints at least one entry, false otherwise.` + steer('context') +
+    `steeringPresent: true when the steering command prints at least one entry, false otherwise. Return ` +
+    `verifyLeads: from each 06-verify record in scope (${wf(`${REC('list')}`)} names them; read each with ` +
+    `${wf(`${REC('get')} <name>`)}), one short line for a stability-check-flaky-count above 0, one for each ` +
+    `failed test of ## Adversarial Tests, and one for each ## Friction Notes entry; [] when there are none.` + steer('context') +
     stopCheck() + ` When the stop-request check stops you, return rubrics: [], stopped: true and ` +
     `stopReason; otherwise return stopped: false.` + beat('select-rubrics'),
     { schema: RUBRIC_SELECTION, label: 'select-rubrics', phase: 'Review', ...SONNET }
@@ -3286,30 +3357,49 @@ async function driveReview(sliceArg, idx, extra = {}) {
   const affected = (selection && Array.isArray(selection.affectedFiles) ? selection.affectedFiles : []).map(repoPath).filter(Boolean)
   const inPacket = new Set(affected)
   const packetLine = affected.length
-    ? ` Look for issues ONLY in the files of the work packet: ${JSON.stringify(affected)}. Report only an issue that ` +
-      `the change makes or touches; do not report debt that the change did not cause.`
+    ? ` Look for issues ONLY in the files of the work packet: ${JSON.stringify(affected)}. Do not report debt ` +
+      `that the change did not cause.`
     : ''
   const rubrics =(selection && Array.isArray(selection.rubrics) && selection.rubrics.length)
     ? selection.rubrics.filter(r => r && r.rubric && r.file)
     : [...new Set([idx.reviewDimension, 'correctness', 'security', 'performance', 'architecture'].filter(Boolean))]
         .map(r => ({ rubric: r, file: `review/${r}.md`, focus: '' }))
   if (!selection) log('review fan-out: rubric selection did not return — scouting the core set (correctness, security, performance, architecture)')
-  // 1. Parallel read-only dimension scouts. Each returns findings in the shape of the ledger.
+  const leads = (selection && Array.isArray(selection.verifyLeads) ? selection.verifyLeads : []).map(String).filter(s => s.trim())
+  // 1. Parallel read-only dimension scouts. Each returns findings in the shape of the ledger, what it
+  //    checked, and the open findings of its dimension that it found gone. Every scout works by the
+  //    method of review/_dispatch.md Step 3: the same words, from lib/review-method.mjs.
   const shape = `Return each finding as { id, dimension, severity (BLOCKER|HIGH|MED|LOW|NIT), confidence, file, line, ` +
-    `issue, evidence, fix, preExisting, changesAcceptance, rule }, per ${referenceRoot}/review/_dispatch.md Step 3 ` +
+    `issue, evidence, scenario, fix, preExisting, changesAcceptance, rule }, per ${referenceRoot}/review/_dispatch.md Step 3 ` +
     `(rule, the key of the broken project rule, only for the project-rules rubric): ` +
+    `scenario is the failing input or interleaving and its path with file:line, and a finding without it is dropped; ` +
     `preExisting is true when the diff does not touch the flagged lines; changesAcceptance is true when the fix ` +
-    `changes an acceptance check of the slice, a confirmed design board or a 02c-craft.md line. Write nothing.`
-  const findingsOf = (s) => (s && Array.isArray(s.findings) ? s.findings : [])
-  const scoutJobs = rubrics.map(r => () => spawnAgent(
-    `READ-ONLY review of slug '${slug}'${sliceArg ? `, slice '${sliceArg}'` : ''} along the '${r.rubric}' rubric ONLY` +
-    `${r.focus ? ` (focus: ${r.focus})` : ''}. Read ${referenceRoot}/${r.file}` +
-    `${r.focus ? ` — only the '${r.focus}' section` : ' in full'}, and ${referenceRoot}/review/_severity.md for the ` +
-    `severity scale and the finding rules. Inspect the diff: \`${GIT} diff ${diffRange}\`. Report only ` +
-    `findings the diff supports, with dimension '${r.rubric}'.${packetLine} ${shape}\n\n${EOB}` + steer('context') +
-    beat(`scout:${r.rubric}${r.focus ? ':' + r.focus : ''}`),
-    { schema: FINDINGS_SCHEMA, label: `scout:${r.rubric}${r.focus ? ':' + r.focus : ''}`, phase: 'Review', ...SONNET }
-  ).then(s => findingsOf(s).map(f => ({ ...f, dimension: f.dimension || r.rubric }))))
+    `changes an acceptance check of the slice, a confirmed design board or a 02c-craft.md line. Also return checked, ` +
+    `notChecked and cleared. Write nothing.`
+  const skillDir = String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '').replace(/\/reference$/, '')
+  const method = `\n\n${scoutMethod(skillDir)}\n\n${SCOUT_COVERAGE}\n\n`
+  const goal = ` The goal and the plan: read ${wf(`${REC('get')} 01-intake`)}, the acceptance checks of the slices in ` +
+    `scope with ${wf(`${REC('get')} 03-slice`)}, and the plan of each slice in scope with ${wf(`${REC('get')} 04-plan-<slice>`)}.`
+  const openLine = (dim) => ` Open findings of your dimension: the entries with status open and dimension '${dim}' that ` +
+    `${wf(`${WF_CMD} findings list "${projectRoot}" ${slug} --open --full --json${sliceArg ? ` --slice ${sliceArg}` : ''}`)} prints.`
+  const leadLine = (dim) => dim === 'correctness' && leads.length ? ` Verify leads (places to look, not findings): ${JSON.stringify(leads)}.` : ''
+  const asList = (v) => (Array.isArray(v) ? v.filter(Boolean) : [])
+  const scoutOut = (label, dimension) => (s) => ({
+    scout: label, dimension, returned: Boolean(s),
+    findings: asList(s && s.findings).map(f => ({ ...f, dimension: dimension === 'steering' ? 'steering' : (f.dimension || dimension) })),
+    checked: asList(s && s.checked).map(String), notChecked: asList(s && s.notChecked), cleared: asList(s && s.cleared).filter(c => c.id),
+  })
+  const scoutJobs = rubrics.map(r => {
+    const label = `scout:${r.rubric}${r.focus ? ':' + r.focus : ''}`
+    return () => spawnAgent(
+      `READ-ONLY review of slug '${slug}'${sliceArg ? `, slice '${sliceArg}'` : ''} along the '${r.rubric}' rubric ONLY` +
+      `${r.focus ? ` (focus: ${r.focus})` : ''}. Read ${referenceRoot}/${r.file}` +
+      `${r.focus ? ` — only the '${r.focus}' section` : ' in full'}, and ${referenceRoot}/review/_severity.md for the ` +
+      `severity scale and the finding rules. The change: \`${GIT} diff ${diffRange}\`. Use dimension '${r.rubric}'.` +
+      `${goal}${openLine(r.rubric)}${leadLine(r.rubric)}${packetLine}${method}${shape}\n\n${EOB}` + steer('context') + beat(label),
+      { schema: FINDINGS_SCHEMA, label, phase: 'Review', ...SONNET }
+    ).then(scoutOut(label, r.rubric))
+  })
   // Standing steering — one more scout whose rubric is the user's steer entries, in the same batch
   // as the rubric scouts. It runs only when rubric selection saw an entry, and it reads the
   // entries itself (never a copy).
@@ -3317,42 +3407,58 @@ async function driveReview(sliceArg, idx, extra = {}) {
   if (steering) {
     scoutJobs.push(() => spawnAgent(
       `READ-ONLY review of slug '${slug}'${sliceArg ? `, slice '${sliceArg}'` : ''} along the standing-steering ` +
-      `rubric ONLY. Inspect the diff: \`${GIT} diff ${diffRange}\`. Use dimension 'steering'.` +
-      `${packetLine} ${shape}\n\n${EOB}` + steer('scout') + beat('scout:steering'),
+      `rubric ONLY. The change: \`${GIT} diff ${diffRange}\`. Use dimension 'steering'.` +
+      `${goal}${openLine('steering')}${packetLine}${method}${shape}\n\n${EOB}` + steer('scout') + beat('scout:steering'),
       { schema: FINDINGS_SCHEMA, label: 'scout:steering', phase: 'Review', ...SONNET }
-    ).then(s => findingsOf(s).map(f => ({ ...f, dimension: 'steering' }))))
+    ).then(scoutOut('scout:steering', 'steering')))
   }
-  const scanned = (await parallel(scoutJobs)).filter(Boolean).flat()
+  const scouts = (await parallel(scoutJobs)).filter(Boolean)
+  const scanned = scouts.flatMap(s => s.findings)
+  // What each scout checked, for ## Coverage of the review file; a scout that found nothing and
+  // checked nothing did not look.
+  const coverage = scouts.map(s => ({ scout: s.scout, checked: s.checked, notChecked: s.notChecked, findings: s.findings.length, ...(s.returned ? {} : { returned: false }) }))
+  const cleared = scouts.flatMap(s => s.cleared.map(c => ({ id: String(c.id), reason: String(c.reason || '') })))
   // A finding outside the work packet gets no refuter: the merge would drop it anyway.
-  const raw = inPacket.size ? scanned.filter(f => !f || !f.file || inPacket.has(repoPath(f.file))) : scanned
-  if (raw.length < scanned.length) log(`review fan-out: ${scanned.length - raw.length} finding(s) outside the work packet dropped`)
-  // 2. Every finding gets a refuter. One refuter checks up to REFUTE_GROUP_SIZE findings
-  //    of one rubric. A refuted finding stays, with the refuter's reason: the ledger keeps it.
+  const inScope = inPacket.size ? scanned.filter(f => !f || !f.file || inPacket.has(repoPath(f.file))) : scanned
+  if (inScope.length < scanned.length) log(`review fan-out: ${scanned.length - inScope.length} finding(s) outside the work packet dropped`)
+  // A finding with no failure scenario is not a finding: it is dropped before refutation and counted.
+  const raw = inScope.filter(hasScenario)
+  const noScenario = inScope.length - raw.length
+  if (noScenario) log(`review fan-out: ${noScenario} finding(s) with no scenario dropped`)
+  // 2. Refuters by severity. A group of up to REFUTE_GROUP_SIZE BLOCKER and HIGH findings of one
+  //    rubric gets two refuters at high effort, one from each angle: a finding falls only when both
+  //    refute it. A group of the other findings gets one refuter. A refuted finding stays, with the
+  //    reason: the ledger keeps it.
   const withIds = raw.map((f, i) => ({ ...f, id: f && f.id ? `${f.dimension}:${f.id}` : `f${i + 1}`, rubric: f.dimension }))
-  const groups = refuteGroups(withIds)
-  const checked = await parallel(groups.map((g, gi) => () =>
-    spawnAgent(
-      `Adversarially REFUTE ${g.length === 1 ? 'this code-review finding' : `each of these ${g.length} code-review findings`}. ` +
-      `A finding is refuted when the code does not do what it says, when a guard elsewhere prevents the failure, ` +
-      `or when the failure cannot happen with the inputs that reach the code. Read the code at HEAD in ` +
-      `${projectRoot} (read-only); do not reason from the finding's text alone. When you cannot refute a finding, ` +
-      `it stands. Findings: ${JSON.stringify(g)}. Return { verdicts: [{ id, refuted, reason }] }, one for each ` +
-      `finding, each reason with file:line.` + steer('refute') +
-      beat(`refute:${g.length === 1 ? g[0].id : `${g[0].rubric || 'group'}#${gi + 1}`}`),
-      { schema: REFUTE_GROUP, label: `refute:${g.length === 1 ? g[0].id : `${g[0].rubric || 'group'}#${gi + 1}`}`, phase: 'Review', ...SONNET }
-    ).then(v => g.map(f => {
-      const hit = v && Array.isArray(v.verdicts) ? v.verdicts.find(x => x && x.id === f.id) : null
-      const { id, rubric, ...finding } = f
-      return hit && hit.refuted === true ? { ...finding, refuted: String(hit.reason || 'refuted') } : finding
-    }))
-  ))
-  const findings = checked.filter(Boolean).flat()
+  const isDeep = (f) => DEEP_REFUTE_SEVERITIES.includes(f.severity)
+  const refutePrompt = (g, angle, label) =>
+    `Adversarially REFUTE ${g.length === 1 ? 'this code-review finding' : `each of these ${g.length} code-review findings`}. ` +
+    `A finding is refuted when the code does not do what it says, when a guard elsewhere prevents the failure, ` +
+    `or when the failure cannot happen with the inputs that reach the code. Read the code at HEAD in ` +
+    `${projectRoot} (read-only); do not reason from the finding's text alone. When you cannot refute a finding, ` +
+    `it stands.${angle ? ` Angle: ${angle.text}` : ''} Findings: ${JSON.stringify(g)}. Return { verdicts: [{ id, refuted, reason }] }, ` +
+    `one for each finding, each reason with file:line.` + steer('refute') + beat(label)
+  const verdictOf = (v, id) => (v && Array.isArray(v.verdicts) ? v.verdicts.find(x => x && x.id === id) : null) || null
+  const strip = (f, why) => { const { id, rubric, ...finding } = f; return why ? { ...finding, refuted: why } : finding }
+  const groupLabel = (g, gi) => `refute:${g.length === 1 ? g[0].id : `${g[0].rubric || 'group'}#${gi + 1}`}`
+  const refuteJobs = [
+    ...refuteGroups(withIds.filter(f => !isDeep(f))).map((g, gi) => () => {
+      const label = groupLabel(g, gi)
+      return spawnAgent(refutePrompt(g, null, label), { schema: REFUTE_GROUP, label, phase: 'Review', ...SONNET })
+        .then(v => g.map(f => { const hit = verdictOf(v, f.id); return strip(f, hit && hit.refuted === true ? String(hit.reason || 'refuted') : null) }))
+    }),
+    ...refuteGroups(withIds.filter(isDeep)).map((g, gi) => () => Promise.all(REFUTE_ANGLES.map(angle => {
+      const label = `${groupLabel(g, gi)}:${angle.key}`
+      return spawnAgent(refutePrompt(g, angle, label), { schema: REFUTE_GROUP, label, phase: 'Review', ...SONNET, effort: 'high' })
+    })).then(vs => g.map(f => strip(f, bothRefuted(vs.map(v => verdictOf(v, f.id))))))),
+  ]
+  const findings = (await parallel(refuteJobs)).filter(Boolean).flat()
   const refuted = findings.filter(f => f.refuted).length
   log(`review fan-out: ${raw.length} raw findings → ${findings.length - refuted} stand, ${refuted} refuted (kept in the ledger with the refuter's reason)`)
   const dimensions = [...new Set([...rubrics.map(r => r.rubric), ...(steering ? ['steering'] : [])])]
   // 3. Wrapped writer — review.md owns the ledger merge, triage, fix loop and review file.
   const res = await runStage('review', sliceArg, idx, {
-    scan: { dimensions, findings, affectedFiles: affected, files: [...new Set(rubrics.map(r => r.file))] },
+    scan: { dimensions, findings, affectedFiles: affected, files: [...new Set(rubrics.map(r => r.file))], cleared, coverage, noScenario },
     ...(extra.answered ? { answered: extra.answered } : {}),
   })
   return await classifyDecisions(res, idx)
