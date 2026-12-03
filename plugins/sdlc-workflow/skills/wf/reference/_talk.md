@@ -18,6 +18,8 @@ The log is part of the record. The session and the person read all of it with `<
 
 The forms: `wf_query { "op": "help", "command": "talk" }` (CLI: `<wf> help talk`). `talk read --as <you>` reads what is new (`--open`: every open message). `talk post --as <you> --to <slice> --text "<3 sentences or fewer>" --refs <commit,file>` tells; add `--kind handover --key fix-<commit>` to hand a commit over, or `--wants-reply --fallback "<what you do with no reply>"` to ask. `talk reply`, `talk close --reason`, `talk ping` and `talk wait` answer, close, ping and wait; `talk list` shows the whole talk.
 
+Your name in the talk is the one your prompt gives you. On Claude Code, the first name that an agent gives binds it: a later call with another name is refused, and an agent never posts as `session` or `person`. Codex and pi have no hook for it, so there the name is trusted.
+
 `--to` takes a slice, `<stage>:<slice>`, `driver`, `session` or `all`. A slice that has not started reads the message when it starts. A slice that is complete reads nothing: the command refuses the post.
 
 ## Issues

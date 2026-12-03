@@ -73,6 +73,54 @@ function pruneCallers(env) {
   }
 }
 
+// The actor of an agent: the name that it gives with `--as` (CLI) or `as` (a tool call) in the
+// talk of a run. The hook binds an `agent_id` to the first name that it gives, and refuses a
+// later call of the same agent that names another. The server reads the same binding, so the
+// shell and the tool calls agree. One file per agent, so two agents never write one file.
+const BINDING_TTL_MS = 7 * 24 * 3600_000;
+const bindingFile = (agentId, env) => {
+  const safe = String(agentId ?? '').replace(/[^A-Za-z0-9_-]/g, '');
+  return safe ? join(callersDir(env), 'agents', `${safe}.json`) : null;
+};
+
+/** The actor that an agent is bound to, or null. */
+export function boundActor(agentId, env = process.env) {
+  const file = bindingFile(agentId, env);
+  if (!file) return null;
+  try {
+    const row = JSON.parse(readFileSync(file, 'utf8'));
+    return row && row.agent_id === String(agentId) && typeof row.actor === 'string' ? row.actor : null;
+  } catch { return null; }
+}
+
+/**
+ * Bind an agent to an actor. Returns `{ ok: true, actor }` when the agent had no actor or had the
+ * same one, and `{ ok: false, bound }` when it is bound to another. Never throws: a binding that
+ * cannot be written leaves the call as it was before this check.
+ */
+export function bindActor(agentId, actor, env = process.env) {
+  const file = bindingFile(agentId, env);
+  if (!file || !actor) return { ok: true, actor: actor ?? null };
+  const bound = boundActor(agentId, env);
+  if (bound && bound !== actor) return { ok: false, bound };
+  if (!bound) {
+    try {
+      mkdirSync(join(callersDir(env), 'agents'), { recursive: true });
+      writeFileAtomic(file, `${JSON.stringify({ agent_id: String(agentId), actor, at: new Date().toISOString() })}\n`);
+      pruneBindings(env);
+    } catch { /* no binding: the call passes as before */ }
+  }
+  return { ok: true, actor };
+}
+
+function pruneBindings(env) {
+  const dir = join(callersDir(env), 'agents');
+  const now = Date.now();
+  for (const f of readdirSync(dir)) {
+    try { if (now - statSync(join(dir, f)).mtimeMs > BINDING_TTL_MS) rmSync(join(dir, f), { force: true }); } catch { /* gone */ }
+  }
+}
+
 // The heartbeat of the server of a session. The server writes it while it runs; the shell note of
 // the hook is left out when it is stale, because the CLI is then the right way to call wf.
 export const BEAT_MS = 30_000;
