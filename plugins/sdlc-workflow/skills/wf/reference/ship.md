@@ -38,6 +38,7 @@ Ship runs in three parts, in one run: the PR phase ([handoff.md](handoff.md)) pa
 | `ship/_release.md` | procedure | mode:release | |
 | `ship/_resume.md` | procedure | mode:resume | |
 | `ship/_batch.md` | procedure | mode:batch | |
+| `ship/_rollout.md` | procedure | mode:rollout | |
 | `09-ship-run-*.md` | writes | | |
 
 Read only the frontmatter of `08-handoff.md` and of each review master.
@@ -63,7 +64,7 @@ Apply [_workflow-rules.md](_workflow-rules.md), and these rules of ship:
    - `planMethodAllowed: false`: the plan merges by a method that the repo refuses; item 4 reports it as a gap.
 2. **The plan is the person's.** Ship never writes `.ai/ship-plan.md`. To author it, the person runs `/wf project ship-plan init [--from-template <kind>]`.
 3. **Resolve the environment**: the optional second positional `staging` or `production` overrides the plan's default; otherwise use the first entry of `ship-plan.ship-environments[]` when the plan exists.
-4. **The scripted gaps, with no plan gate.** Run Step R0 of [_ship-plan-readiness.md](_ship-plan-readiness.md) with the no-plan gap left out: `<wf> ship ready "<root>" <slug> --allow-no-plan` (the `allowNoPlan` option of `readyGaps`). Every other gap is a gate: stop with the gap and its person task. A missing plan is not a gap here. The PR phase (item 6) runs the plan gates once, in its Step 0 item 6.7: the missing-plan gate, with *Shipping is external*, and the plan-drift gate. A missing plan routes to `/wf project ship-plan init --from-template <kotlin-maven-central | npm-public | pypi | container-image | server-deploy | library-internal>`.
+4. **The scripted gaps, with no plan gate.** Run Step R0 of [_ship-plan-readiness.md](_ship-plan-readiness.md) with the no-plan gap left out: `<wf> ship ready "<root>" <slug> --allow-no-plan` (the `allowNoPlan` option of `readyGaps`). Every other gap is a gate: stop with the gap and its person task. A missing plan is not a gap here. The PR phase (item 6) runs the plan gates once, in its Step 0 item 6.7: the missing-plan gate, with *Shipping is external*, and the plan-drift gate. A missing plan routes to `/wf project ship-plan init --from-template <kotlin-maven-central | npm-public | pypi | container-image | server-deploy | library-internal | android-play | ios-appstore | desktop-signed>`.
 5. **Read `00-index.md`** of each roster slug with `<wf> record get "<root>" <slug> index`: `current-stage`, `status`, `branch-strategy`, `branch`, `base-branch`, `pr-url`, `pr-number`, `augmentations:` and `handoff-lead:`. In batch mode the roster shares one branch and one PR, so these fields must agree; when they differ, stop and report it.
 6. **The PR phase, then the readiness gate, all or nothing across the roster.** Ship acts on one PR: every roster slug ships, or none does.
    - **A resumed run first.** Run the resume detection of item 8 now, before the PR phase.

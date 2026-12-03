@@ -32,6 +32,7 @@ This phase packages the work, opens the PR, watches CI, decides readiness and wr
 | `02c-craft.md` | artifact | if-present | Mock fidelity inventory |
 | `04b-instrument.md` | artifact | if-present | |
 | `04c-experiment.md` | artifact | if-present | |
+| `04d-migrate.md` | artifact | if-present | |
 | `05c-benchmark.md` | artifact | if-present | |
 | `handoff/_handoff-config.md` | procedure | always | |
 | `_ship-plan-readiness.md` | procedure | always | |

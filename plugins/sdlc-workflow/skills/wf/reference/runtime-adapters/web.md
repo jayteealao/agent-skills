@@ -79,6 +79,7 @@ After verifying all criteria in the primary browser, re-drive each criterion in 
 - **Offline** — CDP `Network.emulateNetworkConditions` offline, or Playwright `context.setOffline(true)`.
 - **One route failing** — intercept a single XHR/fetch route and return 500, or an empty body, leaving the rest healthy.
 - **Slow dependency** — throttle one request to expose a missing timeout.
+- **Pseudo-locale** — when the app has an i18n library, switch to its pseudo locale (`en-XA` in FormatJS, the `pseudo` post-processor of i18next, or the longest real locale it ships), then to a right-to-left locale (`ar` or `he`, `dir="rtl"`). Set the browser locale and time zone too (Playwright `locale`, `timezoneId`). Watch for `locale-break`.
 Watch for `dependency-collapse` (unrelated surface blanking) and `branch-gap` (a guarantee that only rendered on success).
 
 ## Tear down

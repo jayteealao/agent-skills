@@ -51,6 +51,7 @@ Mode `user-observable`: the slice has a user-observable AC (the Step 7 partition
 | `02c-craft.md` | artifact | if-present | |
 | `04b-instrument.md` | artifact | if-present | |
 | `04c-experiment.md` | artifact | if-present | |
+| `04d-migrate.md` | artifact | if-present | |
 | `05c-benchmark.md` | artifact | if-present | |
 | `verify/_artifact.md` | procedure | always | |
 | `verify/_sub-agents.md` | procedure | always | |

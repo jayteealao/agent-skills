@@ -150,10 +150,13 @@ Classify the documentation that this feature needs by the doc types of [shape/_a
 Write `## Documentation Plan` per [Artifacts](#artifacts). When no user-facing doc is needed (an internal refactor, a test-only change), write "None required" with the reason.
 
 # Step 6b — Augmentation plan
-Decide which of the five augmentations this work needs (`instrument`, `experiment`, `benchmark`, `profile`, `tune`; the table of [shape/_artifact.md](shape/_artifact.md), "The augmentations"), so that plan, implement and verify follow it:
+Decide which of the six augmentations this work needs (`instrument`, `experiment`, `migrate`, `benchmark`, `profile`, `tune`; the table of [shape/_artifact.md](shape/_artifact.md), "The augmentations"), so that plan, implement and verify follow it:
 
 1. Fold 1 or 2 questions into the interview, for example: *"Is any part of this perf-sensitive? Is the rollout risky enough for a flag/canary? Is there a behavior change worth instrumenting in production?"* Ask only what the interview did not answer.
 2. Write `## Augmentation Plan` and set `augmentations-needed:` in the frontmatter. Both are required when the answer is none: write "None required — [reason]" and `augmentations-needed: []`.
+
+# Step 6c — Threat model (when the work crosses a trust boundary)
+When the brief adds or changes a trust boundary (an endpoint, a login or a permission, a token or a secret, an upload, a webhook, a call to another service, or data of users that leaves the process), write `## Threat Model` per [shape/_artifact.md](shape/_artifact.md). Otherwise leave the section out. Review checks the diff against it ([review/security.md](review/security.md)).
 
 # Steps 7 to 7b — The fidelity gate
 Run the adversarial pre-mortem (Step 7), adjudicate every `open` entry of the intent-risk (RIM) ledger (Step 7a, a gate: a shape with an open RIM does not write `status: complete`), and write the `## Intake Fidelity` table (Step 7b, required), per [shape/_fidelity.md](shape/_fidelity.md).

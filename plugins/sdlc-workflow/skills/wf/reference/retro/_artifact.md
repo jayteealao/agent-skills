@@ -10,6 +10,7 @@ schema: sdlc/v1
 type: retro
 slug: <slug>
 retro-scope: <slug | branch>          # branch = part of a batch retro over every slug on the branch
+incident-retro: false                 # true only when the `incident` token ran the incident review (retro/_incident.md)
 deep-retro: false                     # true only when the `deep` token ran the deep pass (transcript mining where the host keeps transcripts; artifact-only fallback otherwise)
 branch: "<branch name or empty>"      # set in batch mode
 branch-slugs: []                      # the roster (batch mode only; empty otherwise)

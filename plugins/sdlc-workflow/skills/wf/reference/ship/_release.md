@@ -147,6 +147,8 @@ Each check has its own `status`: `pass`, `fail`, `skip` or `pending`. Resume fro
 
 9.3 When every check is `pass`, the step is done. When the bound runs out, set `status: awaiting-input`, list the pending checks, and stop; the next invocation resumes the polling.
 
+9.4 When the confirmed `rollout-strategy` is `staged` or `canary` and `plan.rollout-stages` is not empty, list `rollout` in `modes:` and walk the stages per [_rollout.md](_rollout.md): each stage holds for the person, with the dashboards of `.ai/observability.md`, and the walk ends with the flags to remove.
+
 ## Step 10 — Post-release version bump (when `plan.post-release-version != none`)
 
 Skip each `version-source-of-truth` file that already holds the post-release version.

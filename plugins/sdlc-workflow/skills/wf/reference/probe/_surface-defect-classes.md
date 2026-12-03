@@ -102,6 +102,21 @@ Drive at the dimension the artifact actually meets, not the one the mock used.
 | cli | help or table output wider than 80 columns |
 | service | a payload past a documented size cap |
 
+### `locale-break`
+**Question:** does the surface break in another locale: text that is not translated, a layout that a longer or right-to-left text breaks, or a date, number or currency in the wrong format?
+**Anchor:** `low`; `medium` when a control is unreachable or a value reads wrong; `high` on a price, a date of a deadline or a legal text.
+
+Drive it with the pseudo-locale step of the adapter's `Perturb`. A pseudo locale makes each string longer and marks it, so a string that stays plain was never translated. Quote the string on every finding.
+
+> Provenance: this row was seeded by a person's request, not by a real run, an exception to the growth rule. If sweeps never produce it, strike the row.
+
+| Platform | Manifestation |
+|---|---|
+| android / ios | a hardcoded string that stays plain under `en-XA`; a row that does not mirror under `ar-XB`; a date built with a fixed pattern |
+| web | a label clipped by longer text; an icon that points the wrong way in `rtl`; `toFixed(2)` where the locale wants a comma |
+| cli | a message that is not in the catalog; a date printed in one fixed format |
+| service | an error message that ignores `Accept-Language`; a currency sent with no code |
+
 ### `env-interference`
 **Question:** could ambient state, not the artifact, have produced what I just saw?
 **Anchor:** not a product finding by default. Record it to explain a withdrawn or downgraded finding; promote only if the artifact itself provokes it.

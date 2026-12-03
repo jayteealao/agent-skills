@@ -824,10 +824,12 @@
  *             remove the copies of the workflow, or one of them; a copy that holds a link is kept
  *             and reported; exit 1 when a copy stays
  *             Example: wf.mjs worktree remove . demo
- *   slice-files <root> <slug> [<slice> <other slice>] [--json]
+ *   slice-files <root> <slug> [<slice> <other slice>] [--with <slug,...>] [--json]
  *             the planned files of the slices: with two slices, the files that both change
  *             (`shared`; `known` is false when one of them has no file list); with none, each
- *             pair that shares a file and each depends-on edge whose slices share no file
+ *             pair that shares a file and each depends-on edge whose slices share no file;
+ *             --with other workflows: which of them can run at the same time (`fleet`), with
+ *             the pairs that share a file or a branch, and those with no file list (`unknown`)
  *             Example: wf.mjs slice-files . demo api web --json
  *   ship     facts <root> [--base b] [--json]
  *             the merge rules of the repo: allowed methods, rulesets, protection, merge queue
@@ -921,7 +923,7 @@ import { modernizeWorkflow } from '../lib/modernize.mjs';
 import { runDesign } from '../lib/design-cli.mjs';
 import { baseCheck, defaultRun, finishShip, mergeCommand, readyGaps, shipFacts } from '../lib/last-mile.mjs';
 import { addScratchWorktree, removeScratchWorktrees, leftoverBranches } from '../lib/scratch-worktree.mjs';
-import { orderReport, orderText, pairOf, samePlace, sliceFiles } from '../lib/slice-files.mjs';
+import { fleetReport, fleetText, orderReport, orderText, pairOf, samePlace, sliceFiles } from '../lib/slice-files.mjs';
 import { addDecision, answeredBy, applyTidy, decisionBrief, decisionLine, decisionShort, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
 import { rosterOf } from '../lib/roster-edit.mjs';
 import { OLD_LIST, runOf, addCarried, carriedInto, carriedLine, carryTarget, checkCarry, dropCarried, knownNames, parseCarriedList, planImport, readCarried, readUnplaced, writeUnplaced } from '../lib/carried-reds.mjs';
@@ -2696,6 +2698,14 @@ function runSliceFiles(pos, opt) {
   if (!root || !slug || (a && !b)) throw usage('slice-files: <root> <slug> are required, with no slice or with two slices');
   const dir = join(wfRoot(resolve(root)), slug);
   if (!existsSync(dir)) throw noFolder(`slice-files: no workflow folder ${dir}`, root);
+  if (opt.with != null) {
+    // The workflows that can run at the same time, each in its own worktree.
+    const slugs = [...new Set([slug, ...String(opt.with).split(',').map((s) => s.trim()).filter(Boolean)])];
+    for (const s of slugs) if (!existsSync(join(wfRoot(resolve(root)), s))) throw noFolder(`slice-files: no workflow folder for ${s}`, root);
+    const r = fleetReport(wfRoot(resolve(root)), slugs);
+    out(opt.json ? r : fleetText(r));
+    return 0;
+  }
   if (a) {
     const p = pairOf(dir, a, b);
     out(opt.json ? p : !p.known ? `${a} or ${b} has no file list` : p.shared.length ? `${a} and ${b} share: ${p.shared.join(', ')}` : `${a} and ${b} share no file`);

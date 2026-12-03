@@ -47,6 +47,7 @@ Read every row that applies before you write the stage artifact. [_requires.md](
 | `02c-craft.md` | artifact | if-present | |
 | `04b-instrument.md` | artifact | if-present | |
 | `04c-experiment.md` | artifact | if-present | |
+| `04d-migrate.md` | artifact | if-present | |
 | `05c-benchmark.md` | artifact | if-present | |
 | `07-design-audit.md` | artifact | if-present | |
 | `07-design-critique.md` | artifact | if-present | |

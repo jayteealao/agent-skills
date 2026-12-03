@@ -15,6 +15,8 @@ You are running `/wf intake optimize`. An optimize slug changes code toward one 
 
 Optimize is standalone only. It roots its own slug, so it never attaches to an existing slug as a compressed slice.
 
+A model-eval metric fits as well as a time or a size: an accuracy, an F1, a loss or a pass rate that an eval script prints for a fixed eval set, with a fixed seed. The holdout is then a split of the data that the eval set does not hold.
+
 ## Requires
 
 | Input | Kind | When | Sections |

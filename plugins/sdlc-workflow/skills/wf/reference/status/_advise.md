@@ -7,7 +7,8 @@ next, in what order, and what should I stop doing.* It is the portfolio-level co
 status <slug>`'s `## Next` — that routes one slug; advise routes the whole set. It is **read-only and
 route-don't-act**: it recommends commands (including `/wf intake <slug> close`), never runs them, and never advances
 a workflow. Its **only** write is the Step -1 registry reconcile shared by every mode — advise writes
-no artifact of its own (see the render note at the end for why it stays ephemeral).
+no artifact of its own (see the render note at the end for why it stays ephemeral). The one act is
+the fleet of Step A6, and only on the person's yes.
 
 **Scope:**
 - `/wf status advise` — every non-terminal workflow in the registry.
@@ -83,6 +84,17 @@ there **and state the tradeoff out loud** ("ranked #1 per your steering, though 
 done"). Steering never overrides a HARD dependency — you cannot do B before its predecessor A no matter
 the stated priority; if steering implies that, say so and keep the dependency order.
 
+## Step A6 — A fleet of independent workflows (on the person's yes)
+
+When the ranked plan holds two or more ready workflows that A4 flagged safe to parallelize, check them with the files of their slices, not only their footprints: `wf_query { "op": "slice-files", "slug": "<first>", "with": "<second>,<third>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" slice-files "<root>" <first> --with <second>,<third> --json`). It reads the planned files of every slice of each workflow and its branch. `fleet` keeps, in the order given, each workflow that shares no planned file and no branch with one kept before it; `unknown` names those with a slice that has no file list, which no check can judge. Give the ranked order, so the first of the fleet is the one advise ranks first.
+
+Show the fleet in the render (below), and ask one gate question per [_gate-question.md](../_gate-question.md): header "Fleet", question "Run these <N> workflows at the same time, each in its own worktree?", options `Run the fleet` and `One at a time` (Recommended when the person watches the runs). Advise starts nothing without the yes. On the yes, for each workflow of the fleet:
+
+1. Make its worktree beside the repo on its branch: `git worktree add ../<repo>-<slug> <branch>` (with `-b <branch> <base-branch>` when the branch does not exist yet). Install its packages inside the worktree (`npm ci`, or the bootstrap of the project); never link a `node_modules` folder into it.
+2. Start its yolo run with the worktree as `<projectRoot>`: the yolo launch of this host, per [../yolo.md](../yolo.md), or the detached drive `wf_job { "op": "drive", "slug": "<slug>", "checkout": "<worktree>" }` where the host has no yolo launch. A run of the fleet is an unattended run of its own: it asks its own consent, and it holds its own questions.
+
+The records of each workflow must reach its worktree: a tracked `.ai/` or a linked records repo. When `.ai/` is not tracked (`artifactTracking: ignored`) and no records repo is linked, a worktree has no records: say so, and run the workflows one at a time. Each run ends with its own PR, and no run of the fleet merges another. Remove each worktree when its run has ended (`git worktree remove`).
+
 ## Render (chat only — advise writes no artifact)
 
 Lead with the single highest-leverage move, then the ranked plan, the blocked set, the decisions, and
@@ -115,6 +127,7 @@ names a concrete next command that chains into a driver (`/wf yolo <slug>`).
 ### Sequencing notes (edges found)
 - <slugA> before <slugB> — <slugB> needs <X> that <slugA> produces (confirmed: <code-truth evidence, if Tier-2>)
 - safe to parallelize: <slugC>, <slugD> (disjoint footprints)
+- fleet: <slugC>, <slugD> (no shared planned file, no shared branch) → run at the same time? (Step A6)
 ```
 
 Advise is deliberately **ephemeral** — advice is about *now*, so it writes no report (a persisted plan

@@ -130,7 +130,7 @@ Get the index that Step 1 wrote (`record get "<root>" <slug> index`), and finish
 Apply the gate and the family gate rules in [_change-mode-tail.md](_change-mode-tail.md). Record the decision in `01-hotfix.md` on every branch. Escalate closes this slug and prints `/wf intake "<description>" from <slug>`. Under incident pressure you may go on without the pause when the fix is clearly minimal: at most 3 files, a high root-cause confidence, and no data risk.
 
 # Step 7 — Hand off to the standard chain
-On proceed, route to `/wf implement <slug>` → `/wf verify <slug>` → **`/wf review <slug> security`** → `/wf ship <slug>` → `/wf retro <slug>`.
+On proceed, route to `/wf implement <slug>` → `/wf verify <slug>` → **`/wf review <slug> security`** → `/wf ship <slug>` → `/wf retro <slug> incident`.
 - Review defaults to the security rubric for a hotfix, and it is always safe to run quickly.
 - The PR phase of ship runs first, and ship stops without its `readiness-verdict: ready`. An incident does not skip it.
 

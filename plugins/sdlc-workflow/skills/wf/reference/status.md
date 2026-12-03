@@ -136,7 +136,7 @@ Deep mode checks whether the code, tests, PRs, branches and dependencies that th
 
 Advise answers what the dashboard cannot: across every open workflow, what to do next, in what order, and what to stop. It recommends commands, `/wf intake <slug> close` among them. It runs none of them, and it advances no workflow. It writes no artifact of its own, because advice is about now and a re-run is cheap. Its only write is the Step -1 reconcile.
 
-Load [status/_advise.md](status/_advise.md), run its steps A1–A5 in order, and render its Portfolio Advice block. Every row has a one-line reason and a concrete next command.
+Load [status/_advise.md](status/_advise.md), run its steps A1–A6 in order, and render its Portfolio Advice block. Step A6 offers to run the independent workflows at the same time, each in its own worktree; it starts nothing without the person's yes. Every row has a one-line reason and a concrete next command.
 
 # Chat return
 

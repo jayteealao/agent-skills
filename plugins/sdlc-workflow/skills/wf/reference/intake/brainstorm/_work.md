@@ -60,6 +60,18 @@ The brainstorm writes each build work packet (form `intake`, `fix`, `hotfix`, `e
 
 `intake`, `fix`, `hotfix` and `extension` are the build forms: the walk builds them. The walk routes an `investigate`, `discover`, `rca` or `task` work packet to the command of its form. `design` and `design-direction` are not forms. They are the `design-form` flag on the work packet they serve.
 
+### A deprecation
+
+When a thread removes something that other code or people use (an API, an endpoint, a field, a flag, a command, a supported version), split it into three build work packets, in this order. Each later one waits for its `why-here`, never for a date that the agent picks.
+
+| Order | Work packet | Its acceptance criteria hold |
+|---|---|---|
+| 1 | **Announce** | The consumer inventory: each caller, client, job or team that uses the old thing, with how it was found (a search of the repos, the access logs, the API keys that call it). The deprecation notice in the docs, the changelog and the response (a `Deprecation` or `Sunset` header, a warning on the command). The date or the condition of the removal, from the person. |
+| 2 | **Run both** | The new way works beside the old one. A measure counts the calls to the old one, by consumer. Each consumer of the inventory has a migration path, or a named owner who moves it. |
+| 3 | **Remove** | The count of the old calls is zero, or the person accepts the ones left by name. The old code, its tests, its flag and its docs go. A caller that is left gets a clear error, not a silent change. |
+
+Write `why-here` of packet 3 as the condition, for example "after the count of old calls is zero for two weeks". Set `try-out: yes` on packet 2, so that the walk pauses for the person before packet 3.
+
 ### Size
 
 The number of carried decisions does not size a work packet. Apply these rules:
