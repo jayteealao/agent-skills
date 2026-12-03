@@ -24,6 +24,7 @@ Group C — **Package manifests + release tooling**:
 - `*.csproj`, `Directory.Build.props` — `<Version>`, `<PackageVersion>`
 - `Chart.yaml` — `version`, `appVersion`
 - `mix.exs` (Elixir), `go.mod` (Go — no version field, but presence matters), `composer.json`
+- App stores: `com.android.application` in a `build.gradle*`, an `.xcodeproj` / `.xcworkspace` with an iOS target, `fastlane/` (`Fastfile`, `Appfile`, `metadata/`), `electron-builder.*` or a `build` key in `package.json`, `src-tauri/tauri.conf.json`. Each suggests `mobile-app-store` and its template (`android-play`, `ios-appstore`, `desktop-signed`).
 - `.releaserc*`, `release-please-config.json`, `release-please-manifest.json`, `.changeset/`, `goreleaser.yml`, `cliff.toml`, `commitlint.config.*`
 - `CHANGELOG.md` — note presence + last-entry format (clues for `git-cliff` vs `changesets`)
 
@@ -155,6 +156,6 @@ inferred:
     - { id: data-migration,        reason: "<file evidence>" }   # e.g. liquibase/ found, alembic in pyproject
     - { id: feature-flag-rollout,  reason: "<file evidence>" }
     - { id: infrastructure-as-code, reason: "<file evidence>" }
-    - { id: mobile-app-store,      reason: "<file evidence>" }
+    - { id: mobile-app-store,      reason: "<file evidence>", template: "<android-play | ios-appstore | desktop-signed>" }
     - { id: schema-registry,       reason: "<file evidence>" }
 ```

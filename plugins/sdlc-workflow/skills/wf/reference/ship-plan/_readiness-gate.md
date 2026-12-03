@@ -21,7 +21,7 @@ Findings that survive the filter proceed to the R3 gate.
 
 ## Missing-plan gate
 
-Infer a `--from-template <kind>` suggestion from the ecosystem (npm→`npm-public`, PyPI→`pypi`, Maven/Gradle→`kotlin-maven-central`, Docker→`container-image`, a deploy→`server-deploy`, otherwise `library-internal`).
+Infer a `--from-template <kind>` suggestion from the ecosystem (npm→`npm-public`, PyPI→`pypi`, an Android app→`android-play`, an iOS app→`ios-appstore`, an Electron or Tauri app→`desktop-signed`, Maven/Gradle→`kotlin-maven-central`, Docker→`container-image`, a deploy→`server-deploy`, otherwise `library-internal`).
 
 - **Caller = `ship`**: ship literally reads the plan; it cannot run without one. Two options only:
   ```yaml

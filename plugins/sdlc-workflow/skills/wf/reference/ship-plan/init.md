@@ -37,7 +37,7 @@ You are a **plan author**, not a problem solver; respect the stated order only w
 
 # Step 0 — Orient
 
-1. Parse `$ARGUMENTS` for `--from-template <kind>`. If present, validate `<kind>` ∈ {`kotlin-maven-central`, `npm-public`, `pypi`, `container-image`, `server-deploy`, `library-internal`}. Record it as `template-hint`. If an unknown kind, stop and list the valid kinds. **Do not read the template file yet** — discovery comes first; you'll use the template as a seed during the hypothesis pass (Step 2).
+1. Parse `$ARGUMENTS` for `--from-template <kind>`. If present, validate `<kind>` ∈ {`kotlin-maven-central`, `npm-public`, `pypi`, `container-image`, `server-deploy`, `library-internal`, `android-play`, `ios-appstore`, `desktop-signed`}. Record it as `template-hint`. If an unknown kind, stop and list the valid kinds. **Do not read the template file yet** — discovery comes first; you'll use the template as a seed during the hypothesis pass (Step 2).
 2. Stop if `.ai/ship-plan.md` already exists. Tell the user to amend instead.
 3. Detect repo basics: `git remote get-url origin`, derive `<owner>/<repo>` and `project-name`.
 
@@ -113,6 +113,8 @@ multiSelect: true
 ```
 
 For each picked, run a small sub-loop (3–5 freeform questions) capturing: `id`, `purpose`, `fields:` (key/value pairs the user names), `enforced-by:` (which command or human checks this).
+
+**`mobile-app-store` picks a store template.** When the person picks `mobile-app-store`, propose the template of the stack that discovery found: `android-play` for an Android app (`com.android.application` in a `build.gradle*`), `ios-appstore` for an iOS app (an `.xcodeproj` or `.xcworkspace` with an iOS target), and `desktop-signed` for a desktop app (`electron-builder`, `electron-forge` or `tauri` in the manifest). A project with more than one gets one contract per store. Open `ship-plan-templates/<kind>.md` and seed the sub-loop from its `additional-contracts` entry: the signing secrets, the store tracks, the review wait, the rollout percentages, the halt command and the release notes. When `template-hint` is empty, also offer the template's Block A to G seeds in Step 2.
 
 Each becomes an entry in `additional-contracts[]`. `/wf ship` ignores these by default; consumers that want them must read them by `id`.
 
