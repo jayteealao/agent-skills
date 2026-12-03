@@ -6,8 +6,10 @@
 //
 // The list of a slice comes from its plan (`files:` of 04-plan-<slice>.md) when the plan has one,
 // else from `## Likely Files / Areas to Touch` of its slice record.
+import { join } from 'node:path';
+
 import { sectionOf } from './brief.mjs';
-import { readDoc } from './records.mjs';
+import { INDEX_NAME, readDoc } from './records.mjs';
 import { rosterOf } from './roster-edit.mjs';
 import { stageFileOf } from './stage-done.mjs';
 
@@ -111,4 +113,67 @@ export function orderText(r) {
   for (const e of r.unexplained) lines.push(`${e.slice} runs after ${e.after}, and they share no file: give the reason in the slice record of ${e.slice}, or remove the edge`);
   if (r.noList.length) lines.push(`no file list: ${r.noList.join(', ')}`);
   return lines.join('\n') || 'no two slices share a file, and each depends-on edge has a shared file';
+}
+
+/**
+ * The planned files of a whole workflow: the files of each slice that is not dropped or skipped.
+ * { files, slices, noList }: `noList` names the slices with no file list.
+ */
+export function workflowFiles(dir) {
+  const roster = rosterOf(dir).filter((s) => s.status !== 'skipped' && s.status !== 'dropped');
+  const files = new Set();
+  const noList = [];
+  for (const s of roster) {
+    const f = sliceFiles(dir, s.slug).files;
+    if (!f.length) noList.push(s.slug);
+    for (const x of f) files.add(x);
+  }
+  return { files: [...files], slices: roster.map((s) => s.slug), noList };
+}
+
+/**
+ * Which workflows can run at the same time, each in its own worktree: { slugs, sharing, sameBranch,
+ * unknown, fleet }. Two workflows can run together when each slice of both has a file list, they
+ * share no planned file, and they are not on one branch. `fleet` takes the slugs in the order given
+ * and keeps each one that is independent of every slug kept before it.
+ */
+export function fleetReport(workflowsRoot, slugs) {
+  const rows = slugs.map((slug) => {
+    const dir = join(workflowsRoot, slug);
+    const w = workflowFiles(dir);
+    const branch = String(readDoc(dir, INDEX_NAME)?.frontmatter?.branch ?? '').trim();
+    return { slug, files: w.files, slices: w.slices.length, noList: w.noList, branch };
+  });
+  const unknown = rows.filter((r) => !r.slices || r.noList.length).map((r) => r.slug);
+  const sharing = [];
+  const sameBranch = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    for (let j = i + 1; j < rows.length; j += 1) {
+      const [a, b] = [rows[i], rows[j]];
+      const shared = sharedFiles(a.files, b.files);
+      if (shared.length) sharing.push({ a: a.slug, b: b.slug, shared });
+      if (a.branch && a.branch === b.branch) sameBranch.push({ a: a.slug, b: b.slug, branch: a.branch });
+    }
+  }
+  const pair = (x, y) => (p) => (p.a === x && p.b === y) || (p.a === y && p.b === x);
+  const clash = (x, y) => sharing.some(pair(x, y)) || sameBranch.some(pair(x, y));
+  const fleet = [];
+  for (const r of rows) if (!unknown.includes(r.slug) && fleet.every((k) => !clash(k, r.slug))) fleet.push(r.slug);
+  return {
+    slugs: rows.map((r) => ({ slug: r.slug, files: r.files.length, slices: r.slices, branch: r.branch || null, ...(r.noList.length ? { noList: r.noList } : {}) })),
+    sharing, sameBranch, unknown, fleet,
+  };
+}
+
+/** The fleet report as lines for a person or an agent. */
+export function fleetText(r) {
+  const lines = [];
+  for (const p of r.sharing) lines.push(`${p.a} and ${p.b} share ${p.shared.length} file(s) (${p.shared.slice(0, 3).join(', ')}${p.shared.length > 3 ? ', …' : ''})`);
+  for (const p of r.sameBranch) lines.push(`${p.a} and ${p.b} are on one branch, ${p.branch}`);
+  for (const s of r.unknown) {
+    const row = r.slugs.find((x) => x.slug === s);
+    lines.push(`${s}: ${row?.slices ? `no file list for ${row.noList.join(', ')}` : 'no slices yet'}, so it cannot be judged`);
+  }
+  lines.push(r.fleet.length > 1 ? `run together: ${r.fleet.join(', ')}` : 'no two of them can run together');
+  return lines.join('\n');
 }

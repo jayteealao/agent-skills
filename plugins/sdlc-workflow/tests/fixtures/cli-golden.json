@@ -2942,7 +2942,7 @@
    "err": ""
   }
  },
- "slice-files <root> <slug> [<slice> <other slice>] [--json]": {
+ "slice-files <root> <slug> [<slice> <other slice>] [--with <slug,...>] [--json]": {
   "args": [
    "slice-files",
    ".",
@@ -2957,7 +2957,7 @@
   "changed": [],
   "bare": {
    "exit": 0,
-   "out": "slice-files <root> <slug> [<slice> <other slice>] [--json]\n          the planned files of the slices: with two slices, the files that both change\n          (`shared`; `known` is false when one of them has no file list); with none, each\n          pair that shares a file and each depends-on edge whose slices share no file\n          Example: wf.mjs slice-files . demo api web --json\n",
+   "out": "slice-files <root> <slug> [<slice> <other slice>] [--with <slug,...>] [--json]\n          the planned files of the slices: with two slices, the files that both change\n          (`shared`; `known` is false when one of them has no file list); with none, each\n          pair that shares a file and each depends-on edge whose slices share no file;\n          --with other workflows: which of them can run at the same time (`fleet`), with\n          the pairs that share a file or a branch, and those with no file list (`unknown`)\n          Example: wf.mjs slice-files . demo api web --json\n",
    "err": ""
   }
  },
