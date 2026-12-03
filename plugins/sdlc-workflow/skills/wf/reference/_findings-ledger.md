@@ -37,8 +37,11 @@ dimension that is not named clears nothing.
 
 `wf_run { "op": "findings add" }` (CLI: `wf.mjs findings add`) applies these rules. They are in code so that no writer can skip one.
 
-1. **Within-run dedupe.** Two findings of one run on the same file and line are one finding.
-   It keeps the higher severity and names the other dimension in `also`.
+1. **Within-run dedupe.** Two findings of one run are one finding only when they have the same
+   dimension, the same place (the same key, or the same file within 3 lines) and the same issue
+   (the same words, or issue words that overlap by 0.6 or more). It keeps the higher severity
+   and the other wording in `also-issues`. Two issues on one line are two rows, and so is a
+   finding of another dimension at the same line.
 2. **Re-surfaced finding.** A finding that matches an entry (the same source, scope and key, or
    the same file within 3 lines) keeps the entry's `id` and `surfaced-at`. `last-seen-at`
    moves, and so do `file` and `line`: the next run matches the entry where this run saw it. A

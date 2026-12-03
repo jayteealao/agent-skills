@@ -36,11 +36,31 @@ test('a new finding gets the next id of its prefix and status open', () => {
   assert.equal(r.ledger.runs.length, 1);
 });
 
-test('within one run, two findings on the same line are one finding at the higher severity', () => {
-  const r = mergeRun(EMPTY, [sqlInjection, { ...sqlInjection, dimension: 'correctness', severity: 'BLOCKER' }], { now: T1 });
+test('within one run, two wordings of one issue are one finding at the higher severity, with the second wording kept', () => {
+  const r = mergeRun(EMPTY, [sqlInjection, { ...sqlInjection, line: '41', severity: 'BLOCKER', issue: 'User input is joined into the query.' }], { now: T1 });
   assert.equal(r.ledger.findings.length, 1);
-  assert.deepEqual([r.ledger.findings[0].severity, r.ledger.findings[0].also], ['BLOCKER', ['correctness']]);
+  assert.deepEqual([r.ledger.findings[0].severity, r.ledger.findings[0]['also-issues']], ['BLOCKER', ['User input is joined into the query.']]);
   assert.equal(r.verdict, 'dont-ship');
+});
+
+test('within one run, two different issues on one line are two findings', () => {
+  const leak = { ...sqlInjection, severity: 'MED', issue: 'The connection is never closed on the error path.' };
+  const r = mergeRun(EMPTY, [sqlInjection, leak], { now: T1 });
+  assert.deepEqual(r.added, ['SEC-1', 'SEC-2']);
+  assert.deepEqual(r.ledger.findings.map((f) => f.issue), [sqlInjection.issue, leak.issue]);
+  assert.ok(!r.ledger.findings.some((f) => f['also-issues']));
+});
+
+test('within one run, a finding of another dimension at the same line is its own row', () => {
+  const r = mergeRun(EMPTY, [sqlInjection, { ...sqlInjection, dimension: 'correctness', severity: 'BLOCKER' }], { now: T1 });
+  assert.deepEqual(r.added, ['SEC-1', 'COR-1']);
+  assert.equal(r.verdict, 'dont-ship');
+});
+
+test('across runs, the 3-line rule still matches a finding that moved', () => {
+  const one = mergeRun(EMPTY, [sqlInjection], { now: T1 }).ledger;
+  const two = mergeRun(one, [{ ...sqlInjection, line: '43', issue: 'Another wording of it.' }], { now: T2 });
+  assert.deepEqual([two.added, two.resurfaced], [[], ['SEC-1']]);
 });
 
 test('a re-run keeps the id and surfaced-at, resolves a checked dimension, and leaves an unchecked one', () => {

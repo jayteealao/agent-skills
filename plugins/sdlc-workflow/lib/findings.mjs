@@ -1,7 +1,8 @@
 // The findings ledger of a workflow: .ai/workflows/<slug>/findings.yaml, written by scripts only.
 //
-// One ledger holds the findings of review, audit and the PR bots. A run merges its findings
-// into the ledger by the merge law:
+// One ledger holds the findings of review, audit and the PR bots. Within one run, two findings
+// are one only when they share a dimension, a place (or a key) and an issue. A run merges its
+// findings into the ledger by the merge law:
 //   1. a finding of the run that matches a ledger entry (the same source, dimension and key,
 //      or the same file and line) keeps that entry's id, surfaced-at and triage status;
 //      last-seen-at moves, and a `resolved`, `refuted` or `fixed` entry opens again (a `fixed`
@@ -87,6 +88,23 @@ function sameFinding(a, b) {
 const rank = (s) => SEVERITIES.indexOf(s);
 /** The key of a finding with no place: the first words of its issue, lower case, joined by dashes. */
 const issueKey = (issue) => String(issue ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'packet-finding';
+const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'not', 'are', 'was', 'when', 'from', 'into', 'its', 'has', 'have', 'but', 'can', 'any', 'all']);
+const issueWords = (issue) => new Set((String(issue ?? '').toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length >= 3 && !STOP_WORDS.has(w)));
+
+/**
+ * True when two findings of one place name the same issue: the same key, the same issue key, or
+ * issue words that overlap by 0.6 or more of the shorter issue. Two bugs on one line are two issues.
+ */
+export function sameIssue(a, b) {
+  if (a.key && b.key) return a.key === b.key;
+  if (issueKey(a.issue) === issueKey(b.issue)) return true;
+  const wa = issueWords(a.issue);
+  const wb = issueWords(b.issue);
+  if (!wa.size || !wb.size) return false;
+  let shared = 0;
+  for (const w of wa) if (wb.has(w)) shared += 1;
+  return shared / Math.min(wa.size, wb.size) >= 0.6;
+}
 
 /**
  * Merge the findings of one run. `found` holds { dimension, severity, file, line, issue,
@@ -125,7 +143,9 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
   const added = [];
   const resurfaced = [];
   const reopenedFixed = [];
-  // Within-run dedupe: the same file and line in one run is one finding, at the higher severity.
+  // Within-run dedupe: two findings of one dimension at one place (or of one key) are one finding
+  // only when they also name the same issue. It keeps the higher severity and the other wording in
+  // `alsoIssues`. Two issues at one place, or a finding of another dimension there, stay apart.
   const merged = [];
   for (const f of found) {
     if (!SEVERITIES.includes(f.severity)) throw refuse(`severity must be one of ${SEVERITIES.join(', ')}`, agentFix('Give each finding a severity that the error lists, then run the command again.'));
@@ -133,10 +153,11 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
     if (!f.dimension || !String(f.dimension).trim()) throw refuse(`a finding needs its dimension: ${String(f.issue ?? '').slice(0, 80) || JSON.stringify(f).slice(0, 80)}`, agentFix('Give each finding its dimension, then run the command again.'));
     // A packet finding has no file: its key is its words, so a later audit finds it again.
     const g = { ...f, source, slice, ...(source === 'packet' && !f.key ? { key: issueKey(f.issue) } : {}) };
-    const twin = merged.find((m) => sameFinding(m, g) || (m.file && g.file && norm(m.file) === norm(g.file) && lineNo(m.line) != null && lineNo(m.line) === lineNo(g.line)));
+    const twin = merged.find((m) => sameFinding(m, g) && sameIssue(m, g));
     if (twin) {
       if (rank(g.severity) < rank(twin.severity)) twin.severity = g.severity;
-      if (g.dimension && g.dimension !== twin.dimension && !(twin.also ?? []).includes(g.dimension)) twin.also = [...(twin.also ?? []), g.dimension];
+      const words = String(g.issue ?? '').trim();
+      if (words && words !== String(twin.issue ?? '').trim() && !(twin.alsoIssues ?? []).includes(words)) twin.alsoIssues = [...(twin.alsoIssues ?? []), words];
       // The twin is refuted only when both copies are refuted.
       if (!g.refuted) delete twin.refuted;
       if (g.changesAcceptance) twin.changesAcceptance = true;
@@ -161,6 +182,7 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
       }
       if (graver) old.severity = f.severity;
       if (f.issue) old.issue = f.issue;
+      if (f.alsoIssues) old['also-issues'] = [...new Set([...(old['also-issues'] ?? []), ...f.alsoIssues])];
       if (f.evidence) old.evidence = f.evidence;
       if (typeof f.rule === 'string' && f.rule.trim()) old.rule = f.rule.trim();
       if (typeof f.outcome === 'string' && f.outcome.trim()) old.outcome = f.outcome.trim();
@@ -188,7 +210,6 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
       source,
       slice,
       dimension: f.dimension ?? null,
-      ...(f.also ? { also: f.also } : {}),
       severity: f.severity,
       confidence: f.confidence ?? null,
       'pre-existing': Boolean(f.preExisting),
@@ -196,6 +217,7 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
       line: f.line != null ? String(f.line) : null,
       key: f.key ?? null,
       issue: f.issue ?? '',
+      ...(f.alsoIssues ? { 'also-issues': f.alsoIssues } : {}),
       evidence: f.evidence ?? null,
       fix: f.fix ?? null,
       ...(f.changesAcceptance ? { 'changes-acceptance': true } : {}),

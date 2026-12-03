@@ -89,7 +89,7 @@ One section per open BLOCKER and HIGH finding of this scope, from its ledger ent
 
 ### {ID}: {issue} [{SEVERITY}]
 
-**Location:** `{file}:{line}` | **Source:** {dimension and `also`}
+**Location:** `{file}:{line}` | **Source:** {dimension}{, and each wording of `also-issues`}
 **Evidence:** {evidence}
 **Fix:** {fix}
 **Confidence:** {confidence} | **Surfaced:** {surfaced-at} | **Last seen:** {last-seen-at}
