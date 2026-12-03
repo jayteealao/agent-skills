@@ -225,7 +225,8 @@ test('step check --job: a change of a dotted file outside the plan is named in t
   const f = fixture();
   const talk = (verb, ...args) => f.cli('talk', verb, f.root, 'demo', ...args);
   const job = () => {
-    const r = talk('job', '--as', 'implement:api', '--', process.execPath, '-e', 'process.exit(0)');
+    // The job runs in the folder of the call; this test calls from the plugin folder, so it names the checkout.
+    const r = talk('job', '--as', 'implement:api', '--cwd', f.root, '--', process.execPath, '-e', 'process.exit(0)');
     const id = /J-[0-9TZ]+-[0-9a-f]+/.exec(r.stdout)?.[0];
     assert.ok(id, r.stdout + r.stderr);
     assert.match(talk('wait', '--as', 'implement:api', '--job', id, '--seconds', '30').stdout, /ended: exit 0/);
