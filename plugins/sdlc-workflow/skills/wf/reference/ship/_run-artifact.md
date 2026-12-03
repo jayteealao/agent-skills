@@ -44,6 +44,8 @@ release-workflow-run-id: "<gh run id or empty>"
 release-workflow-conclusion: <success | failure | cancelled | "">   # not-reached is the EMPTY STRING "" — never the literal word `empty`
 post-publish-checks:
   - { kind: <kind>, status: <pass|fail|skip|pending>, observed-at: "<iso>", evidence: "<short>" }   # skip = did not run / not applicable — never recorded as pass
+rollout-stages-done:                # Step 9b, staged or canary only: one entry per stage walked
+  - { stage: "<stage>", at: "<iso>", signals: "<short>", answer: <go | hold | roll-back> }
 post-release-bump-sha: "<sha or empty>"
 recovery-actions-taken: [<playbook-id>, ...]
 rolled-back: <true | false>
@@ -76,6 +78,7 @@ Body, as `# Ship Run — <slug> @ <version> @ <environment>`, in order:
 - `## Tag + release` — tag, release URL, notes source.
 - `## Release workflow watch` — workflow file, run id, conclusion, jobs with conclusions.
 - `## Post-publish polling` — each check with kind, status, observed-at, evidence; the propagation window elapsed of max. Skips are listed distinctly.
+- `## Staged rollout` — staged or canary only: each stage with its signals and the answer of the person; then `## Flags to Remove`, each flag with its file and the follow-up command.
 - `## Post-release version bump` — next dev version, commit sha.
 - `## Recovery actions taken` — `<playbook-id>`: steps confirmed by the user.
 - `## Announcements` — channels notified.

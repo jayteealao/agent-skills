@@ -38,6 +38,7 @@ Ship runs in three parts, in one run: the PR phase ([handoff.md](handoff.md)) pa
 | `ship/_release.md` | procedure | mode:release | |
 | `ship/_resume.md` | procedure | mode:resume | |
 | `ship/_batch.md` | procedure | mode:batch | |
+| `ship/_rollout.md` | procedure | mode:rollout | |
 | `09-ship-run-*.md` | writes | | |
 
 Read only the frontmatter of `08-handoff.md` and of each review master.

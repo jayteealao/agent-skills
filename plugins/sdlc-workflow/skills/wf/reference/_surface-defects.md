@@ -18,6 +18,7 @@ Each class carries a detection question and a severity anchor. Record the class 
 | `dependency-collapse` | Does one unavailable source take down surface that does not depend on it? | `high`; the blast radius is the defect, independent of why the dependency failed |
 | `branch-gap` | Is a guarantee present only in the happy branch? | `high` when a charter constraint, a safety/ToS property, or a security control asserts it; else `medium` |
 | `boundary-overflow` | Does layout or output exceed the real target dimension? | `low`; `medium` when it makes a control unreachable or truncates meaning |
+| `locale-break` | Does the surface break in another locale: text that is not translated, a layout that a longer or right-to-left text breaks, or a date, number or currency in the wrong format? | `low`; `medium` when a control is unreachable or a value reads wrong; `high` on a price, a date of a deadline or a legal text |
 | `env-interference` | Could ambient state, not the artifact, have produced what I just saw? | Not a product finding by default; it explains a withdrawn or downgraded finding |
 
 The `ambiguous-copy` check: copy is ambiguous when a reader can take it two ways: one word for two things, two words for one thing, or a pronoun with two possible referents. Quote the copy on every such finding. Its text-at-rest counterpart is the terminology check in the `ux-copy` section of the `docs` review rubric.
@@ -50,7 +51,7 @@ Declare these before driving whenever they apply to the artifact under test. Eac
 |---|---|---|
 | Statistical / generative correctness (ranking, recommenders, ML, LLM apps) | Output is observable; *rightness* is not decidable by looking | `review` dimensions; the project's eval harness |
 | Long-horizon behavior (cron, batch, retention, billing, eventual consistency, backup/restore) | A sweep is session-length; these fail over hours to months | `/wf project observability`: instrument for these, do not drive them |
-| Concurrency and load (lost updates, deadlocks, stampedes) | One actor, one path | `review/correctness.md` (backend-concurrency), `review/performance.md` (scalability) |
+| Concurrency and load (lost updates, deadlocks, stampedes) | One actor, one path | `review/correctness.md` (backend-concurrency), `review/performance.md` (scalability), a `load` target of `augment/benchmark.md` |
 | Absence properties ("there is no injection here") | Not observable from a happy path plus one perturbation | `review/security.md`, or a dedicated security-review skill when the host provides one |
 | Library / SDK / compiler / runtime correctness | No user surface; the surface is an API and its consumers are code | `review/api-contracts.md`, the project's own suite |
 | Embedded / real-time / continuous surfaces (firmware, robotics, games, frame timing, input latency) | Screenshot-and-compare is the wrong instrument for a continuous surface | out of scope; say so plainly |

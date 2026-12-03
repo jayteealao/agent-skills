@@ -42,6 +42,7 @@ Note whether a destination is a tab root or a detail route — a tab that maps t
 - **Offline** — `adb shell cmd connectivity airplane-mode enable`, re-observe, then `... disable`. Always restore.
 - **One collection unreadable** — where the harness owns the backing rules/fixtures, deny a single collection and leave the rest readable. Never mutate rules the run does not own.
 - **Backing service down** — stop a harness-started local emulator/service, not a process the run did not start.
+- **Pseudo-locale** — with `pseudoLocalesEnabled true` in the debug build type, set the app locale to `en-XA` (long accented text), then `ar-XB` (right to left): `adb shell cmd locale set-app-locales <package> --locales en-XA` (Android 13 and later). Restore the locale after. Watch for `locale-break`.
 The canonical catch: a screen whose local-only state dies with an unrelated remote read.
 
 ## Tear down

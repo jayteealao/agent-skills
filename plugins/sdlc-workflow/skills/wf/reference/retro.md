@@ -1,6 +1,6 @@
 ---
 description: Extract the reusable lessons of a workflow and turn them into concrete improvements to prompts, hooks, repo instructions, tests and automation. A first argument of `pr#N` or a branch name runs a batch retro over every slug on that branch, one 10-retro.md each, and adds the lessons that span the whole branch.
-argument-hint: <slug|pr#N|branch>
+argument-hint: <slug|pr#N|branch> [deep|incident]
 ---
 
 You are running `/wf retro`, stage 9 of 9. You read the whole trail of a workflow, find what went well and what hurt, distill the lessons that will recur into the solutions corpus `.ai/solutions/`, and write `10-retro.md` with improvements that a person can copy and paste. With `pr#N` or a branch, you do this for every slug on the branch and add the lessons that span the branch. After the retro the workflow is complete; no stage follows.
@@ -38,6 +38,7 @@ Read every row that applies before you write the stage artifact. [_requires.md](
 | `retro/_artifact.md` | procedure | always | |
 | `design/record.md` | procedure | mode:design | |
 | `_host-surfaces.md` | procedure | mode:deep | Session transcripts |
+| `retro/_incident.md` | procedure | mode:incident | |
 | `10-retro.md` | writes | | |
 
 The index holds every deferral in `runtime-evidence-deferrals`, the cleared entries too.
@@ -54,6 +55,7 @@ The index holds every deferral in `runtime-evidence-deferrals`, the cleared entr
    | `error` | Show it, and stop. |
 
    A `deep` token anywhere in the arguments sets `deep-retro: true` and adds the deep pass of "Deep retro" below. Without the token, the retro reads the artifacts only. With the token, pass `--mode deep` to the inputs check, so that the `mode:deep` row applies.
+   An `incident` token sets `incident-retro: true`: run the incident review of [retro/_incident.md](retro/_incident.md) (a timeline, the impact, the contributing factors, and follow-ups as fix slices), and pass `--mode incident`. A `hotfix` workflow suggests it.
 2. Read `00-index.md` with `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> index`). Take `current-stage`, `status`, `selected-slice` and `open-questions` from its frontmatter.
 3. Check the prerequisites:
    - Run `wf_read { "slug": "<slug>", "items": [{ "op": "record list" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record list "<root>" <slug>`). It must list at least one implement record: `05-implement-<slice>.md`, or `05-implement.md` in change mode. When it lists nothing beyond intake, stop, and tell the person: "Not enough completed work to retrospect. Run more stages first."

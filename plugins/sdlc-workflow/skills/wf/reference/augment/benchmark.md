@@ -66,6 +66,16 @@ You are a **performance analyst**, not an optimizer.
      - `05c-benchmark.md` exists with both baseline and comparison → WARN: "Benchmark already has baseline and comparison data; the calling stage must name `baseline` or `compare`. Stopping." Stop.
 3. **Use the workflow context.** `02-shape.md` names the performance-sensitive areas. The plan files name the files and functions that change. In compare mode, `05c-benchmark.md` names the exact targets to run again.
 
+# Load targets
+
+A target of type `load` measures a service under concurrent traffic, not one call. Shape names it in `## Augmentation Plan` ("benchmark: load") when an acceptance criterion is about concurrency, throughput or latency under load. It runs in both modes, beside the other targets.
+
+- **The tool** comes from the stack: `k6` (a `*.js` script), `locust` (a `locustfile.py`), or `vegeta` (a targets file). Use the one the repo has; else pick the one of the stack's language, and record it as `load-tool`.
+- **The service** runs per the `service` adapter ([../runtime-adapters/service.md](../runtime-adapters/service.md)): Bootstrap, then the load, then Tear down. Run it on a local or scratch service only, never on a shared or production host.
+- **The profile** of each target: the route, the concurrency (virtual users), the duration (at least 60 seconds after a 10-second warm-up) and the request mix. Record it in `## Measurement Commands`, so that compare runs it the same way.
+- **The numbers:** requests per second, p50, p95 and p99 latency, and the error rate. Write them in `## Load Results`: `| Target | VUs | Duration | RPS | p50 | p95 | p99 | Errors |`.
+- **The thresholds** come from the acceptance criterion, else the defaults: p95 and p99 may not rise more than 10%, and the error rate may not pass 1%. In compare mode, a load target past a threshold is a regression.
+
 # ━━━━━━━━━━━━━━━━━━━━━━
 # BASELINE MODE
 # ━━━━━━━━━━━━━━━━━━━━━━
@@ -90,7 +100,7 @@ Return as structured text:
 - `language`: detected primary language
 - `benchmark_framework`: detected framework (or "none — will use timing fallback")
 - `existing_benchmarks`: list of `{file, target_name, command}`
-- `proposed_benchmarks`: list of `{target_function, file:line, proposed_command, type: cpu|memory|throughput|latency}`
+- `proposed_benchmarks`: list of `{target_function, file:line, proposed_command, type: cpu|memory|throughput|latency|load}`
 - `benchmark_command`: the single command to run all benchmarks (or a list of commands)
 
 ## Baseline Step 2 — Run benchmarks
@@ -180,6 +190,6 @@ If regressions found, prefix compare summary with:
 # What this sub-procedure is NOT
 
 - **Not a profiler** — The benchmark augmentation measures aggregate time and allocations at the function/endpoint level. For flamegraphs and call-graph analysis, use the `augment/profile.md` sub-procedure (or `/wf probe` for ad-hoc).
-- **Not a load tester** — it measures single-request or single-operation performance. For concurrency and throughput under load, a load test is needed, and no augmentation runs one yet.
+- **Not a soak or capacity test** — a `load` target runs for minutes against a local service. It finds a regression under load; it does not size production or find a leak that takes hours.
 - **Not a CI gate** — it is a developer workflow tool. Integrating benchmark regression detection into CI is a separate infrastructure concern.
 - **Not a profiling substitute** — if a regression is found but the cause is unclear, run the `augment/profile.md` sub-procedure (or `/wf probe`) to find the hotspot before attempting to fix it.

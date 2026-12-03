@@ -15,6 +15,7 @@ parent-workflow: <slug>
 mode: baseline
 language: <detected>
 benchmark-framework: <detected or "timing-fallback">
+load-tool: <k6 | locust | vegeta>   # only with a load target
 targets-measured: <N>
 targets-failed: <N>
 baseline-branch: <current-branch>
@@ -35,7 +36,7 @@ recommended-routes:
 
 | Target | Type | File:line | Framework | Command |
 |--------|------|-----------|-----------|---------|
-| `<function/endpoint>` | cpu/memory/throughput/latency | `path:line` | `<framework>` | `<command>` |
+| `<function/endpoint>` | cpu/memory/throughput/latency/load | `path:line` | `<framework>` | `<command>` |
 
 ## Baseline Results
 

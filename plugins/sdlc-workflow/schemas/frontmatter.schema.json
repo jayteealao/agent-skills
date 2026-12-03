@@ -1168,6 +1168,20 @@
             }
           }
         },
+        "rollout-stages-done": {
+          "type": "array",
+          "description": "ship/_rollout.md: one entry per stage of a staged or canary rollout that the run walked, with the answer of the person.",
+          "items": {
+            "type": "object",
+            "required": ["stage", "answer"],
+            "properties": {
+              "stage": { "type": "string" },
+              "at": { "$ref": "#/$defs/iso8601" },
+              "signals": { "type": "string" },
+              "answer": { "enum": ["go", "hold", "roll-back"] }
+            }
+          }
+        },
         "post-release-bump-sha": { "type": "string" },
         "recovery-actions-taken": { "$ref": "#/$defs/stringArray" },
         "rolled-back": { "type": "boolean" },
@@ -1432,7 +1446,8 @@
               "regressions-found":   { "type": "integer", "minimum": 0 },
               "improvements-found":  { "type": "integer", "minimum": 0 },
               "measured-at": { "$ref": "#/$defs/iso8601" },
-              "compared-at": { "$ref": "#/$defs/iso8601" }
+              "compared-at": { "$ref": "#/$defs/iso8601" },
+              "load-tool": { "enum": ["k6", "locust", "vegeta"], "description": "augment/benchmark.md, Load targets: the tool of the load targets." }
             }
           }
         },

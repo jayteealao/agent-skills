@@ -36,6 +36,7 @@ In slug-mode, the blast-radius class and its gate (Step 1) still apply, and the 
 | `intake/_intake-provenance.md` | procedure | always | |
 | `intake/_intake-provenance-consume.md` | procedure | mode:from | |
 | `_compressed-slice.md` | procedure | mode:slug | |
+| `intake/task/_secret-recipes.md` | procedure | mode:secret | |
 | `01-task.md` | writes | | |
 | `05-implement.md` | writes | | |
 | `06-verify.md` | writes | | |
@@ -79,7 +80,7 @@ Write the brief. Write `01-task.md` and `00-index.md` as drafts `<wf-dir>/.draft
 | `external-party` | Involves a third party (vendor email, upstream issue, registrar) | **Stop for explicit human authorization. No auto-proceed, ever** |
 | `irreversible` | Cannot be undone by any rollback (data deletion, key revocation broadcast, a sent message) | **Named confirmation echoing exactly what will happen**, plus a `rollback:` line per step or an explicit "no rollback exists" acknowledgement |
 
-- `## Steps`: at most 5. Each has its own outcome check (the observation that will prove it happened), and a `rollback:` line for anything above `repo-local`, or the explicit "no rollback exists" acknowledgement.
+- `## Steps`: at most 5. When the task is about a leaked secret, list `secret` in `modes:` and seed the steps from [task/_secret-recipes.md](task/_secret-recipes.md): rotate it, check for exposure, and purge it from history, as three tasks in that order. Each step has its own outcome check (the observation that will prove it happened), and a `rollback:` line for anything above `repo-local`, or the explicit "no rollback exists" acknowledgement.
 - `## Acceptance Criteria`: each names how it will be observed (the concrete read-back), not only what should be true.
 - `## Assumptions / Open Questions`, and `## Gate Decision` (written at the gate).
 
