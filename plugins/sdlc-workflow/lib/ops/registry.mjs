@@ -23,8 +23,9 @@ const ROWS = {
     | profile show | profile timebox | profile hooks | profile covered | profile affected | consent check | standing suggest | standing list | standing check
     | rule list | rule candidates | rule audit | carried list | records status | records images | records rewrite list | records rewrite check | records rewrite verify | records parked | records parked show | board digest | page brief | page check | gh status | talk resources | talk jobs
     | design next | design status | design doctor | design list | design tokens | design components | design versions | design approved
-    | design state | design refs check | design capture-path | design server status | design server url | record evidence | report list | report show`,
-  wf_run: `record put | record draft | record edit | record set | record stage-done | record migrate | findings add | findings set
+    | design state | design refs check | design capture-path | design server status | design server url | record evidence | report list | report show
+    | packet scope`,
+  wf_run: `record put | record draft | record edit | record set | record stage-done | record migrate | findings add | findings set | findings place | packet fold
     | board add | board apply | board set | board prose | board render | board adopt | board move | board regroup | board remove
     | slice drop | slice move | slice add | slice carry | slice split | slice merge | issue place | carried import | report add | report built | progress set | talk post | talk reply | talk close | talk ping | talk claim | talk release | msg post
     | page put | profile set | profile record | profile budget | index
@@ -39,18 +40,18 @@ const ROWS = {
   wf_act: `records link | records sync | records push | records flush | records close | records retry | records dismiss | records migrate
     | records claim | records release | records decline | records parked take | gh flush | gh backfill | setup | modernize | close | ship ready | ship merge | ship finish
     | control stop | control clear | control show | worktree add | worktree remove | design publish | design server start | design server stop | design server install | design server uninstall`,
-  wf_person: 'report decide | records join | records take | records parked drop | records rewrite backup | records rewrite export | records rewrite mirror | consent grant | consent revoke | rule add | rule end | rule adopt | carried place | carried drop | standing set | standing clear | standing decline | design approve | design waive',
+  wf_person: 'report decide | records join | records take | records parked drop | records rewrite backup | records rewrite export | records rewrite mirror | consent grant | consent revoke | rule add | rule end | rule adopt | carried place | carried drop | standing set | standing clear | standing decline | design approve | design waive | findings approve',
 };
 
 // The sibling scripts (lib/ops/forms.mjs SIBLINGS), by the same rule: long runs to wf_job, state
 // to wf_run, the person's choices to wf_person, git and terminal effects to wf_act.
 const SIBLING_ROWS = {
-  wf_query: `campaign check | campaign status | campaign plan
+  wf_query: `campaign check | campaign status | campaign plan | campaign scope-report | campaign place
     | orchestrate contract get | orchestrate screen | orchestrate state | orchestrate roster | orchestrate holdout | orchestrate helpers | orchestrate outcome
     | optimize status | optimize propose-context | optimize report | goal status | goal lifecycle | prototype status | prototype check
     | ideate-sources args | ideate-sources check | design-boards check`,
   wf_run: `campaign write | campaign archive | campaign next | campaign open | campaign split | campaign reopen | campaign close | campaign slice-order
-    | campaign ci-findings | campaign fidelity-fix | campaign propose
+    | campaign ci-findings | campaign fidelity-fix | campaign propose | campaign fold
     | orchestrate contract put | orchestrate change propose | orchestrate path | orchestrate hold | orchestrate unproven | orchestrate milestones
     | orchestrate unit | orchestrate unit amend | orchestrate unit drop | orchestrate result | orchestrate scenario-wrong | orchestrate evidence | orchestrate scrub
     | orchestrate started | orchestrate resumed | orchestrate recover | orchestrate pause | orchestrate resume
@@ -65,7 +66,7 @@ const SIBLING_ROWS = {
     | prototype start | prototype decide | prototype cleanup | ideate-sources issues | design-boards ansi`,
   wf_person: `campaign skip | campaign unskip | campaign ahead | campaign digest | campaign reshape | campaign confirm | campaign move
     | orchestrate contract design | orchestrate contract approve | orchestrate change approve | orchestrate change refuse | orchestrate answer | orchestrate agents
-    | orchestrate limit | orchestrate live | orchestrate waive | prototype exit`,
+    | orchestrate limit | orchestrate live | orchestrate waive | prototype exit | campaign scope-migrate`,
 };
 for (const [tool, list] of Object.entries(SIBLING_ROWS)) ROWS[tool] = `${ROWS[tool]} | ${list}`;
 

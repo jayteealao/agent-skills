@@ -30,6 +30,8 @@ import { skillDirLine, skillDirOf } from './skill-dir.mjs';
 import { carriedLines, readUnplaced } from './carried-reds.mjs';
 import { readChecks, unmetLines } from './slice-checks.mjs';
 import { actorOf, inboxOf, messageLine, readTalk } from './talk.mjs';
+import { foldState, foldedInto, listSteersOf, packetOfWorkflow } from './packet-scope.mjs';
+import { readLedger } from './findings.mjs';
 
 // The budgets of a brief, in characters. Each binding kind has its own, so the rules of a project
 // never leave its steers out: the project rules, the steers and notes, and the answers. A brief
@@ -247,14 +249,23 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   const bind = (e) => e.kind === 'steer' || e.kind === 'note';
   const own = (e) => Boolean(slice) && e?.scope?.slice === slice;
   const newest = (xs) => xs.map((e, i) => ({ e, i })).sort((a, b) => (Date.parse(b.e.at ?? '') || 0) - (Date.parse(a.e.at ?? '') || 0) || b.i - a.i).map((x) => x.e);
-  const line = (e) => `- ${briefLine(e)}`;
+  // A packet of a list: the list steers of its brainstorm bind it too, read live here. A steer that
+  // the slice stage folded into the shape is named by its key only: its words are in the shape.
+  let packet = null;
+  try { packet = packetOfWorkflow(dir); } catch { packet = null; }
+  const folded = (e) => (packet ? foldedInto(e, packet.key) : null);
+  const line = (e) => {
+    const f = e.kind === 'steer' ? folded(e) : null;
+    const tag = e.listOf ? `[list ${e.listOf}] ` : '';
+    return f ? `- ${tag}${e.id}${e.key ? ` [${e.key}]` : ''} (folded into ${f}: its words are there)` : `- ${tag}${briefLine(e)}`;
+  };
   // The entries that fit, chosen in the order of priority and printed in the order of their ids.
   const fit = (entries, budget) => {
     const f = fitLines(entries.map(line), budget);
     return { lines: entries.slice(0, f.lines.length).sort((a, b) => String(a.id).localeCompare(String(b.id))).map(line), more: f.more };
   };
   const listRead = (kind) => `decide list${slice ? ` --slice ${slice}` : ''}${kind ? ` --kind ${kind}` : ''}`;
-  const projectRules = readRules(projectRoot);
+  const projectRules = readRules(projectRoot, { slug });
   // A rule with a check prints the check under it: the review applies it to the diff, so the
   // builder reads the same sentence before writing the code.
   // Rules over their budget are each cut to an equal share, with the read of the whole rule:
@@ -272,10 +283,16 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   // then those that name this stage or this slice, then the newest of the rest.
   const words = (e) => `${e.key ?? ''} ${e.answer ?? ''}`.toLowerCase();
   const near = (e) => words(e).includes(stage) || Boolean(slice && words(e).includes(String(slice).toLowerCase()));
-  const steers = live.filter(bind);
+  let listLive = [];
+  try { listLive = packet ? listSteersOf(packet).map((e) => ({ ...e, id: `${packet.source}:${e.id}`, listOf: packet.source })) : []; } catch { listLive = []; }
+  const steers = [...live.filter(bind), ...listLive];
+  // A folded steer that changed or ended after the fold: the shape still holds its old words.
+  let stale = [];
+  try { stale = packet ? foldState(dir).stale : []; } catch { stale = []; }
+  const staleLines = stale.length ? [`- FOLD STALE: ${stale.map((e) => `${e.from === 'list' ? `${packet.source}:` : ''}${e.id}${e.key ? ` [${e.key}]` : ''}`).join(', ')} changed or ended after the fold; where the shape says what they said, follow the live entries above, until the next fold.`] : [];
   const binding = [...newest(steers.filter(own)), ...newest(steers.filter((e) => !own(e) && near(e))), ...newest(steers.filter((e) => !own(e) && !near(e)))];
   const boundFit = fit(binding, BRIEF_STEERS_BUDGET);
-  const rulesText = [...ruleLines, ...boundFit.lines, ...(boundFit.more ? [`- ${boundFit.more} more steers and notes, older and further from this slice: \`${listRead('steer,note')}\``] : [])].join('\n') || null;
+  const rulesText = [...ruleLines, ...boundFit.lines, ...staleLines, ...(boundFit.more ? [`- ${boundFit.more} more steers and notes, older and further from this slice: \`${listRead('steer,note')}\``] : [])].join('\n') || null;
   const answersAll = [...newest(live.filter((e) => !bind(e) && own(e))), ...newest(live.filter((e) => !bind(e) && !own(e)))];
   const answerFit = fit(answersAll, BRIEF_DECISIONS_BUDGET);
   const moreLine = answerFit.more ? `- ${answerFit.more} more: \`${listRead(null)}\`` : null;
@@ -310,6 +327,9 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   if (waiting.length) carried.push(`- waiting for the person (owned by no slice, ${waiting.length}): ${waiting.slice(0, 8).map((u) => u.name).join('; ')}${waiting.length > 8 ? '; …' : ''}. When your work is in the code of one of them, name it in your report so the person can place it; do not fix or place it yourself.`);
   let posts = [];
   try { posts = slice ? inboxOf(readTalk(dir), actorOf(stage, slice)).map((m) => `- ${messageLine(m, { full: true })}`) : []; } catch { posts = []; }
+  // The packet findings that the slice stage placed on this slice: work the slice owes.
+  let placed = [];
+  try { placed = slice ? readLedger(dir).findings.filter((x) => x.source === 'packet' && x['placed-slice'] === slice && x.status === 'open').map((x) => `- ${x.id} ${x.severity}${x.weight === 'person' ? ' (approved by the person)' : ''}: ${String(x.issue ?? '').replace(/\s+/g, ' ').slice(0, 300)}`) : []; } catch { placed = []; }
   // What came after the plan of the slice: a slice that is not built takes it up before it builds.
   let drift = [];
   try { drift = stage === 'implement' && slice ? planDriftLines(planDrift(projectRoot, slug, slice)) : []; } catch { drift = []; }
@@ -342,6 +362,7 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
     ...(posts.length ? [`## Messages for this slice\n\nPosted by other agents of the run (wf.mjs talk). A message informs or requests; it does not bind. Act on each one or reply with your reason, and close it when it is handled.\n\n${posts.join('\n')}`] : []),
     ...(unmet.length ? [`## Checks that the implement left not met\n\nRule on each one: fix it, or record why it stands. A delegate decision never waives it.\n\n${unmet.join('\n')}`] : []),
     ...(carried.length ? [`## Carried reds\n\nA red carried in is owed: this slice fixes it and records it met with step check, and its verify does not pass before. A red carried out is fixed by the slice that it names. A red at the base was red before this slice started.${stage === 'review' ? ' Read the diff against these: a change in the code of a carried red that leaves it red, or makes it worse, is a finding.' : ''}\n\n${carried.join('\n')}`] : []),
+    ...(placed.length ? [`## Packet findings of this slice\n\nThe slice stage placed these audit findings on this slice: the plan covers each one, and verify checks it. Read the whole finding with findings list --source packet --full.\n\n${placed.join('\n')}`] : []),
     ...(drift.length ? [`## Changed since the plan\n\nThis plan was written before these. Bring the plan to them first, then build.\n\n${drift.join('\n')}`] : []),
     // What binds the stage.
     `## Rules, steers and notes\n\n${rulesText ?? 'None in this scope.'}`,

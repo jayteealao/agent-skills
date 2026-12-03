@@ -101,7 +101,7 @@ export function fidelityEvidence(projectRoot, slug, slice, { checkout = null } =
   const live = liveDecisions(decisionsOf(dir), { slice });
   const binding = {
     steers: live.filter((e) => e.kind === 'steer' || e.kind === 'note').map((e) => decisionShort(e, { answer: 400 })),
-    rules: readRules(projectRoot).map((r) => ({ rule: ruleLine(r), ...(ruleCheckLine(r) ? { check: ruleCheckLine(r) } : {}) })),
+    rules: readRules(projectRoot, { slug }).map((r) => ({ rule: ruleLine(r), ...(ruleCheckLine(r) ? { check: ruleCheckLine(r) } : {}) })),
   };
 
   const goal = sliceDoc ? Object.fromEntries(['Goal', 'Scope', 'Acceptance Criteria'].map((h) => [h, sectionOf(sliceDoc.body, h)]).filter(([, v]) => v)) : {};

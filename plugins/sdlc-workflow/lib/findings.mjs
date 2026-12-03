@@ -24,7 +24,9 @@ import { parse, stringify } from './yaml.mjs';
 import { agentFix, refuse } from './fix.mjs';
 
 export const FINDINGS_FILE = 'findings.yaml';
-export const SOURCES = ['review', 'audit', 'pr-bot'];
+// `packet`: a finding of an audit about a packet that the slice stage places (on a slice, on a later
+// packet, or dropped). A run of findings add --source packet never resolves an earlier packet finding.
+export const SOURCES = ['review', 'audit', 'pr-bot', 'packet'];
 export const SEVERITIES = ['BLOCKER', 'HIGH', 'MED', 'LOW', 'NIT'];
 export const STATUSES = ['open', 'resolved', 'refuted', 'fixed', 'deferred', 'dismissed', 'could-not-fix', 'kept-by-person'];
 // The triage statuses, which `set` writes. A re-run keeps each one but `fixed`: a run that finds
@@ -83,6 +85,8 @@ function sameFinding(a, b) {
 }
 
 const rank = (s) => SEVERITIES.indexOf(s);
+/** The key of a finding with no place: the first words of its issue, lower case, joined by dashes. */
+const issueKey = (issue) => String(issue ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'packet-finding';
 
 /**
  * Merge the findings of one run. `found` holds { dimension, severity, file, line, issue,
@@ -127,7 +131,8 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
     if (!SEVERITIES.includes(f.severity)) throw refuse(`severity must be one of ${SEVERITIES.join(', ')}`, agentFix('Give each finding a severity that the error lists, then run the command again.'));
     // A finding with no dimension could never be resolved: no run checks the dimension null.
     if (!f.dimension || !String(f.dimension).trim()) throw refuse(`a finding needs its dimension: ${String(f.issue ?? '').slice(0, 80) || JSON.stringify(f).slice(0, 80)}`, agentFix('Give each finding its dimension, then run the command again.'));
-    const g = { ...f, source, slice };
+    // A packet finding has no file: its key is its words, so a later audit finds it again.
+    const g = { ...f, source, slice, ...(source === 'packet' && !f.key ? { key: issueKey(f.issue) } : {}) };
     const twin = merged.find((m) => sameFinding(m, g) || (m.file && g.file && norm(m.file) === norm(g.file) && lineNo(m.line) != null && lineNo(m.line) === lineNo(g.line)));
     if (twin) {
       if (rank(g.severity) < rank(twin.severity)) twin.severity = g.severity;
@@ -252,6 +257,45 @@ export function setStatus(ledger, id, status, reason = null, { now = nowIso(), c
   else delete e.decision;
   return e;
 }
+
+/**
+ * Place a packet finding: on a slice of the packet (it binds that slice's plan and verify), on a
+ * later packet (`deferred`, with `deferred-to`), or dropped with a reason. A finding with the
+ * person's weight (approved by the person) is dropped or deferred only with a decision of the
+ * person, which `decision` names. Returns the entry.
+ */
+export function placeFinding(ledger, id, { slice = null, packet = null, drop = false, reason = null, decision = null, now = nowIso() } = {}) {
+  const e = ledger.findings.find((f) => f.id === id);
+  if (!e) throw refuse(`no finding ${id}`, agentFix('List the packet findings with findings list --source packet, then run the command again with an id that it lists.'));
+  if (e.source !== 'packet') throw refuse(`${id} is a ${e.source} finding: only a packet finding is placed`, agentFix('Triage a review finding with findings set.'));
+  const ways = [Boolean(slice), Boolean(packet), Boolean(drop)].filter(Boolean).length;
+  if (ways !== 1) throw refuse('place a finding one way: --slice <slice>, --packet <later packet>, or --drop', agentFix('Run the command again with exactly one of --slice, --packet or --drop.'));
+  if ((packet || drop) && !String(reason ?? '').trim()) throw refuse('a finding deferred or dropped needs --reason', agentFix('Run the command again with --reason, why it does not belong to a slice of this packet.'));
+  if ((packet || drop) && e.weight === 'person' && !decision) throw refuse(`${id} carries the approval of the person (${e.approval ?? 'approved'}): only the person moves it out of this packet`, agentFix('Hold the question for the person with decide hold (place it on a slice, or move it out), then run the command again with --decision <the id of the answer>.'));
+  delete e['placed-slice']; delete e['deferred-to'];
+  if (slice) { e['placed-slice'] = String(slice); e.status = 'open'; e.reason = null; }
+  else if (packet) { e['deferred-to'] = String(packet); e.status = 'deferred'; e.reason = String(reason).trim(); }
+  else { e.status = 'dismissed'; e.reason = String(reason).trim(); e['resolved-at'] = now; }
+  if (decision) e.decision = decision;
+  e['placed-at'] = now;
+  return e;
+}
+
+/** Mark packet findings approved by the person: each one keeps the person's weight. Returns the ids marked. */
+export function approveFindings(ledger, ids, decisionId) {
+  const want = ids === 'all' ? null : new Set(ids);
+  const marked = [];
+  for (const e of ledger.findings) {
+    if (e.source !== 'packet' || !['open', 'deferred'].includes(e.status)) continue;
+    if (want && !want.has(e.id)) continue;
+    e.approval = decisionId; e.weight = 'person';
+    marked.push(e.id);
+  }
+  return marked;
+}
+
+/** The packet findings that still wait for their place: open, on no slice. */
+export const unplacedFindings = (ledger) => ledger.findings.filter((f) => f.source === 'packet' && f.status === 'open' && !f['placed-slice']);
 
 // The entries of one source and one scope. `slice: undefined` selects every scope.
 const select = (ledger, { source = null, slice } = {}) =>

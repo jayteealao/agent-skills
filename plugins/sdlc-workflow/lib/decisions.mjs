@@ -16,7 +16,10 @@
 //   answer         the answer, exact
 //   by             person | policy | delegate | standing:<id> (a case that a standing answer settled)
 //                  | standing rule (a standing answer of the project) | standing default (of a campaign)
-//   scope          { packet, slice, files } — an absent field means every packet, slice or file
+//   scope          { list, packet, slice, files } — an absent field means every packet, slice or file;
+//                  list: a steer of a brainstorm for every packet of its list (read live, never copied)
+//   folded-into    where a steer was written into a packet's shape: `<record> r<n>` for a steer of the
+//                  packet, or `{ <packet>: <record> r<n> }` for a list steer
 //   stage          the stage that asked, or null
 //   source         where the entry came from (a stage, or the file an import read)
 //   rewrote        the records that the answer changed, for an answer that changes the build
@@ -113,8 +116,11 @@ export function writeDecisions(slugDir, list) {
 // entry and never mint one id twice.
 const withStoreLock = (slugDir, fn) => withFileLock(join(slugDir, DECISIONS_FILE), fn);
 
-function cleanScope(scope = {}) {
+export function cleanScope(scope = {}) {
   const s = {};
+  // `list`: a steer of a brainstorm that binds every packet of its list that is not done. Each
+  // brief of a packet reads it live from the brainstorm; it is never copied into a packet.
+  if (scope.list) s.list = String(scope.list);
   if (scope.packet) s.packet = String(scope.packet);
   if (scope.slice) s.slice = String(scope.slice);
   const files = (Array.isArray(scope.files) ? scope.files : String(scope.files ?? '').split(','))

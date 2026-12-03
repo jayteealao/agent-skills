@@ -28,9 +28,10 @@ export function bindingScope(dir, { root = '.' } = {}) { // root: the project as
   let brainstorm = 0;
   let aimed = 0;
   if (p) {
-    // The steers of the brainstorm in the scope of the packet: the ones aimed at it, and the ones
-    // of the whole brainstorm, as decide list --packet lists them.
-    const own = liveDecisions(decisionsOf(join(dirname(dir), p.source))).filter((e) => e.kind === 'steer' && inScope(e, { packet: p.packet }));
+    // The steers of the brainstorm that bind the packet: its list steers, read live by every packet
+    // of the list, and the ones aimed at it. A steer of the whole brainstorm with no list was copied
+    // into the packet at open.
+    const own = liveDecisions(decisionsOf(join(dirname(dir), p.source))).filter((e) => e.kind === 'steer' && inScope(e, { packet: p.packet }) && (e.scope?.list === p.source || e.scope?.packet === p.packet));
     brainstorm = own.length;
     aimed = own.filter((e) => e.scope?.packet === p.packet).length;
   }

@@ -414,7 +414,7 @@
  *             the commit that built a group the person chose to build
  *             Example: wf.mjs report built R-20261127-a1b2c3 --commit HEAD
  *   decide   add <root> <slug> --answer a [--key k] [--question q] [--kind k] [--by b] [--class c] [--replaces D-1,D-2]
- *                [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [--source s] [--full] [--json]
+ *                [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [--source s] [--list <brainstorm>] [--not-similar] [--full] [--json]
  *             Example: wf.mjs decide add . demo --key db --question "Which database?" --answer postgres
  *   decide   add <root> <slug> --file <answers.json> [--by b] [--stage s] [--full] [--json]
  *             record a decision; a live entry with the same key and scope is superseded, and
@@ -430,7 +430,9 @@
  *             the slice stage narrows it. --file is a non-empty JSON list of entries, or
  *             { answers } / { decisions }, each with the fields of the flags (key, question,
  *             answer, kind, by, class, stage, slice, files); --by is the default of the entries with no
- *             by, but never person: each entry by the person names by: person itself
+ *             by, but never person: each entry by the person names by: person itself. --list <brainstorm>:
+ *             a steer for every packet of that list that is not done. A steer that repeats a live
+ *             one is refused: --replaces <id> or --not-similar
  *             Example: wf.mjs decide add . demo --file .ai/workflows/demo/.draft/answers.json
  *   decide   list <root> <slug> [--packet p] [--slice s] [--files f,g] [--by b] [--kind k[,k2]] [--rules] [--since D-012] [--id D-1,D-2] [--grep text] [--limit n] [--all] [--full] [--json]
  *             the live entries in a scope (--id: those entries by id or key, live or not; --grep: the
@@ -451,14 +453,16 @@
  *             steers left for the person; --apply makes the first two changes, --full lists
  *             the third
  *             Example: wf.mjs decide tidy . demo
- *   rule     add <root> --text t [--key k] [--check-text c] [--json]
+ *   rule     add <root> --text t [--key k] [--check-text c] [--list <brainstorm>] [--json]
  *            add a standing rule of the project (.ai/sdlc-config.json `rules`): each brief of each
  *            workflow prints the rules, so a rule of the whole project is written once, not as a
  *            steer of every workflow; a rule with the same key is replaced. --check-text is the
  *            check of the rule, one sentence that the review applies to each diff; --key of a live
- *            rule with --check-text and no --text sets the check of that rule
+ *            rule with --check-text and no --text sets the check of that rule. --list <brainstorm>: a rule
+ *            of that list only, read by its packets that are not done from their next stage (a running
+ *            build is told)
  *            Example: wf.mjs rule add . --key one-shared-body --text "One body model for every player." --check-text "a player is drawn from the one shared body model"
- *   rule     list <root> [--json]
+ *   rule     list <root> [--list <brainstorm>] [--json]
  *            the standing rules of the project
  *            Example: wf.mjs rule list .
  *   rule     audit <root> [--all] [--workflow <slug>] [--json]
@@ -709,14 +713,25 @@
  *             notes within 12,000 characters, the decisions within 10,000, each the newest first
  *             (--json: the text and what is missing; --full adds each part)
  *             Example: wf.mjs brief . demo implement api
- *   findings add <root> <slug> <found.json> [--source review|audit|pr-bot] [--slice x]
+ *   findings add <root> <slug> <found.json> [--source review|audit|pr-bot|packet] [--slice x]
  *                [--dimensions a,b] [--files a,b] [--run id] [--json]
  *             merge the findings of one run into findings.yaml by the merge law; --files (or
  *             affectedFiles of found.json) is the scope: a finding in another file is dropped.
  *             found.json is a list, or { findings, affectedFiles }; each finding has severity
  *             (BLOCKER|HIGH|MED|LOW|NIT, in capitals), dimension (never empty), issue, and file
- *             and line when it has a place
+ *             and line when it has a place. --source packet: the findings of an audit about
+ *             the packet; a packet run never resolves an earlier one, and the slice stage places each
  *             Example: wf.mjs findings add . demo .ai/workflows/demo/.draft/found.json --source review --slice api
+ *   findings place <root> <slug> <id> [--slice s] [--to <later packet>] [--drop] [--reason r] [--decision D-n] [--json]
+ *             place a packet finding: on a slice of the packet (its plan covers it, verify checks it),
+ *             deferred to a later packet, or dropped; deferred and dropped need --reason, and a finding
+ *             that carries the person's approval needs --decision, an answer of the person. The slice
+ *             stage does not end while one waits
+ *             Example: wf.mjs findings place . demo F-4 --slice api
+ *   findings approve <root> <slug> [<id>[,<id>...]] [--all] [--json]
+ *             the person approves packet findings as work of the packet, in one call: one approval
+ *             entry of the person, and each finding keeps the person's weight
+ *             Example: wf.mjs findings approve . demo --all
  *   findings list <root> <slug> [--source s] [--slice x] [--open] [--full] [--json]
  *             the entries of the ledger (--open: open, deferred and could-not-fix only), one
  *             row each: id, severity, status, place, the issue cut to 120 characters (--full: every field)
@@ -726,6 +741,16 @@
  *             --decision names the live answer of the person that dismisses or keeps a finding
  *             (dismissed and kept-by-person need it); resolved and refuted come only from a review
  *             Example: wf.mjs findings set . demo F-3 fixed --commit 1a2b3c
+ *   packet   scope <root> <slug> [--json]
+ *             everything that binds a packet of a list: its shape and fold, its steers and the list
+ *             steers (folded or not), the rules of its list, its packet findings (placed or not), the
+ *             questions held, and the folds gone stale
+ *             Example: wf.mjs packet scope . ideas-p3-match-engine
+ *   packet   fold <root> <slug> [--json]
+ *             after the slice stage wrote the shape again with each live steer (its own and its
+ *             list's) cited in the section that it binds: mark each folded; a steer that the shape
+ *             does not cite stops the fold
+ *             Example: wf.mjs packet fold . ideas-p3-match-engine
  *   findings table|metrics <root> <slug> [--source s] [--slice x] [--json]
  *             the verdict and the findings table, or the metric fields, of a review file
  *             (the source defaults to review, the scope to the whole packet)
@@ -908,9 +933,10 @@ import { SAFE_TOKEN, UNSAFE, diskFacts, dispatch, dispatchLine } from '../lib/di
 import { contractsFor, contractsLine, shortBaseOn, talkOpen } from '../lib/contracts.mjs';
 import { branchLine } from '../lib/intake-branch.mjs';
 import { checkDeferrals, deferralLine, shipStops } from '../lib/deferrals.mjs';
-import { OPEN_STATUSES, findingsTable, mergeRun, metricsOf, readLedger, setStatus, updateLedger, verdictOf, writeLedger } from '../lib/findings.mjs';
+import { OPEN_STATUSES, approveFindings, findingsTable, mergeRun, metricsOf, placeFinding, readLedger, setStatus, unplacedFindings, updateLedger, verdictOf, writeLedger } from '../lib/findings.mjs';
 import { markBusy, progressLine, progressOf, readProgress, writeDriverOutcome, writeProgress } from '../lib/progress.mjs';
 import { pruneEvidence } from '../lib/evidence.mjs';
+import { COPY_LIMIT, copiesInList, foldPacket, foldState, listPackets, listSteersOf, packetOfWorkflow, packetScope, scopeText, similarSteers, tellBuilding } from '../lib/packet-scope.mjs';
 import { DRAFT_DIR, INDEX_HEADER, INDEX_NAME, clearKept, docText, draftPath, draftsOf, frontmatterOfDoc, keptPath, listDocs, markSuperseded, migrateWorkflow, outlineOf, putDraft, readDoc, redirectOf, sectionText, setFields, updateFields } from '../lib/records.mjs';
 import { parse as parseYaml, stringify as stringifyYaml } from '../lib/yaml.mjs';
 import { PATH_FORMS, getPath } from '../lib/record-path.mjs';
@@ -957,7 +983,7 @@ export { briefText, defOfType, setRecordPaths, statusBrief, statusOf };
 
 // scripts/ sits one level under the plugin root.
 const PLUGIN_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const USAGE = 'Usage: wf.mjs <dispatch|skill-dir|status|target|index|cost|stamp|decide|talk|step|progress|profile|defer|brief|findings|record|consent|base|ship|close|setup|gh|records|msg|page|modernize|design|drive> ...';
+const USAGE = 'Usage: wf.mjs <dispatch|skill-dir|status|target|index|cost|stamp|decide|packet|talk|step|progress|profile|defer|brief|findings|record|consent|base|ship|close|setup|gh|records|msg|page|modernize|design|drive> ...';
 const REFERENCE_ROOT = join(PLUGIN_ROOT, 'skills', 'wf', 'reference');
 
 const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -1325,6 +1351,25 @@ export function stampOf(type, { slug = '<slug>', slice = null, now = nowIso() } 
 // ---------------------------------------------------------------- decide
 
 // `--slice slug-wide` is no slice: the entry is scoped to the whole workflow, as in the file form.
+/**
+ * A new steer that says what a live steer says is refused, with the steer it repeats: the same key in
+ * another scope, or most of the same words, here or in the list steers of a packet. --replaces names
+ * the steer it takes the place of; --not-similar says it is new. A steer whose words are live in two
+ * other packets of the list is refused: one list steer, or one rule of the list, says it once.
+ */
+function refuseRepeatedSteer(dir, slug, opt) {
+  const text = String(opt.answer ?? '');
+  const pk = packetOfWorkflow(dir);
+  if (pk && !opt.list) {
+    const copies = copiesInList(pk, text);
+    if (copies.length >= COPY_LIMIT - 1) throw refuse(`decide add: the same steer is live in ${copies.length} other packets of ${pk.source} (${copies.slice(0, 5).join(', ')}): a third copy is a list steer`, agentFix(`Say it once for the list: decide add . ${pk.source} --list ${pk.source} --kind steer --answer "<the steer>" (what to build), or rule add . --list ${pk.source} --text "<the rule>" (how the work runs); then end the copies with decide end.`));
+  }
+  if (opt.replaces || opt['not-similar']) return;
+  const pool = [...decisionsOf(dir).map((e) => ({ ...e, from: slug })), ...listSteersOf(pk).map((e) => ({ ...e, id: `${pk.source}:${e.id}`, from: `list ${pk.source}` }))];
+  const hits = similarSteers(pool, { key: null, text });
+  if (hits.length) throw refuse(`decide add: the steer repeats ${hits.map((h) => `${h.id}${h.key ? ` [${h.key}]` : ''} (${h.why})`).join(', ')}`, agentFix(`When it takes the place of that steer, run it again with --replaces ${hits[0].id.includes(':') ? '<the id>' : hits[0].id}; when it says something new, run it again with --not-similar.`));
+}
+
 const scopeOf = (opt) => ({ packet: opt.packet, slice: opt.slice && opt.slice !== 'slug-wide' ? opt.slice : undefined, files: opt.files });
 
 /** The roster states of a slice that is no longer worked on. */
@@ -1377,12 +1422,35 @@ function waitingAgent(journal, stage, slice) {
 }
 
 export function runDecide(pos, opt) {
-  const [verb, root, slug, arg] = pos;
-  if (!verb || !root || !slug) throw usage('decide: <add|list|answered|end|tidy|hold|wait|drop|import> <root> <slug> are required');
-  const dir = join(wfRoot(resolve(root)), slug);
+  const [verb, root, slug0, arg] = pos;
+  if (!verb || !root || !slug0) throw usage('decide: <add|list|answered|end|tidy|hold|wait|drop|import> <root> <slug> are required');
+  let slug = slug0;
+  let dir = join(wfRoot(resolve(root)), slug);
   if (!existsSync(dir)) throw noFolder(`decide: no workflow folder ${dir}`, root);
   switch (verb) {
     case 'add': {
+      // A brainstorm with a list: --packet <key> writes into the store of that packet once it is
+      // open, and --list makes a list steer, which binds every packet of the list that is not done.
+      if (opt.list && !opt.file) {
+        // --list <brainstorm>: the entry goes into the store of that brainstorm, from any workflow.
+        if (opt.list === true || !existsSync(join(wfRoot(resolve(root)), String(opt.list), 'work', 'index.md'))) throw refuse(`decide add --list: ${opt.list === true ? 'no brainstorm named' : `${opt.list} has no list`}: a list steer is a steer of the brainstorm whose list it binds`, agentFix('Run it again with --list <the slug of the brainstorm whose list it binds>, or with no --list for a steer of this workflow.'));
+        slug = String(opt.list); dir = join(wfRoot(resolve(root)), slug);
+        if ((opt.kind ?? 'steer') !== 'steer') throw refuse('decide add --list: a list entry is a steer', agentFix('Run it again with --kind steer, or with no --list.'));
+        if (opt.packet || opt.slice) throw refuse('decide add --list: a list steer binds the whole list: it names no packet or slice', agentFix('Run it again with no --packet and no --slice.'));
+        opt = { ...opt, kind: 'steer' };
+      }
+      const isList = existsSync(join(dir, 'work', 'index.md'));
+      const packets = opt.packet ? String(opt.packet).split(',').map((s) => s.trim()).filter(Boolean) : [];
+      if (isList && packets.length >= COPY_LIMIT) throw refuse(`decide add: one steer for ${packets.length} packets is a list steer, not ${packets.length} copies`, agentFix(`Run it again as one list steer: decide add . ${slug} --list ${slug} --kind steer --answer "<the steer>". For how the work runs, a rule of the list: rule add . --list ${slug} --text "<the rule>".`));
+      if (isList && packets.length === 1 && !opt.file) {
+        const p = listPackets(dir).find((x) => x.key === packets[0] || x.slug === packets[0]);
+        const home = p ? join(wfRoot(resolve(root)), p.slug) : null;
+        if (home && frontmatterOfDoc(home, INDEX_NAME)) {
+          // The packet is open: its own store is the one place its stages read.
+          process.stderr.write(`wf.mjs: decide add: ${p.key} is open: the entry goes into its own store (${p.slug})\n`);
+          slug = p.slug; dir = home; opt = { ...opt, packet: undefined };
+        }
+      }
       if (opt.file) {
         // Every answer of a file in one call: [{ key, question, answer, by, kind, stage, slice, files }].
         const doc = JSON.parse(readFileSync(resolve(opt.file), 'utf8'));
@@ -1402,16 +1470,19 @@ export function runDecide(pos, opt) {
       refuseNoteToDoneSlice(dir, { kind: opt.kind, slice: opt.slice });
       refuseStageAnswerToHeld(dir, { key: opt.key, kind: opt.kind, by: opt.by });
       refuseUncoveredStandingEntry(dir, { key: opt.key, answer: opt.answer, by: opt.by }, resolve(root));
+      if (opt.kind === 'steer') refuseRepeatedSteer(dir, slug, opt);
       const r = addDecision(dir, {
         kind: opt.kind, key: opt.key, question: opt.question, answer: opt.answer, by: opt.by,
-        scope: scopeOf(opt), stage: opt.stage, source: opt.source, class: opt.class,
+        scope: opt.list ? { list: slug } : scopeOf(opt), stage: opt.stage, source: opt.source, class: opt.class,
         replaces: opt.replaces ? String(opt.replaces).split(',').map((s) => s.trim()).filter(Boolean) : [],
         rewrote: opt.rewrote ? String(opt.rewrote).split(',').map((s) => s.trim()).filter(Boolean) : [],
       }, { root: resolve(root) });
       // Each record that names a superseded entry gets a marker that names the new one.
       const marked = markSuperseded(dir, r.superseded, r.entry.id);
       const settled = !['steer', 'note', 'settled'].includes(r.entry.kind) && settleQuestion(dir, r.entry.key);
-      out(opt.json ? (opt.full ? { ...r, marked, settled } : compact({ id: r.entry.id, key: r.entry.key, superseded: r.superseded, marked, settled: Boolean(settled) })) : [decisionLine(r.entry), ...r.superseded.map((id) => `supersedes ${id}`), ...marked.map((n) => `marked ${n}`), ...(settled ? [`settled ${r.entry.key}`] : [])].join('\n'));
+      // A list steer binds the packets whose build is running from their next stage: tell them now.
+      const told = opt.list ? tellBuilding(dir, { text: `A new list steer of ${slug} binds this packet from its next stage: ${r.entry.id}${r.entry.key ? ` [${r.entry.key}]` : ''}: ${String(r.entry.answer).slice(0, 300)}`, key: `list-steer-${r.entry.id}` }) : [];
+      out(opt.json ? (opt.full ? { ...r, marked, settled, told } : compact({ id: r.entry.id, key: r.entry.key, superseded: r.superseded, marked, settled: Boolean(settled), ...(told.length ? { told } : {}) })) : [decisionLine(r.entry), ...r.superseded.map((id) => `supersedes ${id}`), ...marked.map((n) => `marked ${n}`), ...(settled ? [`settled ${r.entry.key}`] : []), ...(told.length ? [`told the running build of ${told.join(', ')}`] : [])].join('\n'));
       return 0;
     }
     case 'list': {
@@ -1424,7 +1495,7 @@ export function runDecide(pos, opt) {
       let rows = opt.all ? all : liveDecisions(all, scopeOf(opt), { by: opt.by, kind: opt.kind });
       // --rules: the standing rules of the project come first, so one command gives an agent
       // every rule that binds it.
-      let rules = opt.rules ? readRules(resolve(root)) : [];
+      let rules = opt.rules ? readRules(resolve(root), { slug }) : [];
       // --id D-1,D-2: those entries, live or not. --grep <text>: the entries whose key, question
       // or answer holds the text (a regular expression, any case), the rules too: what an agent
       // piped the list through rg for.
@@ -1996,10 +2067,11 @@ export function runProfile(pos, opt) {
 
 export function runFindings(pos, opt) {
   const [verb, root, slug, a, b] = pos;
-  if (!verb || !root || !slug) throw usage('findings: <add|list|set|table|metrics> <root> <slug> are required');
+  if (!verb || !root || !slug) throw usage('findings: <add|list|set|place|approve|table|metrics> <root> <slug> are required');
   const dir = join(wfRoot(resolve(root)), slug);
   if (!existsSync(dir)) throw noFolder(`findings: no workflow folder ${dir}`, root);
   const ledger = readLedger(dir);
+  // --source packet: the findings of an audit about the packet, which the slice stage places.
   const source = opt.source ?? null;
   // A review file shows one source and one scope: the packet (no slice) unless --slice names one.
   const scope = { source: source ?? 'review', slice: opt.slice ?? null };
@@ -2012,7 +2084,8 @@ export function runFindings(pos, opt) {
       const files = opt.files ? String(opt.files).split(',').map((f) => f.trim()).filter(Boolean) : (Array.isArray(doc.affectedFiles) ? doc.affectedFiles : null);
       // The merge reads the ledger again under its lock, so a parallel writer loses no entry.
       const r = updateLedger(dir, (now) => {
-        const m = mergeRun(now, found, { ...scope, dimensions, files, run: opt.run ?? null });
+        // A packet run adds and finds again; it never resolves an earlier packet finding.
+        const m = mergeRun(now, found, { ...scope, source: source ?? 'review', dimensions, files, run: opt.run ?? null, ...(source === 'packet' ? { resolvable: [], slice: null } : {}) });
         writeLedger(dir, m.ledger);
         return m;
       });
@@ -2049,6 +2122,28 @@ export function runFindings(pos, opt) {
         return entry;
       });
       out(opt.json ? (opt.full ? e : compact({ id: e.id, status: e.status, commit: e.commit })) : `${e.id} ${e.status}`);
+      return 0;
+    }
+    case 'place': {
+      if (!a) throw usage('findings place: <id> is required, with --slice <slice>, --packet <later packet> --reason r, or --drop --reason r');
+      if (opt.decision) checkDismissDecision(dir, opt.decision);
+      const e = updateLedger(dir, (now) => {
+        const entry = placeFinding(now, a, { slice: opt.slice ?? null, packet: opt.to ?? opt.packet ?? null, drop: Boolean(opt.drop), reason: opt.reason ?? null, decision: opt.decision ?? null });
+        writeLedger(dir, now);
+        return entry;
+      });
+      const left = unplacedFindings(readLedger(dir)).length;
+      out(opt.json ? compact({ id: e.id, status: e.status, slice: e['placed-slice'], deferredTo: e['deferred-to'], left }) : `${e.id} ${e['placed-slice'] ? `on ${e['placed-slice']}` : e['deferred-to'] ? `deferred to ${e['deferred-to']}` : 'dropped'}; ${left} packet finding(s) left to place`);
+      return 0;
+    }
+    case 'approve': {
+      // The person approves packet findings in one call: each one keeps the person's weight, so only
+      // the person moves it out of the packet. One approval entry of the person is the proof.
+      const ids = opt.all ? 'all' : pos.slice(3).join(',').split(',').map((s) => s.trim()).filter(Boolean);
+      if (ids !== 'all' && !ids.length) throw usage('findings approve: <id>[,<id>...] or --all is required');
+      const d = addDecision(dir, { kind: 'approval', key: `packet-findings:${ids === 'all' ? 'all' : ids.join(',')}`, question: 'Approve these packet findings as work of this packet?', answer: ids === 'all' ? 'approved: every open packet finding' : `approved: ${ids.join(', ')}`, by: 'person', stage: opt.stage ?? 'slice' }, { root: resolve(root) });
+      const marked = updateLedger(dir, (now) => { const m = approveFindings(now, ids, d.entry.id); writeLedger(dir, now); return m; });
+      out(opt.json ? { approval: d.entry.id, marked } : `${d.entry.id}: ${marked.length} packet finding(s) carry the approval of the person`);
       return 0;
     }
     case 'table': {
@@ -2526,7 +2621,24 @@ function runRule(pos, opt) {
   const projectRoot = resolve(root);
   if (verb === 'audit') {
     return projectWorkflows(projectRoot).then((workflows) => {
-      const whole = auditRules(readRules(projectRoot), workflows, { all: Boolean(opt.all) || Boolean(opt.workflow), exists: existsIn(projectRoot) });
+      // Each workflow with its list and packet: a rule or a list steer of one list is audited only
+      // against the workflows of that list, and the audit of a packet reads its list steers.
+      const placed = workflows.map((w) => {
+        const p = packetOfWorkflow(w.dir);
+        return { ...w, list: p?.source ?? (existsSync(join(w.dir, 'work', 'index.md')) ? w.slug : null), packet: p?.key ?? null };
+      });
+      // The live packets of a list as its board gives them (campaign scope-migrate judges a copy group by them).
+      const liveCount = new Map();
+      const livePackets = (list) => {
+        if (!liveCount.has(list)) {
+          const w = placed.find((x) => x.slug === list);
+          let n = null;
+          try { n = w ? listPackets(w.dir).filter((p) => !['done', 'dropped'].includes(p.state)).length : null; } catch { n = null; }
+          liveCount.set(list, n);
+        }
+        return liveCount.get(list);
+      };
+      const whole = auditRules(readRules(projectRoot), placed, { all: Boolean(opt.all) || Boolean(opt.workflow), exists: existsIn(projectRoot), fold: (w) => foldState(w.dir), livePackets });
       if (opt.workflow && !whole.workflows.includes(opt.workflow)) throw refuse(`rule audit: no workflow ${opt.workflow}`, agentFix('Run rule audit with no --workflow, or give the slug of a workflow of this project.'));
       const a = opt.workflow ? auditOf(whole, opt.workflow) : whole;
       out(opt.json ? (opt.workflow ? a : { ...a, steers: a.steers.length }) : auditText(a, { steers: Boolean(opt.workflow) }));
@@ -2534,7 +2646,7 @@ function runRule(pos, opt) {
     });
   }
   if (verb === 'list') {
-    const rules = readRules(projectRoot);
+    const rules = readRules(projectRoot).filter((r) => !opt.list || r.list === opt.list);
     out(opt.json ? rules : rules.length ? rules.map(ruleWithCheck).join('\n') : 'no rules');
     return 0;
   }
@@ -2550,12 +2662,32 @@ function runRule(pos, opt) {
     return 0;
   }
   if (verb === 'add') {
-    const r = addRule(projectRoot, { key: opt.key ?? key ?? null, text: opt.text, check: opt['check-text'] ?? null });
+    // --list <brainstorm>: a rule of one list, read by the packets of that list only.
+    const list = typeof opt.list === 'string' ? opt.list : null;
+    if (opt.list && !list) throw usage('rule add --list: the slug of the brainstorm whose list the rule binds is required');
+    const r = addRule(projectRoot, { key: opt.key ?? key ?? null, text: opt.text, check: opt['check-text'] ?? null, list });
+    if (list && r.rule) tellBuilding(join(wfRoot(projectRoot), list), { text: `A new rule of the list binds this packet from its next stage: [${r.rule.key}] ${String(r.rule.text).slice(0, 300)}`, key: `list-rule-${r.rule.key}` });
     out(opt.json ? r : `${r.replaced ? 'replaced' : 'added'} ${ruleWithCheck(r.rule)}`);
     return 0;
   }
   const r = endRule(projectRoot, key, opt.reason);
   out(opt.json ? r : `ended ${ruleLine(r)}`);
+  return 0;
+}
+
+/** `packet scope`: everything that binds a packet, in one read. `packet fold`: mark its steers folded into its shape. */
+function runPacket(pos, opt) {
+  const [verb, root, slug] = pos;
+  if (!['scope', 'fold'].includes(verb) || !root || !slug) throw usage('packet: <scope|fold> <root> <slug> are required');
+  const dir = join(wfRoot(resolve(root)), slug);
+  if (!existsSync(dir)) throw noFolder(`packet: no workflow folder ${dir}`, root);
+  if (verb === 'fold') {
+    const r = foldPacket(dir);
+    out(opt.json ? r : `fold r${r.revision}: ${r.folded.length} steer(s) folded into the shape${r.cleared.length ? `, ${r.cleared.length} stale mark(s) cleared` : ''}`);
+    return 0;
+  }
+  const s = packetScope(resolve(root), dir);
+  out(opt.json ? s : scopeText(s));
   return 0;
 }
 
@@ -3431,6 +3563,7 @@ async function runMain(cmd, pos, opt) {
       case 'base': return runBase(pos, opt);
       case 'worktree': return runWorktree(pos, opt);
       case 'rule': return runRule(pos, opt);
+      case 'packet': return runPacket(pos, opt);
       case 'carried': return await runCarried(pos, opt);
       case 'slice-files': return runSliceFiles(pos, opt);
       case 'ship': return runShip(pos, opt);

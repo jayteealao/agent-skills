@@ -12,6 +12,7 @@ import { bestFirstOf } from './derive.mjs';
 import { syncRosterCopies } from './roster.mjs';
 import { verifyRosterStatus } from './verify-gate.mjs';
 import { decisionsOf } from './decisions.mjs';
+import { readLedger, unplacedFindings } from './findings.mjs';
 import { DESIGN_UX_IMPACT, PROGRESS_VALUES, SLICE_CLOSED, SLICE_DONE } from './enums.mjs';
 
 // The nine stages and the files each one writes, in order. Intake writes the brief and the
@@ -191,6 +192,13 @@ export function stageDone(dir, slug, stage, slice = null, { next = null, status 
   if (stage === 'plan' && slice) writePlannedSteps(dir, slice, index);
   const files = names.filter((f) => frontmatterOfDoc(dir, f));
   if (stage === 'review' && existsSync(join(dir, 'findings.yaml'))) files.push('findings.yaml');
+  // The slice stage of a packet places each packet finding: on a slice, on a later packet, or
+  // dropped. It does not end while one waits.
+  if (stage === 'slice' && !slice && status !== 'skipped') {
+    let waiting = [];
+    try { waiting = unplacedFindings(readLedger(dir)); } catch { waiting = []; }
+    if (waiting.length) throw new Error(`record stage-done: the slice stage leaves ${waiting.length} packet finding(s) with no place: ${waiting.slice(0, 10).map((f) => f.id).join(', ')}${waiting.length > 10 ? ', …' : ''}. Place each one with findings place --slice <slice> (or --packet <later packet> --reason, or --drop --reason), then run stage-done again`);
+  }
   let progress = status ?? 'complete';
   if (!status && PER_SLICE.has(stage) && slice) {
     const prefix = SLICE_STAGES.find(([s]) => s === stage)[1];

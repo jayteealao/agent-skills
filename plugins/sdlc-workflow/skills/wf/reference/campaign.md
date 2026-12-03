@@ -159,6 +159,16 @@ The person can change the order of the list: `wf_person { "op": "campaign move",
 
 ## Split a packet
 
+**Where a decision of the person goes.** `wf_query { "op": "campaign place", "source": "<brainstorm>", "text": "<the decision>" }` names its home and the call that records it:
+
+- A packet whose build has not begun: a decision on the board; `campaign write` rewrites the packet and its records.
+- A packet whose build began: a steer of its own store. On the brainstorm, `decide add --packet <key>` writes there once the packet is open, and `campaign write` gives it the decisions that the board adds to it.
+- Three or more packets: one list steer for what to build (`wf_person { "op": "decide add", "list": "<brainstorm>", "kind": "steer", "by": "person", "answer": "<the steer>" }`), or one rule of the list for how the work runs (`wf_person { "op": "rule add", "list": "<brainstorm>", "text": "<the rule>" }`). Every packet that is not done reads it from its next stage, and a running build is told. `--packet` with 3 or more packets is refused, and so is a steer whose words are live in 2 other packets of the list.
+
+A steer that repeats a live one (in the packet or its list) is refused with the one it repeats: pass `replaces` with its id, or `not-similar`. `campaign status` shows the `scope` of each packet (steers, list steers, unfolded, stale, findings to place, size) and `attention`: `fold due` (more than 60 steers not folded), `fold stale`, `split proposed` (carried decisions and steers over 150), `findings to place`. `campaign fold` is `packet fold` by the key of the packet.
+
+**Move an older list to this scope**, once. `wf_query { "op": "campaign scope-report", "source": "<brainstorm>" }` reports what the move would do; show it to the person. On their yes, `wf_person { "op": "campaign scope-migrate", "source": "<brainstorm>" }` makes it: the copies of a steer in half or more of the live packets become one list steer or one rule of the list, the copies among a few packets (as after a split) stay in them, a steer of one night's run (away mode) ends, the steers of the brainstorm aimed at one packet move into its store, the steers that hold an audit finding become packet findings with the person's approval, and the packets whose build has not begun leave their plugin pin. Each store it changes is backed up to its `history/`. The report gives each group of copies an id (`G1`…) and what it becomes; when the person wants another, pass `"as-rule"`, `"as-steer"` or `"keep"` (stays in its packets), each a comma list of ids or keys; a group named in two of them is refused. A steer that holds an audit finding is in no group: it becomes a packet finding.
+
 A started packet changes scope only through its slices. When its roster is over its step budget or slice limit (`campaign status`: `steps`, `openSlices`), the person decides the cut:
 
 `<cmd> split "<root>" <source-slug> <packet-key> --slices <a,b> --into <new-key> [--title t] [--reason r]`

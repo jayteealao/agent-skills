@@ -42,6 +42,10 @@
  *   migrate <root> <source> report|apply|regroup|finish [--trunk t] [--dry-run]  the migration of an old campaign (section 12);
  *                                                   regroup gives each shared kept decision one home
  *   remove-worktree <root> <source> <path> [--allow-ignored] [--unit <key>]  the guarded remove of an old campaign worktree (12.7)
+ *   fold    <root> <source> <packet-key>             mark the steers of a packet folded into its rewritten shape (each must be cited)
+ *   scope-report  <root> <source>                   what scope-migrate would do: copied steers, aimed steers, gap steers, pins
+ *   scope-migrate <root> <source> [--as-rule ids] [--as-steer ids] [--keep ids]  the person: copied steers to one list steer or rule, aimed steers home, gap steers to findings
+ *   place   <root> <source> --text t                where a new decision belongs in the list: a packet, a list steer or rule, a new packet
  *
  * Every command prints one JSON object on stdout. The list has no ledger: its state is
  * the `state` field of each packet file (work/<packet-slug>.md).
@@ -52,7 +56,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stringify } from '../lib/yaml.mjs';
-import { DECISIONS_FILE, HOW_FAR_KEY, HOW_FAR_QUESTION, RUN_DECISIONS_KEY, RUN_DECISIONS_QUESTION, addDecision, answeredBy, appendEntry, decisionsOf, readDecisions, runDelegatedIn, storeText, writeDecisions } from '../lib/decisions.mjs';
+import { DECISIONS_FILE, HOW_FAR_KEY, HOW_FAR_QUESTION, RUN_DECISIONS_KEY, RUN_DECISIONS_QUESTION, addDecision, answeredBy, appendEntry, decisionsOf, isLive as liveEntry, readDecisions, runDelegatedIn, storeText, writeDecisions } from '../lib/decisions.mjs';
 import { moveSlice } from '../lib/slice-ops.mjs';
 
 import { limitsOf } from '../lib/limits.mjs';
@@ -82,12 +86,17 @@ import { aggregateCost, readCostRows, rebookedEntries } from '../lib/cost-ledger
 import { agentFix, failureOf, fixLines, personFix, refuse, withFix } from '../lib/fix.mjs';
 import { personOnly } from '../lib/actor.mjs';
 import { appendRecord, writeFileAtomic } from '../lib/atomic-write.mjs';
-import { issuesOf, readTalk } from '../lib/talk.mjs';
+import { issuesOf, post as talkPost, readTalk } from '../lib/talk.mjs';
+import { withFileLock } from '../lib/file-lock.mjs';
 import { issueKeyOf, issueQuestionKey, issueRecordOf } from '../lib/issue-place.mjs';
+import { buildBeganAt, copyGroups, foldPacket, isGapSteer, isListSteer, listHealth, placeDecision } from '../lib/packet-scope.mjs';
+import { parse as parseYaml } from '../lib/yaml.mjs';
+import { addRule } from '../lib/project-rules.mjs';
+import { requirePerson } from '../lib/person-proof.mjs';
 import { importPacketIssues, packetIssuesFile, readPacketIssues } from '../lib/issue-apply.mjs';
 
 /** The sub-commands of this script: a fix names only these. */
-export const COMMANDS = Object.freeze(['check', 'write', 'archive', 'status', 'next', 'plan', 'skip', 'unskip', 'ahead', 'digest', 'open', 'split', 'land', 'start', 'built', 'reopen', 'done', 'close', 'accept', 'merge', 'ci-findings', 'fidelity-fix', 'reshape', 'propose', 'confirm', 'move', 'slice-order', 'migrate', 'remove-worktree']);
+export const COMMANDS = Object.freeze(['check', 'write', 'archive', 'status', 'next', 'plan', 'skip', 'unskip', 'ahead', 'digest', 'open', 'split', 'land', 'start', 'built', 'reopen', 'done', 'close', 'accept', 'merge', 'ci-findings', 'fidelity-fix', 'reshape', 'propose', 'confirm', 'move', 'slice-order', 'migrate', 'remove-worktree', 'fold', 'scope-report', 'scope-migrate', 'place']);
 
 const USAGE ='Usage: campaign.mjs <check|write|archive> <source-dir|board-file> | <status|next|plan|digest|open|split|land|start|built|reopen|done|close|accept|merge|ci-findings|fidelity-fix|reshape|propose|confirm|skip|unskip|ahead|migrate|remove-worktree> <projectRoot> <source> ... | slice-order <root> <slug> add ...';
 // A usage error names its repair like every other failure.
@@ -280,9 +289,309 @@ const boardErrorsFix = (cmd, arg) => agentFix(
 function writeCmd(arg, f) {
   const { dir, boardFile, root } = boardAt(arg);
   if (!existsSync(join(dir, boardFile))) return { ok: false, error: `no ${boardFile} in ${dir}`, fix: noBoardFix() };
-  const r = writeList(dir, { isIgnored: gitIgnoredCheck(root), dryRun: Boolean(f['dry-run']), boardFile, limits: limitsOf(root) });
-  if (r.ok) return r;
-  return { ...r, error: r.error ?? r.errors?.[0] ?? 'the list does not pass its check', fix: boardErrorsFix('write', arg) };
+  const top = dirname(dir);
+  const src = basename(dir);
+  const slugOf = (data) => data['packet-slug'] ?? data.slug ?? data.key;
+  // A started packet keeps its text only once its build began; until then the board rewrites it.
+  const frozen = (data) => buildBeganAt(join(top, slugOf(data)), data.state);
+  const givenSource = (itemKey) => `${src}/${boardFile}#${itemKey}`;
+  const hasGiven = (data, itemKey) => {
+    try { return readDecisions(join(top, slugOf(data))).some((e) => e.source === givenSource(itemKey)); } catch { return false; }
+  };
+  const r = writeList(dir, { isIgnored: gitIgnoredCheck(root), dryRun: Boolean(f['dry-run']), boardFile, limits: limitsOf(root), frozen, hasGiven });
+  if (!r.ok) return { ...r, error: r.error ?? r.errors?.[0] ?? 'the list does not pass its check', fix: boardErrorsFix('write', arg) };
+  if (f['dry-run'] || r.unchanged) return { ...r, packets: writeReport(r) };
+  const refreshedRecords = r.refreshed.map((key) => refreshPacket(top, src, key, { boardFile, revision: r.revision }));
+  const givenSteers = Object.entries(r.given).map(([key, items]) => givePacket(top, src, key, items, { boardFile, revision: r.revision }));
+  return { ...r, refreshedRecords, givenSteers, packets: writeReport(r, { refreshedRecords, givenSteers }) };
+}
+
+/** What a write did to each packet, in one row each: rewritten, refreshed, kept and given steers, cut. */
+function writeReport(r, { refreshedRecords = [], givenSteers = [] } = {}) {
+  const rows = [];
+  const refreshed = new Map(refreshedRecords.map((x) => [x.key, x]));
+  const given = new Map(givenSteers.map((x) => [x.key, x]));
+  for (const k of r.added ?? []) rows.push({ key: k, did: 'added' });
+  for (const k of r.changed ?? []) rows.push({ key: k, did: (r.refreshed ?? []).includes(k) ? 'rewritten, records refreshed (open, build not begun)' : 'rewritten', ...(refreshed.get(k)?.decisions ? { decisions: refreshed.get(k).decisions } : {}) });
+  for (const [k, items] of Object.entries(r.given ?? {})) rows.push({ key: k, did: `kept (its build began); given ${items.length} steer(s) from the board`, ...(given.get(k)?.told ? { told: true } : {}) });
+  for (const k of r.cut ?? []) rows.push({ key: k, did: 'cut (moved to history/)' });
+  for (const k of r.pendingCut ?? []) rows.push({ key: k, did: 'cut pending: started, the person decides' });
+  return rows;
+}
+
+/**
+ * Write the records of an open packet whose build has not begun again, from its new packet text:
+ * the intake and the shape (the old ones go to history/), the fields of the index that come from the
+ * packet, and the copies of the board in its decision store. An entry of the person or of a stage
+ * that is not a copy stays: steers, answers to held questions, notes. A copy whose source the board
+ * dropped ends; a copy whose text changed is replaced.
+ */
+function refreshPacket(top, src, key, { boardFile, revision, now = nowIso() }) {
+  const work = join(top, src, 'work');
+  const { packets } = readWorkFiles(work);
+  const p = [...packets.values()].find((x) => (x.data.key ?? x.file) === key);
+  if (!p) return { key, skipped: 'no packet file' };
+  const packet = { ...p.data, file: p.file, path: join(work, p.file) };
+  const slug = packet['packet-slug'];
+  const dir = join(top, slug);
+  const index = readDoc(dir, INDEX_NAME)?.frontmatter;
+  if (!index) return { key, slug, skipped: 'no records folder' };
+  const list = readFm(join(work, 'index.md')) ?? {};
+  let sourceSteers = [];
+  try { sourceSteers = decisionsOf(join(top, src)); } catch { sourceSteers = []; }
+  const records = packetFolderRecords({ src, packet, packetText: p.text, list: { ...list, board: boardFile }, trunk: index['base-branch'] ?? 'main', now, sourceSteers });
+  // The old intake and shape go to history/, named by the list revision that replaced them.
+  const hist = join(dir, 'history');
+  for (const name of ['01-intake.md', '02-shape.md']) {
+    const old = readDoc(dir, name);
+    if (!old) continue;
+    mkdirSync(hist, { recursive: true });
+    writeFileAtomic(join(hist, `${name.replace(/\.md$/, '')}.list-r${revision}.md`), `---\n${stringify(old.frontmatter ?? {})}---\n\n${old.body ?? ''}`);
+    const fresh = records[name];
+    writeDoc(dir, name, { frontmatter: { ...fresh.frontmatter, 'created-at': old.frontmatter?.['created-at'] ?? fresh.frontmatter['created-at'] }, body: fresh.body });
+  }
+  // The fields of the index that the packet gives. A question still held stays held.
+  const fi = records[INDEX_NAME].frontmatter;
+  const held = Array.isArray(index['open-questions']) ? index['open-questions'] : [];
+  const heldKeys = new Set(held.map((q) => q.key));
+  setRecordFields(dir, INDEX_NAME, {
+    'origin-items': fi['origin-items'], 'intent-risks': fi['intent-risks'],
+    'open-questions': [...held, ...(fi['open-questions'] ?? []).filter((q) => !heldKeys.has(q.key))],
+    ...(fi['outcome-checks'] ? { 'outcome-checks': fi['outcome-checks'] } : {}),
+  }, { now });
+  const decisions = mergeCopies(dir, src, parseYaml(records[DECISIONS_FILE])?.decisions ?? [], { revision, now });
+  appendHistory(dir, `campaign: refreshed from the packet ${key} of ${src} (list revision ${revision}): its build had not begun`, 'intake');
+  return { key, slug, decisions };
+}
+
+/**
+ * Bring the copies of the board and of the brainstorm in a packet store to the new copies: a copy
+ * whose text changed is replaced, a copy that the board dropped ends, a new one is added. A later
+ * entry of the person under the same key stands: no copy is written over it.
+ */
+function mergeCopies(dir, src, fresh, { revision, now }) {
+  const out = { added: [], replaced: [], ended: [] };
+  withFileLock(join(dir, DECISIONS_FILE), () => {
+    const list = readDecisions(dir);
+    // open writes the source of a copy as <brainstorm>/<file>#<id>.
+    const isCopy = (e) => e.stage === 'brainstorm' && (String(e.source ?? '').startsWith(`${src}/`) || String(e.source ?? '').startsWith(`${workflowRel(src)}/`));
+    const old = new Map(list.filter((e) => liveEntry(e) && isCopy(e)).map((e) => [e.source, e]));
+    for (const n of fresh) {
+      const had = old.get(n.source);
+      old.delete(n.source);
+      if (had && had.answer === n.answer && had.kind === n.kind) continue;
+      const mine = n.key && list.find((e) => liveEntry(e) && !isCopy(e) && e.by === 'person' && e.key === n.key);
+      if (mine) continue;
+      const r = appendEntry(list, { kind: n.kind, key: n.key, question: n.question, answer: n.answer, by: n.by, scope: n.scope, stage: 'brainstorm', source: n.source, replaces: had ? [had.id] : [] }, { now, copied: true });
+      (had ? out.replaced : out.added).push(r.entry.id);
+    }
+    for (const e of old.values()) {
+      e['superseded-by'] = 'ended';
+      e['ended-at'] = now;
+      e['ended-why'] = `the board dropped it (list revision ${revision})`;
+      out.ended.push(e.id);
+    }
+    writeDecisions(dir, list);
+  });
+  return out;
+}
+
+/**
+ * Give a packet whose build began the decisions that the board added to it: each one a steer of the
+ * packet (a copy of the board, by the person when the board names the session that decided it). It
+ * binds from the next stage, and the agents of a running build get a message.
+ */
+function givePacket(top, src, key, items, { boardFile, revision, now = nowIso() }) {
+  const { packets } = readWorkFiles(join(top, src, 'work'));
+  const p = [...packets.values()].find((x) => (x.data.key ?? x.file) === key);
+  const slug = p?.data['packet-slug'];
+  if (!slug || !existsSync(join(top, slug))) return { key, skipped: 'no records folder' };
+  const dir = join(top, slug);
+  const ids = [];
+  withFileLock(join(dir, DECISIONS_FILE), () => {
+    const list = readDecisions(dir);
+    for (const i of items) {
+      const r = appendEntry(list, { kind: 'steer', key: i.key, question: null, answer: i.text, by: i.session != null ? 'person' : 'stage', stage: 'brainstorm', source: `${src}/${boardFile}#${i.key}` }, { now, copied: true });
+      ids.push(r.entry.id);
+    }
+    writeDecisions(dir, list);
+  });
+  let told = false;
+  try { told = !talkPost(dir, { by: 'session', to: ['all'], kind: 'info', key: `board-r${revision}`, text: `The board gave this packet ${items.length} new decision(s) as steers (${items.map((i) => i.key).join(', ')}). They bind from the next stage: read them with decide list --kind steer.` }).again; } catch { told = false; }
+  return { key, slug, steers: ids, told };
+}
+
+/**
+ * Fold: the slice stage wrote the shape of a packet again with each live steer in the section that
+ * it binds; mark each one folded. A steer that the shape does not cite stops the fold.
+ */
+function foldCmd(root, src, [key]) {
+  if (!key) throw refuse('fold: <packet-key> is required', agentFix('Run the command again with the key of the packet whose shape you wrote again.', campaignLine(root, 'status', src)));
+  const { packet } = packetOf(root, src, key);
+  const dir = wfDir(root, packet['packet-slug']);
+  if (!hasDoc(dir, INDEX_NAME)) return { ok: false, error: `${key} is not open: a fold writes into the shape of an open packet`, fix: agentFix('Open the packet first (campaign open), then fold at its slice stage.', campaignLine(root, 'open', src, key)) };
+  const r = foldPacket(dir);
+  appendHistory(dir, `campaign: folded ${r.folded.length} steer(s) into the shape (fold r${r.revision})`, 'slice');
+  return { ok: true, key, slug: packet['packet-slug'], ...r };
+}
+
+/**
+ * Move a list to the packet scope once: the steers copied into half or more of the live packets of
+ * the list become one list steer (what to build) or one rule of the list (how the work runs), a
+ * steer copied among a few packets stays in them, a steer of one night's run ends; the steers of the
+ * brainstorm aimed at an open packet move into that packet's store; the steers that hold an audit
+ * finding become packet findings that keep the person's weight; the packets whose build has not
+ * begun leave their plugin pin. scope-report only reports; scope-migrate applies, and is the person's.
+ */
+function scopeMigrateCmd(root, src, f = {}) {
+  const sdir = sourceDir(root, src);
+  const { index, packets } = readList(root, src);
+  if (index?.type !== 'list') throw refuse(`${src} has no list`, noListFix(src));
+  const opened = packets.filter((p) => hasDoc(wfDir(root, p['packet-slug']), INDEX_NAME));
+  const notBegun = opened.filter((p) => p.state === 'open' && !buildBegan(root, p));
+  const groups = copyGroups(sdir);
+  // The person's overrides of what a group becomes: --as-rule, --as-steer, --keep (it stays in its
+  // packets), each a comma list of the group ids or keys that the report gives.
+  const overrides = [['as-rule', 'rule'], ['as-steer', 'steer'], ['keep', 'stays']];
+  for (const [flag, kind] of overrides) {
+    for (const name of String(f[flag] ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
+      const g = groups.find((x) => x.id === name || (x.key && x.key === name));
+      if (!g) throw refuse(`scope-migrate: --${flag} names ${name}, which is no copy group of ${src}`, agentFix(`Run campaign scope-report ${src} and use the id (G1, …) or the key of a group it lists.`));
+      if (g.chosen) throw refuse(`scope-migrate: ${g.id} is named by two overrides (${g.chosenBy} and --${flag})`, agentFix(`Run it again with ${g.id} in only one of --as-rule, --as-steer and --keep.`));
+      g.kind = kind;
+      g.chosen = true;
+      g.chosenBy = `--${flag}`;
+    }
+  }
+  const brainstorm = readDecisions(sdir);
+  const packetFor = (name) => opened.find((p) => p.key === name || p['packet-slug'] === name) ?? null;
+  const aimed = brainstorm.filter((e) => liveEntry(e) && e.kind === 'steer' && e.scope?.packet && packetFor(e.scope.packet));
+  const gaps = opened.map((p) => ({ p, steers: readDecisions(wfDir(root, p['packet-slug'])).filter((e) => liveEntry(e) && isGapSteer(e)) })).filter((x) => x.steers.length);
+  const repin = notBegun.filter((p) => readDoc(wfDir(root, p['packet-slug']), INDEX_NAME)?.frontmatter?.['plugin-version']);
+  const report = {
+    source: src,
+    notBegun: notBegun.map((p) => p.key),
+    // Each group, what it becomes and why: a list steer or rule binds every packet of the list, so
+    // only a group in half of its live packets or more; a few packets keep their own; a night's steer ends.
+    copies: groups.map((g) => ({
+      id: g.id,
+      becomes: { rule: 'list rule', steer: 'list steer', stays: 'stays in its packets', end: 'ends (one night)' }[g.kind],
+      why: g.chosen ? 'the person chose it' : g.kind === 'end' ? "a steer of one night's run" : g.kind === 'stays' ? `in ${g.live} of the list's live packets, under ${g.wide}` : `in ${g.live} live packets of the list`,
+      packets: g.packets.length, copies: g.entries.length, key: g.key, text: String(g.text).replace(/\s+/g, ' ').slice(0, 160),
+    })),
+    becomes: Object.fromEntries(['rule', 'steer', 'stays', 'end'].map((k) => [k, groups.filter((g) => g.kind === k).length])),
+    override: groups.length ? `scope-migrate takes --as-rule, --as-steer and --keep, each a comma list of the ids or keys of these groups` : null,
+    aimed: aimed.map((e) => ({ id: e.id, key: e.key ?? null, packet: e.scope.packet })),
+    findings: gaps.map((x) => ({ packet: x.p.key, steers: x.steers.length })),
+    repin: repin.map((p) => p.key),
+  };
+  if (f['dry-run']) return { ok: true, dryRun: true, ...report };
+  requirePerson('move a list to the packet scope');
+  const now = nowIso();
+  const stamp = now.replace(/[:]/g, '').replace(/Z$/, '');
+  const backedUp = new Set();
+  const backup = (dir) => {
+    if (backedUp.has(dir) || !existsSync(join(dir, DECISIONS_FILE))) return;
+    mkdirSync(join(dir, 'history'), { recursive: true });
+    writeFileAtomic(join(dir, 'history', `decisions.before-scope-${stamp}.yaml`), readFileSync(join(dir, DECISIONS_FILE), 'utf8'));
+    backedUp.add(dir);
+  };
+  const endIn = (dir, ids, why) => withFileLock(join(dir, DECISIONS_FILE), () => {
+    backup(dir);
+    const list = readDecisions(dir);
+    for (const e of list) if (ids.includes(e.id) && liveEntry(e)) { e['superseded-by'] = 'ended'; e['ended-at'] = now; e['ended-why'] = why; }
+    writeDecisions(dir, list);
+  });
+  const done = { listSteers: [], listRules: [], stayed: [], ended: [], moved: [], findings: [], repinned: [] };
+  // 1. The copies: one list steer or one rule of the list each; a group of a few packets stays in
+  // them; a steer of one night's run ends in each packet.
+  for (const g of groups) {
+    if (g.kind === 'stays') { done.stayed.push(g.id); continue; }
+    if (g.kind === 'end') {
+      for (const slug of g.packets) endIn(wfDir(root, slug), g.entries.filter((x) => x.slug === slug).map((x) => x.id), "a steer of one night's run: over (scope-migrate)");
+      done.ended.push(g.id);
+      continue;
+    }
+    const oldest = [...g.entries].sort((a, b) => String(a.at).localeCompare(String(b.at)))[0];
+    let why;
+    if (g.kind === 'rule') {
+      const key = g.key && /^[a-z0-9][a-z0-9-]{0,60}$/.test(g.key) ? g.key : null;
+      const { rule } = addRule(root, { key, text: String(g.text).replace(/\s*\(carried from[^)]*\)/gi, ''), list: src }, { now });
+      done.listRules.push(rule.key);
+      why = `it is the rule ${rule.key} of the list ${src} now`;
+    } else {
+      let id;
+      withFileLock(join(sdir, DECISIONS_FILE), () => {
+        backup(sdir);
+        const list = readDecisions(sdir);
+        id = appendEntry(list, { kind: 'steer', key: g.key, question: oldest.question, answer: g.text, by: 'person', scope: { list: src }, stage: 'brainstorm', source: `${oldest.slug}/decisions.yaml#${oldest.id}` }, { now, copied: true }).entry.id;
+        writeDecisions(sdir, list);
+      });
+      done.listSteers.push(id);
+      why = `it is the list steer ${id} of ${src} now`;
+    }
+    for (const slug of g.packets) endIn(wfDir(root, slug), g.entries.filter((x) => x.slug === slug).map((x) => x.id), why);
+  }
+  // 2. The steers of the brainstorm aimed at an open packet move into its store.
+  for (const e of aimed) {
+    const p = packetFor(e.scope.packet);
+    const dir = wfDir(root, p['packet-slug']);
+    const src0 = `${src}/decisions.yaml#${e.id}`;
+    withFileLock(join(dir, DECISIONS_FILE), () => {
+      backup(dir);
+      const list = readDecisions(dir);
+      if (!list.some((x) => x.source === src0)) {
+        const { packet: _p, ...scope } = e.scope ?? {};
+        appendEntry(list, { kind: 'steer', key: e.key ?? null, question: e.question ?? null, answer: e.answer, by: e.by, scope, stage: 'brainstorm', source: src0 }, { now, copied: true });
+      }
+      writeDecisions(dir, list);
+    });
+    endIn(sdir, [e.id], `moved into the store of the packet ${p.key}`);
+    done.moved.push(e.id);
+  }
+  // 3. The steers that hold an audit finding become packet findings; the person's acceptance stays as their approval.
+  for (const { p, steers } of gaps) {
+    const dir = wfDir(root, p['packet-slug']);
+    const found = steers.map((e) => ({ dimension: 'packet', severity: 'MED', key: e.key ?? e.id, issue: String(e.answer).split(/\n|(?<=\.)\s+Where:/)[0].replace(/^Flaw:\s*/, '').slice(0, 400), evidence: String(e.answer), from: e.id }));
+    const added = updateLedger(dir, (ledger) => {
+      const m = mergeRun(ledger, found, { source: 'packet', dimensions: ['packet'], resolvable: [], now });
+      const byKey = new Map(found.map((x) => [x.key, x.from]));
+      for (const x of m.ledger.findings) if (x.source === 'packet' && byKey.has(x.key) && !x.approval) { x.approval = `steer ${byKey.get(x.key)}`; x.weight = 'person'; }
+      writeLedger(dir, m.ledger);
+      return m.added;
+    });
+    endIn(dir, steers.map((e) => e.id), 'it is a packet finding now (the slice stage places it)');
+    done.findings.push({ packet: p.key, added: added.length });
+  }
+  // 4. A packet whose build has not begun takes the plugin of the next staging.
+  for (const p of repin) {
+    setRecordFields(wfDir(root, p['packet-slug']), INDEX_NAME, { 'plugin-version': null });
+    done.repinned.push(p.key);
+  }
+  appendRecord(join(workDir(root, src), 'changes.md'), [
+    `## Scope migration — ${now}`, '',
+    `- ${done.listSteers.length} list steer(s) and ${done.listRules.length} rule(s) of the list replace ${groups.filter((g) => ['rule', 'steer'].includes(g.kind)).reduce((n, g) => n + g.entries.length, 0)} copies.`,
+    `- ${done.stayed.length} group(s) of copies stay in their packets (a few packets of the list); ${done.ended.length} steer(s) of one night's run ended.`,
+    `- ${done.moved.length} steer(s) of the brainstorm moved into the store of their packet.`,
+    `- ${done.findings.reduce((n, x) => n + x.added, 0)} packet finding(s) from steers that held an audit finding, with the person's weight.`,
+    `- ${done.repinned.length} packet(s) whose build has not begun left their plugin pin.`,
+    `- Each store it changed was backed up to history/decisions.before-scope-${stamp}.yaml.`, '', '',
+  ].join('\n'));
+  return { ok: true, ...report, done };
+}
+
+/** Where a new decision of the person belongs in the list, with the call that records it. */
+function placeCmd(root, src, f = {}) {
+  const text = String(f.text ?? '').trim();
+  if (!text) throw refuse('place: --text is required', agentFix('Run it again with --text, the decision in the words of the person.'));
+  const { index } = readList(root, src);
+  if (index?.type !== 'list') throw refuse(`${src} has no list`, noListFix(src));
+  return { ok: true, source: src, ...placeDecision(sourceDir(root, src), text) };
+}
+
+/** The scope columns of a packet row of status. */
+function scopeRow(h) {
+  return { steers: h.steers, listSteers: h.listSteers, unfolded: h.unfolded, stale: h.stale, findingsToPlace: h.unplaced, size: h.size, fold: h.fold ?? 0, ...(h.flags.length ? { flags: h.flags } : {}) };
 }
 
 /** Move the closed part of the board to archive/board.json, and check the caps of the lead document. */
@@ -637,8 +946,13 @@ function statusCmd(root, src, f = {}) {
   }
   const branch = listBranch(src);
   const limits = limitsOf(root);
+  // The scope of each packet that is not done: its steers, folds, findings and size, and the flags
+  // that ask for an action (lib/packet-scope.mjs listHealth).
+  const health = new Map(listHealth(dir).map((h) => [h.key, h]));
+  const attention = [...health.values()].filter((h) => h.flags.length).map((h) => ({ key: h.key, flags: h.flags }));
   const rows = packets.map((p) => ({
     key: p.key, slug: p['packet-slug'], form: p.form, state: p.state, order: p.order, 'try-out': p['try-out'] ?? null,
+    ...(health.get(p.key) ? { scope: scopeRow(health.get(p.key)) } : {}),
     ...(p.migrated ? { migrated: true } : {}), ...(p.skipped ? { skipped: p.skipped } : {}), ...(p['ahead-of']?.length ? { 'ahead-of': p['ahead-of'] } : {}),
     ...packetLoadOf(root, p, limits),
   }));
@@ -672,6 +986,7 @@ function statusCmd(root, src, f = {}) {
     askLater,
     then,
     needDesign,
+    ...(attention.length ? { attention } : {}),
     shape,
     ...(unmerged.length ? { unmerged } : {}),
     ...(proposed.length ? { proposed } : {}),
@@ -927,6 +1242,8 @@ export function packetFolderRecords({ src, packet, packetText, list, trunk, now,
   const have = new Set(store.map((e) => e.key).filter(Boolean));
   for (const e of sourceSteers) {
     if (e.kind !== 'steer' || e['superseded-by'] || (e.key && have.has(e.key))) continue;
+    // A list steer binds every packet of the list, read live by each brief: it is never copied.
+    if (isListSteer(e, src)) continue;
     const p = e.scope?.packet;
     if (p && p !== packet.key && p !== slug) continue;
     const { packet: _p, ...scope } = e.scope ?? {};
@@ -1523,22 +1840,13 @@ function confirmCmd(root, src, [n], f) {
   return { ok: true, n: prop.n, state: 'confirmed', key, order: placed, revision: w.revision };
 }
 
-// A slice in one of these states has not been built yet.
-const SLICE_UNBUILT = new Set(['defined', 'planned', 'dropped', 'deferred', 'skipped']);
-
 /**
- * True when the build of a packet began: it is built or done, or it is open and its driver ran or
- * a slice of its roster went past plan. Opening a packet only writes its records folder (no
- * branch, no commit), so an open packet whose build has not begun can move, and others can go in
- * front of it.
+ * True when the build of a packet began (lib/packet-scope.mjs buildBeganAt): an open packet whose
+ * build has not begun can move, others can go in front of it, and the board still rewrites it.
  */
 function buildBegan(root, packet) {
   if (!packet) return false;
-  if (['built', 'done'].includes(packet.state)) return true;
-  if (packet.state !== 'open') return false;
-  const dir = wfDir(root, packet['packet-slug']);
-  try { if (parseJsonLines(readFileSync(join(dir, '.driver-journal.jsonl'), 'utf8')).lines.length) return true; } catch { /* no run yet */ }
-  return (rosterEntries(dir) ?? []).some((e) => !SLICE_UNBUILT.has(String(e.status)));
+  return buildBeganAt(wfDir(root, packet['packet-slug']), packet.state);
 }
 
 /**
@@ -3395,7 +3703,7 @@ function flags(args) {
 }
 
 /** The commands that write no record: they make no commit in the clone. */
-const READ_ONLY = new Set(['check', 'status', 'next', 'plan', 'remove-worktree']);
+const READ_ONLY = new Set(['check', 'status', 'next', 'plan', 'remove-worktree', 'scope-report', 'place']);
 
 /**
  * A linked project keeps its records in the clone of the records repo. Commit what the command
@@ -3464,6 +3772,10 @@ function dispatchCmd(cmd, pos, f) {
     case 'slice-order': return sliceOrder(root, second, rest, f);
     case 'migrate': return migrateCmd(root, second, rest, f);
     case 'remove-worktree': return removeWorktreeCmd(root, second, rest, f);
+    case 'fold': return foldCmd(root, second, rest);
+    case 'scope-report': return scopeMigrateCmd(root, second, { 'dry-run': true });
+    case 'scope-migrate': return scopeMigrateCmd(root, second, { ...f, 'dry-run': false });
+    case 'place': return placeCmd(root, second, f);
     default: return null;
   }
 }

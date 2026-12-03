@@ -40,7 +40,7 @@ export function planDrift(root, slug, slice) {
     .filter((k) => !mine.length || mine.includes(k) || /\.css$/.test(k));
   const design = versions.length ? { versions: versions.map((v) => v.id), changed } : null;
   let rules = [];
-  try { rules = readRules(root).filter((r) => after(r.at)); } catch { rules = []; }
+  try { rules = readRules(root, { slug }).filter((r) => after(r.at)); } catch { rules = []; }
   if (!design && !rules.length) return null;
   return { planAt: new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z'), design, rules };
 }

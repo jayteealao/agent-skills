@@ -9,9 +9,15 @@
 // in the match code comes from player or game state, never a literal"). The review runs the
 // project-rules rubric whenever a live rule has one, and each break is a finding of the ledger.
 //
-//   rules: [ { key, text, check?, at } ]
+// A rule may name a list (`list: <brainstorm slug>`): it binds the brainstorm and every packet of its
+// list, and no other workflow. It says how the work of the list runs (tests, end runs, budgets);
+// a product decision for several packets is a list steer of the brainstorm instead.
+//
+//   rules: [ { key, text, check?, list?, at } ]
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { readDoc, INDEX_NAME } from './records.mjs';
 
 import { writeFileAtomic } from './atomic-write.mjs';
 import { withFileLock } from './file-lock.mjs';
@@ -36,11 +42,33 @@ function readConfigText(root) {
   return { file, text, cfg };
 }
 
-/** The live rules of a project, in the order of writing; [] when it has none or the config does not read. */
-export function readRules(root) {
+/**
+ * The list of a workflow: the brainstorm slug of its list, read from `origin-packet` of its index
+ * (`<root>/<source>/work/<packet>.md`), or the slug itself for a brainstorm with a list. Null for
+ * any other workflow.
+ */
+export function listOfWorkflow(root, slug) {
+  if (!slug) return null;
+  const dir = join(workflowsRoot(root), slug);
+  let index = null;
+  try { index = readDoc(dir, INDEX_NAME)?.frontmatter ?? null; } catch { index = null; }
+  const m = /(?:^|\/)([^/]+)\/work\/[^/]+\.md$/.exec(String(index?.['origin-packet'] ?? '').replace(/\\/g, '/'));
+  if (m) return m[1];
+  return existsSync(join(dir, 'work', 'index.md')) ? slug : null;
+}
+
+/**
+ * The live rules of a project, in the order of writing; [] when it has none or the config does not
+ * read. With `slug`, only the rules that bind that workflow: a rule of a list binds only the
+ * workflows of its list. With no slug, every live rule.
+ */
+export function readRules(root, { slug = null } = {}) {
   try {
     const { cfg } = readConfigText(root);
-    return (Array.isArray(cfg.rules) ? cfg.rules : []).filter((r) => isRule(r) && !r.ended);
+    const live = (Array.isArray(cfg.rules) ? cfg.rules : []).filter((r) => isRule(r) && !r.ended);
+    if (!slug) return live;
+    const list = listOfWorkflow(root, slug);
+    return live.filter((r) => !r.list || r.list === list);
   } catch { return []; }
 }
 
@@ -91,9 +119,13 @@ function checkOf(check) {
  * to a diff. With the `key` of a live rule, a `check` and no `text`, the rule keeps its text and
  * takes the check. Returns { rule, replaced }.
  */
-export function addRule(root, { key = null, text, check = null }, { now = nowIso() } = {}) {
+export function addRule(root, { key = null, text, check = null, list = null }, { now = nowIso() } = {}) {
   personOnly('add a rule of the project');
   const chk = checkOf(check);
+  const lst = list == null || list === '' ? null : String(list).trim();
+  if (lst && !existsSync(join(workflowsRoot(root), lst, 'work', 'index.md'))) {
+    throw refuse(`${lst} is not a brainstorm with a list`, agentFix('Run the command again with --list <the slug of the brainstorm whose packets the rule binds>, or with no --list for a rule of the whole project.'));
+  }
   if (chk === '') throw refuse('a check needs its sentence', agentFix('Run the command again with --check "<one sentence that a reviewer applies to a diff>".'));
   if (key && !/^[a-z0-9][a-z0-9-]{0,60}$/.test(String(key))) throw refuse(`the key ${key} is not a short name`, agentFix('Run the command again with a --key of lowercase letters, digits and dashes.'));
   if (!String(text ?? '').trim() && chk && key) {
@@ -106,7 +138,7 @@ export function addRule(root, { key = null, text, check = null }, { now = nowIso
   }
   if (!String(text ?? '').trim()) throw refuse('a rule needs its text', agentFix('Run the command again with --text "<the rule, in the words of the person>".'));
   return writeRules(root, (rules) => {
-    const rule = { key: keyOf(rules, key), text: String(text).trim(), ...(chk ? { check: chk } : {}), at: now };
+    const rule = { key: keyOf(rules, key), text: String(text).trim(), ...(chk ? { check: chk } : {}), ...(lst ? { list: lst } : {}), at: now };
     // A rule with the key of an ended rule is a new rule: the ended one keeps its place in the history.
     const at = rules.findIndex((r) => r.key === rule.key && !r.ended);
     if (at >= 0) rules[at] = rule; else rules.push(rule);
@@ -129,13 +161,13 @@ export function endRule(root, key, why) {
 }
 
 /** One line per rule, for a brief or a list. */
-export const ruleLine = (r) => `[${r.key}] ${r.text}`;
+export const ruleLine = (r) => `[${r.key}]${r.list ? ` (list ${r.list})` : ''} ${r.text}`;
 
 /** The check line of a rule, printed under it; null when the rule has no check. */
 export const ruleCheckLine = (r) => (typeof r?.check === 'string' && r.check.trim() ? `check: ${r.check.trim()}` : null);
 
 /** The live rules that carry a check: the review runs the project-rules rubric when one exists. */
-export const checkedRules = (root) => readRules(root).filter((r) => ruleCheckLine(r));
+export const checkedRules = (root, { slug = null } = {}) => readRules(root, { slug }).filter((r) => ruleCheckLine(r));
 
 // ---------------------------------------------------------------- from steers
 
@@ -191,13 +223,14 @@ export function ruleCandidates(root, { min = 3 } = {}) {
  * Make one steer a rule of the project, and end each live steer of any workflow that says the
  * same thing. `from` is `<slug>:<id>`. Returns { rule, ended: [{ slug, id }] }.
  */
-export function adoptRule(root, { from, key = null, check = null }, { now = nowIso() } = {}) {
+export function adoptRule(root, { from, key = null, check = null, list = null }, { now = nowIso() } = {}) {
   const [slug, id] = String(from ?? '').split(':');
   const all = liveSteers(root);
   const src = all.find((s) => s.slug === slug && s.id === id);
   if (!src) throw refuse(`no live steer ${from}`, agentFix('Run rule candidates to see the steers, then run the command again with --from <slug>:<id> of one of them.'));
-  const same = all.filter((s) => sameText(s.text) === sameText(src.text));
-  const { rule } = addRule(root, { key: key ?? src.key ?? null, text: src.text.replace(/\s*\(carried from[^)]*\)/gi, ''), check }, { now });
+  // A rule of a list ends only the copies in the workflows of that list.
+  const same = all.filter((s) => sameText(s.text) === sameText(src.text) && (!list || listOfWorkflow(root, s.slug) === list));
+  const { rule } = addRule(root, { key: key ?? src.key ?? null, text: src.text.replace(/\s*\(carried from[^)]*\)/gi, ''), check, list }, { now });
   const ended = [];
   for (const s of same) {
     endDecision(s.dir, s.id, `it is the project rule ${rule.key} now`, { now });

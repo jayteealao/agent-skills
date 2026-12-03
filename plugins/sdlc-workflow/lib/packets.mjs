@@ -754,7 +754,12 @@ function stamp(now) {
  * then research/index.md, then work/index.md last. A started packet is kept; its
  * regenerated text goes to history/. Old packet files move to work/archive/packets/.
  */
-export function writeList(dir, { now = null, isIgnored = null, dryRun = false, boardFile = DEFAULT_FILES.board, limits = null } = {}) {
+export function writeList(dir, { now = null, isIgnored = null, dryRun = false, boardFile = DEFAULT_FILES.board, limits = null, frozen = null, hasGiven = null } = {}) {
+  // `frozen(packetData)`: true when a started packet keeps its text. With no test, every started
+  // packet keeps it. The campaign passes the test of its walk: a packet is frozen once its build
+  // began, so an open packet that has not begun takes the board's changes (and its records are
+  // refreshed by the caller).
+  const keeps = (data) => isStartedState(data.state) && (frozen ? frozen(data) : true);
   const files = filesFor(boardFile);
   const board = readJson(join(dir, files.board));
   const check = checkList(board, { isIgnored, limits });
@@ -775,6 +780,8 @@ export function writeList(dir, { now = null, isIgnored = null, dryRun = false, b
   const kept = [];
   const historyOnly = [];
   const reordered = [];
+  const refreshed = [];
+  const given = {};
   const writes = [];
   const states = {};
   for (const packet of ordered((board.work ?? []).filter(isPacket))) {
@@ -787,8 +794,14 @@ export function writeList(dir, { now = null, isIgnored = null, dryRun = false, b
     const text = renderPacket(board, packet, { revision, generatedAt: at, researchFiles, files, state, walk });
     const shape = validateFrontmatter(packetFrontmatter(board, packet, { revision, generatedAt: at, state, walk }));
     if (!shape.valid) return { ok: false, errors: shape.errors.map((e) => `packet ${packet.key}: ${e.path} ${e.message}`), warnings: check.warnings };
-    if (prior && isStartedState(prior.data.state)) {
+    if (prior && keeps(prior.data)) {
       kept.push(packet.key);
+      // A decision that the board added to a packet whose build began: the caller gives it to the
+      // packet as a steer, which binds it from its next stage.
+      const had = new Set((prior.data['carried-decisions'] ?? []).map((d) => String(d.key)));
+      // `hasGiven(packetData, itemKey)`: the caller's store already holds it, so it is not given twice.
+      const fresh = carriedDecisionItems(board, packet).filter((i) => !had.has(String(i.key)) && !(hasGiven && hasGiven(prior.data, i.key)));
+      if (fresh.length) given[packet.key] = fresh.map((i) => ({ key: i.key, text: i.text, session: i.session ?? null }));
       // A packet placed before a started one (a fix or a hotfix, section 10) moves its order: the one field a write changes.
       if (Number.isInteger(packet.order) && prior.data.order !== packet.order) {
         const moved = setFrontmatterValue(prior.text, 'order', packet.order);
@@ -801,8 +814,11 @@ export function writeList(dir, { now = null, isIgnored = null, dryRun = false, b
       continue;
     }
     if (!prior) added.push(packet.key);
-    else if (signature(prior.text) !== signature(text)) changed.push(packet.key);
-    else continue;
+    else if (signature(prior.text) !== signature(text)) {
+      changed.push(packet.key);
+      // An open packet whose build has not begun: its records are written again from the new text.
+      if (isStartedState(prior.data.state)) refreshed.push(packet.key);
+    } else continue;
     writes.push({ path: join(workDir, packetFileName(packet)), text, removeFirst: prior && prior.file !== packetFileName(packet) ? join(workDir, prior.file) : null });
   }
 
@@ -817,10 +833,10 @@ export function writeList(dir, { now = null, isIgnored = null, dryRun = false, b
   const priorWritten = new Set(oldIndex.written ?? []);
   const writtenNow = (board.work ?? []).filter((p) => isWriteNowPacket(p) && p.state === 'written' && !priorWritten.has(p.key));
 
-  const changedSet = added.length || changed.length || cut.length || historyOnly.length || reordered.length || writtenNow.length || oldPackets.length || oldIndex.type !== 'list';
+  const changedSet = added.length || changed.length || cut.length || historyOnly.length || reordered.length || writtenNow.length || oldPackets.length || Object.keys(given).length || oldIndex.type !== 'list';
   const finalRevision = changedSet || !oldRevision ? revision : oldRevision;
   if (!changedSet && oldRevision) {
-    return { ok: true, revision: oldRevision, added, changed, kept, cut: [], pendingCut, writtenNow: [], archivedPackets: [], warnings: check.warnings, unchanged: true };
+    return { ok: true, revision: oldRevision, added, changed, kept, refreshed: [], given: {}, cut: [], pendingCut, writtenNow: [], archivedPackets: [], warnings: check.warnings, unchanged: true };
   }
 
   if (!dryRun) {
@@ -850,6 +866,8 @@ export function writeList(dir, { now = null, isIgnored = null, dryRun = false, b
       '',
       ...added.map((k) => `- Added: \`${k}\`.`),
       ...changed.map((k) => `- Changed: \`${k}\`.`),
+      ...refreshed.map((k) => `- Open, build not begun: \`${k}\` is rewritten, and its records are written again.`),
+      ...Object.entries(given).map(([k, items]) => `- Started, given ${items.length} new decision(s) as steers: \`${k}\` (${items.map((i) => i.key).join(', ')}).`),
       ...cut.map((c) => `- Cut: \`${c.key}\` (moved to history/).`),
       ...pendingCut.map((k) => `- Pending cut: \`${k}\` is started; the person decides whether to remove the work.`),
       ...historyOnly.map((k) => `- Started, not rewritten: \`${k}\`; the regenerated text is in history/work-${k}.r${finalRevision}.md.`),
@@ -866,5 +884,5 @@ export function writeList(dir, { now = null, isIgnored = null, dryRun = false, b
     writeFileAtomic(indexPath, renderListIndex(board, { revision: finalRevision, generatedAt: at, files, states, kept }));
   }
 
-  return { ok: true, revision: finalRevision, added, changed, kept, reordered, cut: cut.map((c) => c.key), pendingCut, writtenNow: writtenNow.map((p) => p.key), archivedPackets: oldPackets, warnings: check.warnings };
+  return { ok: true, revision: finalRevision, added, changed, kept, refreshed, given, reordered, cut: cut.map((c) => c.key), pendingCut, writtenNow: writtenNow.map((p) => p.key), archivedPackets: oldPackets, warnings: check.warnings };
 }

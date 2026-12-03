@@ -32,7 +32,7 @@ test('a read of the intake names the steers of the packet, of its brainstorm in 
     assert.deepEqual(packetOf({ 'origin-packet': '.ai\\workflows\\ideas\\work\\corners.md' }), { source: 'ideas', packet: 'corners' });
     addDecision(f.dir, { kind: 'steer', by: 'person', key: 'near-post', question: 'q', answer: 'Near-post runs are planned.' });
     addDecision(f.src, { kind: 'steer', by: 'person', key: 'aimed', question: 'q', answer: 'Corners take the takers by value.', scope: { packet: 'corners' } });
-    addDecision(f.src, { kind: 'steer', by: 'person', key: 'all', question: 'q', answer: 'Every packet keeps the golden file.' });
+    addDecision(f.src, { kind: 'steer', by: 'person', key: 'all', question: 'q', answer: 'Every packet keeps the golden file.', scope: { list: path.basename(f.src) } });
     addDecision(f.src, { kind: 'steer', by: 'person', key: 'other', question: 'q', answer: 'Throw-ins only.', scope: { packet: 'throw-ins' } });
     const s = bindingScope(f.dir);
     assert.deepEqual([s.steers, s.brainstorm, s.aimed, s.held], [1, 2, 1, 1]);

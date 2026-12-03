@@ -32,9 +32,12 @@ Run `wf_query { "op": "rule audit" }`. It prints only issues, grouped, each with
 | Kind | What code saw |
 |---|---|
 | `plugin` | entries that ask for what the plugin now does another way; the issue says what the plugin does now |
-| `rule-copy` | a steer that holds the key of a rule of the project, often with older words |
+| `rule-copy` | a steer that holds the key or the words of a rule that binds it, often with older words (a rule of a list binds only the workflows of that list) |
+| `list-copy` | a steer of a packet that holds the key or the words of a list steer of its list: the list steer already binds every packet |
+| `copied-steer` | the person's same words as a steer in three or more workflows: one list steer or one rule should say it once. The copies that `campaign open` made of a steer of the whole brainstorm are not counted: `campaign scope-report` turns those into one list steer |
 | `restates` | a live entry that a later one says it replaces or refines |
 | `drift` | keys that are live with different words in several workflows |
+| `fold-stale` | a packet whose shape folds in a steer that ended or was replaced: the shape still says it until it is rewritten and folded again |
 | `dead-ref` | steers that lean on an entry that ended or was replaced, or that name an id of another workflow |
 | `gone-file` | a steer that names a file that the project no longer has |
 | `dropped-slice` | steers that name a slice that was dropped |
@@ -44,7 +47,7 @@ Code matches words, so an issue can be a false match. Read the quote, and the en
 
 # Step 2 — Read for what code cannot see
 
-Read one workflow at a time with `wf_query { "op": "rule audit", "workflow": "<slug>" }`. It gives the issues and every steer of that workflow. Start with the workflows that are running or next.
+Read one workflow at a time with `wf_query { "op": "rule audit", "workflow": "<slug>" }`. It gives the issues and every steer of that workflow; for a packet, also the list steers of its list, which its brief reads live, and only the rules that bind it. Start with the workflows that are running or next.
 
 Before the steers, read the aims: the brief and the shape of the workflow, and the plans of the project that it belongs to. Then read each steer against the rules, the other steers of its scope, the plugin, and those aims, by the list in "What counts as an issue".
 
@@ -78,7 +81,7 @@ Group the rows that have the same answer, such as the 11 steers that ask a step 
 
 # Step 5 — Apply the answers
 
-- **End steers:** one call for each answer, with every id of it: `wf_person { "op": "decide end", "slug": "<any workflow of the ids>", "id": "<slug>:D-1,<slug>:D-2,…", "reason": "<the person's reason, or the problem in one line>" }`. Each id is checked to be live before any ends.
+- **End steers:** one call for each answer, with every id of it: `wf_person { "op": "decide end", "slug": "<any workflow of the ids>", "id": "<slug>:D-1,<slug>:D-2,…", "reason": "<the person's reason, or the problem in one line>" }`. Each id is checked to be live before any ends. A list steer ends with the id of its brainstorm (`<brainstorm>:D-n`): when a list steer is the one place of a `list-copy`, end the packet copies, not the list steer.
 - **End a rule:** `wf_person { "op": "rule end", "key": "<key>", "reason": "…" }`.
 - **Rewrite:** the person's new words become a steer (`wf_person { "op": "decide add", "kind": "steer", "by": "person" }`) or a rule (`wf_person { "op": "rule add" }`). Then end the entries that it replaces.
 

@@ -147,7 +147,8 @@ Never print a write-now work packet as a `/wf intake task` command.
 A person can resume a brainstorm at any time, also while the walk runs.
 - **The brainstorm owns the board and the work packet files.** The walk writes only its own fields of a work packet file, through `campaign.mjs`: `state`, `done-at`, `skipped` and `ahead-of`.
 - **Each change has a revision.** Each `write` that changes the list adds 1 to `list-revision` and appends one entry to `work/changes.md`.
-- **A started work packet is never rewritten.** A work packet whose `state` is `open`, `built`, `done` or `dropped` keeps its text. The `write` command keeps it, and puts the regenerated text in `history/` beside it. A new decision about its slug becomes a new work packet:
+- **An open packet whose build has not begun is rewritten.** `write` rewrites its text from the board, writes its `01-intake.md` and `02-shape.md` again (the old ones go to its `history/`), and brings the copies of the board in its decision store to the new ones; the entries of the person and of its stages stay. `work/changes.md` says "Open, build not begun".
+- **A packet whose build began is never rewritten.** A work packet that is `built`, `done` or `dropped`, or `open` with a driver run or a slice past plan, keeps its text. The `write` command keeps it, and puts the regenerated text in `history/` beside it. A decision that the board adds to it is given to it as a steer of its own store, which binds from its next stage. A new scope for its slug becomes a new work packet:
   - `extension` when it adds scope to the slug;
   - `fix` when it corrects what the slug built;
   - `hotfix` when it is urgent and corrects a version that people already use.

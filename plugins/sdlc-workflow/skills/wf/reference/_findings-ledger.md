@@ -23,7 +23,7 @@ edit `findings.yaml` by hand, and never copy its rows into a second ledger.
 | `wf_read { "slug": "<slug>", "items": [{ "op": "findings metrics" }] }` (CLI: `wf.mjs findings metrics <root> <slug> [--source <s>] [--slice <x>]`) | Prints the verdict, `commands-run` and the `metric-*` fields of a review file. |
 | `wf_read { "slug": "<slug>", "items": [{ "op": "findings list" }] }` (CLI: `wf.mjs findings list <root> <slug> [--open] [--json]`) | Prints the entries. |
 
-`<s>` is `review`, `audit` or `pr-bot`. A run with no `--slice` is a run of the whole work
+`<s>` is `review`, `audit`, `pr-bot` or `packet`. A run with no `--slice` is a run of the whole work
 packet. `found.json` is `{ "dimensions": [...], "affectedFiles": [...], "findings": [...] }`.
 `affectedFiles` (or `--files`) is the scope of the run: the files of the work packet. The merge
 drops a finding in any other file and counts it as `out-of-scope` in the `runs` entry. Each finding has
@@ -70,6 +70,10 @@ change made. A pre-existing finding is debt and is not a verdict input:
 The severity counts of `findings metrics` (`metric-findings-blocker` to `-nit`) count the
 change's own open findings; `metric-findings-pre-existing` counts the rest, so the six add up
 to `metric-findings-total`.
+
+## Packet findings
+
+An audit of a work packet (a gap that its slices do not cover) is a packet finding, not a steer: `wf_run { "op": "findings add", "slug": "<slug>", "source": "packet", "found": "<the JSON>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" findings add "<root>" <slug> <wf-dir>/.draft/found.json --source packet`). A packet run adds and finds again, and never resolves an earlier packet finding. The person approves them in one call when they are work of the packet: `wf_person { "op": "findings approve", "slug": "<slug>", "all": true }`; each one then keeps the person's weight. The slice stage places each one (`findings place`): on a slice, whose brief lists it under Packet findings of this slice, on a later packet, or dropped with a reason. A finding with the person's weight leaves the packet only on an answer of the person.
 
 ## A fix that changes an acceptance check
 

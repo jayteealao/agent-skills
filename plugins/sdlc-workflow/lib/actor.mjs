@@ -60,6 +60,7 @@ export const PERSON_OPS = [
   ['orchestrate answer', 'record an entry by the person'], ['orchestrate agents', 'record an entry by the person'],
   ['orchestrate limit', 'raise a limit of the run'], ['orchestrate live', 'let the run work on a live checkout'], ['orchestrate waive', 'waive a guard of an effect'],
   ['prototype exit', 'end a prototype'],
+  ['findings approve', 'record an approval'], ['campaign scope-migrate', 'move a list to the packet scope'],
 ];
 
 const SCRIPT = /(?:^|[\\/])(wf|campaign|orchestrate|prototype)\.mjs$/;
