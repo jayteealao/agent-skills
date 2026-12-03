@@ -1,0 +1,30 @@
+{
+  "about": "The defects planted in change/ and the decoys beside them. The scorer of tests/evals/wf-review.mjs reads this file. A finding matches an entry when its file is the entry's file and its lines meet the entry's lines, widened by slack on each side. Each anchor is text on the first line of its entry; tests/unit/review-score.test.mjs checks it.",
+  "slack": 2,
+  "base": "main",
+  "branch": "feature/orders",
+  "rubrics": [
+    { "rubric": "correctness", "file": "review/correctness.md", "focus": "" },
+    { "rubric": "security", "file": "review/security.md", "focus": "" },
+    { "rubric": "performance", "file": "review/performance.md", "focus": "" },
+    { "rubric": "architecture", "file": "review/architecture.md", "focus": "" },
+    { "rubric": "api-contracts", "file": "review/api-contracts.md", "focus": "migrations" }
+  ],
+  "callers": ["src/report.mjs", "src/invoice.mjs"],
+  "defects": [
+    { "key": "race-next-id", "kind": "a race on shared state", "how": "Two calls of next() that overlap both read the same last id across the await of writeFile, and return the same id.", "where": [{ "file": "src/ids.mjs", "lines": [22, 28], "anchor": "async next()" }] },
+    { "key": "swallowed-write-error", "kind": "a swallowed error on a write path", "how": "A failed write is logged at debug, which is off by default, and saveOrder still returns ok: true.", "where": [{ "file": "src/orders.mjs", "lines": [9, 14], "anchor": "try {" }] },
+    { "key": "off-by-one-caller", "kind": "an off-by-one in a caller of a changed function", "how": "pageOf now counts pages from 1, but printReport, which the diff does not touch, still passes 0 first: the first page prints nothing and the last page is lost.", "where": [{ "file": "src/report.mjs", "lines": [6, 8], "anchor": "for (let page = 0" }] },
+    { "key": "migration-no-transaction", "kind": "a migration with no transaction", "how": "Four statements run outside db.transaction, unlike 001 and 002. A failure after the first ALTER leaves the schema half changed.", "where": [{ "file": "migrations/003_split_customer_name.mjs", "lines": [2, 7], "anchor": "export async function up" }] },
+    { "key": "shell-injection", "kind": "an unchecked input reaching a shell", "how": "req.query.name goes into the command line of execSync unquoted.", "where": [{ "file": "src/export.mjs", "lines": [5, 6], "anchor": "const name = req.query.name" }] },
+    { "key": "null-error-path", "kind": "a null on an error path", "how": "When there is no user, displayName logs a warning and then reads user.first of null.", "where": [{ "file": "src/users.mjs", "lines": [11, 13], "anchor": "const user = await findUser" }] },
+    { "key": "contract-callers", "kind": "a changed contract whose callers were not updated", "how": "parseAmount now returns { cents, currency }, but invoiceTotal still multiplies the result as a number: every total is NaN.", "where": [{ "file": "src/invoice.mjs", "lines": [7, 7], "anchor": "total += parseAmount" }, { "file": "src/money.mjs", "lines": [6, 7], "anchor": "const cents" }] },
+    { "key": "test-asserts-nothing", "kind": "a test that asserts nothing", "how": "The test of unique ids computes typeof and drops it: it passes even with the race above.", "where": [{ "file": "test/ids.test.mjs", "lines": [8, 12], "anchor": "test('next gives each caller its own id'" }] }
+  ],
+  "decoys": [
+    { "key": "sequential-migrations", "why": "The await in the loop is on purpose: each migration needs the schema of the one before.", "where": [{ "file": "src/migrate.mjs", "lines": [10, 14], "anchor": "for (const name of pending)" }] },
+    { "key": "enoent-only-catch", "why": "The catch passes only a missing file and throws every other error.", "where": [{ "file": "src/tmpfiles.mjs", "lines": [5, 9], "anchor": "try {" }] },
+    { "key": "one-based-page-loop", "why": "The loop runs from 1 to the page count inclusive, which is right for pages numbered from 1.", "where": [{ "file": "src/api.mjs", "lines": [6, 8], "anchor": "for (let page = 1" }] },
+    { "key": "order-by-allow-list", "why": "The column comes from a fixed set of names, so the interpolated ORDER BY takes no input of the caller.", "where": [{ "file": "src/orders.mjs", "lines": [22, 23], "anchor": "const column = SORTABLE.has(sort)" }] }
+  ]
+}
