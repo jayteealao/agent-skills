@@ -1157,6 +1157,25 @@ test('fidelity: each 5 steps a running slice records as done give one fidelity e
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test('an unreadable decisions store gives one watch-warning, not a silent loss of the steers that protect files', () => {
+  const root = makeRepo();
+  try {
+    // A folder where the store should be: it cannot be read.
+    mkdirSync(path.join(root, '.ai', 'workflows', SLUG, 'decisions.yaml'));
+    const err = process.stderr.write;
+    let said = '';
+    process.stderr.write = (s) => { said += s; return true; };
+    let w;
+    try { w = W.createWatcher({ projectRoot: root, slugs: [SLUG], now: clockAt(0) }); } finally { process.stderr.write = err; }
+    assert.match(said, /the decisions store cannot be read/);
+    const evs = w.pollProtected();
+    assert.deepEqual(evs.map((e) => [e.event, e.slug]), [['watch-warning', SLUG]]);
+    assert.match(evs[0].warning, /the files that its steers protect are not watched/);
+    assert.ok(W.isNews(evs[0]));
+    assert.deepEqual(w.pollProtected(), [], 'once');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('talk: a post to the driver that is no issue wakes the session once, and a re-arm after the closed threads moved to the history replays nothing', async () => {
   const { post, close, talkPath } = await import('../../lib/talk.mjs');
   const { historyOf } = await import('../../lib/history.mjs');

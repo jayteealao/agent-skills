@@ -15,6 +15,7 @@ import { SLICE_STAGES, SMALL_STAGE_FILES, STAGE_FILES, stageFileOf } from './sta
 import { gitSteps, lastSlice, planDocOf, readSteps, whereLine, whereOf } from './steps.mjs';
 import { TERMINAL_WORKFLOW_STATUSES, scanWorkflowIndexes } from './workflow-index.mjs';
 import { SLICE_DONE } from './enums.mjs';
+import { unheldAsks } from './issue-asks.mjs';
 
 // A record by its old file name, in either layout.
 const frontmatterOf = (dir, name) => frontmatterOfDoc(dir, name);
@@ -153,7 +154,9 @@ function reviewAndIssues(dir) {
   let names = [];
   try { names = listDocs(dir); } catch { names = []; }
   const issueRecords = names.map((n) => /^05i-issue-(.+)\.md$/.exec(n)?.[1]).filter(Boolean).sort();
-  return { review: r ? { verdict: r.verdict ?? null, reviewedHead: r['reviewed-head'] ?? null, at: r['updated-at'] ?? null, fixSteps: Number.isInteger(r['fix-steps']) ? r['fix-steps'] : null } : null, issueRecords };
+  // An issue that a placement left with the person and no held question carries: the end of a slice holds it.
+  const asks = issueRecords.length ? unheldAsks(dir).map((a) => a.issue) : [];
+  return { review: r ? { verdict: r.verdict ?? null, reviewedHead: r['reviewed-head'] ?? null, at: r['updated-at'] ?? null, fixSteps: Number.isInteger(r['fix-steps']) ? r['fix-steps'] : null } : null, issueRecords, ...(asks.length ? { unheldAsks: asks } : {}) };
 }
 
 export async function statusOf(root, slug = null, now = Date.now()) {

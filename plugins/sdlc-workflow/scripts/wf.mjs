@@ -949,6 +949,7 @@ const PREFIX_OF_STAGE = Object.fromEntries(SLICE_STAGES);
 import { addSlice, carrySlice, dropSlice, mergeSlices, moveSlice, splitSlice } from '../lib/slice-ops.mjs';
 import { limitsOf } from '../lib/limits.mjs';
 import { placeAndApply } from '../lib/issue-apply.mjs';
+import { unheldAsks } from '../lib/issue-asks.mjs';
 import { placementLine } from '../lib/issue-place.mjs';
 import { DECISIONS as REPORT_DECISIONS, addReport, builtReport, decideReport, groupLine, groups as reportGroups, readAll as readReports, reportsDir } from '../lib/reports.mjs';
 import { callerActor, personOnly } from '../lib/actor.mjs';
@@ -1911,6 +1912,13 @@ export function runStep(pos, opt) {
     // Outside a driver nothing else ends the run: a finished implement is done, not a dead run.
     writeProgress(dir, { slice, step: null, ...(readProgress(dir)?.driver ? {} : { status: 'done' }) });
   }
+  // The end of a slice holds each issue that a placement left with the person and no question carries.
+  let heldAsks = [];
+  if (verb === 'complete') {
+    try {
+      heldAsks = unheldAsks(dir).map((a) => { holdQuestion(dir, { key: a.key, question: a.question, stage: 'yolo', options: a.options, recommended: a.recommended }); return a.key; });
+    } catch { heldAsks = []; }
+  }
   // A stop request of the person after a step (control stop --after step) ends the stage after this
   // step: the agent reads `next` and returns, and the driver ends the run cleanly. A stop after the
   // current agent does not cut the agent short.
@@ -1931,7 +1939,7 @@ export function runStep(pos, opt) {
       if (inStep.length) warning = `step ${step} ran ${inStep.length} whole suite run(s) (${[...new Set(inStep.map((r) => r.suite))].join(', ')}): a step only writes (format, lint and type checks); the tests run once after the last step`;
     } catch { warning = null; }
   }
-  out(opt.json ? { ...line, ...(stopNext ? { next: stopNext } : {}), ...(warning ? { warning } : {}) } : [`${line.event} ${slice}${line.step ? ` step ${line.step}` : ''}${line.sha ? ` ${line.sha.slice(0, 8)}` : ''}${line.noChange ? ' (no change)' : ''}${line.kind && line.kind !== 'fail' ? ` (${line.kind})` : ''}`, ...(warning ? [`warning: ${warning}`] : []), ...(stopNext ? [`next: ${stopNext}`] : [])].join('\n'));
+  out(opt.json ? { ...line, ...(stopNext ? { next: stopNext } : {}), ...(warning ? { warning } : {}), ...(heldAsks.length ? { heldAsks } : {}) } : [`${line.event} ${slice}${line.step ? ` step ${line.step}` : ''}${line.sha ? ` ${line.sha.slice(0, 8)}` : ''}${line.noChange ? ' (no change)' : ''}${line.kind && line.kind !== 'fail' ? ` (${line.kind})` : ''}`, ...(warning ? [`warning: ${warning}`] : []), ...(heldAsks.length ? [`held for the person: ${heldAsks.join(', ')} (an issue that a placement left with the person)`] : []), ...(stopNext ? [`next: ${stopNext}`] : [])].join('\n'));
   return 0;
 }
 

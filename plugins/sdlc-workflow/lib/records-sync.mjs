@@ -30,6 +30,7 @@ import { dropLock, takeLock as takeFileLock, withFileLock } from './file-lock.mj
 import { PROJECT_NAME_RE, isLocalOnly, linkedProject, localWorkflowsRoot, recordsHome } from './records-root.mjs';
 import { maxFileBytes, sweepRunFiles } from './run-files.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
+import { logError } from './error-log.mjs';
 import { composeOn, composeSync, epochRefusal } from './records-compose.mjs';
 import { syncOnce, wakeCommitter } from './records-committer.mjs';
 
@@ -378,11 +379,16 @@ const WF_CLI = fileURLToPath(new URL('../scripts/wf.mjs', import.meta.url));
 export const hasLiveBranch = (home, key) => Boolean(sha(home, `refs/heads/live/${key}`));
 
 /** Run `wf.mjs <args>` detached. SDLC_RECORDS_FOREGROUND=1 runs it in this process's time, for tests. */
-export function inBackground(args) {
+export function inBackground(args, { run = spawn, log = logError } = {}) {
   if (process.env.SDLC_RECORDS_FOREGROUND === '1') { spawnSync(process.execPath, [WF_CLI, ...args], { stdio: 'ignore', windowsHide: true }); return; }
+  // The next push carries the records, but a start that fails is written to the error log, so a
+  // push that never starts is seen.
+  const failed = (e) => { try { Promise.resolve(log('records-push-spawn', e, { context: { args } })).catch(() => {}); } catch { /* the log is best-effort */ } };
   try {
-    spawn(process.execPath, [WF_CLI, ...args], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-  } catch { /* the next push carries it */ }
+    const child = run(process.execPath, [WF_CLI, ...args], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.on?.('error', failed);
+    child.unref?.();
+  } catch (e) { failed(e); }
 }
 
 /** Start the background push. SDLC_RECORDS_PUSH=off leaves it out, for tests that push by hand. */

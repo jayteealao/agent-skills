@@ -187,6 +187,26 @@ test('an issue outside the scope is held for the person, and the answer places i
   } finally { f.done(); }
 });
 
+test('an ask that no held question carries is listed by status and held at the end of a slice', () => {
+  const f = fixture();
+  try {
+    const id = post(f.dir, { by: 'implement:a', issue: true, text: 'offline mode drops saves' }).entry.id;
+    const record = issueRecordOf('t1');
+    writeDoc(f.dir, record, { frontmatter: { type: 'issue-investigation', issue: id, ...base({ scope: { inside: false, cites: 'out of scope: offline' } }) } });
+    // A placement with no --apply writes the ask and holds no question.
+    assert.equal(JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--json']).stdout).placement.status, 'ask');
+    const held = () => (frontmatterOfDoc(f.dir, INDEX_NAME)['open-questions'] ?? []).filter((q) => q.key === 'issue-t1');
+    assert.equal(held().length, 0);
+    assert.deepEqual(JSON.parse(run(['status', f.root, 'demo', '--full', '--json']).stdout).unheldAsks, ['T-1']);
+    const done = run(['step', 'complete', f.root, 'demo', 'a']);
+    assert.equal(done.status, 0, done.stderr);
+    assert.match(done.stdout, /held for the person: issue-t1/);
+    assert.equal(held().length, 1);
+    assert.match(held()[0].question, /outside the confirmed scope/);
+    assert.equal(JSON.parse(run(['status', f.root, 'demo', '--full', '--json']).stdout).unheldAsks, undefined);
+  } finally { f.done(); }
+});
+
 test('status gives each slice what a driver needs to take an added one', () => {
   const f = fixture();
   try {
