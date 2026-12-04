@@ -35,7 +35,7 @@
    "describe"
   ],
   "exit": 0,
-  "out": "wf.mjs <command> ...: help <command> gives the forms and flags of one; describe --full gives every form\ndispatch: Step 0 of SKILL.md: the key, the reference and where the key's argume…\nhelp: the commands, or the forms and the flags of one command (also <comman…\ndescribe: every command form in a line each (--full: every form with its about…\nskill-dir: the absolute folder of the wf skill, the `<skill-dir>` of every refer…\nrecords <link|status|sync|push|flush|close|retry|dismiss|migrate|claim|take|release|decline|parked|join|images|rewrite>: the records repo: link a project (its records move into the clone, an…\nmsg <post|list|read>: messages between machines and projects: one file each in the workflow…\ndesign <init|next|status|doctor|foundation|component|components|screen|list|explore|tokens|track|check|review-pack|review-done|round|approve|waive|versions|approved|restore|rounds|viewports|areas|refs|comments|capture-path|captures|state|publish|migrate|server>: make .ai/design/: the manifest, tokens.css, the git rule, the repo en…\nmodernize: convert an old workflow: the record files into the YAML layout, and t…\npage <brief|put|check>: the page of a brainstorm: the brief of the page agent, the check and…\ngh <flush|status|backfill>: the GitHub layer: send the queued issue edits and comments in order u…\ndoctor: the checks of a project: a warn: line for each pre-push command that…\nsetup: the first-run setup: the .ai/ tree, the project line, the merge metho…\nclose: close a workflow: the close record and the index fields (--decline: r…\nstatus: every workflow with its group and next command;\ntarget: the first argument of handoff, ship, retro, recap and status: {scope,…\nindex: rebuild .ai/workflows/INDEX.md from the 00-index.md files\ncost: the sums of the slug's cost ledger (cost-<yyyy-mm>.jsonl) per key\nstamp: the frontmatter template of an artifact type, with every required fie…\nboard <add|apply|digest|set|prose|render|adopt|move|regroup|remove>: [--thread t] [--text x] [--why w] [--source s] [--name n] [--area a]…\nreceipt: run the suites of the test profile (the implement suites, or --suites…\nslice <drop|move|add|carry|split|merge>: drop a slice from the roster: the roster, the slice record and the in…\nissue <place>: place the issue <id> of the talk from its investigation 05i-issue-<ke…\nreport <add|list|show|decide|built>: [--area a] [--stage s] [--command c] [--error e] [--json] file a repo…\ndecide <add|list|end|tidy|answered|hold|wait|drop|import>: [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [-…\nrule <add|list|audit|end|candidates|adopt>: add a standing rule of the project (.ai/sdlc-config.json `rules`): ea…\ncarried <import|list|place|drop>: move the old carried list of the project (.scratch/carried-reds.txt,…\ntalk <post|reply|read|close|ping|wait|claim|release|resources|job|jobs|list>: [--refs a,b] [--wants-reply --fallback f] [--key k] [--issue] [--json…\ncontrol <stop|clear|show>: ask the run of <slug> to stop: after the agent that runs now (current…\nstep <start|done|check|stop|retry|complete|where>: \nprofile <show|set|record|run|covered|affected|timebox|budget|hooks>: the suites of the test profile with their commands and times, and the…\nprogress <set|show|evidence|watch>: [--run id] [--driver d] [--reason r] [--resume cmd] [--walk all|slice…\ndefer <check>: run the clearing-probe of each open deferral;\nbrief: the brief of a stage agent: the stage card, the slice and its accepta…\nfindings <add|place|approve|list|set|table|metrics>: [--dimensions a,b] [--files a,b] [--run id] [--json] merge the findin…\npacket <scope|fold>: everything that binds a packet of a list: its shape and fold, its ste…\nrecord <put|get|draft|edit|set|stage-done|list|where|migrate|evidence>: check each draft (.draft/<old name>.md, or every draft) and write it…\nconsent <check|grant|revoke>: whether the model may start /wf for the workflow (its own consent, or…\nbase <check>: fetch the base and compare it with the remote one: fast-forward a bas…\nworktree <add|remove>: make a detached copy of the repo at <commit> in .scratch/worktrees/<s…\nslice-files: the planned files of the slices: with two slices, the files that both…\nship <facts|ready|merge|finish>: the merge rules of the repo: allowed methods, rulesets, protection, m…\ndrive: [--review-findings] [--time-box <minutes>] [--detach] [--no-watch] [-…\ninbox: everything that waits on the person, across every workflow, oldest fi…\nrequires: the inputs of a stage run in one call, from the Requires table of the…\nstanding <suggest|list|check|clear|decline|set>: the standing answers of the project: suggest lists the questions whos…\n",
+  "out": "wf.mjs <command> ...: help <command> gives the forms and flags of one; describe --full gives every form\ndispatch: Step 0 of SKILL.md: the key, the reference and where the key's argume…\nhelp: the commands, or the forms and the flags of one command (also <comman…\ndescribe: every command form in a line each (--full: every form with its about…\nskill-dir: the absolute folder of the wf skill, the `<skill-dir>` of every refer…\nrecords <link|status|sync|push|flush|close|retry|dismiss|migrate|claim|take|release|decline|parked|join|images|rewrite>: the records repo: link a project (its records move into the clone, an…\nmsg <post|list|read>: messages between machines and projects: one file each in the workflow…\ndesign <init|next|status|doctor|foundation|component|components|screen|list|explore|tokens|track|check|review-pack|review-done|round|approve|waive|versions|approved|restore|rounds|viewports|areas|refs|comments|capture-path|captures|state|publish|migrate|server>: make .ai/design/: the manifest, tokens.css, the git rule, the repo en…\nmodernize: convert an old workflow: the record files into the YAML layout, and t…\npage <brief|put|check>: the page of a brainstorm: the brief of the page agent, the check and…\ngh <flush|status|backfill>: the GitHub layer: send the queued issue edits and comments in order u…\ndoctor: the checks of a project: a warn: line for each pre-push command that…\nsetup: the first-run setup: the .ai/ tree, the project line, the merge metho…\nclose: close a workflow: the close record and the index fields (--decline: r…\nstatus: every workflow with its group and next command;\ntarget: the first argument of handoff, ship, retro, recap and status: {scope,…\nindex: rebuild .ai/workflows/INDEX.md from the 00-index.md files\ncost: the sums of the slug's cost ledger (cost-<yyyy-mm>.jsonl) per key\nstamp: the frontmatter template of an artifact type, with every required fie…\nboard <add|apply|digest|set|prose|render|adopt|move|regroup|remove>: [--thread t] [--text x] [--why w] [--source s] [--name n] [--area a]…\nreceipt: run the suites of the test profile (the implement suites, or --suites…\nslice <drop|move|add|carry|split|merge>: drop a slice from the roster: the roster, the slice record and the in…\nissue <place>: place the issue <id> of the talk from its investigation 05i-issue-<ke…\nreport <add|list|show|decide|built>: [--area a] [--stage s] [--command c] [--error e] [--json] file a repo…\ndecide <add|list|end|tidy|answered|hold|wait|drop|import>: [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [-…\nrule <add|list|audit|end|candidates|adopt>: add a standing rule of the project (.ai/sdlc-config.json `rules`): ea…\ncarried <import|list|place|drop>: move the old carried list of the project (.scratch/carried-reds.txt,…\ntalk <post|reply|read|close|ping|wait|claim|release|resources|job|jobs|list>: [--refs a,b] [--wants-reply --fallback f] [--key k] [--issue] [--json…\ncontrol <stop|clear|show|redirect>: ask the run of <slug> to stop: after the agent that runs now (current…\nstep <start|done|check|stop|retry|complete|where>: \nprofile <show|set|record|run|covered|affected|timebox|budget|hooks>: the suites of the test profile with their commands and times, and the…\nprogress <set|show|evidence|watch>: [--run id] [--driver d] [--reason r] [--resume cmd] [--walk all|slice…\ndefer <check>: run the clearing-probe of each open deferral;\nbrief: the brief of a stage agent: the stage card, the slice and its accepta…\nfindings <add|place|approve|list|set|table|metrics>: [--dimensions a,b] [--files a,b] [--run id] [--json] merge the findin…\npacket <scope|fold>: everything that binds a packet of a list: its shape and fold, its ste…\nrecord <put|get|draft|edit|set|stage-done|list|where|migrate|evidence>: check each draft (.draft/<old name>.md, or every draft) and write it…\nconsent <check|grant|revoke>: whether the model may start /wf for the workflow (its own consent, or…\nbase <check>: fetch the base and compare it with the remote one: fast-forward a bas…\nworktree <add|remove>: make a detached copy of the repo at <commit> in .scratch/worktrees/<s…\nslice-files: the planned files of the slices: with two slices, the files that both…\nship <facts|ready|merge|finish>: the merge rules of the repo: allowed methods, rulesets, protection, m…\ndrive: [--review-findings] [--time-box <minutes>] [--detach] [--no-watch] [-…\ninbox: everything that waits on the person, across every workflow, oldest fi…\nrequires: the inputs of a stage run in one call, from the Requires table of the…\nstanding <suggest|list|check|clear|decline|set>: the standing answers of the project: suggest lists the questions whos…\n",
   "err": "",
   "changed": []
  },
@@ -2186,6 +2186,29 @@
    "err": ""
   }
  },
+ "control  redirect <root> <slug> --to <actor> --text t [--json]": {
+  "args": [
+   "control",
+   "redirect",
+   ".",
+   "codemode",
+   "--to",
+   "verify:s3",
+   "--text",
+   "check the v2 endpoint"
+  ],
+  "exit": 0,
+  "out": "T-1 <hour> session → verify:s3 [redirect]: check the v2 endpoint\nverify:s3 reads it at its next reading point, and its next step start is refused until it replies \"done: ...\" or \"cannot: ...\" in the thread.\n",
+  "err": "",
+  "changed": [
+   "workflows/codemode/talk.jsonl"
+  ],
+  "bare": {
+   "exit": 0,
+   "out": "control  redirect <root> <slug> --to <actor> --text t [--json]\n          change the course of an agent of the run: a post of the session of kind redirect.\n          The agent's next step start is refused until it replies \"done: ...\" or \"cannot: ...\"\n          in the thread. It does not bind: a rule of the person is a steer\n          Example: wf.mjs control redirect . demo --to verify:api --text \"check the v2 endpoint\"\n",
+   "err": ""
+  }
+ },
  "step     start <root> <slug> <slice> <n> [--title t]": {
   "args": [
    "step",
@@ -3294,7 +3317,7 @@
  },
  "32: talk post . codemode --as verify:s3 --to s4 --kind handover --text a note": {
   "exit": 0,
-  "out": "T-1 <hour> verify:s3 → s4 [handover]: a note\n",
+  "out": "T-2 <hour> verify:s3 → s4 [handover]: a note\n",
   "err": "",
   "changed": [
    "workflows/codemode/talk.jsonl"
@@ -3302,23 +3325,23 @@
  },
  "33: talk read . codemode --as implement:s4 --json": {
   "exit": 0,
-  "out": "{\"actor\":\"implement:s4\",\"messages\":[{\"id\":\"T-1\",\"at\":\"<time>\",\"ev\":\"post\",\"by\":\"verify:s3\",\"to\":[\"s4\"],\"kind\":\"handover\",\"text\":\"a note\",\"replies\":[],\"readBy\":[],\"pings\":[]}],\"cursor\":\"T-1\"}\n",
+  "out": "{\"actor\":\"implement:s4\",\"messages\":[{\"id\":\"T-2\",\"at\":\"<time>\",\"ev\":\"post\",\"by\":\"verify:s3\",\"to\":[\"s4\"],\"kind\":\"handover\",\"text\":\"a note\",\"replies\":[],\"readBy\":[],\"pings\":[]}],\"cursor\":\"T-2\"}\n",
   "err": "",
   "changed": [
    "workflows/codemode/talk.jsonl"
   ]
  },
- "34: talk reply . codemode T-1 --as implement:s4 --text done": {
+ "34: talk reply . codemode T-2 --as implement:s4 --text done": {
   "exit": 0,
-  "out": "T-3 <hour> implement:s4 → verify:s3 (re T-1): done\n",
+  "out": "T-4 <hour> implement:s4 → verify:s3 (re T-2): done\n",
   "err": "",
   "changed": [
    "workflows/codemode/talk.jsonl"
   ]
  },
- "35: talk close . codemode T-1 --as implement:s4 --reason done": {
+ "35: talk close . codemode T-2 --as implement:s4 --reason done": {
   "exit": 0,
-  "out": "closed T-1\n",
+  "out": "closed T-2\n",
   "err": "",
   "changed": [
    "workflows/codemode/talk.jsonl"
@@ -3326,7 +3349,7 @@
  },
  "36: talk list . codemode --json": {
   "exit": 0,
-  "out": "{\"threads\":[{\"id\":\"T-1\",\"by\":\"verify:s3\",\"to\":[\"s4\"],\"kind\":\"handover\",\"open\":false,\"replies\":1,\"text\":\"a note\"}],\"cursor\":\"T-4\"}\n",
+  "out": "{\"threads\":[{\"id\":\"T-1\",\"by\":\"session\",\"to\":[\"verify:s3\"],\"kind\":\"redirect\",\"open\":true,\"replies\":0,\"text\":\"check the v2 endpoint\"},{\"id\":\"T-2\",\"by\":\"verify:s3\",\"to\":[\"s4\"],\"kind\":\"handover\",\"open\":false,\"replies\":1,\"text\":\"a note\"}],\"cursor\":\"T-5\"}\n",
   "err": "",
   "changed": []
  },

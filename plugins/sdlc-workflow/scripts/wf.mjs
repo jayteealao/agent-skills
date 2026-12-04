@@ -608,7 +608,7 @@
  *             change the course of an agent of the run: a post of the session of kind redirect.
  *             The agent's next step start is refused until it replies "done: ..." or "cannot: ..."
  *             in the thread. It does not bind: a rule of the person is a steer
- *             Example: wf.mjs control redirect . demo --to implement:api --text "use the v2 endpoint"
+ *             Example: wf.mjs control redirect . demo --to verify:api --text "check the v2 endpoint"
  *   step     start <root> <slug> <slice> <n> [--title t]
  *             Example: wf.mjs step start . demo api 3 --title "add the route"
  *   step     done <root> <slug> <slice> <n> (--sha s|HEAD | --no-change) [--no-start]
