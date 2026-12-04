@@ -59,6 +59,9 @@
  * - A restart keeps the first watch's start (keptWatchFrom), so the silence of a
  *   live run counts from its last line, not from the 30-minute Monitor restart.
  * - Each stage-start and commit event also appends one line to commentary.md.
+ * - Each line that the session gets also goes, with a `seq` that only grows, to
+ *   .ai/run/<slug>/watch-events.jsonl, in every mode (lib/watch-events.mjs): the file that
+ *   wf_wait { for: "run", source: "watch" } reads. `wf.mjs watch start` runs this watch as a job.
  * - One watch per journal: a newer watch takes the lock, and the older one emits
  *   watch-replaced and exits.
  * - A running agent is stale when its own transcript is silent for 15 minutes
@@ -97,6 +100,8 @@ import { HISTORY_ROTATE_BYTES, historyOf, rotateJsonLines } from '../lib/history
 import { agentFix, defectFix, fixLines, refuse } from '../lib/fix.mjs';
 import { createDriveActivity, driveRunsDir, newestRun, queueMessage, watchMessage } from '../lib/drive-detach.mjs';
 import { appendRecord, writeFileAtomic } from '../lib/atomic-write.mjs';
+import { appendWatchEvents, watchEventsPath } from '../lib/watch-events.mjs';
+import { WATCH_JOB_NAME } from '../lib/watch-job.mjs';
 
 /** The sub-commands of this script (the watch itself takes <projectRoot> <slug>): a fix names only these. */
 export const COMMANDS = Object.freeze(['note', 'control', 'end', 'line', 'stop-check', 'help']);
@@ -142,7 +147,8 @@ export function signsOfLife(root, slug) {
     try { lifeMs = Math.max(lifeMs ?? 0, statSync(path.join(dir, name)).mtimeMs); } catch { /* no such record */ }
   }
   let jobAlive = false;
-  try { jobAlive = listJobs(root, slug).some((j) => j.state === 'running'); } catch { jobAlive = false; }
+  // The watch itself may run as a job of the run: it is no sign that the run lives.
+  try { jobAlive = listJobs(root, slug).some((j) => j.state === 'running' && j.name !== WATCH_JOB_NAME); } catch { jobAlive = false; }
   return { lifeMs, jobAlive };
 }
 // The watch offsets and the stop request are run files of this machine: <root>/.ai/run/<slug>/.
@@ -846,6 +852,25 @@ export function createWatcher({
     return events;
   }
 
+  /**
+   * Append the events that the session gets to the numbered events file of each slug that they
+   * name (an event that names none goes to every slug). The last `seq` of a slug is in its state.
+   */
+  function writeEvents(events) {
+    const by = new Map();
+    for (const ev of events) {
+      const named = ev.slug ? [ev.slug] : Array.isArray(ev.slugs) ? ev.slugs : [...states.keys()];
+      for (const slug of named.filter((s) => states.has(s))) (by.get(slug) ?? by.set(slug, []).get(slug)).push(ev);
+    }
+    for (const [slug, evs] of by) {
+      const { st } = states.get(slug);
+      try {
+        ensureRunDir(root, slug);
+        st.watchSeq = appendWatchEvents(watchEventsPath(root, slug), evs, st.watchSeq ?? 0);
+      } catch (e) { process.stderr.write(`yolo-watch: cannot write the events of ${slug}: ${e.message}\n`); }
+    }
+  }
+
   const allEnded = () => [...states.values()].every(({ st }) => st.ended);
 
   function finish() {
@@ -855,7 +880,7 @@ export function createWatcher({
 
   return {
     root, states, pollJournals, pollCommits, pollProtected, pollTalk,
-    pollLookIn, pollFidelity, recordFacts, checkLocks, releaseLocks, allEnded, save: finish,
+    pollLookIn, pollFidelity, recordFacts, writeEvents, checkLocks, releaseLocks, allEnded, save: finish,
   };
 }
 
@@ -1178,6 +1203,9 @@ async function watch(root, slugs, flags) {
   let goneAt = null;
   let printed = 0;
   let lastGit = 0;
+  // Each line that the session gets goes to stdout and, numbered, to watch-events.jsonl: in every
+  // mode, so a wait on the MCP reads the same events as a Monitor or a queue.
+  const send = (evs) => { for (const ev of evs) out(ev); w.writeEvents(evs); };
   let stopping = false;
   const stop = () => { stopping = true; };
   process.on('SIGTERM', stop);
@@ -1186,7 +1214,7 @@ async function watch(root, slugs, flags) {
     while (!stopping) {
       // A newer watch took over: say so once and stop, so no event comes twice.
       const replaced = w.checkLocks();
-      if (replaced) { out(replaced); break; }
+      if (replaced) { send([replaced]); break; }
       const t = Date.now();
       const events = [];
       if (t - lastGit >= gitMs) {
@@ -1206,19 +1234,21 @@ async function watch(root, slugs, flags) {
       if (!flags.all) for (const ev of events) if (isRoutine(ev) || ev.routine) ev.quiet = true;
       w.recordFacts(events);
       // A quiet look-in (a delegated run) is in commentary.md: on stdout it would wake the session.
-      for (const ev of events) if (!ev.quiet) { out(ev); printed += 1; }
+      const shown = events.filter((ev) => !ev.quiet);
+      send(shown);
+      printed += shown.length;
       if (queue) queue.push(events);
       w.save();
       // Say why the watch ends: a watch that ends with no line looks like a failure to its reader.
       // A watch that printed nothing in its life (the run had ended before it started) gives its reason.
-      if (w.allEnded()) { if (!printed) out({ event: 'watch-end', reason: 'the journal of each workflow has the end of its newest run', slugs, at: new Date().toISOString() }); break; }
+      if (w.allEnded()) { if (!printed) send([{ event: 'watch-end', reason: 'the journal of each workflow has the end of its newest run', slugs, at: new Date().toISOString() }]); break; }
       // The driver process is gone and its journal has no run end: after two more polls
       // (a last line may still land), say that the run ended, and stop.
       if (driverPid && !pidAlive(driverPid)) {
         goneAt ??= Date.now();
         if (Date.now() - goneAt >= 2 * journalMs) {
           const ev = { event: 'run-end', slug: slugs[0], stoppedAt: 'driver', inferred: true, reason: 'the driver process is gone, and it wrote no end of the run', at: new Date().toISOString() };
-          out(ev);
+          send([ev]);
           if (queue) queue.push([ev]);
           break;
         }
@@ -1229,7 +1259,7 @@ async function watch(root, slugs, flags) {
       if (flags.once && events.some(isNews)) break;
       if (Date.now() - startedAt >= maxMs) {
         // With --once, the session waits on this process: say why it ends.
-        if (flags.once) out({ event: 'watch-timeout', minutes: Math.round(maxMs / 60000), slugs, at: new Date().toISOString() });
+        if (flags.once) send([{ event: 'watch-timeout', minutes: Math.round(maxMs / 60000), slugs, at: new Date().toISOString() }]);
         break;
       }
       await new Promise((r) => setTimeout(r, journalMs));

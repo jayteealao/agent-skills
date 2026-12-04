@@ -9,6 +9,7 @@ import path from 'node:path';
 import { JOURNAL_FILE, cursorNow, parseCursor, readRunEvents } from '../../lib/run-events.mjs';
 import { jobsDir } from '../../lib/jobs.mjs';
 import { post } from '../../lib/talk.mjs';
+import { appendWatchEvents, watchEventsPath } from '../../lib/watch-events.mjs';
 
 function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), 'sdlc-run-events-'));
@@ -20,7 +21,9 @@ function fixture() {
 const line = (o) => `${JSON.stringify(o)}\n`;
 
 test('a cursor parses only in its own form', () => {
-  assert.deepEqual(parseCursor('E-120-7-1764700000'), { bytes: 120, talk: 7, jobs: 1764700000 });
+  assert.deepEqual(parseCursor('E-120-7-1764700000-4'), { bytes: 120, talk: 7, jobs: 1764700000, watch: 4 });
+  // A cursor of three numbers, from before the watch numbered its events: the watch reads from now.
+  assert.deepEqual(parseCursor('E-120-7-1764700000'), { bytes: 120, talk: 7, jobs: 1764700000, watch: null });
   for (const bad of [null, '', 'E-1-2', 'T-4', 'E-a-1-2']) assert.equal(parseCursor(bad), null);
 });
 
@@ -73,5 +76,29 @@ test('a job end comes once, after it is two seconds old', () => {
     const r = readRunEvents(f.root, 'demo', start, { now: now + 4000 });
     assert.deepEqual(r.events.map((e) => [e.kind, e.job, e.exit]), [['job-end', 'J-1', 3]]);
     assert.deepEqual(readRunEvents(f.root, 'demo', r.cursor, { now: now + 9000 }).events, []);
+  } finally { f.done(); }
+});
+
+test('source picks the run, the watch or both, and a three-number cursor reads the watch from now', () => {
+  const f = fixture();
+  try {
+    const now = Date.parse('2026-12-03T12:00:00Z');
+    const events = watchEventsPath(f.root, 'demo');
+    appendWatchEvents(events, [{ event: 'stage-end', slug: 'demo' }]);
+    const start = cursorNow(f.root, 'demo', now);
+    assert.equal(parseCursor(start).watch, 1, 'the cursor of now is past the watch events already written');
+    appendFileSync(f.journal, line({ event: 'agent-start', agent: 'plan' }));
+    appendWatchEvents(events, [{ event: 'talk', slug: 'demo', kind: 'handover', text: 'x' }, { event: 'run-end', slug: 'demo' }]);
+    assert.deepEqual(readRunEvents(f.root, 'demo', start, { now }).events.map((e) => e.kind), ['run'], 'run is the default');
+    const w = readRunEvents(f.root, 'demo', start, { now, source: 'watch' });
+    assert.deepEqual(w.events.map((e) => [e.kind, e.seq, e.event]), [['watch', 2, 'talk'], ['watch', 3, 'run-end']]);
+    assert.equal(w.events[0].postKind, 'handover', 'the kind of a post moves aside');
+    assert.equal(parseCursor(w.cursor).bytes, parseCursor(start).bytes, 'a watch read leaves the journal place as it was');
+    assert.deepEqual(readRunEvents(f.root, 'demo', w.cursor, { now, source: 'watch' }).events, []);
+    assert.deepEqual(readRunEvents(f.root, 'demo', start, { now, source: 'all' }).events.map((e) => e.kind), ['run', 'watch', 'watch']);
+    // A cursor of three numbers: the watch events already written are past.
+    const three = start.replace(/-\d+$/, '');
+    assert.deepEqual(readRunEvents(f.root, 'demo', three, { now, source: 'watch' }).events, []);
+    assert.throws(() => readRunEvents(f.root, 'demo', start, { source: 'nope' }), /source/);
   } finally { f.done(); }
 });

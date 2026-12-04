@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { judgeSilence } from '../../lib/live-events.mjs';
+import { watchEventsPath } from '../../lib/watch-events.mjs';
 import { actAsPerson } from '../helpers/person.mjs';
 
 actAsPerson();
@@ -85,6 +86,36 @@ test('the offsets survive a restart: a new watch emits each line once', () => {
     const ev = b.pollJournals();
     assert.deepEqual(ev.map((e) => e.event), ['stage-end'], 'the restarted watch emits the new line only');
     assert.equal(ev[0].startedAt, at(1), 'the open stage survived the restart');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('the numbered events: seq goes on across a re-arm and a replaced watch, to the files of the slugs named', () => {
+  const root = makeRepo();
+  try {
+    const a = W.createWatcher({ projectRoot: root, slugs: [SLUG], now: clockAt(0) });
+    a.writeEvents([{ event: 'stage-end', slug: SLUG }, { event: 'protected-change', slugs: [SLUG] }, { event: 'other', slug: 'not-watched' }]);
+    a.save();
+    // A re-arm goes on from the saved seq.
+    const b = W.createWatcher({ projectRoot: root, slugs: [SLUG], now: clockAt(1) });
+    b.writeEvents([{ event: 'look-in', slugs: [SLUG] }]);
+    // The replaced watch writes its last line; the new one goes on above it.
+    a.writeEvents([{ event: 'watch-replaced', slugs: [SLUG] }]);
+    b.writeEvents([{ event: 'run-end', slug: SLUG }]);
+    const rows = readFileSync(watchEventsPath(root, SLUG), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.deepEqual(rows.map((r) => [r.seq, r.event]), [[1, 'stage-end'], [2, 'protected-change'], [3, 'look-in'], [4, 'watch-replaced'], [5, 'run-end']]);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('the watch running as a job of the run is no sign of life', () => {
+  const root = makeRepo();
+  try {
+    const dir = path.join(root, '.ai', 'run', SLUG, 'jobs');
+    mkdirSync(dir, { recursive: true });
+    const job = (id, name) => writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ id, name, state: 'running', runnerPid: process.pid, startedAt: new Date().toISOString(), beatAt: new Date().toISOString() }));
+    job('J-1', 'watch');
+    assert.equal(W.signsOfLife(root, SLUG).jobAlive, false);
+    job('J-2', 'suite');
+    assert.equal(W.signsOfLife(root, SLUG).jobAlive, true);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -414,6 +445,9 @@ test('the CLI exits by itself after the run-end line, and the run-end is its las
     const events = stdout.trim().split('\n').map((l) => JSON.parse(l));
     // The stage start goes to commentary.md; the run end is still the last line.
     assert.deepEqual(events.map((e) => e.event), ['stage-end', 'run-end']);
+    // The same lines, numbered, in the events file of the watch: a wait on the MCP reads them.
+    const numbered = readFileSync(watchEventsPath(root, SLUG), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.deepEqual(numbered.map((e) => [e.seq, e.event]), [[1, 'stage-end'], [2, 'run-end']]);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
