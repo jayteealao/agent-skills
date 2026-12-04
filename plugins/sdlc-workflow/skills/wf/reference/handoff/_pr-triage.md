@@ -81,7 +81,7 @@ Record every 🔴 and 🟡 thread of this iteration in the ledger of [../_findin
 
 1. Write `<wf-dir>/.draft/found.json` with `dimensions: ["pr-review"]` and one finding per thread: `dimension: pr-review`, `key: <threadId>`, `severity: HIGH` for 🔴 and `LOW` for 🟡, `file`, `line`, `issue` (the summary of step 4) and `fix` (the recommended action).
 2. Run `wf_run { "op": "findings add", "slug": "<slug>", "source": "pr-bot", "run": "<now>", "found": "<the JSON>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" findings add "<root>" <slug> <wf-dir>/.draft/found.json --source pr-bot --run <now>`). A thread that a later iteration does not fetch again (it was resolved on the PR) becomes `resolved`.
-3. When an outcome is known, record it on the entry with `wf_run { "op": "findings set" }` (CLI: `wf.mjs findings set`): a fix that landed → `fixed`; a deferred thread → `deferred --reason "<the deferral rationale>"`; a declined thread → `dismissed --reason "<the decline rationale>"`.
+3. When an outcome is known, record it on the entry with `wf_run { "op": "findings set" }` (CLI: `wf.mjs findings set`): a fix that landed → `fixed`; a deferred thread → `deferred --reason "<the deferral rationale>"`; a thread the person declined → `dismissed --decision <the D-id of the person's answer> --reason "<the decline rationale>"`. Only the person declines a thread: record the answer first (`wf_decide` with `by: "person"` for a question-tool answer, else `wf_person`), then use its id.
 
 ### 5. Address 🔴 blockers
 
