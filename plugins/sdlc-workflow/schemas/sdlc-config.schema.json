@@ -129,6 +129,12 @@
           },
           "default": [],
           "description": "Repo-relative paths that the watch hashes every 20 seconds. A change gives a protected-change event and a push notification. PRODUCT.md, DESIGN.md, and every file with uncommitted edits when the run starts are always protected."
+        },
+        "watch": {
+          "type": "string",
+          "enum": ["monitor", "task"],
+          "default": "monitor",
+          "description": "How the main session of Claude Code hears the watch. monitor: the Monitor tool, re-armed every 30 minutes. task: the session waits with wf_wait { for: \"run\", source: \"watch\" }, which comes back as an MCP Task where the client declares Tasks, and the watch runs as a job; the Monitor is the fallback. Codex keeps the watch that drive --detach starts."
         }
       }
     },

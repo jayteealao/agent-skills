@@ -69,6 +69,9 @@ import { progressOf, readProgress } from '../lib/progress.mjs';
 import { workflowDir, workflowsRoot } from '../lib/records-root.mjs';
 import { agentFix, defectFix, fixLines, refuse } from '../lib/fix.mjs';
 import { opsTable } from '../lib/ops/render.mjs';
+import { cursorNow } from '../lib/run-events.mjs';
+import { ensureRunDir } from '../lib/run-files.mjs';
+import { writeWatchAck } from '../lib/watch-events.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const stageLine = (root, ...rest) => [`node "${SELF}"`, `"${root}"`, ...rest].join(' ');
@@ -274,8 +277,10 @@ export function stageYoloDriver(projectRoot, opts = {}) {
   let models = {};
   let issues = null;
   let limits = limitsOfConfig(null);
+  let watchMode = 'monitor';
   try {
     const cfg = JSON.parse(readFileSync(path.join(projectRoot, '.ai', 'sdlc-config.json'), 'utf8').replace(/^﻿/, ''));
+    if (cfg?.yolo?.watch === 'task') watchMode = 'task';
     models = modelsOf(cfg);
     issues = issuesOf(cfg);
     limits = limitsOfConfig(cfg);
@@ -294,7 +299,15 @@ export function stageYoloDriver(projectRoot, opts = {}) {
   if (opts.slug) {
     const skillDir = pin?.skillDir ?? path.join(PLUGIN_ROOT, 'skills', 'wf');
     const watch = { command: `node "${path.join(skillDir, 'scripts', 'yolo-watch.mjs')}" "${projectRoot}" ${opts.slug}`, description: `${name} ${opts.slug}`, timeout_ms: 1800000 };
-    staged.next = [{ tool: 'ToolSearch', query: 'select:Monitor' }, { tool: 'Monitor', ...watch }];
+    const monitor = [{ tool: 'ToolSearch', query: 'select:Monitor' }, { tool: 'Monitor', ...watch }];
+    // A launch reads the watch from now on: the events of an earlier run are not news to it.
+    try { ensureRunDir(projectRoot, opts.slug); writeWatchAck(projectRoot, opts.slug, cursorNow(projectRoot, opts.slug)); } catch { /* a wait with no cursor then starts at now */ }
+    // `yolo.watch: "task"` (opt-in): the session waits on the MCP, and the Monitor watch is the fallback.
+    staged.watch = watchMode;
+    staged.next = watchMode === 'task'
+      ? [{ tool: 'wf_wait', arguments: { for: 'run', slug: opts.slug, source: 'watch' }, why: 'a Task: start the watch with wf_job { "op": "watch start" } and end the turn; no Task: the Monitor calls of fallback' }]
+      : monitor;
+    if (watchMode === 'task') staged.fallback = monitor;
   }
   return staged;
 }
