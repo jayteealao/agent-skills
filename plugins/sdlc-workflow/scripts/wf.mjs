@@ -709,6 +709,12 @@
  *             --once prints one time. A frame after the first prints only the lines that changed
  *             (--once: since the last --once of the run); --full prints the whole view
  *             Example: wf.mjs progress watch . demo
+ *   watch    start <root> <slug> [--driver-pid <pid>] [--json]
+ *             start the yolo watch of the run as a job of the workflow, out of the caller's
+ *             process tree, for 24 hours at most; a second start while it runs returns that job.
+ *             The watch numbers its events in .ai/run/<slug>/watch-events.jsonl, which
+ *             wf_wait { for: "run", source: "watch" } reads (reference/yolo/_commentary.md)
+ *             Example: wf.mjs watch start . demo
  *   defer    check <root> <slug> [--next <slice>] [--json]
  *             run the clearing-probe of each open deferral; exit 1 when the next slice needs
  *             an open deferral now (a person task)
@@ -3628,6 +3634,17 @@ async function runMain(cmd, pos, opt) {
       case 'slice-files': return runSliceFiles(pos, opt);
       case 'ship': return runShip(pos, opt);
       case 'drive': return await runDrive(pos, opt);
+      case 'watch': {
+        const [verb, root, slug] = pos;
+        if (verb !== 'start' || !root || !slug) throw usage('watch: start <root> <slug> are required');
+        const projectRoot = resolve(root);
+        if (!existsSync(join(wfRoot(projectRoot), slug))) throw noFolder(`watch: no workflow folder ${join(wfRoot(projectRoot), slug)}`, root);
+        const { startWatchJob } = await import('../lib/watch-job.mjs');
+        const j = startWatchJob(projectRoot, slug, { driverPid: opt['driver-pid'] ?? null, by: String(process.env.WF_ACTOR || 'session') });
+        const view = { job: j.id ?? null, state: j.state ?? 'running', ...(j.existing ? { existing: true } : {}), ...(j.log ? { log: j.log } : {}) };
+        out(opt.json ? view : j.existing ? `watch: the watch job ${j.id ?? '(starting)'} already runs` : `watch: started as job ${j.id}`);
+        return 0;
+      }
       case 'progress': {
         const [verb, root, slug] = pos;
         if (!['set', 'show', 'watch', 'evidence'].includes(verb) || !root || !slug) throw usage('progress: <set|show|watch|evidence> <root> <slug> are required');
