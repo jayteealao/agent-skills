@@ -37,7 +37,7 @@ test('hooks.json wires one command per tool event at the folded entries', () => 
   equal(wiring.PreToolUse[0].hooks.length, 1);
   match(wiring.PreToolUse[0].hooks[0].command, /hooks\/pre-tool-use-all\.mjs/);
   equal(wiring.PostToolUse.length, 2, 'one PostToolUse group for the writes and the calls of agents, one for the answers');
-  equal(wiring.PostToolUse[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|mcp__plugin_sdlc-workflow_wf__.*');
+  equal(wiring.PostToolUse[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit');
   equal(wiring.PostToolUse[0].hooks.length, 1);
   match(wiring.PostToolUse[0].hooks[0].command, /hooks\/post-tool-use-all\.mjs/);
   equal(wiring.PostToolUse[1].matcher, 'AskUserQuestion');

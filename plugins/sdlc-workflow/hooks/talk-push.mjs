@@ -1,22 +1,23 @@
 #!/usr/bin/env node
 /**
- * PostToolUse (a call of a sub-agent): tell the agent that a message of the talk waits for it.
+ * PreToolUse (a shell or wf call of a sub-agent): tell the agent that a message of the talk waits for it.
  *
- * A running agent reads the talk only at its reading points. After each tool call of a sub-agent,
+ * A running agent reads the talk only at its reading points. Before a tool call of a sub-agent,
  * this hook maps its `agent_id` to the actor that it is bound to (lib/mcp-callers.mjs), and when
  * that actor has unread messages newer than the last notice, it adds a pointer to the context of
  * the agent: ids, senders and kinds, never the text. Each message is announced once per agent.
  *
  * Off unless the project sets `"talkPush": true` in .ai/sdlc-config.json: whether the host
  * gives this context to a Workflow agent is not proven yet. The main session (no `agent_id`),
- * Codex and pi never run it. Exports `run(input)` for the folded `post-tool-use-all` entry.
+ * Codex and pi never run it. It rides the PreToolUse process that already runs for these calls,
+ * so it starts no process of its own. Exports `run(input)` for the folded `pre-tool-use-all` entry.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { writeFileAtomic } from '../lib/atomic-write.mjs';
 import { hookProjectRoot, isEntry, runStandalone } from '../lib/hook-runner.mjs';
-import { noteAfterToolCall } from '../lib/hook-utils.mjs';
+import { noteBeforeToolCall } from '../lib/hook-utils.mjs';
 import { boundActor, callersDir } from '../lib/mcp-callers.mjs';
 import { projectConfigPath, workflowsRoot } from '../lib/records-root.mjs';
 import { readTalk, talkPath, unreadFor } from '../lib/talk.mjs';
@@ -79,7 +80,7 @@ export async function run(input, env = process.env) {
     mkdirSync(join(callersDir(env), 'push'), { recursive: true });
     writeFileAtomic(file, `${JSON.stringify(newest)}\n`);
   } catch { /* a notice that cannot be marked may come again; it never blocks */ }
-  noteAfterToolCall(text);
+  noteBeforeToolCall(text);
 }
 
 if (isEntry('talk-push')) runStandalone('talk-push', run);

@@ -11,7 +11,8 @@
  *     shell-wf-note (a note, on a call of a wf script);
  *   - a call of the wf MCP server → mcp-guard;
  *   - a shell call or a wf MCP call of a sub-agent → actor-bind first (the agent is the actor
- *     that it first names in the talk of a run).
+ *     that it first names in the talk of a run), and talk-push last (a pointer to the messages that
+ *     wait for the agent; off unless the project sets `talkPush`).
  * The first blocking check ends the process with exit 2 and its stderr reason.
  *
  * pre-write-validate fails closed: when it throws, the write is refused with a message that
@@ -19,7 +20,7 @@
  * check can run on it. The other checks stay advisory on an error: it is logged and the call passes.
  */
 
-import { runFolded } from '../lib/hook-runner.mjs';
+import { isEntry, runFolded } from '../lib/hook-runner.mjs';
 
 // Each check loads when the payload selects it, so a shell command does not load the write
 // checks, and a write does not load the shell checks. The start of a Node process dominates the
@@ -48,7 +49,9 @@ export function planPreToolUse(input) {
   if (input?.agent_id && (typeof ti.command === 'string' || wfTool)) stages.unshift(['actor-bind', lazy('./actor-bind.mjs')]);
   // A call of the wf MCP server: a sub-agent does not call wf_person.
   if (wfTool) stages.push(['mcp-guard', lazy('./mcp-guard.mjs'), { failClosed: true }]);
+  // A message that waits for the agent: a note before its call. It never blocks, so it runs last.
+  if (input?.agent_id && (typeof ti.command === 'string' || wfTool)) stages.push(['talk-push', lazy('./talk-push.mjs')]);
   return stages;
 }
 
-runFolded('pre-tool-use-all', planPreToolUse, { stopOnBlock: true, inputFailClosed: true });
+if (isEntry('pre-tool-use-all')) runFolded('pre-tool-use-all', planPreToolUse, { stopOnBlock: true, inputFailClosed: true });
