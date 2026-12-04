@@ -5,6 +5,46 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.54] - 2026-12-04
+
+- test(sdlc-workflow): drop a talk job test that fails at random
+- feat(sdlc-workflow): yolo.watch "task" lets the session wait for the watch on the MCP
+- feat(sdlc-workflow): wf_wait waits on the yolo watch, and the watch starts as a job
+- feat(sdlc-workflow): the yolo watch numbers its events in a file, and the run reader reads them
+- fix(sdlc-workflow): the talk pointer rides the PreToolUse process, so a shell call starts no second hook
+- Merge delivery to agents: the unread notice, late steers hold step complete, control redirect, reading points for scouts and orchestrate agents, and an opt-in push hook
+- test(sdlc-workflow): the CLI golden output carries control redirect
+- feat(sdlc-workflow): a hook can point a sub-agent at the messages that wait for it
+- feat(sdlc-workflow): review scouts and orchestrate agents read the talk of the run
+- fix(sdlc-workflow): an orchestrate run over several repos checks git in each repo
+- feat(sdlc-workflow): control redirect changes the course of a running agent
+- feat(sdlc-workflow): a wf write tells an agent what waits for it, and late steers hold step complete
+- fix(sdlc-workflow): an accepted partial verify settles its slice, and a branch move does not verify it again
+- docs(sdlc-workflow): a PR thread that the person declined is dismissed with the id of the person's answer
+- Merge the run fixes: jobs in the caller's checkout, posts to the driver reach the session, agents bound to their actor, refuted findings dismissed with a reason, and smaller fixes
+- test(sdlc-workflow): the step check job test names the checkout of its job
+- Merge review depth: a scout method, findings that keep both bugs and clear only on evidence, tiered refuters, and a review eval
+- Merge the coverage additions: migrate, store templates, load, incident, rollout, threat model, secrets, multi-repo, i18n, deprecation, pipelines, fleet
+- test(sdlc-workflow): the CLI golden output does not depend on the length of the checkout path
+- test(sdlc-workflow): the forms golden carries --refuted-by and the longer briefs
+- feat(sdlc-workflow): the release warns when changed code has no live run since its last change
+- feat(sdlc-workflow): review scouts work by a method and prove each finding
+- feat(sdlc-workflow): load targets, incident retros, staged rollouts and more coverage
+- fix(sdlc-workflow): the PATH of the caller in the login shell, logged silent failures, and held issue asks
+- feat(sdlc-workflow): status advise can run independent workflows as a fleet
+- feat(sdlc-workflow): an orchestrate contract can span several repos
+- fix(sdlc-workflow): a finding is cleared only on evidence
+- fix(sdlc-workflow): a finding that a refuter refuted is dismissed with its reason, without the person
+- fix(sdlc-workflow): an agent is the actor that it first names in the talk of a run
+- feat(sdlc-workflow): store release templates for Android, iOS and signed desktop apps
+- feat(sdlc-workflow): the migrate augmentation plans a schema or data change before the build
+- fix(sdlc-workflow): two bugs on one line stay two findings
+- fix(sdlc-workflow): a post to the driver reaches the session, and a re-armed watch replays no closed message
+- feat(sdlc-workflow): an eval of review quality on a fixture with planted defects
+- fix(sdlc-workflow): a talk job runs in the folder of the call, not the project root
+- test(sdlc-workflow): behaviour tests for the talk forms, run events, branch liveness and shell words
+- feat(sdlc-workflow): lint:drift finds a relative import of a file that git does not track
+
 ## [10.0.0-next.53] - 2026-12-03
 
 - fix(sdlc-workflow): Git Bash is found by Windows paths on every host, and a test skips a file git removed
