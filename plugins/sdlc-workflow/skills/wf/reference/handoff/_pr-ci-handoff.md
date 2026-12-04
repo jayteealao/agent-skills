@@ -56,7 +56,7 @@ The steps of [handoff.md](../handoff.md) `# Procedure` that run with a PR (`mode
    |---|---|
    | green (every check `SUCCESS`, `NEUTRAL` or `SKIPPED`) | Record `ci-watch-conclusion: green`. Settle the reviews per `## Settle reviews` in [_ci-red-routing.md](_ci-red-routing.md): bots only, bounded. Record `bot-reviews-landed`, `bot-review-status` and `review-settle-elapsed-seconds`. |
    | timed-out (checks still pending when the wait bound ran out) | Record `ci-watch-conclusion: timed-out`, set `readiness-verdict: awaiting-input`, list the pending checks in `live-checks-pending`, and stop: write the artifact through steps 8–10. `/wf ship <slug>` resumes: with the range unchanged, the fingerprint guard marks the slug `re-check`, and the watch runs again. |
-   | red (one or more checks failed for good) | Apply [_ci-red-routing.md](_ci-red-routing.md): a diagnose-only sub-agent, routing by class and `converges`, one gate question, then a fix, a structural fix, a re-run or a stop. It records `ci-watch-fix-rounds` and `ci-fix-rounds-by-class:`. `ci-watch.max-fix-rounds` bounds the product-bug rounds only. |
+   | red (one or more checks failed for good) | Apply [_ci-red-routing.md](_ci-red-routing.md): a diagnose-only sub-agent, routing by class and `converges`, one gate question, then a fix, a structural fix, a re-run or a stop. It records `ci-watch-fix-rounds` and `ci-fix-rounds-by-class:`. `ci-watch.max-fix-rounds` bounds the product-bug and test-defect rounds only. |
 7b. **T5.1: the PR comment triage loop.** Run the loop of [handoff/_pr-triage.md](_pr-triage.md). Record `triage-iterations`, `triage-fixes-applied`, `triage-fixes-skipped`, `triage-deferred-thread-ids` and `has-deferred-comments`. Skip this step when step 7 skips T5.1, or no `pr-number` is recorded.
 7c. **T5.2: rebase onto the base.** Run this step only when `branch-strategy` is `dedicated`. Run `git fetch origin <base-branch>`. When `git merge-base --is-ancestor origin/<base-branch> HEAD` exits 0, record `rebase-status: fast-forward` and `rebase-onto-sha: <git rev-parse origin/<base-branch>>`, and go to step 7d. Otherwise run `git rebase origin/<base-branch>`:
    - **Conflicts:** record `rebase-status: conflicts` and run `git rebase --abort`. Stop: print the conflicting files, recommend `/wf implement <slug> <slice>`, set `readiness-verdict: blocked`, and go to step 9. T5.3 stays pending.
@@ -94,7 +94,7 @@ rebase-onto-sha: "<sha of origin/<base-branch> at rebase time>"
 ci-watch-conclusion: <green | red | timed-out | skipped>
 ci-watch-rounds: <N>
 ci-watch-fix-rounds: <N>
-ci-fix-rounds-by-class: { product-bug: <N>, flaky-or-infra: <N>, non-convergent: <N>, preexisting-unrelated: <N> }
+ci-fix-rounds-by-class: { product-bug: <N>, test-defect: <N>, flaky-or-infra: <N>, non-convergent: <N>, preexisting-unrelated: <N> }
 bot-reviews-landed: [<login>, ...]
 bot-review-status: { <login>: <landed | declined: <reason> | absent> }
 review-settle-elapsed-seconds: <N>

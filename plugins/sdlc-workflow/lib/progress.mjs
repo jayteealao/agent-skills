@@ -52,6 +52,11 @@ export function writeProgress(slugDir, change, { now = nowIso(), root = null } =
     const fresh = change.run && change.run !== old.run;
     const base = fresh ? {} : old;
     const merged = { ...base, ...change, updatedAt: now };
+    // A new status with no reason of its own does not keep the reason of the status before it
+    // (a run that ends done does not say "implement stopped" from an earlier attempt).
+    if (change.status && change.status !== base.status) {
+      for (const k of ['reason', 'stoppedAt']) if (!Object.hasOwn(change, k)) delete merged[k];
+    }
     if (!merged.startedAt || fresh) merged.startedAt = now;
     // A suite mark belongs to the stage that started it: a new stage, slice or status ends it.
     const moved = ['stage', 'slice', 'status'].some((k) => change[k] != null && change[k] !== base[k]);

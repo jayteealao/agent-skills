@@ -8,6 +8,7 @@
 //   add      `slice add` from the proposal of the investigation, then the thread closes (rung 5)
 //   packet   the issue goes to the next packet of the campaign list, then the thread closes (rung 6)
 //   hold     a held question to the person (out of scope, rung 7, an incomplete investigation)
+//   gone     already fixed at the tip: the thread closes, and the poster is told
 // A placement that was applied is not applied again: the record says so, and the call prints
 // `already`. An answer of the person to the held question is applied the same way.
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync } from 'node:fs';
@@ -169,8 +170,10 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
     result = holdQuestion(dir, { key: issueQuestionKey(key), question: p.ask.question, stage: 'yolo', options: p.ask.options, recommended: p.ask.recommended });
   } else if (p.action === 'park') {
     result = { parked: true };
+  } else if (p.action === 'gone') {
+    result = { gone: true };
   }
-  const closes = ['carry', 'add', 'packet', 'propose', 'park'].includes(p.action);
+  const closes = ['carry', 'add', 'packet', 'propose', 'park', 'gone'].includes(p.action);
   if (p.action !== 'deliver') post(dir, { by: as, to: [issue.by], re: issueId, kind: 'info', text: `${line}. Investigation: ${record}.` });
   if (closes) close(dir, as, issueId, `${line}; ${record}`);
   setFields(dir, record, { placement: { ...placement, applied: true, 'applied-at': nowIso() } });

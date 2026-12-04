@@ -180,7 +180,10 @@ test('an issue outside the scope is held for the person, and the answer places i
     assert.equal(held.placement.status, 'ask');
     assert.ok(frontmatterOfDoc(f.dir, INDEX_NAME)['open-questions'].some((q) => q.key === 'issue-t1'));
     assert.equal(JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']).stdout).waiting, 'issue-t1');
+    const issuesNow = () => JSON.parse(run(['talk', 'read', f.root, 'demo', '--issues', '--open', '--json']).stdout).issues;
+    assert.equal(issuesNow()[0].answered, undefined, 'no answer yet');
     assert.equal(run(['decide', 'add', f.root, 'demo', '--key', 'issue-t1', '--answer', 'Park it', '--by', 'person']).status, 0);
+    assert.equal(issuesNow()[0].answered, true, 'the read of the driver at its next boundary sees the answer');
     const parked = JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']).stdout);
     assert.equal(parked.placement.action, 'park');
     assert.ok(issuesOf(readTalk(f.dir))[0].closed);
@@ -204,6 +207,38 @@ test('an ask that no held question carries is listed by status and held at the e
     assert.equal(held().length, 1);
     assert.match(held()[0].question, /outside the confirmed scope/);
     assert.equal(JSON.parse(run(['status', f.root, 'demo', '--full', '--json']).stdout).unheldAsks, undefined);
+  } finally { f.done(); }
+});
+
+test('an issue already fixed at the tip closes with no placement, and its poster is told', () => {
+  const p = placeIssue({ atTip: { fixed: true, command: 'npm test -- cache', tail: 'all pass', commit: '9841896' } }, { slices: STATES });
+  assert.deepEqual([p.status, p.action, p.rung], ['placed', 'gone', 0]);
+  assert.match(p.why, /already fixed at the tip \(9841896\): npm test -- cache passes/);
+  assert.equal(placeIssue({ ...base(), atTip: { fixed: true } }, { slices: STATES }).action === 'gone', false, 'a claim with no command is no proof');
+  assert.equal(placeIssue({ ...base(), atTip: { fixed: false, command: 'npm test -- cache' } }, { slices: STATES }).action === 'gone', false);
+  const f = fixture();
+  try {
+    const id = post(f.dir, { by: 'verify:a', issue: true, text: 'the test count is off' }).entry.id;
+    writeDoc(f.dir, issueRecordOf('t1'), { frontmatter: { schema: 'sdlc/v1', type: 'issue-investigation', slug: 'demo', issue: id, atTip: { fixed: true, command: 'npm test', tail: 'ok', commit: 'abc1234' } }, body: '# Investigation\n' });
+    const r = JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']).stdout);
+    assert.equal(r.closed, true);
+    const [issue] = issuesOf(readTalk(f.dir), { open: false });
+    assert.ok(issue.closed);
+    const told = readTalk(f.dir).filter((e) => e.ev === 'post' && e.re === id && (e.to ?? []).includes('verify:a'));
+    assert.match(told[0].text, /placed: closed — already fixed at the tip/);
+  } finally { f.done(); }
+});
+
+test('the end of any stage holds an ask that no held question carries', () => {
+  const f = fixture();
+  try {
+    const id = post(f.dir, { by: 'verify:a', issue: true, text: 'offline mode drops saves' }).entry.id;
+    writeDoc(f.dir, issueRecordOf('t1'), { frontmatter: { type: 'issue-investigation', issue: id, ...base({ scope: { inside: false, cites: 'out of scope: offline' } }) } });
+    assert.equal(JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--json']).stdout).placement.status, 'ask');
+    const done = run(['record', 'stage-done', f.root, 'demo', 'review', '--status', 'in-progress', '--json']);
+    assert.equal(done.status, 0, done.stderr);
+    assert.deepEqual(JSON.parse(done.stdout).heldAsks, ['issue-t1']);
+    assert.ok((frontmatterOfDoc(f.dir, INDEX_NAME)['open-questions'] ?? []).some((q) => q.key === 'issue-t1'));
   } finally { f.done(); }
 });
 

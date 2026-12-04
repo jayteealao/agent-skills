@@ -508,7 +508,7 @@ export async function rosterNow(afterSlice) {
     `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt } with the values ` +
     `copied as they are. Do not reorder, add or leave out an entry. When the command fails, return { slices: [] }.\n` +
     `2. Run ${wf(`${WF_CMD} talk read "${projectRoot}" ${slug} --as driver --issues --open --json`)} once. Return its ` +
-    `issues[] as issues, each as { id, by, text, refs, placed, refused } copied as they are ([] when it fails).\n` +
+    `issues[] as issues, each as { id, by, text, refs, placed, refused, answered } copied as they are (answered only when the output has it; [] when it fails).\n` +
     `Read no other file.` +
     heartbeatClause(`roster:${afterSlice}`, 'Drive', 'roster', afterSlice),
     { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...SONNET }

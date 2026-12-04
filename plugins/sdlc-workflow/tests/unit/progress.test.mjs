@@ -35,6 +35,18 @@ test('writeProgress merges a change, and a new run id starts a new record', () =
   } finally { f.done(); }
 });
 
+test('writeProgress: a new status with no reason drops the reason of the status before it', () => {
+  const f = fixture();
+  try {
+    writeProgress(f.dir, { run: 'r1', status: 'stopped', reason: 'implement stopped', stoppedAt: 'implement' }, { now: at(0) });
+    let p = writeProgress(f.dir, { status: 'done' }, { now: at(5) });
+    assert.deepEqual([p.status, p.reason, p.stoppedAt], ['done', undefined, undefined]);
+    writeProgress(f.dir, { status: 'stopped', reason: 'tests red' }, { now: at(6) });
+    p = writeProgress(f.dir, { stage: 'verify' }, { now: at(7) });
+    assert.equal(p.reason, 'tests red', 'a write that keeps the status keeps its reason');
+  } finally { f.done(); }
+});
+
 test('etaSeconds: the mean time of a done step times the open steps', () => {
   const f = fixture();
   try {

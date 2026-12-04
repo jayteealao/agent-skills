@@ -1430,6 +1430,8 @@ const ROSTER_NOW = {
           refs: { type: 'array', items: { type: 'string' } },
           placed: { type: ['object', 'null'] },
           refused: { type: 'array' },
+          // The person answered the question held for it: it is placed again now.
+          answered: { type: 'boolean' },
         },
       },
     },
@@ -3090,7 +3092,7 @@ async function rosterNow(afterSlice) {
     `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt } with the values ` +
     `copied as they are. Do not reorder, add or leave out an entry. When the command fails, return { slices: [] }.\n` +
     `2. Run ${wf(`${WF_CMD} talk read "${projectRoot}" ${slug} --as driver --issues --open --json`)} once. Return its ` +
-    `issues[] as issues, each as { id, by, text, refs, placed, refused } copied as they are ([] when it fails).\n` +
+    `issues[] as issues, each as { id, by, text, refs, placed, refused, answered } copied as they are (answered only when the output has it; [] when it fails).\n` +
     `Read no other file.` +
     heartbeatClause(`roster:${afterSlice}`, 'Drive', 'roster', afterSlice),
     { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...SONNET }
@@ -3884,6 +3886,8 @@ async function investigateIssue(issue, final) {
     `READ-ONLY on the code: edit no source file, make no commit, switch no branch. The project root is ${projectRoot} ` +
     `(absolute); run git as \`${GIT} …\`.\n\n` +
     `The issue, posted by ${issue.by}: "${String(issue.text || '').slice(0, 1200)}"${(issue.refs || []).length ? ` {${issue.refs.join(', ')}}` : ''}.\n\n` +
+    `First tell the poster that the issue is taken (the placement tells them where it goes): ` +
+    `${wf(`${WF_CMD} talk reply "${projectRoot}" ${slug} ${issue.id} --as driver --text "investigating: the placement follows in this thread"`)}.\n\n` +
     `Read ${referenceRoot}/_issue-investigate.md with ${READ_TOOL} and follow it: reproduce the issue, find its cause with ` +
     `file:line and the commit that brought it in (also on the side branches of this run: \`${GIT} branch --list "verify/${slug}/*" "side/${slug}/*"\`), ` +
     `find the slice that owns it, judge whether the confirmed scope of the workflow covers it, and judge for EACH open ` +
@@ -3962,9 +3966,10 @@ function issueInvestigations({ maxParallel, maxPerRun, investigate, log = () => 
       const text = String(i.placed.text || '')
       const target = (text.match(/→ (\S+:\S+)/) || [])[1]
       const ended = target && target !== 'review:slug-wide' && finished.has(target.split(':')[1])
-      // A held issue waits for its answer: it is placed again only when the person answered it.
+      // A held issue waits for its answer: it is placed again only when the person answered it,
+      // in the answers of the launch or in the read of this boundary (talk read --issues).
       const held = /held for the person/.test(text)
-      const isAnswered = held && answered.some(a => a && a.key === `issue-${issueKeyOf(i.id)}`)
+      const isAnswered = held && (i.answered === true || answered.some(a => a && a.key === `issue-${issueKeyOf(i.id)}`))
       if ((i.refused || []).length || ended || isAnswered) ids.push(i.id)
     }
     return ids
@@ -4064,7 +4069,8 @@ async function charterCheckpoint(idx, throughSlice, { charterTouched = true } = 
 
 // The last agent of every run that has a run id. It writes
 // the run-end line with the stop and its reason. The `end` command appends nothing when the run has a run-end line
-// already, so the main session's own `end` after the Workflow returns is harmless.
+// after its last agent, so the main session's own `end` after the Workflow returns is harmless, and it writes the
+// line when this agent could not.
 function shellText(s) {
   const t = String(s ?? '').replace(/\s+/g, ' ').replace(/[`$"\\]/g, "'").slice(0, 300)
   return '"' + t + '"'
@@ -4703,6 +4709,12 @@ const ended = await runEnd(outcome.stopped ? (outcome.stoppedAt || 'stopped') : 
   waiting ? { status: 'waiting', reason: `${outcome.questions.length} question(s) wait for the person`, resume: resumeCmd }
   : outcome.stopped ? { status: 'stopped', reason: outcome.reason || outcome.stoppedAt || 'stopped', resume: resumeCmd }
   : { status: 'done', resume: outcome.route }, outcome.stopClass === 'wf-bug' ? WF_BUGS : [])
+// The run-end agent could not confirm the end line: the main session's own end (yolo/_commentary.md,
+// "When the Workflow returns") writes it.
+if (!ended?.ended) {
+  outcome.runEndUnconfirmed = true
+  log('the run-end agent did not confirm the end line: the end command of the main session writes it')
+}
 // A scratch worktree that the run end could not remove is the person's to look at.
 if (ended?.worktreesKept?.length) {
   outcome.worktreesKept = ended.worktreesKept

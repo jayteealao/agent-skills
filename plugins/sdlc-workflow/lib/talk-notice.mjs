@@ -5,12 +5,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { liveDecisions, readDecisions } from './decisions.mjs';
+import { cleanScope, liveDecisions, readDecisions } from './decisions.mjs';
 import { readSteps } from './steps.mjs';
 import { messagesOf, readTalk, rootOf, unreadFor } from './talk.mjs';
 
 /** The kind of a post of the session that changes the course of an agent: it wants `done:` or `cannot:`. */
 export const REDIRECT = 'redirect';
+/** The kind of a post that asks an agent for work (an issue delivered to a slice is one). */
+export const REQUEST = 'request';
 const ANSWER_RE = /^\s*(done|cannot):/i;
 const short = (s, n = 120) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
@@ -53,6 +55,28 @@ export function openRedirects(events, actor) {
 }
 
 /**
+ * The requests for an actor that it has not answered: a post of kind request to it (or to its bare
+ * slice), whose thread is open, with no later reply of the actor in the thread that starts
+ * `done:` or `cannot:`. An issue delivered to a slice is such a request, posted in the thread of
+ * the issue (lib/issue-apply.mjs).
+ */
+export function openRequests(events, actor) {
+  const posts = messagesOf(events);
+  const slice = actor.includes(':') ? actor.slice(actor.indexOf(':') + 1) : null;
+  const num = (id) => Number(String(id).replace(/^\D+/, '')) || 0;
+  const out = [];
+  for (const m of posts.values()) {
+    if (m.kind !== REQUEST || m.by === actor || m.closed) continue;
+    if (!(m.to ?? []).some((t) => t === actor || (slice && t === slice))) continue;
+    const root = rootOf(posts, m.id);
+    if (root?.closed) continue;
+    const answered = [...posts.values()].some((r) => r.by === actor && r.re && num(r.id) > num(m.id) && rootOf(posts, r.id)?.id === root?.id && ANSWER_RE.test(r.text));
+    if (!answered) out.push({ id: m.id, by: m.by, text: m.text });
+  }
+  return out;
+}
+
+/**
  * The time the current run of the implement of a slice began: the first step start after its last
  * complete. Null before its first step.
  */
@@ -63,14 +87,19 @@ export function stageStartOf(dir, slice) {
   return rows.slice(from).find((r) => r.event === 'start')?.at ?? null;
 }
 
-/** The live steers of a slice (its own and the slug-wide ones) written after `since`, oldest first. */
+/**
+ * The live steers of a slice (its own and the slug-wide ones) written after `since`, oldest first,
+ * and the answers of the person written for that slice: `decide add --slice <slice>` with no
+ * --kind is an answer, and it binds the running implement as a steer does.
+ */
 export function lateSteers(dir, slice, since) {
   if (!since) return [];
   const t = Date.parse(since);
   if (!Number.isFinite(t)) return [];
   let list = [];
   try { list = readDecisions(dir); } catch { return []; }
-  return liveDecisions(list, { slice }, { kind: 'steer' })
+  return liveDecisions(list, { slice }, { kind: 'steer,answer' })
+    .filter((e) => e.kind === 'steer' || (e.by === 'person' && cleanScope(e.scope).slice === slice))
     .filter((e) => Date.parse(e.at ?? '') > t)
     .map((e) => ({ id: e.id, at: e.at, answer: e.answer }));
 }

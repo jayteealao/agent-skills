@@ -303,6 +303,14 @@
                 "type": "string",
                 "description": "The slice by which this deferral's clearing evidence is due (INTENT-FIDELITY W9.2, set at plan time). status escalates when the needed-by slice is complete while cleared-by is still null; yolo stops on a charter-critical prerequisite past its needed-by boundary."
               },
+              "avd": {
+                "type": "string",
+                "description": "Android: the name of the AVD whose state is the wall (emu avd name), never a serial: the serial of an AVD changes from one boot to the next."
+              },
+              "avds-considered": {
+                "$ref": "#/$defs/stringArray",
+                "description": "Android: every AVD that verify checked before it deferred (emulator -list-avds). A probe checks each of them again before it says the wall stands."
+              },
               "probe": {
                 "type": "string",
                 "description": "The literal capability-probe command + one-line output tail executed the run this deferral was written (YOLO F1/F2 attempt-before-declare). Carried into the ship-block hand-back so /wf ship shows receipted deferrals."
@@ -2618,9 +2626,13 @@
     "issueInvestigationFrontmatter": {
       "type": "object",
       "description": "05i-issue-<key>.md — the investigation of one issue that a run found (talk post --issue), written by the investigate agent of the driver (_issue-investigate.md). wf.mjs issue place reads it, writes `placement`, and applies the rung (lib/issue-place.mjs).",
-      "required": ["schema", "type", "slug", "issue", "cause", "scope", "coverage", "size"],
+      "required": ["schema", "type", "slug", "issue"],
+      "if": { "properties": { "atTip": { "properties": { "fixed": { "const": true } }, "required": ["fixed"] } }, "required": ["atTip"] },
+      "then": { "required": ["atTip"] },
+      "else": { "required": ["cause", "scope", "coverage", "size"] },
       "properties": {
         "type": { "const": "issue-investigation" },
+        "atTip": { "type": ["object", "null"], "required": ["fixed"], "properties": { "fixed": { "type": "boolean" }, "command": { "type": "string" }, "tail": { "type": "string" }, "commit": { "type": ["string", "null"], "description": "The commit at the tip that the check ran on, or the one that fixed it." } }, "description": "The first step of the investigation: the claim checked at the tip of the list. fixed: true (with the command that shows it) closes the issue with no placement." },
         "issue": { "type": "string", "description": "The talk id of the issue (T-12)." },
         "key": { "type": "string" },
         "from": { "type": "string", "description": "The actor that posted the issue." },

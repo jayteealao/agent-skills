@@ -1003,18 +1003,29 @@ export function stopCheck(root, slug) {
   return ended ? { stop: true, reason: `stop after ${after}: the ${after} stage ended`, request } : { stop: false, request };
 }
 
+/** True when the newest line of the run `run` that is not of its run-end agent is its run-end. */
+export function alreadyEnded(lines, run) {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const l = lines[i];
+    if (l.run !== run) continue;
+    if (l.event === 'run-end') return true;
+    // The run-end agent's own lines come before the end it writes.
+    if (l.agent === 'run-end') continue;
+    if (l.event === 'agent-start' || l.event === 'agent-end') return false;
+  }
+  return false;
+}
+
 export function appendRunEnd(root, slug, stoppedAt = null, nowMs = Date.now(), opts = {}) {
   const file = journalPath(root, slug);
+  const lines = readJournalFrom(file, 0).lines.filter(Boolean);
   let run = null;
-  let lastEndRun;
-  for (const l of readJournalFrom(file, 0).lines) {
-    if (l && l.run) run = l.run;
-    if (l && l.event === 'run-end') lastEndRun = l.run ?? null;
-  }
+  for (const l of lines) if (l.run) run = l.run;
   if (opts.run) run = opts.run;
-  // The driver's last step and the main session can both end one run. The
-  // second end appends nothing.
-  if (lastEndRun !== undefined && lastEndRun === run && run) return null;
+  // The driver's last step and the main session can both end one run: the second end appends
+  // nothing. A run id that comes back (a resumed run, or the fallback id run-<slug>) ran agents
+  // after its last end: that is a new end, and it is written.
+  if (run && alreadyEnded(lines, run)) return null;
   const line = {
     at: iso(nowMs), run, event: 'run-end', agent: opts.agent || 'main-session',
     ...(stoppedAt ? { stoppedAt } : {}), ...(opts.reason ? { reason: String(opts.reason) } : {}),

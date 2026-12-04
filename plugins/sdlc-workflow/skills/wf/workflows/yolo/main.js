@@ -613,6 +613,12 @@ const ended = await runEnd(outcome.stopped ? (outcome.stoppedAt || 'stopped') : 
   waiting ? { status: 'waiting', reason: `${outcome.questions.length} question(s) wait for the person`, resume: resumeCmd }
   : outcome.stopped ? { status: 'stopped', reason: outcome.reason || outcome.stoppedAt || 'stopped', resume: resumeCmd }
   : { status: 'done', resume: outcome.route }, outcome.stopClass === 'wf-bug' ? WF_BUGS : [])
+// The run-end agent could not confirm the end line: the main session's own end (yolo/_commentary.md,
+// "When the Workflow returns") writes it.
+if (!ended?.ended) {
+  outcome.runEndUnconfirmed = true
+  log('the run-end agent did not confirm the end line: the end command of the main session writes it')
+}
 // A scratch worktree that the run end could not remove is the person's to look at.
 if (ended?.worktreesKept?.length) {
   outcome.worktreesKept = ended.worktreesKept

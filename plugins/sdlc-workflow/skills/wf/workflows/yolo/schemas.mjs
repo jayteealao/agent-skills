@@ -500,6 +500,8 @@ export const ROSTER_NOW = {
           refs: { type: 'array', items: { type: 'string' } },
           placed: { type: ['object', 'null'] },
           refused: { type: 'array' },
+          // The person answered the question held for it: it is placed again now.
+          answered: { type: 'boolean' },
         },
       },
     },

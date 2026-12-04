@@ -50,6 +50,7 @@
  * Every command prints one JSON object on stdout. The list has no ledger: its state is
  * the `state` field of each packet file (work/<packet-slug>.md).
  */
+import { readProgress } from '../lib/progress.mjs';
 import { isMainModule } from '../lib/proc.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
@@ -2609,7 +2610,16 @@ const noBoardFix = () => agentFix('Pass the folder of the brainstorm that holds 
 export function lastJournalLine(root, slug) {
   let lines;
   try { lines = parseJsonLines(readFileSync(join(wfDir(root, slug), '.driver-journal.jsonl'), 'utf8')).lines; } catch { return null; }
-  return lines.findLast((l) => l.event === 'run-end' || l.agent !== 'run-end') ?? null;
+  const last = lines.findLast((l) => l.event === 'run-end' || l.agent !== 'run-end') ?? null;
+  if (!last || last.event === 'run-end') return last;
+  // A run-end agent that ended complete after it, in a run whose record says done, ended the run
+  // even when its end line is missing (an end command that took the run for one already ended).
+  const end = lines.findLast((l) => l.agent === 'run-end' && l.event === 'agent-end');
+  if (end && end.status === 'complete' && lines.lastIndexOf(end) > lines.lastIndexOf(last)) {
+    const p = readProgress(wfDir(root, slug));
+    if (p?.status === 'done' && (!end.run || p.run === end.run)) return { ...end, event: 'run-end', from: 'run-end agent' };
+  }
+  return last;
 }
 
 /** The fidelity and try-out findings that the walk put in the ledger after the last run of the packet ended. */

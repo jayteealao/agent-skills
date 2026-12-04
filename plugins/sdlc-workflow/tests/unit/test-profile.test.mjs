@@ -265,3 +265,24 @@ test('a config with the commit of the last passing run is valid against the conf
     assert.equal(r.valid, true, JSON.stringify(r.errors));
   } finally { f.done(); }
 });
+
+test('a suite with --env runs its command after its variables are exported, in the shell of the suite', async () => {
+  const { parseSuiteEnv, setSuite, suiteCommand } = await import('../../lib/test-profile.mjs');
+  const { shellOf } = await import('../../lib/agent-shell.mjs');
+  assert.deepEqual(parseSuiteEnv('PATH=$HOME/.bun/bin:$PATH; GREETING=a "b" c'), { PATH: '$HOME/.bun/bin:$PATH', GREETING: 'a "b" c' });
+  assert.throws(() => parseSuiteEnv('no-equals'), /NAME=value/);
+  assert.throws(() => parseSuiteEnv('1BAD=x'), /not the name of a variable/);
+  assert.equal(suiteCommand({ command: 'npm test' }), 'npm test', 'no variables: the command as it is');
+  const f = fixture();
+  try {
+    let s = setSuite(f.root, 'fast', { command: 'echo "[$GREETING]"', estimateSeconds: 5, env: 'GREETING=a "b" $HOME' });
+    assert.deepEqual(Object.keys(s.env), ['GREETING']);
+    const sh = shellOf(suiteCommand(readProfile(f.root).fast));
+    const r = spawnSync(sh.file, sh.args, { env: sh.env, shell: sh.shell, encoding: 'utf8' });
+    assert.match(r.stdout, /\[a "b" \S+\]/, r.stderr);
+    assert.doesNotMatch(r.stdout, /\$HOME/, 'a variable in a value expands');
+    s = setSuite(f.root, 'fast', { command: 'npm test', estimateSeconds: 5 });
+    assert.deepEqual(Object.keys(s.env), ['GREETING'], 'a set with no --env keeps the variables');
+    assert.equal(setSuite(f.root, 'fast', { command: 'npm test', estimateSeconds: 5, env: '' }).env, undefined, 'an empty --env clears them');
+  } finally { f.done(); }
+});

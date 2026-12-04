@@ -33,7 +33,8 @@ export async function charterCheckpoint(idx, throughSlice, { charterTouched = tr
 
 // The last agent of every run that has a run id. It writes
 // the run-end line with the stop and its reason. The `end` command appends nothing when the run has a run-end line
-// already, so the main session's own `end` after the Workflow returns is harmless.
+// after its last agent, so the main session's own `end` after the Workflow returns is harmless, and it writes the
+// line when this agent could not.
 export function shellText(s) {
   const t = String(s ?? '').replace(/\s+/g, ' ').replace(/[`$"\\]/g, "'").slice(0, 300)
   return '"' + t + '"'

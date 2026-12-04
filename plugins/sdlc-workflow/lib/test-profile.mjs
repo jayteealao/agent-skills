@@ -88,10 +88,47 @@ function updateSuite(root, suite, change) {
 }
 
 /** Set the command and the estimate of a suite. A measured time stays. Returns the suite entry. */
-export function setSuite(root, suite, { command, estimateSeconds }) {
+export function setSuite(root, suite, { command, estimateSeconds, env = undefined }) {
   if (!command || !String(command).trim()) throw new Error('a suite needs a command');
   if (!Number.isInteger(estimateSeconds) || estimateSeconds < 0) throw new Error('the estimate must be a whole number of seconds');
-  return updateSuite(root, suite, (s) => ({ ...s, command: String(command).trim(), estimateSeconds }));
+  const vars = env === undefined ? undefined : parseSuiteEnv(env);
+  return updateSuite(root, suite, (s) => {
+    const next = { ...s, command: String(command).trim(), estimateSeconds };
+    if (vars !== undefined) { if (Object.keys(vars).length) next.env = vars; else delete next.env; }
+    return next;
+  });
+}
+
+/**
+ * The variables of a suite from `--env`: `NAME=value` pairs joined by `;`, or an object. An empty
+ * text clears them. A value may name another variable (`PATH=$HOME/.bun/bin:$PATH`): the shell
+ * expands it when the suite runs.
+ */
+export function parseSuiteEnv(env) {
+  const name = (k) => {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) throw new Error(`${k} is not the name of a variable`);
+    return k;
+  };
+  if (env && typeof env === 'object') return Object.fromEntries(Object.entries(env).map(([k, v]) => [name(k), String(v)]));
+  const out = {};
+  for (const part of String(env ?? '').split(';').map((p) => p.trim()).filter(Boolean)) {
+    const eq = part.indexOf('=');
+    if (eq < 1) throw new Error(`--env takes NAME=value pairs joined by ;, not ${part}`);
+    out[name(part.slice(0, eq).trim())] = part.slice(eq + 1);
+  }
+  return out;
+}
+
+/**
+ * The command line of a suite as it runs: its variables first, as exports, then its command. The
+ * suite runs in a login shell, whose profile sets PATH again: an export after it is what holds.
+ * A value is double-quoted, so `$NAME` in it expands and a space stays in it.
+ */
+export function suiteCommand(suite) {
+  const vars = Object.entries(suite?.env ?? {});
+  if (!vars.length) return suite.command;
+  const quote = (v) => `"${String(v).replace(/["\\`]/g, (c) => `\\${c}`)}"`;
+  return `${vars.map(([k, v]) => `export ${k}=${quote(v)}`).join('; ')}; ${suite.command}`;
 }
 
 /** Record a real run of a suite: its time replaces the estimate. Returns the suite entry. */

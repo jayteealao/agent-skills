@@ -9,6 +9,8 @@ export async function investigateIssue(issue, final) {
     `READ-ONLY on the code: edit no source file, make no commit, switch no branch. The project root is ${projectRoot} ` +
     `(absolute); run git as \`${GIT} …\`.\n\n` +
     `The issue, posted by ${issue.by}: "${String(issue.text || '').slice(0, 1200)}"${(issue.refs || []).length ? ` {${issue.refs.join(', ')}}` : ''}.\n\n` +
+    `First tell the poster that the issue is taken (the placement tells them where it goes): ` +
+    `${wf(`${WF_CMD} talk reply "${projectRoot}" ${slug} ${issue.id} --as driver --text "investigating: the placement follows in this thread"`)}.\n\n` +
     `Read ${referenceRoot}/_issue-investigate.md with ${READ_TOOL} and follow it: reproduce the issue, find its cause with ` +
     `file:line and the commit that brought it in (also on the side branches of this run: \`${GIT} branch --list "verify/${slug}/*" "side/${slug}/*"\`), ` +
     `find the slice that owns it, judge whether the confirmed scope of the workflow covers it, and judge for EACH open ` +
@@ -87,9 +89,10 @@ export function issueInvestigations({ maxParallel, maxPerRun, investigate, log =
       const text = String(i.placed.text || '')
       const target = (text.match(/→ (\S+:\S+)/) || [])[1]
       const ended = target && target !== 'review:slug-wide' && finished.has(target.split(':')[1])
-      // A held issue waits for its answer: it is placed again only when the person answered it.
+      // A held issue waits for its answer: it is placed again only when the person answered it,
+      // in the answers of the launch or in the read of this boundary (talk read --issues).
       const held = /held for the person/.test(text)
-      const isAnswered = held && answered.some(a => a && a.key === `issue-${issueKeyOf(i.id)}`)
+      const isAnswered = held && (i.answered === true || answered.some(a => a && a.key === `issue-${issueKeyOf(i.id)}`))
       if ((i.refused || []).length || ended || isAnswered) ids.push(i.id)
     }
     return ids

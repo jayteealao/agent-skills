@@ -14,7 +14,8 @@ import assert from 'node:assert/strict';
 import { addScreen, initSurface, screenFile } from '../../../lib/design-surface.mjs';
 import { addComponent, componentFile } from '../../../lib/design-components.mjs';
 import { addComment, readComments, readReviewStamp, reviewPacketsDir, writeChecks } from '../../../lib/design-records.mjs';
-import { PACKET_MAX, REVIEW_RULES, reviewDone, reviewPack, reviewState } from '../../../lib/design-review.mjs';
+import { PACKET_MAX, REVIEW_RULES, reviewDone, reviewPack, reviewState, waiveReview } from '../../../lib/design-review.mjs';
+import { mintHostProof } from '../../../lib/person-proof.mjs';
 import { runDesign } from '../../../lib/design-cli.mjs';
 
 function repo() {
@@ -126,6 +127,22 @@ test('review-done stamps the screens of the packets; the next pack takes only wh
     writeFileSync(screenFile(root, 'done'), page('<p>done, changed</p>'));
     assert.deepEqual(reviewDone(root, 'w1').screens, ['done']);
     assert.throws(() => reviewDone(root, 'w1', { packets: [screenFile(root, 'done')] }), /no review packet of w1/);
+  } finally { done(); }
+});
+
+test('the person waives a pending review: the changed screens are stamped with the reason; an agent cannot', () => {
+  const { root, done } = surface();
+  try {
+    assert.deepEqual(reviewState(root, 'w1').changed.sort(), ['basket', 'done', 'help', 'pay']);
+    assert.throws(() => waiveReview(root, 'w1', { reason: 'enough', env: { WF_ACTOR: 'design:slug-wide' } }), /design:slug-wide is an agent of a run: it does not waive a design check/);
+    const proof = mintHostProof({ op: 'design waive' });
+    const person = proof.env;
+    assert.throws(() => waiveReview(root, 'w1', { reason: ' ', env: person }), /needs --reason/);
+    const r = waiveReview(root, 'w1', { reason: 'Three passes are enough', env: person });
+    assert.deepEqual(r.screens.sort(), ['basket', 'done', 'help', 'pay']);
+    assert.deepEqual(reviewState(root, 'w1').changed, [], 'no screen waits for a review');
+    assert.equal(readReviewStamp(root, 'w1').last.waived, 'Three passes are enough');
+    proof.release();
   } finally { done(); }
 });
 

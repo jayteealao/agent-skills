@@ -17,6 +17,7 @@ import {
 import { pageFingerprint } from './design-state.mjs';
 import { COMPONENTS_FILE, LAYOUT_SHEET, TOKENS_JSON, listScreens, readManifest, screenFile, surfaceDir, undrawnScreen } from './design-surface.mjs';
 import { agentFix, refuse } from './fix.mjs';
+import { requirePerson } from './person-proof.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { ENV_RULES } from './skill-dir.mjs';
 
@@ -211,6 +212,32 @@ export function reviewDone(root, slug, { packets = [], now = new Date() } = {}) 
   writeReviewStamp(root, slug, stamp);
   rmSync(dir, { recursive: true, force: true });
   return { ok: true, slug, at, screens: keys, packets: read.length, added: added.length, byScreen };
+}
+
+/**
+ * The person waives the review of the screens changed since the last review: they are stamped as
+ * they are now, with the reason, and no reviewer reads them. The approval question then comes
+ * next. Returns `{ ok, slug, at, screens, reason }`.
+ */
+export function waiveReview(root, slug, { reason, now = new Date(), env = process.env } = {}) {
+  requirePerson('waive a design check', { env });
+  const why = typeof reason === 'string' ? reason.trim() : '';
+  if (!why) throw refuse('design waive --review needs --reason', agentFix('Run the command again with --reason and one sentence that says why the person needs no further review.', `wf.mjs design waive ${word(root)} ${slug} --review --reason "<why>"`));
+  const st = reviewState(root, slug);
+  const prior = st.stamp ?? readReviewStamp(root, slug);
+  const at = nowIso(now);
+  const screens = st.changed;
+  const reviewed = Object.fromEntries(screens.map((k) => [k, st.fingerprints[k]]));
+  const last = { at, screens, packets: 0, added: 0, byScreen: {}, waived: why };
+  writeReviewStamp(root, slug, {
+    schema: REVIEW_SCHEMA, slug, at,
+    screens: { ...(prior?.screens ?? {}), ...reviewed },
+    added: 0,
+    last,
+    history: [...(prior?.history ?? []), last].slice(-HISTORY),
+  });
+  rmSync(reviewPacketsDir(root, slug), { recursive: true, force: true });
+  return { ok: true, slug, at, screens, reason: why };
 }
 
 /** The review of a workflow for `design status`: the last review, the open review threads and the screens changed since. */

@@ -17,6 +17,8 @@
 //   6   the next packet of a campaign list, when its scope covers the issue
 //   7   a new packet: always a question to the person
 // An issue outside the confirmed scope is never placed: it is a question to the person.
+// An issue that the investigation found already fixed at the tip (`atTip.fixed`, with the command
+// that shows it) is placed nowhere: its thread closes, and its poster is told.
 
 import { DEFAULT_MAX_STEPS } from './limits.mjs';
 import { SLICE_DONE } from './enums.mjs';
@@ -91,6 +93,10 @@ export function placeIssue(inv, { slices = [], reporter = null, reviewOpen = fal
   const out = (fields) => ({ lower, gate: null, ...fields });
   const rank = (r) => (r === '4b' ? 4.5 : Number(r));
   const allowed = (r) => rank(r) > rank(above || 0);
+  // Already fixed at the tip of the list: nothing to place. The check needs the command that ran.
+  if (inv?.atTip?.fixed === true && str(inv.atTip.command)) {
+    return out({ status: 'placed', rung: 0, target: null, action: 'gone', why: `already fixed at the tip${str(inv.atTip.commit) ? ` (${str(inv.atTip.commit)})` : ''}: ${str(inv.atTip.command)} passes` });
+  }
   const missing = missingFacts(inv, slices);
   if (missing.length) {
     if (!final) return out({ status: 'incomplete', rung: null, target: null, action: 'investigate-again', why: `the investigation lacks: ${missing.join(', ')}`, missing });
@@ -198,5 +204,6 @@ function askOf(inv, reason, missing = [], gate = null) {
 export function placementLine(p) {
   if (p.status === 'ask') return `placed: held for the person — ${p.why}`;
   if (p.status === 'incomplete') return `placed: not yet — ${p.why}`;
+  if (p.action === 'gone') return `placed: closed — ${p.why}`;
   return `placed: rung ${p.rung} → ${p.target} — ${p.why}`;
 }

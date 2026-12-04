@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { markRead, post, readTalk } from '../../lib/talk.mjs';
-import { openRedirects, steersHonoured, unreadNotice } from '../../lib/talk-notice.mjs';
+import { lateSteers, openRedirects, openRequests, steersHonoured, unreadNotice } from '../../lib/talk-notice.mjs';
 import { addDecision } from '../../lib/decisions.mjs';
 import { actAsPerson } from '../helpers/person.mjs';
 
@@ -93,6 +93,54 @@ test('a steer after the stage began is listed on step done, and step complete re
     assert.notEqual(refused.status, 0);
     assert.match(refused.stderr, new RegExp(`the steer ${entry.id} came after this stage began`));
     writeFileSync(record, `# Implement: api\n\n## Steers honoured\n- ${entry.id} — the old route stays behind a flag\n\n## Steps\n`);
+    const ok = f.step('complete');
+    assert.equal(ok.status, 0, ok.stderr);
+  } finally { f.done(); }
+});
+
+test('an answer of the person for the slice counts as a late steer; an answer of a stage or of the whole workflow does not', () => {
+  const f = fixture();
+  try {
+    const since = new Date(Date.now() - 60_000).toISOString();
+    const mine = addDecision(f.dir, { kind: 'answer', by: 'person', key: 'cache', answer: 'cache the list for a minute', scope: { slice: 'api' } }).entry;
+    addDecision(f.dir, { kind: 'answer', by: 'stage', key: 'orm', answer: 'none', scope: { slice: 'api' } });
+    addDecision(f.dir, { kind: 'answer', by: 'person', key: 'db', answer: 'sqlite' });
+    addDecision(f.dir, { kind: 'answer', by: 'person', key: 'web', answer: 'x', scope: { slice: 'web' } });
+    assert.deepEqual(lateSteers(f.dir, 'api', since).map((e) => e.id), [mine.id]);
+  } finally { f.done(); }
+});
+
+test('a request for the agent stays open until the agent answers it done: or cannot:, or its thread closes', () => {
+  const f = fixture();
+  try {
+    post(f.dir, { by: 'verify:api', to: ['api'], kind: 'request', text: 'the fixture needs the new field' });
+    post(f.dir, { by: 'verify:api', to: ['implement:web'], kind: 'request', text: 'not yours' });
+    post(f.dir, { by: 'verify:api', to: ['implement:api'], text: 'just so you know' });
+    assert.deepEqual(openRequests(readTalk(f.dir), 'implement:api').map((r) => r.id), ['T-1']);
+    post(f.dir, { by: 'implement:api', re: 'T-1', text: 'looking' });
+    assert.equal(openRequests(readTalk(f.dir), 'implement:api').length, 1);
+    post(f.dir, { by: 'implement:api', re: 'T-1', text: 'done: the fixture has it' });
+    assert.deepEqual(openRequests(readTalk(f.dir), 'implement:api'), []);
+    // An issue delivered to the slice is a request in the thread of the issue.
+    post(f.dir, { by: 'verify:web', issue: true, text: 'the list flickers' });
+    const issue = readTalk(f.dir).filter((e) => e.ev === 'post').at(-1).id;
+    post(f.dir, { by: 'driver', to: ['implement:api'], re: issue, kind: 'request', text: 'take this issue' });
+    assert.equal(openRequests(readTalk(f.dir), 'implement:api').length, 1);
+    spawnSync(process.execPath, [wf, 'talk', 'close', f.root, 'demo', issue, '--as', 'session', '--why', 'handled'], { encoding: 'utf8' });
+    assert.deepEqual(openRequests(readTalk(f.dir), 'implement:api'), [], 'a closed thread asks nothing');
+  } finally { f.done(); }
+});
+
+test('step complete is refused while a request for the agent has no answer', () => {
+  const f = fixture();
+  try {
+    f.step('start', '1'); f.step('done', '1', '--no-change'); f.step('start', '2'); f.step('done', '2', '--no-change');
+    writeFileSync(path.join(f.dir, '05-implement-api.md'), '# Implement: api\n\n## Summary of Changes\n- x\n');
+    assert.equal(f.talk('post', '--as', 'verify:api', '--to', 'implement:api', '--kind', 'request', '--text', 'add the header').status, 0);
+    const refused = f.step('complete');
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /T-1 from verify:api asked implement:api for work/);
+    assert.equal(f.talk('reply', 'T-1', '--as', 'implement:api', '--text', 'cannot: the header is set by the proxy').status, 0);
     const ok = f.step('complete');
     assert.equal(ok.status, 0, ok.stderr);
   } finally { f.done(); }

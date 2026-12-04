@@ -52,7 +52,11 @@ runtime-evidence-deferrals:
     repeat-of: <slice-slug>   # only when this deferral's constraint matches an earlier entry
     absorbed-by: [<slice-slug>, ...]   # slices that inherit this open deferral instead of clearing it
     needed-by: <slice-slug>   # the slice that consumes this prerequisite; set at plan time
+    avd: <avd-name>             # Android, a wall in the state of one AVD: its name, never a serial
+    avds-considered: [<avd-name>, ...]   # Android: every AVD that this verify checked
 ```
+
+**A wall in the state of an Android device** (no signed-in account, no test data, an app not installed) belongs to one AVD, not to whichever emulator is attached. Before you defer, check every AVD of `emulator -list-avds`: boot each one that is not running, and read its name with `adb -s <serial> emu avd name`. Defer only when none of them clears the wall. Record the AVD whose state is the wall in `avd`, and every AVD you checked in `avds-considered`, never a serial: the serial `emulator-5554` belongs to whichever AVD booted first.
 
 **`clearing-probe`: how anyone finds out the event happened.** A deferral whose clearing event is provisionable also carries a one-line, side-effect-free command that answers "has it happened yet?". The command runs through the shell of the machine: `cmd.exe` on Windows, a POSIX shell elsewhere. Write it so that it runs in any of them, and so that it exits 0 only after the event happened and non-zero until then. A `node -e` one-liner does both:
   - a file exists: `node -e "process.exit(require('fs').existsSync('.env.e2e')?0:1)"`;

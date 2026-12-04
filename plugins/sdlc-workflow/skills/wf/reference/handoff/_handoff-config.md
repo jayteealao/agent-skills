@@ -28,7 +28,7 @@ review-bots:
 ci-watch:
   poll-interval-seconds: 30      # how often to re-read statusCheckRollup
   max-wait-minutes: 30           # bound; on exceed → readiness-verdict: awaiting-input (resumable)
-  max-fix-rounds: 2              # bounds PRODUCT-BUG rounds only. flaky-or-infra, converges:no, and
+  max-fix-rounds: 2              # bounds PRODUCT-BUG and TEST-DEFECT rounds only. flaky-or-infra, converges:no, and
                                  # preexisting-unrelated reds consume a DECISION, not this budget;
                                  # local pre-push rounds (T3.8) never consume it either.
 

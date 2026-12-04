@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { clip, compact } from './output-budget.mjs';
 import { answeredBy, decisionLine, decisionsOf } from './decisions.mjs';
 import { heldQuestions } from './decide-wait.mjs';
+import { issueKeyOf, issueQuestionKey } from './issue-keys.mjs';
 import { agentFix, refuse } from './fix.mjs';
 import { jobLine, jobState, listJobs, startJob, stopJobs, tailOf } from './jobs.mjs';
 import { rosterOf } from './roster-edit.mjs';
@@ -96,7 +97,12 @@ export function runTalk(pos, opt, { out, journal = () => {}, command = [] } = {}
       const events = readTalk(dir);
       // --issues: the issues of the run, for the placer (driver or lead) and the session. No receipt.
       if (opt.issues) {
-        const issues = issuesOf(events, { open: Boolean(opt.open) || !opt.all });
+        // `answered`: the person answered the question held for the issue, read now, so the placer
+        // places it again at its next boundary and not only in the next run.
+        let decisions = [];
+        try { decisions = decisionsOf(dir); } catch { decisions = []; }
+        const issues = issuesOf(events, { open: Boolean(opt.open) || !opt.all })
+          .map((i) => (answeredBy(decisions, issueQuestionKey(issueKeyOf(i.id))) ? { ...i, answered: true } : i));
         if (opt.json) { out({ actor, issues, cursor: cursorOf(events) }); return 0; }
         const lineOf = (i) => [
           `${i.id} ${String(i.at).slice(11, 16)} ${i.by}${i.reports > 1 ? ` (${i.reports} reports)` : ''}${i.closed ? ' [closed]' : i.placed ? ' [placed]' : ''}: ${i.text}${i.refs.length ? ` {${i.refs.join(', ')}}` : ''}`,

@@ -85,7 +85,7 @@ The agents of a run talk in one log ([../_talk.md](../_talk.md)). The watch send
 - To tell a running agent something, post as `session`: `<wf> talk post "<projectRoot>" <slug> --as session --to <slice> --text "…"`. The agent reads it at its next reading point, or at once when it waits.
 - To change the course of a running agent, redirect it: `wf_act { "op": "control redirect", "slug": "<slug>", "to": "<stage>:<slice>", "text": "…" }` (CLI: `<wf> control redirect "<projectRoot>" <slug> --to <stage>:<slice> --text "…"`). Its next step start waits until it replies `done: …` or `cannot: …`. A redirect does not bind; when the person gives the new course in their own words, it is a steer.
 - Do not write a steer to reach an agent. A steer holds the words of the person, and only those.
-- On a `talk` event to `driver` that is a `handover` or a `done`: the driver reads only the issues of the talk, so you answer it. When a running slice holds the work, note that in the commentary and do nothing. When no slice holds it, act on it or say why you do not, in a reply to the post, and close the thread.
+- On a `talk` event to `driver` that is not an issue (a `request`, an `info`, a `handover` or a `done`): the driver reads only the issues of the talk, so you answer it. When a running slice holds the work, note that in the commentary and do nothing. When no slice holds it, act on it or say why you do not, in a reply to the post, and close the thread.
 - On `talk-ping`, check that the receiver still works (`progress show`). When it is dead, say so and restart the run. When it works, do nothing: it reads the message at its next reading point.
 - `<wf> talk list "<projectRoot>" <slug> --open` shows every open thread and who holds each shared resource.
 
@@ -183,7 +183,7 @@ The person can stop the run at a stage boundary or after a step, for example "st
    node "<skill-dir>/scripts/yolo-watch.mjs" end "<projectRoot>" <slug> --stopped-at <outcome.stoppedAt>
    ```
 
-   Omit `--stopped-at` when the run reached its endpoint. The watch emits `run-end` and exits.
+   Omit `--stopped-at` when the run reached its endpoint. The watch emits `run-end` and exits. Run it every time, `outcome.runEndUnconfirmed` above all: then the run-end agent wrote no end line, and this command writes it.
 2. Remove the scratch worktrees that the stages left. A run that stopped before its run-end agent left them in place:
 
    ```

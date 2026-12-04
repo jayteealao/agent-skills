@@ -164,8 +164,8 @@
  *   design   approve <root> <slug> [key...] [--slice s] [--reason r]
  *             record the approval from the answer event: commit, version, pictures, 02c-craft.md
  *             Example: wf.mjs design approve . demo
- *   design   waive <root> <slug> [--cause c --reason r]
- *             accept one cause of a token, component, layout or library failure for a workflow, so the approval goes on over it; with no --cause, list the waivers
+ *   design   waive <root> <slug> [--cause c --reason r] [--review --reason r]
+ *             accept one cause of a token, component, layout or library failure for a workflow, so the approval goes on over it; with no --cause, list the waivers. With --review, the person waives the review of the screens changed since the last review, and the approval question comes next
  *             Example: wf.mjs design waive . demo --cause "#aa0000" --reason "The brand red of the partner logo"
  *   design   versions <root> <slug>
  *             the approved versions and the rounds of a workflow
@@ -654,8 +654,8 @@
  *   profile  show <root> [--json]
  *             the suites of the test profile with their commands and times, and the check budget
  *             Example: wf.mjs profile show .
- *   profile  set <root> <suite> --command c --estimate seconds
- *             the command of a suite and the estimate of intake, with no run
+ *   profile  set <root> <suite> --command c --estimate seconds [--env "NAME=value;NAME=value"]
+ *             the command of a suite and the estimate of intake, with no run. --env sets the variables that the suite needs (PATH=$HOME/.bun/bin:$PATH), exported in its shell before the command; an empty --env clears them
  *             Example: wf.mjs profile set . fast --command "npm test" --estimate 30
  *   profile  record <root> <suite> <seconds>
  *             a real run of a suite: its time replaces the estimate
@@ -964,6 +964,16 @@ import { addSlice, carrySlice, dropSlice, mergeSlices, moveSlice, splitSlice } f
 import { limitsOf } from '../lib/limits.mjs';
 import { placeAndApply } from '../lib/issue-apply.mjs';
 import { unheldAsks } from '../lib/issue-asks.mjs';
+
+/**
+ * Hold each issue that a placement left with the person and no question carries (lib/issue-asks.mjs).
+ * The end of a slice and the end of each stage sweep, so an ask never waits unasked. Returns the keys.
+ */
+function holdUnheldAsks(dir) {
+  try {
+    return unheldAsks(dir).map((a) => { holdQuestion(dir, { key: a.key, question: a.question, stage: 'yolo', options: a.options, recommended: a.recommended }); return a.key; });
+  } catch { return []; }
+}
 import { placementLine } from '../lib/issue-place.mjs';
 import { DECISIONS as REPORT_DECISIONS, addReport, builtReport, decideReport, groupLine, groups as reportGroups, readAll as readReports, reportsDir } from '../lib/reports.mjs';
 import { callerActor, personOnly } from '../lib/actor.mjs';
@@ -974,12 +984,12 @@ import { writeFileAtomic } from '../lib/atomic-write.mjs';
 import { notFoundLine, shellOf } from '../lib/agent-shell.mjs';
 import { withFileLock } from '../lib/file-lock.mjs';
 import { runTalk } from '../lib/talk-cli.mjs';
-import { lateSteerLine, lateSteers, openRedirects, stageStartOf, unhonouredSteers, unreadNoticeIn } from '../lib/talk-notice.mjs';
+import { lateSteerLine, lateSteers, openRedirects, openRequests, stageStartOf, unhonouredSteers, unreadNoticeIn } from '../lib/talk-notice.mjs';
 import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, fixRounds, isProse, readChecks, sliceCheckState } from '../lib/slice-checks.mjs';
 import { jobState } from '../lib/jobs.mjs';
 import { redTestGate, verifyGate } from '../lib/stage-gates.mjs';
 import { actorOf, markRead, markSeen, messageLine, post as talkPost, readTalk, unreadFor } from '../lib/talk.mjs';
-import { STAGE_SUITES, SUITES, BUDGET_PRESETS, budgetLine, noCommand, overLongBudget, profileLines, readBudget, readProfile, recordRun, setBudget, setSuite, timeBox } from '../lib/test-profile.mjs';
+import { STAGE_SUITES, SUITES, BUDGET_PRESETS, budgetLine, noCommand, overLongBudget, profileLines, readBudget, readProfile, recordRun, setBudget, setSuite, suiteCommand, timeBox } from '../lib/test-profile.mjs';
 import { hookSuites } from '../lib/repo-hooks.mjs';
 import { SUITE_LOG_DIR, runSuiteLogged } from '../lib/run-files.mjs';
 import { WHOLE_SUITES, closeWholeRuns, coverageLine, coveredAt, dirtyOf, failedTestsOfLog, noteWholeRun, readWholeRuns, runningStage, wholeRunVerdict, wholeRunsOf, writeSuiteReceipt } from '../lib/suite-runs.mjs';
@@ -1917,6 +1927,10 @@ export function runStep(pos, opt) {
     // A steer of the person that came after the stage began is honoured, and the record says how.
     const unnamed = unhonouredSteers(dir, slice, stageStartOf(dir, slice));
     if (unnamed.length) throw refuse(`step complete: the steer${unnamed.length > 1 ? 's' : ''} ${unnamed.map((x) => x.id).join(', ')} came after this stage began, and ## Steers honoured of 05-implement-${slice}.md does not name ${unnamed.length > 1 ? 'them' : 'it'}`, agentFix(`Honour each steer, then add to 05-implement-${slice}.md a section ## Steers honoured with one line per steer: "<id> — how the slice honours it". Then run step complete again.`, again('complete', slice)));
+    // A request for the agent (an issue delivered to the slice is one) is answered before the stage ends.
+    let requests = [];
+    try { requests = openRequests(readTalk(dir), me); } catch { requests = []; }
+    if (requests.length) throw refuse(`step complete: ${requests.map((r) => `${r.id} from ${r.by}`).join(', ')} asked ${me} for work, and ${me} has not answered`, agentFix(`Read it with talk read --as ${me}. Do what it asks, then reply in its thread: "done: <what changed>", or "cannot: <why>". Then run step complete again.`, `wf.mjs talk reply ${word(root)} ${word(slug)} ${requests[0].id} --as ${me} --text "done: <what changed>"`));
     const plan = readPlan(planDocOf(dir, slice)?.body ?? '');
     return { slice, event: 'complete', sha: sha(), planHash: plan.hash, ...(skip.length ? { skipped: skip.map((x) => ({ n: x, reason: opt.reason })) } : {}), branch };
   };
@@ -1952,12 +1966,7 @@ export function runStep(pos, opt) {
     writeProgress(dir, { slice, step: null, ...(readProgress(dir)?.driver ? {} : { status: 'done' }) });
   }
   // The end of a slice holds each issue that a placement left with the person and no question carries.
-  let heldAsks = [];
-  if (verb === 'complete') {
-    try {
-      heldAsks = unheldAsks(dir).map((a) => { holdQuestion(dir, { key: a.key, question: a.question, stage: 'yolo', options: a.options, recommended: a.recommended }); return a.key; });
-    } catch { heldAsks = []; }
-  }
+  const heldAsks = verb === 'complete' ? holdUnheldAsks(dir) : [];
   // A stop request of the person after a step (control stop --after step) ends the stage after this
   // step: the agent reads `next` and returns, and the driver ends the run cleanly. A stop after the
   // current agent does not cut the agent short.
@@ -2014,8 +2023,8 @@ export function runProfile(pos, opt) {
   }
   if (verb === 'set') {
     if (!a || !opt.command || opt.estimate == null) throw usage('profile set: <suite> --command c --estimate seconds are required');
-    const s = setSuite(projectRoot, a, { command: opt.command, estimateSeconds: Number(opt.estimate) });
-    out(opt.json ? s : `${a}: \`${s.command}\` (${s.estimateSeconds}s estimated)`);
+    const s = setSuite(projectRoot, a, { command: opt.command, estimateSeconds: Number(opt.estimate), env: opt.env === undefined ? undefined : opt.env === true ? '' : opt.env });
+    out(opt.json ? s : `${a}: \`${s.command}\` (${s.estimateSeconds}s estimated)${s.env ? `, with ${Object.keys(s.env).join(', ')}` : ''}`);
     return 0;
   }
   if (verb === 'record') {
@@ -2070,7 +2079,7 @@ export function runProfile(pos, opt) {
     let r;
     const dirty = dirtyOf(projectRoot);
     const headNow = spawnSync('git', ['-C', projectRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).stdout?.trim() || null;
-    try { r = runSuiteLogged(projectRoot, a, suite.command, { env: suiteEnv(projectRoot, stage ? { slug: stage.slug, slice: stage.slice } : {}) }); } finally { markBusy(projectRoot, null); }
+    try { r = runSuiteLogged(projectRoot, a, suiteCommand(suite), { env: suiteEnv(projectRoot, stage ? { slug: stage.slug, slice: stage.slice } : {}) }); } finally { markBusy(projectRoot, null); }
     const seconds = Math.round((Date.now() - t0) / 100) / 10;
     const pass = r.status === 0;
     const head = pass ? headNow : null;
@@ -2374,6 +2383,7 @@ function runRecord(pos, opt) {
         if (g.blocking.length) throw refuse(`record stage-done: the verify of ${slice} cannot end as it is: ${g.blocking.join('; ')}`, agentFix(g.fix));
       }
       const changes = stageDone(dir, slug, stage, slice ?? null, { next: opt.next ?? null, status: opt.status ?? null, reason: opt.reason ?? null, decision: opt.decision ?? null });
+      const heldAsks = holdUnheldAsks(dir);
       // The whole suite runs of the stage go into its record, and the count of the next stage starts at 0.
       const wholeRuns = closeWholeRuns(resolve(root), slug, stage, slice ?? null);
       const stageRecord = PREFIX_OF_STAGE[stage] ? (slice ? stageFileOf(dir, PREFIX_OF_STAGE[stage], slice, frontmatterOfDoc(dir, '00-index.md') ?? {}) : `${PREFIX_OF_STAGE[stage]}.md`) : null;
@@ -2394,7 +2404,8 @@ function runRecord(pos, opt) {
       const none = stage === 'implement' && slice ? noSuiteReceipt(resolve(root), dir, slice, { now: nowIso() }) : null;
       const receipt = none?.result === 'none' ? `; receipt: none (${NO_SUITE})` : '';
       const unmetText = unmet.length ? `; ${unmet.length} check(s) not met go to verify: ${unmet.map((c) => c.name).join(', ')}` : '';
-      out(opt.json ? { ...changes, ...(receipt ? { receipt: `none (${NO_SUITE})` } : {}), ...(unmet.length ? { unmetChecks: unmet } : {}) } : `${stage}${slice ? ` ${slice}` : ''} done: progress.${stage}=${changes[`progress.${stage}`]}; next ${changes['next-invocation']}${receipt}${unmetText}`);
+      const heldText = heldAsks.length ? `; held for the person: ${heldAsks.join(', ')} (an issue that a placement left with the person)` : '';
+      out(opt.json ? { ...changes, ...(receipt ? { receipt: `none (${NO_SUITE})` } : {}), ...(unmet.length ? { unmetChecks: unmet } : {}), ...(heldAsks.length ? { heldAsks } : {}) } : `${stage}${slice ? ` ${slice}` : ''} done: progress.${stage}=${changes[`progress.${stage}`]}; next ${changes['next-invocation']}${receipt}${unmetText}${heldText}`);
       return 0;
     }
     case 'draft': {
@@ -3799,7 +3810,7 @@ async function runMain(cmd, pos, opt) {
           // The output of the suite goes to a log file, not to the terminal of the agent.
           markBusy(projectRoot, `the ${name} suite`);
           let r;
-          try { r = runSuiteLogged(projectRoot, name, suite.command, { env }); } finally { markBusy(projectRoot, null); }
+          try { r = runSuiteLogged(projectRoot, name, suiteCommand(suite), { env }); } finally { markBusy(projectRoot, null); }
           const seconds = Math.round((Date.now() - t0) / 100) / 10;
           const failed = r.status === 0 ? [] : failedTestsOfLog(r.log);
           if (!r.error) {

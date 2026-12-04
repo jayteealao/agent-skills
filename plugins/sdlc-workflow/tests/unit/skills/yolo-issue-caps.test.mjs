@@ -83,6 +83,8 @@ test('a finished investigation is placed once; a held issue again only once its 
   assert.deepEqual(plain.w.toPlace([issue(4, held)]), [], 'no answer yet');
   const answered = work({ maxParallel: 2, maxPerRun: 4 }, { answered: [{ key: 'issue-t4', answer: 'fix it' }] });
   assert.deepEqual(answered.w.toPlace([issue(4, held)]), ['T-4']);
+  // An answer given during the run comes with the read of the boundary, not with the launch.
+  assert.deepEqual(plain.w.toPlace([issue(4, { ...held, answered: true })]), ['T-4'], 'an answer read at this boundary');
 });
 
 test('a delivery to a slice that ended, or a refused one, is placed again', () => {

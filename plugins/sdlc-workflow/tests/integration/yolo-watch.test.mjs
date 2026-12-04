@@ -1167,6 +1167,27 @@ test('end carries the reason, and a second end of the same run appends nothing',
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test('a run id that comes back (a resume, the fallback run-<slug>) ends again; its run-end agent lines do not', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'yw-end-again-'));
+  try {
+    const file = path.join(root, '.ai', 'workflows', 'demo', '.driver-journal.jsonl');
+    mkdirSync(path.dirname(file), { recursive: true });
+    const put = (l) => appendFileSync(file, `${JSON.stringify({ at: '2026-12-04T09:00:00Z', run: 'run-demo', ...l })}
+`);
+    put({ event: 'agent-end', agent: 'implement' });
+    put({ event: 'run-end', agent: 'run-end' });
+    // The same id runs again: review, then its run-end agent, whose end the guard must not drop.
+    put({ event: 'agent-start', agent: 'review' });
+    put({ event: 'agent-end', agent: 'review' });
+    put({ event: 'agent-start', agent: 'run-end' });
+    const end = W.appendRunEnd(root, 'demo', null, Date.now(), { agent: 'run-end' });
+    assert.equal(end?.run, 'run-demo', 'the second attempt writes its own end');
+    put({ event: 'agent-end', agent: 'run-end' });
+    assert.equal(W.appendRunEnd(root, 'demo', null, Date.now()), null, 'after it, the main session end appends nothing');
+    assert.equal(W.alreadyEnded([{ run: 'x', event: 'run-end' }, { run: 'x', event: 'agent-end', agent: 'run-end' }], 'x'), true);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('fidelity: each 5 steps a running slice records as done give one fidelity event, in a delegated run too', async () => {
   const { appendStep } = await import(new URL('../../lib/steps.mjs', import.meta.url));
   const { workflowDir } = await import(new URL('../../lib/records-root.mjs', import.meta.url));

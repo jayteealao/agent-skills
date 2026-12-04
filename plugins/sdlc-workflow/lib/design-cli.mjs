@@ -19,7 +19,7 @@ import { dtcgToTables } from './design-dtcg.mjs';
 import { addComment, approvalComponentPictures, approvalPicture, capturePicture, commentEventsDir, commentsBrief, commentsPath, commitDesignRecords, openThreads, readChecks } from './design-records.mjs';
 import { addReference, checkReferences } from './design-references.mjs';
 import { REVIEW_AUTHOR_RE, sameOpenThread } from './design-records.mjs';
-import { reviewDone, reviewPack, reviewState, reviewSummary } from './design-review.mjs';
+import { reviewDone, reviewPack, reviewState, reviewSummary, waiveReview } from './design-review.mjs';
 import { installTask, serverPort, serverStatus, startServer, stopServer, tailnetAddresses, taskStatus, uninstallTask } from './design-server.mjs';
 import { canvasState, snapshotHtml } from './design-state.mjs';
 import {
@@ -64,7 +64,7 @@ export const DESIGN_FORMS = Object.freeze([
   ['review-done <root> <slug> [--packet file...]', 'record the review: the fingerprints of the screens it read and the threads that the reviewers added', 'review-done . demo'],
   ['round <root> <slug> [--reason r]', 'save the pages as a draft, with the decisions since the last draft', 'round . demo'],
   ['approve <root> <slug> [key...] [--slice s] [--reason r]', 'record the approval from the answer event: commit, version, pictures, 02c-craft.md', 'approve . demo'],
-  ['waive <root> <slug> [--cause c --reason r]', 'accept one cause of a token, component, layout or library failure for a workflow, so the approval goes on over it; with no --cause, list the waivers', 'waive . demo --cause "#aa0000" --reason "The brand red of the partner logo"'],
+  ['waive <root> <slug> [--cause c --reason r] [--review --reason r]', 'accept one cause of a token, component, layout or library failure for a workflow, so the approval goes on over it; with no --cause, list the waivers. With --review, the person waives the review of the screens changed since the last review, and the approval question comes next', 'waive . demo --cause "#aa0000" --reason "The brand red of the partner logo"'],
   ['versions <root> <slug>', 'the approved versions and the rounds of a workflow', 'versions . demo'],
   ['approved <root> <slug>', 'the pages of the newest approved version, each with its approval picture, for the build', 'approved . demo'],
   ['restore <root> <slug> <version>', 'put the pages of a version back, as a new round that needs a new approval', 'restore . demo v1'],
@@ -260,7 +260,7 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
   // screens that changed since the last review; their threads then go as every comment goes.
   const review = () => step('review', `${f.review.changed.length} screen(s) changed since the last review: ${f.review.changed.join(', ')}; reviewer agents judge what the check cannot`, {
     command: `wf.mjs design review-pack ${R} ${slug}`, screens: f.review.changed,
-    do: `Give each packet that review-pack prints to one reviewer agent, wait for all of them, then run wf.mjs design review-done ${R} ${slug}.`,
+    do: `Give each packet that review-pack prints to one reviewer agent, wait for all of them, then run wf.mjs design review-done ${R} ${slug}. After you fix the threads of a review, run design review-done again with no packet: it stamps the fixes, so they start no new review. When the person wants no further review, they waive it: wf.mjs design waive ${R} ${slug} --review --reason "<why>".`,
   });
   if (f.failures.length || stay.library.length) {
     const library = stay.library.map((i) => ({ screen: null, viewport: null, state: null, selector: null, ...i, move: null }));
@@ -684,6 +684,10 @@ async function run(pos, opt, out) {
     }
     case 'waive': {
       needWorkflow(projectRoot, key, 'waive');
+      if (opt.review) {
+        const r = waiveReview(projectRoot, key, { reason: opt.reason === true ? '' : opt.reason });
+        return finish(r, r.screens.length ? `waived the review of ${r.screens.join(', ')} for ${key}: ${r.reason}` : `no screen of ${key} waits for a review; the waiver is recorded: ${r.reason}`);
+      }
       if (opt.cause == null && opt.reason == null) {
         const list = waiversOf(projectRoot, key);
         const stay = systemStay(projectRoot, key);

@@ -30,3 +30,5 @@ The threads of the team are open comment threads, like the comments of the perso
 - When it does not hold, reply with the reason and resolve.
 
 Then run `<wf> design review-done <root> <slug>` again, with no packet: it stamps the screens as they stand, so the fixes that answer the team do not start another review. Run the check again, and save the changes as a round (`<wf> design round <root> <slug>`). The team runs again only on the screens that a later round changes. The stop message names the count of review threads, how many led to a change, and the open ones. Never resolve a thread of the person.
+
+When the person says that the screens need no further review (for example after several passes), they waive it: in the main session, `wf_person { "op": "design waive", "slug": "<slug>", "review": true, "reason": "<their words>" }` (CLI: `<wf> design waive <root> <slug> --review --reason "<why>"`). It stamps the screens changed since the last review with the reason, and the approval question comes next. An agent never waives a review.

@@ -9,7 +9,7 @@ The log is part of the record. The session and the person read all of it with `<
 - **T1. A message informs or requests. It never binds.** Only a steer or a rule of the project binds ([_decisions.md](_decisions.md)). A message is never an approval and never an instruction of the person. Act on a message, or reply with your reason.
 - **T2. The person does not post here, and is not asked here.** Hold a question for the person with `decide hold` and wait for the answer. Record the words of the person as a steer.
 - **T3. Post as yourself.** A stage agent is `<stage>:<slice>`. A session is `session`. The driver is `driver`. A session that wants to tell an agent something posts as `session`: it does not write a steer in the name of the person. An agent of a run cannot write in the name of the person at all: wf refuses its steer, its approval, its rule of the project and its entry `--by person`.
-- **T4. Read at each reading point:** at the start of the stage (`--open`), before each step or fix round, before a long command, and before you return. A notice `N unread for <you>` on the result of a wf call is a reading point too: read before your next edit. A steer that `step start` or `step done` lists came after your stage began: honour it, and name its id in `## Steers honoured` of the implement record (`step complete` refuses until then).
+- **T4. Read at each reading point:** at the start of the stage (`--open`), before each step or fix round, before a long command, and before you return. A notice `N unread for <you>` on the result of a wf call is a reading point too: read before your next edit. A steer that `step start` or `step done` lists came after your stage began (a steer, or an answer of the person for your slice): honour it, and name its id in `## Steers honoured` of the implement record (`step complete` refuses until then). A request for you (kind `request`, an issue that the driver gave your stage too) is answered before you end: reply in its thread `done: <what changed>` or `cannot: <why>`, or close the thread when it is handled. `step complete` refuses while one is open.
 - **T5. A request for a reply has an end.** `--wants-reply` needs `--fallback`, what you do when no reply comes. After 10 minutes with no receipt the talk pings the receiver, and the session is told. After 20 minutes the wait tells you to take the fallback: take it, and reply in the thread that you did.
 - **T6. Close what is handled.** `talk close` takes a thread out of every inbox.
 - **T7. Do not end your turn to wait.** Every long wait is `talk wait`, a call of 4 minutes at most that you run again at "still waiting".
@@ -25,7 +25,7 @@ Claude Code only: a session reaches a sub-agent that it started itself at once w
 
 Claude Code only: a hook tells a sub-agent before its shell and wf calls that a message waits for it: ids and kinds, never the text, once per message. It is on by default; `"talkPush": false` in `.ai/sdlc-config.json` turns it off.
 
-`--to` takes a slice, `<stage>:<slice>`, `driver`, `session` or `all`. A slice that has not started reads the message when it starts. A slice that is complete reads nothing: the command refuses the post.
+`--to` takes a slice, `<stage>:<slice>`, `driver`, `session` or `all`. A slice that has not started reads the message when it starts. A slice that is complete reads nothing: the command refuses the post. The driver reads only issues (`--issue`): any other post to `driver` goes to the session through the watch, and the session answers it.
 
 ## Issues
 
@@ -33,7 +33,7 @@ An issue outside the acceptance criteria of your own stage is not yours to fix, 
 
 `<wf> talk post "<projectRoot>" <slug> --as <you> --issue --text "<what fails, and the command that shows it>" --refs <file:line,commit>`
 
-The post goes to the driver. A post with the same refs joins the open thread of the issue. Do not name a slice for it and do not edit the roster: the driver investigates the issue and places it ([_issue-placement.md](_issue-placement.md)). When the driver gives an issue to your stage, take it in and close the thread when it is handled. When you cannot take it, reply `cannot: <why>` in the thread. `<wf> talk read "<projectRoot>" <slug> --as driver --issues` lists the open issues.
+The post goes to the driver. A post with the same refs joins the open thread of the issue. The driver investigates issues at the end of a slice, in the order they were posted: its first reply in the thread says `investigating:`, and the placement follows there. An investigation first checks the issue at the tip of the list: one that a later commit fixed is closed, and you are told. Do not name a slice for it and do not edit the roster: the driver investigates the issue and places it ([_issue-placement.md](_issue-placement.md)). When the driver gives an issue to your stage, take it in and close the thread when it is handled. When you cannot take it, reply `cannot: <why>` in the thread. `<wf> talk read "<projectRoot>" <slug> --as driver --issues` lists the open issues.
 
 ## Long commands
 
