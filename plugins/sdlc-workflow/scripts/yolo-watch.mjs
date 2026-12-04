@@ -437,15 +437,17 @@ export function isLinkedWorktree(root) {
 
 export function protectedSet(root, slugs, cfg) {
   const set = new Set([...DEFAULT_PROTECTED, ...cfg.protectedFiles]);
+  const warnings = [];
   for (const slug of slugs) {
     let steer = [];
-    try { steer = liveDecisions(decisionsOf(workflowDir(root, slug)), {}, { kind: 'steer' }); } catch { /* an unreadable store protects nothing */ }
+    // An unreadable store protects no file that a steer names: the watch says so, once.
+    try { steer = liveDecisions(decisionsOf(workflowDir(root, slug)), {}, { kind: 'steer' }); } catch (e) { warnings.push({ slug, warning: `the decisions store cannot be read (${String(e?.message ?? e).split('\n')[0]}): the files that its steers protect are not watched` }); }
     for (const p of steerProtectedPaths(steer.map((e) => e.answer).join('\n'))) set.add(p);
   }
   // In a linked worktree, a file that is dirty at the start is not the person's edit.
   const dirty = isLinkedWorktree(root) ? [] : dirtyFiles(root);
   for (const p of dirty) set.add(p);
-  return { files: [...set].sort(), dirtyAtStart: dirty.sort() };
+  return { files: [...set].sort(), dirtyAtStart: dirty.sort(), warnings };
 }
 
 // ---------------------------------------------------------------------------
@@ -575,12 +577,18 @@ export function createWatcher({
   }
 
   const lead = states.get(slugs[0]).st;
+  // The warnings of the start of the watch, raised with the first poll of the protected files.
+  const pendingWarnings = [];
   // The repo-wide parts (HEAD, protected files, usage) live in the first slug's state.
   // A saved HEAD carries over only to a re-arm, which comes minutes after the last poll.
   // An older one is another launch: the commits since then (a merge, for example) are history.
   const repoStale = !(Number(lead.repo?.polledAt) > now() - REPO_STALE_MS);
   if (!lead.repo || lead.repo.root !== root || states.get(slugs[0]).first || lead.repo.runEnded || repoStale) {
     const prot = protectedSet(root, slugs, cfg);
+    for (const w of prot.warnings) {
+      process.stderr.write(`yolo-watch: ${w.slug}: ${w.warning}\n`);
+      pendingWarnings.push({ event: 'watch-warning', slug: w.slug, warning: w.warning });
+    }
     const hashes = {};
     for (const f of prot.files) hashes[f] = hashFile(path.join(root, f));
     lead.repo = { root, head: git(root, ['rev-parse', 'HEAD']), hashes, dirtyAtStart: prot.dirtyAtStart, runEnded: false, polledAt: now() };
@@ -705,7 +713,7 @@ export function createWatcher({
   }
 
   function pollProtected() {
-    const events = [];
+    const events = pendingWarnings.splice(0).map((w) => ({ ...w, at: iso(now()) }));
     const { hashes, dirtyAtStart } = lead.repo;
     const said = (lead.repo.protectedSaid ||= {});
     for (const [file, before] of Object.entries(hashes)) {
@@ -764,7 +772,9 @@ export function createWatcher({
     for (const [slug, { st }] of states) {
       let log = [];
       try { log = readTalk(workflowDir(root, slug)); } catch { continue; }
-      const newest = log.length ? Number(String(log[log.length - 1].id).replace(/\D/g, '')) || 0 : 0;
+      // The newest id of the log and its history: a closed thread that moved to the history can
+      // hold newer ids than the last line of the log, and a smaller newest would replay it.
+      const newest = log.reduce((m, e) => Math.max(m, Number(String(e.id).replace(/\D/g, '')) || 0), 0);
       if (st.talkSeen === null || st.talkSeen === undefined || newest < st.talkSeen) { st.talkSeen = newest; continue; }
       if (newest > st.talkSeen) events.push(...watchEventsOf(slug, log, st.talkSeen));
       st.talkSeen = newest;

@@ -581,7 +581,8 @@
  *   talk     job <root> <slug> --as a [--name n] [--claim r] [--cwd d] [--max-min m] [--json] -- <command>
  *             start a long command as its own process, with its output in a log file, and
  *             return at once. --max-min ends it after m minutes (2 hours by default). A command
- *             line runs in a POSIX shell: Git Bash on Windows. With --claim the job keeps the resource that you hold and gives
+ *             line runs in a POSIX shell: Git Bash on Windows. It runs in the folder of the call
+ *             (the checkout of a tool call); --cwd names another. With --claim the job keeps the resource that you hold and gives
  *             it back at its end. Wait for the end with talk wait --job
  *             Example: wf.mjs talk job . demo --as verify:api --name end-run --claim test-machine -- npm test
  *   talk     jobs <root> <slug> [--stop [--as a]] [--json]
@@ -736,10 +737,12 @@
  *             the entries of the ledger (--open: open, deferred and could-not-fix only), one
  *             row each: id, severity, status, place, the issue cut to 120 characters (--full: every field)
  *             Example: wf.mjs findings list . demo --open
- *   findings set <root> <slug> <id> <status> [--reason r] [--commit sha] [--decision D-n]
+ *   findings set <root> <slug> <id> <status> [--reason r] [--commit sha] [--decision D-n] [--refuted-by a]
  *             the triage status of one entry; --commit names the commit of a fix step;
  *             --decision names the live answer of the person that dismisses or keeps a finding
- *             (dismissed and kept-by-person need it); resolved and refuted come only from a review
+ *             (dismissed and kept-by-person need it); --refuted-by names the refuter that refuted
+ *             a finding against the code: it dismisses with --reason and no person, unless the
+ *             person kept the finding; resolved and refuted come only from a review
  *             Example: wf.mjs findings set . demo F-3 fixed --commit 1a2b3c
  *   packet   scope <root> <slug> [--json]
  *             everything that binds a packet of a list: its shape and fold, its steers and the list
@@ -949,6 +952,7 @@ const PREFIX_OF_STAGE = Object.fromEntries(SLICE_STAGES);
 import { addSlice, carrySlice, dropSlice, mergeSlices, moveSlice, splitSlice } from '../lib/slice-ops.mjs';
 import { limitsOf } from '../lib/limits.mjs';
 import { placeAndApply } from '../lib/issue-apply.mjs';
+import { unheldAsks } from '../lib/issue-asks.mjs';
 import { placementLine } from '../lib/issue-place.mjs';
 import { DECISIONS as REPORT_DECISIONS, addReport, builtReport, decideReport, groupLine, groups as reportGroups, readAll as readReports, reportsDir } from '../lib/reports.mjs';
 import { callerActor, personOnly } from '../lib/actor.mjs';
@@ -1911,6 +1915,13 @@ export function runStep(pos, opt) {
     // Outside a driver nothing else ends the run: a finished implement is done, not a dead run.
     writeProgress(dir, { slice, step: null, ...(readProgress(dir)?.driver ? {} : { status: 'done' }) });
   }
+  // The end of a slice holds each issue that a placement left with the person and no question carries.
+  let heldAsks = [];
+  if (verb === 'complete') {
+    try {
+      heldAsks = unheldAsks(dir).map((a) => { holdQuestion(dir, { key: a.key, question: a.question, stage: 'yolo', options: a.options, recommended: a.recommended }); return a.key; });
+    } catch { heldAsks = []; }
+  }
   // A stop request of the person after a step (control stop --after step) ends the stage after this
   // step: the agent reads `next` and returns, and the driver ends the run cleanly. A stop after the
   // current agent does not cut the agent short.
@@ -1931,7 +1942,7 @@ export function runStep(pos, opt) {
       if (inStep.length) warning = `step ${step} ran ${inStep.length} whole suite run(s) (${[...new Set(inStep.map((r) => r.suite))].join(', ')}): a step only writes (format, lint and type checks); the tests run once after the last step`;
     } catch { warning = null; }
   }
-  out(opt.json ? { ...line, ...(stopNext ? { next: stopNext } : {}), ...(warning ? { warning } : {}) } : [`${line.event} ${slice}${line.step ? ` step ${line.step}` : ''}${line.sha ? ` ${line.sha.slice(0, 8)}` : ''}${line.noChange ? ' (no change)' : ''}${line.kind && line.kind !== 'fail' ? ` (${line.kind})` : ''}`, ...(warning ? [`warning: ${warning}`] : []), ...(stopNext ? [`next: ${stopNext}`] : [])].join('\n'));
+  out(opt.json ? { ...line, ...(stopNext ? { next: stopNext } : {}), ...(warning ? { warning } : {}), ...(heldAsks.length ? { heldAsks } : {}) } : [`${line.event} ${slice}${line.step ? ` step ${line.step}` : ''}${line.sha ? ` ${line.sha.slice(0, 8)}` : ''}${line.noChange ? ' (no change)' : ''}${line.kind && line.kind !== 'fail' ? ` (${line.kind})` : ''}`, ...(warning ? [`warning: ${warning}`] : []), ...(heldAsks.length ? [`held for the person: ${heldAsks.join(', ')} (an issue that a placement left with the person)`] : []), ...(stopNext ? [`next: ${stopNext}`] : [])].join('\n'));
   return 0;
 }
 
@@ -2123,7 +2134,7 @@ export function runFindings(pos, opt) {
           if (!full) throw refuse(`findings set: ${commit} is not a commit of this repo`, agentFix('Run findings set again with --commit <the sha of the fix commit>, as git log shows it.'));
           commit = full;
         }
-        const entry = setStatus(now, a, b, opt.reason ?? null, { commit, decision: opt.decision ?? null });
+        const entry = setStatus(now, a, b, opt.reason ?? null, { commit, decision: opt.decision ?? null, refutedBy: opt['refuted-by'] ?? null });
         writeLedger(dir, now);
         return entry;
       });

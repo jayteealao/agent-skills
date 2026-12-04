@@ -276,18 +276,28 @@ export function mergeRun(ledger, found, { source = 'review', dimensions = [], sl
 /**
  * Set the triage status of one entry, with its reason. `commit` is the commit of a fix step;
  * `decision` is the id of the decision of the person that a dismissed finding goes against,
- * and it is the reason. Returns the entry.
+ * and it is the reason. `refutedBy` names the refuter that refuted a dismissed finding against the
+ * code: it needs no person, unless the person kept the finding. Returns the entry.
  */
-export function setStatus(ledger, id, status, reason = null, { now = nowIso(), commit = null, decision = null } = {}) {
+export function setStatus(ledger, id, status, reason = null, { now = nowIso(), commit = null, decision = null, refutedBy = null } = {}) {
   if (!STATUSES.includes(status)) throw refuse(`status must be one of ${STATUSES.join(', ')}`, agentFix('Run findings set again with a status that the error lists.'));
   const e = ledger.findings.find((f) => f.id === id);
   if (!e) throw refuse(`no finding ${id}`, agentFix('List the findings with findings list, then run the command again with an id that it lists.'));
   // A review run resolves or refutes a finding when it reads the code again (mergeRun); a set never does.
   if (status === 'resolved' || status === 'refuted') throw refuse(`a finding is ${status} only by a review run`, agentFix('Record a fix with findings set <id> fixed --commit <sha>, or run the review again: it resolves a finding that it no longer finds.'));
+  const refuter = String(refutedBy ?? '').trim();
+  if (refuter && status !== 'dismissed') throw refuse('only a dismissed finding names its refuter', agentFix('Run the command again with no --refuted-by, or with the status dismissed.'));
+  if (refuter && decision) throw refuse('a dismissal names a decision of the person or a refuter, not both', agentFix('Run the command again with one of them.'));
+  // A refuter that refuted the finding against the code dismisses it with its reason. A finding
+  // that the person kept, or approved, stays with the person.
+  const personKept = e.status === 'kept-by-person' || e.weight === 'person';
+  if (refuter && personKept) throw refuse(`the person kept ${id}: a refuter does not dismiss it`, agentFix('Hold the question for the person with decide hold, wait for the answer, then run findings set again with --decision <its id>.'));
+  if (refuter && !String(reason ?? '').trim()) throw refuse('a dismissed finding needs a reason', agentFix('Run the command again with --reason, the reason of the refuter, with file:line.'));
   // A finding that the change keeps goes against the review: the person decides it.
-  if (PERSON_STATUSES.has(status) && !decision) throw refuse(`a ${status} finding needs --decision <id>, a live answer of the person that keeps it`, agentFix('Hold the question for the person with decide hold, wait for the answer, then run findings set again with --decision <its id>.'));
+  if (PERSON_STATUSES.has(status) && !decision && !refuter) throw refuse(`a ${status} finding needs --decision <id>, a live answer of the person that keeps it${status === 'dismissed' ? ', or --refuted-by <the refuter> when a refuter refuted it against the code' : ''}`, agentFix(status === 'dismissed' ? 'When a refuter refuted the finding against the code, run findings set again with --refuted-by <the refuter> --reason "<its reason, with file:line>". Else hold the question for the person with decide hold, wait for the answer, and run findings set again with --decision <its id>.' : 'Hold the question for the person with decide hold, wait for the answer, then run findings set again with --decision <its id>.'));
   if (decision && !PERSON_STATUSES.has(status)) throw refuse('only a dismissed or kept-by-person finding names a decision', agentFix('Run the command again with no decision, or with the status dismissed or kept-by-person.'));
   if (decision) reason = reason ? `decision ${decision}: ${reason}` : `decision ${decision}`;
+  if (refuter) reason = `refuted by ${refuter}: ${String(reason).trim()}`;
   // A fix is a commit. With no commit there is no fix to find.
   if (status === 'fixed' && !String(commit ?? '').trim()) throw refuse('a fixed finding needs the commit of the fix', agentFix('Run findings set again with --commit <the sha of the fix commit>. When no commit fixed it, the finding is not fixed: leave it open, or set could-not-fix with --reason.'));
   if (TRIAGED.has(status) && status !== 'fixed' && !reason) throw refuse(`a ${status} finding needs a reason`, agentFix('Run the command again with --reason, the reason for the status.'));
@@ -298,6 +308,8 @@ export function setStatus(ledger, id, status, reason = null, { now = nowIso(), c
   else if (status !== 'fixed') delete e.commit;
   if (decision) e.decision = decision;
   else delete e.decision;
+  if (refuter) e['refuted-by'] = refuter;
+  else delete e['refuted-by'];
   return e;
 }
 

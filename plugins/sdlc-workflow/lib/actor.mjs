@@ -104,6 +104,18 @@ function personOpOf(script, args, cwd) {
  * is an early message for a sub-agent; the handlers hold the rule.
  */
 export function personOnlyCommand(command, { cwd } = {}) {
+  for (const { script, args } of wfCalls(command)) {
+    const what = personOpOf(script, args, cwd);
+    if (what) return what;
+  }
+  return null;
+}
+
+/**
+ * Each call of a wf script in a shell command line: `{ script, args }`, the script by its name
+ * (`wf`, `campaign`, …) and the words after it.
+ */
+function* wfCalls(command) {
   for (const seg of segmentsOf(command)) {
     const words = seg.filter((w) => !w.redirect);
     const at = commandAt(words);
@@ -116,10 +128,23 @@ export function personOnlyCommand(command, { cwd } = {}) {
     if (!scriptWord) continue;
     const m = SCRIPT.exec(scriptWord.text.replace(/\\/g, '/'));
     const script = m ? m[1] : scriptWord.variable || /^\$/.test(scriptWord.text) ? 'wf' : null;
-    if (!script) continue;
-    const what = personOpOf(script, words.slice(k + 1), cwd);
-    if (what) return what;
+    if (script) yield { script, args: words.slice(k + 1) };
   }
-  return null;
+}
+
+/**
+ * The actors that a shell command line names in the talk of a run: the `--as` of each call of a
+ * wf script, and for a talk command with no `--as` the name of `--stage` with `--slice`.
+ */
+export function namedActors(command) {
+  const out = [];
+  for (const { script, args } of wfCalls(command)) {
+    const { pos, flags } = argvOf(args);
+    if (typeof flags.as === 'string' && flags.as.trim()) out.push(flags.as.trim());
+    else if (script === 'wf' && String(pos[0] ?? '').toLowerCase() === 'talk' && typeof flags.stage === 'string' && flags.stage) {
+      out.push(`${flags.stage}:${typeof flags.slice === 'string' && flags.slice && flags.slice !== 'slug-wide' ? flags.slice : 'slug-wide'}`);
+    }
+  }
+  return [...new Set(out)];
 }
 

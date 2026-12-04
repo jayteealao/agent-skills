@@ -16,6 +16,7 @@ import { READS, WRITES, libraryHelp } from '../lib/ops/code-host.mjs';
 import { READ_TOOLS, TOOLS, opsOfTool, readFlagsOf, refusal, registry } from '../lib/ops/registry.mjs';
 import { entriesOf } from '../lib/answer-witness.mjs';
 import { SESSION_ENV, mintHostProof } from '../lib/person-proof.mjs';
+import { boundActor } from '../lib/mcp-callers.mjs';
 
 const ABOUT = {
   wf_context: 'Where a workflow stands and what to do next. Call it first. Give the /wf words as `argv` (["implement", "demo", "api"]) to route them, or `slug` (and `stage`, `slice`) for the brief of a stage.',
@@ -245,6 +246,9 @@ export async function callTool(name, args = {}, ctx = {}) {
   if (ctx.identity?.agent_id) {
     if (name === 'wf_person') return fail('an agent does not call wf_person: it acts in the name of the person', { fix: 'Hold the question with wf_decide { "op": "hold" } and wait with wf_wait { "op": "decide wait" }.' });
     if (args.as === 'person' || args.as === 'session') return fail(`an agent does not call as "${args.as}"`, { fix: 'Give its own name: <stage>:<slice> (verify:api), or driver.' });
+    // The hook bound the agent to the first actor that it named (lib/mcp-callers.mjs): the shell and the tools agree.
+    const bound = typeof args.as === 'string' && args.as ? boundActor(ctx.identity.agent_id, { ...process.env, ...(ctx.env ?? {}) }) : null;
+    if (bound && bound !== args.as) return fail(`this agent is ${bound} in the talk of this run, and this call names ${args.as}`, { fix: `Run the call again with "as": "${bound}".` });
   }
   // Only wf_person runs as the person: the host asked the person to confirm the call, and the
   // worker gets the token of that call (lib/person-proof.mjs). A caller that names itself the

@@ -9,7 +9,7 @@ You are running `/wf review`. With a slug it is the review stage, stage 7 of 9: 
 
 - Look for issues only in the work packet: the changed files, and the files that call, import or test the changed code.
 - Before you assert that code misuses a dependency, read its installed source with the `study-sources` skill, per [_source-study.md](_source-study.md), in the stage and in an ad-hoc review. Give the same rule to each reviewer sub-agent.
-- Ask the person nothing about a finding. Fix every finding, at every severity, or dismiss it: dismiss a false positive with the reason, and a finding that goes against a decision of the person with `--decision <id>`.
+- Ask the person nothing about a finding. Fix every finding, at every severity, or dismiss it. Dismiss a false positive only when a refuter refuted it against the code at HEAD: `findings set <id> dismissed --refuted-by <the refuter> --reason "<its reason, with file:line>"`. Dismiss a finding that goes against a decision of the person with `--decision <id>`. A finding that the person kept stays with the person.
 - Fix the findings yourself, one after another, in your own session: one step and one commit for each finding. Dispatch no fix sub-agent. A finding never becomes a new slice or a route back.
 - When a fix changes an acceptance check, an approved screen or a `02c-craft.md` line, rewrite the check and the plan step in the same step.
 - When the tests of a fix step fail twice, revert the step, set the finding `could-not-fix`, and continue.

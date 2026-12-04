@@ -59,7 +59,7 @@ export function writeJob(file, change) {
  * @param {string} [o.key] a job with this key runs once at a time: a second start returns the running job
  * @param {string} o.by the actor that starts it
  * @param {string} [o.name] a short name for the log file
- * @param {string} [o.cwd] the folder of the command; the project root when absent
+ * @param {string} [o.cwd] the folder of the command; the project root when absent (the CLI passes the folder of the call)
  * @param {{ dir: string, resource: string, epoch: number, leaseMs?: number }} [o.hold] the claim that the job keeps
  * @returns {object} the job record
  */
@@ -211,5 +211,5 @@ export function stopJobs(projectRoot, slug, { by = null, kill = killTree, alive 
 /** One line of a job. */
 export function jobLine(j) {
   const end = j.state === 'done' ? (j.hostGone ? 'ended, because the host of its run was gone' : j.stopped ? 'stopped' : j.timedOut ? `ended at its time limit of ${Math.round(j.maxMs / 60000)} minutes` : `exit ${j.exit}${j.notFound ? `, but the shell did not find a command (${j.notFound}): it proves nothing` : ''}`) : j.state;
-  return `${j.id} ${j.name} by ${j.by}: ${end}, started ${String(j.startedAt).slice(11, 16)}${j.endedAt ? `, ended ${String(j.endedAt).slice(11, 16)}` : ''}${j.hold ? `, holds ${j.hold.resource}` : ''}${j.shell ? `, in ${j.shell}` : ''} — ${j.log}`;
+  return `${j.id} ${j.name} by ${j.by}: ${end}, started ${String(j.startedAt).slice(11, 16)}${j.endedAt ? `, ended ${String(j.endedAt).slice(11, 16)}` : ''}${j.hold ? `, holds ${j.hold.resource}` : ''}${j.shell ? `, in ${j.shell}` : ''}${j.cwd && j.projectRoot && j.cwd !== j.projectRoot ? `, in the folder ${j.cwd}` : ''} — ${j.log}`;
 }

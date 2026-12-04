@@ -1156,3 +1156,57 @@ test('fidelity: each 5 steps a running slice records as done give one fidelity e
     assert.deepEqual(w.pollFidelity(), [], 'a step done again counts once');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('an unreadable decisions store gives one watch-warning, not a silent loss of the steers that protect files', () => {
+  const root = makeRepo();
+  try {
+    // A folder where the store should be: it cannot be read.
+    mkdirSync(path.join(root, '.ai', 'workflows', SLUG, 'decisions.yaml'));
+    const err = process.stderr.write;
+    let said = '';
+    process.stderr.write = (s) => { said += s; return true; };
+    let w;
+    try { w = W.createWatcher({ projectRoot: root, slugs: [SLUG], now: clockAt(0) }); } finally { process.stderr.write = err; }
+    assert.match(said, /the decisions store cannot be read/);
+    const evs = w.pollProtected();
+    assert.deepEqual(evs.map((e) => [e.event, e.slug]), [['watch-warning', SLUG]]);
+    assert.match(evs[0].warning, /the files that its steers protect are not watched/);
+    assert.ok(W.isNews(evs[0]));
+    assert.deepEqual(w.pollProtected(), [], 'once');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('talk: a post to the driver that is no issue wakes the session once, and a re-arm after the closed threads moved to the history replays nothing', async () => {
+  const { post, close, talkPath } = await import('../../lib/talk.mjs');
+  const { historyOf } = await import('../../lib/history.mjs');
+  const root = makeRepo();
+  try {
+    const dir = path.join(root, '.ai', 'workflows', SLUG);
+    let now = T0;
+    const a = W.createWatcher({ projectRoot: root, slugs: [SLUG], now: () => now });
+    assert.deepEqual(a.pollTalk(), [], 'the talk before the first poll is history');
+    post(dir, { by: 'session', to: 'api', text: 'the cache key moved' });
+    post(dir, { by: 'verify:api', to: 'driver', kind: 'handover', text: 'fix commits at abc123' });
+    post(dir, { by: 'implement:api', issue: true, text: 'stale key after logout' });
+    let evs = a.pollTalk();
+    assert.deepEqual(evs.map((e) => [e.id, e.to.join(','), Boolean(e.routine)]), [['T-1', 'api', true], ['T-2', 'driver', false], ['T-3', 'driver', true]],
+      'a handover to the driver is news; an issue stays with the driver');
+    // T-2 and T-3 close, and their threads move to the history: the log keeps the older open thread.
+    close(dir, 'session', 'T-2', 'merged');
+    close(dir, 'session', 'T-3', 'placed');
+    const rows = readFileSync(talkPath(dir), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    const closed = (e) => ['T-2', 'T-3'].includes(e.id) || ['T-2', 'T-3'].includes(e.of);
+    writeFileSync(historyOf(talkPath(dir)), rows.filter(closed).map((e) => `${JSON.stringify(e)}\n`).join(''));
+    writeFileSync(talkPath(dir), rows.filter((e) => !closed(e)).map((e) => `${JSON.stringify(e)}\n`).join(''));
+    assert.deepEqual(a.pollTalk(), []);
+    a.save();
+    a.releaseLocks();
+    // The re-arm, minutes later.
+    now = T0 + 5 * 60000;
+    const b = W.createWatcher({ projectRoot: root, slugs: [SLUG], now: () => now });
+    assert.deepEqual(b.pollTalk(), []);
+    post(dir, { by: 'verify:api', to: 'session', text: 'new' });
+    evs = b.pollTalk();
+    assert.deepEqual(evs.map((e) => e.id), ['T-6'], 'only the new post, no closed one again');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

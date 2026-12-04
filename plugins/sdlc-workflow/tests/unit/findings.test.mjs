@@ -165,6 +165,22 @@ test('setStatus: a fix keeps its commit, and a dismissal by a decision names the
   assert.throws(() => setStatus(one, 'PER-1', 'fixed', null, { decision: 'D-012' }));
 });
 
+test('setStatus: a finding that a refuter refuted is dismissed with its reason and no person; one the person kept still needs the person', () => {
+  const one = mergeRun(EMPTY, [sqlInjection, slowLoop], { now: T1 }).ledger;
+  assert.throws(() => setStatus(one, 'SEC-1', 'dismissed', 'a false positive'), /needs --decision/);
+  assert.throws(() => setStatus(one, 'SEC-1', 'dismissed', null, { refutedBy: 'refuter:review-api' }), /needs a reason/);
+  const sec = setStatus(one, 'SEC-1', 'dismissed', 'the input is a constant at src/db.js:12', { refutedBy: 'refuter:review-api', now: T2 });
+  assert.deepEqual([sec.status, sec.reason, sec['refuted-by'], sec.decision], ['dismissed', 'refuted by refuter:review-api: the input is a constant at src/db.js:12', 'refuter:review-api', undefined]);
+  assert.throws(() => setStatus(one, 'PER-1', 'fixed', 'x', { refutedBy: 'refuter:a', commit: 'abc' }), /only a dismissed finding names its refuter/);
+  // The person kept it: a refuter does not overrule the person.
+  setStatus(one, 'PER-1', 'kept-by-person', 'keep the loop', { decision: 'D-3', now: T2 });
+  assert.throws(() => setStatus(one, 'PER-1', 'dismissed', 'refuted', { refutedBy: 'refuter:a' }), /the person kept PER-1/);
+  const approved = mergeRun(EMPTY, [slowLoop], { now: T1 }).ledger;
+  approved.findings[0].weight = 'person';
+  assert.throws(() => setStatus(approved, 'PER-1', 'dismissed', 'refuted', { refutedBy: 'refuter:a' }), /the person kept PER-1/);
+  assert.equal(setStatus(approved, 'PER-1', 'dismissed', 'refuted', { decision: 'D-4' }).status, 'dismissed');
+});
+
 test('a fixed finding that a later run finds again opens, counts in the verdict, and keeps the fix it had', () => {
   const T3 = '2026-10-24T12:00:00Z';
   const one = mergeRun(EMPTY, [sqlInjection], { now: T1 }).ledger;
@@ -255,6 +271,9 @@ test('wf.mjs findings add, list, set, table and metrics', () => {
     assert.match(cli('metrics', root, 'demo').stdout, /^metric-findings-fixed: 1$/m);
     assert.equal(cli('list', root, 'demo', '--open').stdout.trim(), 'no findings');
     assert.equal(cli('set', root, 'demo', 'SEC-1', 'dismissed').status, 1);
+    assert.equal(cli('set', root, 'demo', 'SEC-1', 'dismissed', '--reason', 'a false positive').status, 1, 'a dismissal names a decision or a refuter');
+    assert.equal(cli('set', root, 'demo', 'SEC-1', 'dismissed', '--reason', 'escaped at src/db.js:38', '--refuted-by', 'refuter:review').stdout.trim(), 'SEC-1 dismissed');
+    assert.match(readFileSync(path.join(dir, 'findings.yaml'), 'utf8'), /refuted-by: "?refuter:review/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

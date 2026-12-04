@@ -18,6 +18,8 @@ The log is part of the record. The session and the person read all of it with `<
 
 The forms: `wf_query { "op": "help", "command": "talk" }` (CLI: `<wf> help talk`). `talk read --as <you>` reads what is new (`--open`: every open message). `talk post --as <you> --to <slice> --text "<3 sentences or fewer>" --refs <commit,file>` tells; add `--kind handover --key fix-<commit>` to hand a commit over, or `--wants-reply --fallback "<what you do with no reply>"` to ask. `talk reply`, `talk close --reason`, `talk ping` and `talk wait` answer, close, ping and wait; `talk list` shows the whole talk.
 
+Your name in the talk is the one your prompt gives you. On Claude Code, the first name that an agent gives binds it: a later call with another name is refused, and an agent never posts as `session` or `person`. Codex and pi have no hook for it, so there the name is trusted.
+
 `--to` takes a slice, `<stage>:<slice>`, `driver`, `session` or `all`. A slice that has not started reads the message when it starts. A slice that is complete reads nothing: the command refuses the post.
 
 ## Issues
@@ -36,7 +38,7 @@ A command that can take longer than 8 minutes is a job. A job is its own process
 2. Wait for it: `<wf> talk wait "<projectRoot>" <slug> --as <you> --job <id>`, with a shell timeout of 5 minutes. Run it again each time it prints "still waiting".
 3. The wait prints the exit code and, on a failure, the end of the log. While it waits, it prints how long the job has run and when it last wrote output.
 
-The command line runs in a POSIX shell: a login Git Bash on Windows, so a pipe, `&&` and the tools on the PATH of your shell work as they do there. The record of the job names its shell, and a job whose shell did not find a command says so at its end: its exit code proves nothing.
+The command line runs in a POSIX shell: a login Git Bash on Windows, so a pipe, `&&` and the tools on the PATH of your shell work as they do there. It runs in the folder of your call: in a worktree, it runs in your copy. In a tool call, `checkout` names that folder, and `--cwd` names another. The record of the job names its shell, and a job whose shell did not find a command says so at its end: its exit code proves nothing.
 
 A job ends by itself in two cases. It ends at its time limit: 2 hours, or `--max-min <minutes>` (`"max-min"` in the tool call). Give a limit with `--max-min`, not with a `timeout` command around the command line. It ends when the host process of its run is gone, so a run that died leaves no command behind. A job that ended this way has no exit code and proves nothing.
 

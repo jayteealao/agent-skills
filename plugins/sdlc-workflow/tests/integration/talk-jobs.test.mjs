@@ -81,3 +81,18 @@ test('a message ends a question wait too: the stage reads it, then waits on', ()
     assert.ok(journal.some((l) => l.event === 'waiting') && journal.some((l) => l.event === 'wait-end'), 'the watch reads that the agent waits');
   } finally { f.done(); }
 });
+
+test('a job started from a worktree folder runs there, not in the project root', () => {
+  const f = fixture();
+  try {
+    const copy = path.join(f.root, 'worktree');
+    mkdirSync(copy);
+    const r = spawnSync(process.execPath, [wf, 'talk', 'job', f.root, 'demo', '--as', 'verify:api', '--name', 'where', '--', process.execPath, '-e', 'console.log(process.cwd())'], { cwd: copy, encoding: 'utf8', timeout: 60_000 });
+    assert.equal(r.status, 0, r.stderr);
+    const id = jobId(r.stdout);
+    const w = f.talk('wait', '--as', 'verify:api', '--job', id, '--seconds', '30');
+    assert.match(w.stdout, /ended: exit 0/, w.stdout + w.stderr);
+    const log = /Output: (.+) \(\d+ bytes\)/.exec(w.stdout)?.[1];
+    assert.equal(readFileSync(log, 'utf8').trim().toLowerCase(), copy.toLowerCase());
+  } finally { f.done(); }
+});

@@ -50,6 +50,11 @@ export function posixLeadingPath(command) {
   return `${lead}${quote ? `${quote}${posix}${quote}` : posix}${s.slice(all.length)}`;
 }
 
+/** The PATH of the caller, for the login shell to add back after its profile. */
+export const PARENT_PATH_ENV = 'WF_PARENT_PATH';
+/** The line that adds the PATH of the caller after the PATH of the profile; it runs before the command. */
+export const PARENT_PATH_LINE = `PATH="$PATH:$(cygpath -u -p "$${PARENT_PATH_ENV}" 2>/dev/null)"\n`;
+
 /**
  * How to start one command line: `{ file, args, shell, env, name }` for spawn and spawnSync.
  * `name` is the shell that runs it. The node that runs wf comes first on the PATH, so `node` is
@@ -63,7 +68,9 @@ export function shellOf(command, { env = process.env, platform = process.platfor
   if (platform !== 'win32') return { file: String(command), args: [], shell: true, env: withNode, name: '/bin/sh' };
   const b = bash === undefined ? gitBash({ env }) : bash;
   // CHERE_INVOKING keeps the login shell in the folder of the call: without it, the profile goes home.
-  if (b) return { file: b, args: ['-lc', posixLeadingPath(command)], shell: false, env: { ...withNode, CHERE_INVOKING: '1' }, name: 'Git Bash (login)' };
+  // A profile can set the PATH again and drop the PATH of the caller (MSYS2_PATH_TYPE=minimal does):
+  // the folders of the caller come back after the ones of the profile, so the profile still wins.
+  if (b) return { file: b, args: ['-lc', `${PARENT_PATH_LINE}${posixLeadingPath(command)}`], shell: false, env: { ...withNode, CHERE_INVOKING: '1', [PARENT_PATH_ENV]: withNode[key] }, name: 'Git Bash (login)' };
   return { file: String(command), args: [], shell: true, env: withNode, name: 'cmd.exe' };
 }
 
