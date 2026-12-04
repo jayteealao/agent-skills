@@ -43,7 +43,7 @@ The lead writes one JSON file, and `wf_run { "op": "orchestrate contract put" }`
 | `budgets` | Of the contract: a limit for each costly thing that the units use, by name. A unit reports what it used; `dispatch` refuses a unit when its budget is spent. |
 | `repos` | Of the contract, only when the work spans several repos: `[{ "name": "api", "root": "../api", "branch": "<the run branch there>", "base": "main" }]`. `root` is the path of a checkout of that repo, from `<root>`. Leave it out for one repo. |
 | `merge-order` | Of the contract, with `repos`: each repo name once, in the order its PR merges, for example the API before the web client that calls it. |
-| `repo` | Of an outcome, with `repos`: the repo that the outcome is built in. A unit whose outcomes are all of one repo gets the checkout and the branch of that repo in its task. An outcome that needs two repos is two outcomes, the second with the first in `needs`. |
+| `repo` | Of an outcome, with `repos`: the repo that the outcome is built in. A unit whose outcomes are all of one repo gets the checkout and the branch of that repo in its task. The run reads each repo on its own: the commit that a verdict holds for, the frozen copy of a validator, the files that a builder left, a measure (run in the root of its repo), and the commits on a run branch that no unit recorded (named `<repo>@<sha>`). An outcome that needs two repos is two outcomes, the second with the first in `needs`. |
 
 Do not write `state`. An outcome of a list contract keeps `"state": "passed"` only when `take-over` gave it: its work packet is done.
 
