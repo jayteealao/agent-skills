@@ -9,7 +9,8 @@ import { allOps, callOf } from '../lib/ops/forms.mjs';
 import { workflowDir } from '../lib/records-root.mjs';
 import { TEXT_LIMIT, commandOf, invoke, invokeCode } from '../lib/ops/invoke.mjs';
 import { jobFile, jobState, listJobs, startJob, stopJob, tailOf, writeJob } from '../lib/jobs.mjs';
-import { cursorNow, readRunEvents, waitRunEvents } from '../lib/run-events.mjs';
+import { SOURCES, cursorNow, readRunEvents, waitRunEvents } from '../lib/run-events.mjs';
+import { readWatchAck, writeWatchAck } from '../lib/watch-events.mjs';
 import { existsSync } from 'node:fs';
 import { writeFileAtomic } from '../lib/atomic-write.mjs';
 import { READS, WRITES, libraryHelp } from '../lib/ops/code-host.mjs';
@@ -25,7 +26,7 @@ const ABOUT = {
   wf_run: 'Write the records of this computer: records, findings, the board, slices, progress, talk and messages, design content, settings. One operation per call. Content goes inline, with no file: `record put` takes `records: { "04-plan-api.md": "<the whole record>" }`, `record edit` takes `text` in place of `from`, `findings add` takes `found: [...]`, `board add` takes `entries`, `board apply` takes `change`, and `slice add` takes `ac: [...]`.',
   wf_step: 'The steps of a slice: start, done, check, stop, retry, complete. `done_next` records step n and starts step n + 1 in one call. `steps: [{ op, n, title?, sha?, "no-change"? }, ...]` (with `slug` and `slice`, no `op`) runs several in order in one call, and stops at the first that fails.',
   wf_decide: 'Record an answer or a decision of a stage, hold a question for the person, drop, end or tidy decisions. `add_many` with `entries: [{ kind, key, question, answer, by }]` records several in one change. An answer that the person picked in the question tool (AskUserQuestion) records here with `by: "person"` and the question as asked: the answer log proves it, so the person is not asked again. An answer typed in the chat, a steer or an approval goes to wf_person.',
-  wf_wait: 'Wait for an answer (decide wait), a message (talk wait), the end of a job (`{ "for": "job", "job": "<id>" }`), or the next event of a run: `{ "for": "run", "slug", "cursor" }` ends at the next journal line, message or job end after the cursor. It returns within its time; `next` is the call to make again, with the cursor, so no event is missed. progress watch reads where a run stands, once.',
+  wf_wait: 'Wait for an answer (decide wait), a message (talk wait), the end of a job (`{ "for": "job", "job": "<id>" }`), or the next event of a run: `{ "for": "run", "slug", "cursor" }` ends at the next journal line, message or job end after the cursor; `"source": "watch"` waits for the events of the yolo watch instead. It returns within its time; `next` is the call to make again, with the cursor, so no event is missed. progress watch reads where a run stands, once.',
   wf_job: 'A long run: a suite (profile run, receipt), a design capture or check, a drive, the long steps of optimize, orchestrate and goal. It starts a job that runs on in its own process and returns its id at once; the same call while the job runs returns that job, never a second one. Wait for its end with wf_wait { for: "job", job }. `op: "status" | "logs" | "stop" | "list"` with `job` reads or stops a job. `wait: true` runs the operation in the call instead (up to 10 minutes). A check of a step is step check in wf_step.',
   wf_act: 'Effects outside the records of this computer: the records repo, GitHub, worktrees, the design server, setup, close and ship. Each call may need the permission of the person.',
   wf_person: 'What only the person does: consent, approvals, rules of the project, standing answers, an answer typed in the chat, a steer. The main session calls it only for the person\'s own choice, never a sub-agent: the person is asked.',
@@ -147,7 +148,7 @@ function schemaOf(tool) {
       ...(code ? { code: { type: 'string', description: 'in place of op: the body of an async function of wf and open; with op, the --code field of the op' } } : {}),
       ...(tool === 'wf_run' ? { dryRun: { type: 'boolean', description: 'with code: run it and keep no change' } } : {}),
       ...common,
-      ...(tool === 'wf_wait' ? { for: { type: 'string', enum: ['run', 'job'], description: 'in place of op: run, the next event of the run (a journal line, a message, a job end); job, the end of the job `job`' }, job: { type: 'string', description: 'for job: the id of the job' }, cursor: { type: 'string', description: 'for run: the cursor of the last call' }, as: { type: 'string', description: 'your name in the run (verify:api): only the messages for you' }, seconds: { type: 'integer' } } : {}),
+      ...(tool === 'wf_wait' ? { for: { type: 'string', enum: ['run', 'job'], description: 'in place of op: run, the next event of the run (a journal line, a message, a job end); job, the end of the job `job`' }, job: { type: 'string', description: 'for job: the id of the job' }, cursor: { type: 'string', description: 'for run: the cursor of the last call' }, source: { type: 'string', enum: ['run', 'watch', 'all'], description: 'for run: run (the default: journal lines, messages, job ends), watch (the numbered events of the yolo watch; with no cursor, from the last one acknowledged) or all' }, as: { type: 'string', description: 'your name in the run (verify:api): only the messages for you' }, seconds: { type: 'integer' } } : {}),
       ...(tool === 'wf_job' ? { job: { type: 'string', description: 'status, logs, stop: the id of the job' }, wait: { type: 'boolean', description: 'run the operation in the call, not as a job' }, lines: { type: 'integer', description: 'logs: the lines from the end' } } : {}),
       ...(tool === 'wf_step' ? { n: { type: ['integer', 'string'] }, title: { type: 'string' }, next_title: { type: 'string', description: 'done_next: the title of step n + 1' }, steps: { type: 'array', items: { type: 'object', required: ['op'], properties: { op: { type: 'string' }, n: { type: ['integer', 'string'] } } }, description: 'in place of op: several steps of the slice, in order: [{ "op": "start", "n": 4, "title": "Docs" }, { "op": "done", "n": 4, "no-change": true }]' } } : {}),
     },
@@ -360,6 +361,7 @@ export async function callTool(name, args = {}, ctx = {}) {
   if (name === 'wf_wait' && args.for === 'run') return runWait(args, ctx);
   if (name === 'wf_wait' && args.for === 'job') return jobWait(args, ctx);
   if (name === 'wf_job' && JOB_VERBS.includes(String(args.op ?? '').replace(/^job /, ''))) return jobVerb(String(args.op).replace(/^job /, ''), args, ctx);
+  if (name === 'wf_job' && ['watch', 'watch start'].includes(String(args.op ?? ''))) return watchStart(args, ctx, caller);
   if (!args.op) return fail(`${name} needs op${name === 'wf_query' || name === 'wf_run' ? ' or code' : ''}; its operations are: ${opsOf(name).join(', ')}`);
   const op = fullOp(name, args.op);
   // `code` with an op is the field of that op; an op with no such field meant code mode.
@@ -418,16 +420,50 @@ async function afterOf(op, fields, run) {
  */
 async function runWait(args, ctx) {
   if (!args.slug) return fail('wf_wait for: run needs slug');
+  const slug = String(args.slug);
+  const source = args.source ?? 'run';
+  if (!SOURCES.includes(source)) return fail(`wf_wait for: run takes source ${SOURCES.join(', ')}, not ${source}`);
+  let cursor = args.cursor ?? null;
+  // The watch of the session: a call with a cursor acknowledges the events before it, and a call
+  // with none starts at the last acknowledged cursor, so a session that lost its wait misses nothing.
+  if (source === 'watch') {
+    try {
+      if (cursor) writeWatchAck(ctx.root, slug, cursor);
+      else cursor = readWatchAck(ctx.root, slug);
+    } catch (e) { return fail(`the cursor of the watch: ${e.message}`); }
+  }
   if (ctx.tasks) {
-    const id = ['run', String(args.slug), args.cursor ?? cursorNow(ctx.root, String(args.slug)), ...(args.as ? [String(args.as)] : [])].join('~');
+    const kind = source === 'run' ? 'run' : source;
+    const id = [kind, slug, cursor ?? cursorNow(ctx.root, slug), ...(args.as ? [String(args.as)] : [])].join('~');
     return { ok: true, task: taskOf(id, ctx.root) };
   }
-  const seconds = Math.min(Number(args.seconds) || WAIT_MAX_SECONDS, WAIT_MAX_SECONDS);
+  // With no Task, a watch wait returns inside 50 seconds: the session then starts the Monitor watch.
+  const most = source === 'watch' ? WATCH_WAIT_SECONDS : WAIT_MAX_SECONDS;
+  const seconds = Math.min(Number(args.seconds) || most, most);
   try {
-    const r = await waitRunEvents(ctx.root, String(args.slug), { cursor: args.cursor ?? null, as: args.as ?? null, seconds });
-    const again = { for: 'run', slug: args.slug, cursor: r.cursor, ...(args.as ? { as: args.as } : {}) };
+    const r = await waitRunEvents(ctx.root, slug, { cursor, as: args.as ?? null, seconds, source });
+    const again = { for: 'run', slug: args.slug, cursor: r.cursor, ...(source !== 'run' ? { source } : {}), ...(args.as ? { as: args.as } : {}) };
     return { ok: true, data: r, warnings: [], next: [{ tool: 'wf_wait', arguments: again, why: r.events.length ? 'handle the events, then call again for the next ones' : 'nothing yet: call again now' }] };
   } catch (e) { return fail(e.message); }
+}
+
+/** The longest wait on the watch with no Task. */
+export const WATCH_WAIT_SECONDS = 50;
+
+/** Start the yolo watch as a job of the workflow, or give the watch job that runs. */
+async function watchStart(args, ctx, caller) {
+  if (!args.slug) return fail('wf_job watch start needs slug');
+  const slug = String(args.slug);
+  if (!existsSync(workflowDir(ctx.root, slug))) return fail(`watch start: no workflow folder for ${slug}`);
+  const { startWatchJob } = await import('../lib/watch-job.mjs');
+  let j;
+  try { j = startWatchJob(ctx.root, slug, { driverPid: args['driver-pid'] ?? args.driverPid ?? null, by: String(caller ?? 'session') }); } catch (e) { return fail(e.message); }
+  return {
+    ok: true,
+    data: { ...(j.id ? jobView({ ...j, op: 'watch start' }) : { state: j.state }), ...(j.existing ? { existing: true, note: 'the watch already runs as this job' } : {}) },
+    warnings: [],
+    next: [],
+  };
 }
 
 /** Wait for the end of a job, of a workflow or of the server. It returns within its time; `next` is the same call. */
@@ -553,7 +589,8 @@ function startOpJob(op, args, ctx, caller) {
 
 /**
  * A Task, read from disk: `job~<slug>~<id>` is a job, `run~<slug>~<cursor>[~<as>]` the next
- * events of a run after the cursor. Returns `{ id, status, createdAt, result? }`, or null.
+ * events of a run after the cursor, `watch~<slug>~<cursor>` the next events of its watch, and
+ * `all~<slug>~<cursor>[~<as>]` both. Returns `{ id, status, createdAt, result? }`, or null.
  */
 export function taskOf(id, root) {
   const [kind, slug, ref, as] = String(id ?? '').split('~');
@@ -567,12 +604,12 @@ export function taskOf(id, root) {
     if (j.state === 'lost') return { ...view, status: 'failed', result: fail(`the job ${ref} was lost: its runner is gone and wrote no end`) };
     return { ...view, status: 'completed', result: { ok: j.exit === 0, data: jobView(j, 40), warnings: [], next: [] } };
   }
-  if (kind === 'run') {
+  if (SOURCES.includes(kind)) {
     let r;
-    try { r = readRunEvents(root, slug, ref, { as: as ?? null }); } catch { return null; }
+    try { r = readRunEvents(root, slug, ref, { as: as ?? null, source: kind }); } catch { return null; }
     const view = { id, createdAt: new Date().toISOString(), pollMs: 2000 };
     if (!r.events.length) return { ...view, status: 'working' };
-    const again = { for: 'run', slug, cursor: r.cursor, ...(as ? { as } : {}) };
+    const again = { for: 'run', slug, cursor: r.cursor, ...(kind !== 'run' ? { source: kind } : {}), ...(as ? { as } : {}) };
     return { ...view, status: 'completed', result: { ok: true, data: { state: 'events', ...r }, warnings: [], next: [{ tool: 'wf_wait', arguments: again, why: 'handle the events, then call again for the next ones' }] } };
   }
   return null;
@@ -586,7 +623,7 @@ export function taskCancel(id, root) {
     writeFileAtomic(`${jobFile(root, slug, ref)}.task-cancel`, `${new Date().toISOString()}\n`);
     return true;
   }
-  return kind === 'run' && Boolean(slug && ref);
+  return SOURCES.includes(kind) && Boolean(slug && ref);
 }
 
 /** status, logs, stop and list of the jobs of a workflow. */

@@ -28,7 +28,7 @@ const LEFT_OUT = {
   'design server': 'starts or installs a server', 'design publish': 'network', 'design check': 'starts a browser', 'design track': 'starts a server',
   'design review-pack': 'starts a browser', 'design next': 'starts a server', 'design doctor': 'reads the programs of this computer', 'design captures': 'starts a browser',
   'decide wait': 'waits by design', 'talk wait': 'waits by design', 'progress watch': 'waits by design',
-  'talk job ': 'starts a process', 'talk claim': 'names its process', 'talk resources': 'names its process',
+  'talk job ': 'starts a process', 'watch start': 'starts a process','talk claim': 'names its process', 'talk resources': 'names its process',
   'profile run': 'runs a suite', 'step check': 'runs a suite',
   'cost ': 'reads the transcripts of this computer',
   'skill-dir': 'the path of this checkout',

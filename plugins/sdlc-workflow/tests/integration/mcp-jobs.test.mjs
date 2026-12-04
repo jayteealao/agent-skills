@@ -240,3 +240,63 @@ test('a client with Tasks gets a job as a Task, read from disk; a cancel ends th
     p.done();
   }
 });
+
+test('a wait on the watch: a watch~ Task, the acknowledged cursor, and one watch job', async () => {
+  const { handle, TASKS } = await import('../../mcp/server.mjs');
+  const { taskOf } = await import('../../mcp/tools.mjs');
+  const { appendWatchEvents, readWatchAck, watchEventsPath } = await import('../../lib/watch-events.mjs');
+  const p = project();
+  const saved = process.env.CLAUDE_PROJECT_DIR;
+  process.env.CLAUDE_PROJECT_DIR = p.root;
+  const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': { extensions: { [TASKS]: {} } } };
+  let id = 0;
+  const rpc = async (method, params) => (await handle({ jsonrpc: '2.0', id: ++id, method, params: { ...params, _meta: meta } })).result;
+  const events = watchEventsPath(p.root, 'demo');
+  let watchJob = null;
+  try {
+    appendWatchEvents(events, [{ event: 'stage-end', slug: 'demo' }]);
+    const w = await rpc('tools/call', { name: 'wf_wait', arguments: { for: 'run', slug: 'demo', source: 'watch' } });
+    assert.equal(w.resultType, 'task');
+    assert.match(w.taskId, /^watch~demo~E-\d+-\d+-\d+-1$/, 'with no cursor and no acknowledged one, the wait starts now');
+    assert.equal(w.status, 'working');
+    // A journal line is not a watch event: the Task waits on.
+    const { appendFileSync } = await import('node:fs');
+    appendFileSync(join(p.root, '.ai', 'workflows', 'demo', '.driver-journal.jsonl'), `${JSON.stringify({ run: 'r', seq: 1, event: 'agent-start' })}\n`);
+    assert.equal(taskOf(w.taskId, p.root).status, 'working');
+    appendWatchEvents(events, [{ event: 'question', slug: 'demo' }]);
+    const done = await rpc('tasks/get', { taskId: w.taskId });
+    assert.equal(done.status, 'completed');
+    const body = JSON.parse(done.result.content[0].text);
+    assert.deepEqual(body.data.events.map((e) => [e.kind, e.seq, e.event]), [['watch', 2, 'question']]);
+    const again = body.next[0].arguments;
+    assert.equal(again.source, 'watch');
+
+    // The next call acknowledges the events before its cursor. A session that lost that Task
+    // (a compaction, a restart) calls with no cursor and starts there: nothing is missed.
+    const w2 = await rpc('tools/call', { name: 'wf_wait', arguments: again });
+    assert.equal(readWatchAck(p.root, 'demo'), again.cursor);
+    appendWatchEvents(events, [{ event: 'run-end', slug: 'demo' }]);
+    const lost = await rpc('tools/call', { name: 'wf_wait', arguments: { for: 'run', slug: 'demo', source: 'watch' } });
+    assert.equal(lost.taskId, w2.taskId, 'the wait with no cursor is the acknowledged one');
+    assert.equal(JSON.parse((await rpc('tasks/get', { taskId: lost.taskId })).result.content[0].text).data.events[0].event, 'run-end');
+
+    // With no Task, a wait on the watch returns at once when events wait.
+    const plain = await callTool('wf_wait', { for: 'run', slug: 'demo', source: 'watch', cursor: again.cursor }, { root: p.root });
+    assert.deepEqual(plain.data.events.map((e) => e.event), ['run-end']);
+    assert.equal((await callTool('wf_wait', { for: 'run', slug: 'demo', source: 'nope' }, { root: p.root })).ok, false);
+
+    // The watch as a job: a second start while it runs returns the same job.
+    const a = await callTool('wf_job', { op: 'watch start', slug: 'demo' }, { root: p.root, caller: 'session' });
+    assert.equal(a.ok, true, JSON.stringify(a));
+    watchJob = a.data.job;
+    const b = await callTool('wf_job', { op: 'watch', slug: 'demo' }, { root: p.root, caller: 'session' });
+    assert.equal(b.data.existing, true);
+    assert.equal(b.data.job ?? watchJob, watchJob);
+    assert.equal(jobState(p.root, 'demo', watchJob).name, 'watch');
+  } finally {
+    if (watchJob) await callTool('wf_job', { op: 'stop', slug: 'demo', job: watchJob }, { root: p.root });
+    if (saved === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = saved;
+    if (watchJob) await until(() => { const r = readJob(jobFile(p.root, 'demo', watchJob)); return Number.isInteger(r.runnerPid) && !pidAlive(r.runnerPid); }, 20_000);
+    p.done();
+  }
+});

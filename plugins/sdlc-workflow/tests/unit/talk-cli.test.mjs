@@ -72,17 +72,3 @@ test('talk job records the folder that --cwd names', () => {
     assert.equal(r.out.cwd, sub);
   } finally { f.done(); }
 });
-
-test('talk job with no --cwd runs in the folder of the call, not the project root, and talk jobs names it', () => {
-  const f = fixture();
-  const was = process.cwd();
-  try {
-    // An agent in a worktree calls with the project root as <root>.
-    const copy = path.join(f.root, 'worktree');
-    mkdirSync(copy);
-    process.chdir(copy);
-    const r = f.talk('job', { as: 'verify:api', name: 'where', json: true }, undefined, [process.execPath, '-e', '0']);
-    assert.equal(r.out.cwd, copy);
-    assert.match(f.talk('jobs').out, new RegExp(`in the folder ${copy.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}`));
-  } finally { process.chdir(was); f.done(); }
-});

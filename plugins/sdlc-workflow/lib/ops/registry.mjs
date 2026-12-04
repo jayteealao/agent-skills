@@ -36,7 +36,7 @@ const ROWS = {
   wf_step: 'step start | step done | step check | step stop | step retry | step complete',
   wf_decide: 'decide add | decide hold | decide drop | decide end | decide tidy | decide import',
   wf_wait: 'decide wait | talk wait | progress watch',
-  wf_job: 'drive | profile run | receipt | talk job | design check | design captures | design review-pack',
+  wf_job: 'drive | watch start | profile run | receipt | talk job | design check | design captures | design review-pack',
   wf_act: `records link | records sync | records push | records flush | records close | records retry | records dismiss | records migrate
     | records claim | records release | records decline | records parked take | gh flush | gh backfill | setup | modernize | close | ship ready | ship merge | ship finish
     | control stop | control clear | control show | control redirect | worktree add | worktree remove | design publish | design server start | design server stop | design server install | design server uninstall`,
