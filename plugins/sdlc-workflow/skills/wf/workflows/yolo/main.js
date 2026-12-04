@@ -1,4 +1,4 @@
-import { notRuntimeAcs, probeGaps, reconcileDeferrals, verifyClean } from '../../../../lib/verify-gate.mjs'
+import { reconcileDeferrals } from '../../../../lib/verify-gate.mjs'
 import { issueKeyOf, issueRecordOf } from '../../../../lib/issue-keys.mjs'
 
 // ===========================================================================
@@ -189,7 +189,11 @@ if (idx.workflowType === 'update-deps') {
     if (m.note) log(`merge:${p.slice} — ${m.note}`)
     if ((m.resolved || []).length) log(`merge:${p.slice} — a conflict was resolved in ${m.resolved.join(', ')}`)
     const t = (raw && raw.terminal) || {}
-    const passed = !!raw && raw.status === 'complete' && verifyClean(t, raw.residual) && probeGaps(t, raw.residual, notRuntimeAcs(raw, idx.priorDeferrals)).length === 0
+    // A partial whose failing items a decision accepted settles like a pass: the next slice moving
+    // the branch does not verify it again, and fix commits that joined the tip get the recheck.
+    const passed = behindPassed(raw, idx.priorDeferrals)
+    const acceptedItems = passed ? (recordAccepted(t.record) ? t.record.acceptedItems : (Array.isArray(t.acceptedItems) ? t.acceptedItems.map(a => a && a.item).filter(Boolean) : [])) : []
+    const accepted = acceptedItems.length > 0
     let clean = passed
     // The verify passed on the code of its own branch. When that branch made fix commits, or the
     // merge was resolved by hand, the checks of the slice run once more on the code that holds both.
@@ -207,8 +211,10 @@ if (idx.workflowType === 'update-deps') {
       }
     }
     if (clean) {
-      const { res } = await settle({ ...raw, stage: 'verify', slice: p.slice }, idx, p.chain.ran)
-      log(`verify:${p.slice} passed behind, from ${p.sha}, during the next implement`)
+      const { res } = await settle({ ...raw, stage: 'verify', slice: p.slice, ...(accepted ? { status: 'complete', accepted: true } : {}) }, idx, p.chain.ran)
+      log(accepted
+        ? `verify:${p.slice} settled behind, from ${p.sha}: result=${t.result || 'partial'} with its failing items accepted (${acceptedItems.join(', ')})`
+        : `verify:${p.slice} passed behind, from ${p.sha}, during the next implement`)
       if (!wroteAny(res && res.sliceWriteBack)) await writeBackSliceStatus(p.slice, idx, ['plan', 'implement', 'verify'])
       return null
     }

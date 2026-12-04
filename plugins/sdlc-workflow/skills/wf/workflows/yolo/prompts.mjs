@@ -446,8 +446,9 @@ export function selfVerifyClause(sliceArg, idx, deferCmd) {
 // This agent runs only as the fallback, when no verify agent of the chain confirmed it.
 export function sliceStatusClause(sliceArg) {
   return `\n\nLAST STEP — SLICE STATUS MIRROR (only for slice '${sliceArg}'). After you write the verify artifact, ` +
-    `take <status>: complete when it records \`result: pass\`; deferred when it records \`result: partial\` and its ` +
-    `only residue is open runtime-evidence deferrals. Then, when the roster does not hold it already, set it with ` +
+    `take <status>: complete when it records \`result: pass\`, or a partial whose failing items are all in ` +
+    `\`accepted-items\` with \`accepted-by\` set; deferred when it records \`result: partial\` and its ` +
+    `only residue, apart from accepted items, is open runtime-evidence deferrals. Then, when the roster does not hold it already, set it with ` +
     `${wf(`${REC('set')} 03-slice "slices[${sliceArg}].status=<status>"`)}. The roster is the one stored copy: that ` +
     `write brings the index, the slice record and the slice counts in step, so write none of them. Never change an entry that close set to \`skipped\`, another ` +
     `slice's entry, or \`current-stage\`, and never mark the WORKFLOW complete. For any other result, write nothing ` +

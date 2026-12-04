@@ -1,5 +1,5 @@
 import { REVIEW_CLEAN_VERDICTS } from '../../../../lib/enums.mjs'
-import { acKey, isRuntimeEvidenceClass, stageResults, verifyClean } from '../../../../lib/verify-gate.mjs'
+import { acKey, isRuntimeEvidenceClass, notRuntimeAcs, probeGaps, stageResults, verifyClean } from '../../../../lib/verify-gate.mjs'
 
 // The answer of the person accepted the slice with its failing items: verify lists each of them
 // in terminal.acceptedItems with by 'person', or with by the id of the decision that accepts them.
@@ -30,6 +30,18 @@ export function recordAccepted(rec) {
   const items = Array.isArray(rec.acceptedItems) ? rec.acceptedItems.filter(i => String(i ?? '').trim()) : []
   return String(rec.status || '') === 'complete' && !!String(rec.acceptedBy || '').trim() && items.length > 0 &&
     rec.acceptHeld === true && String(rec.result || '') !== 'blocked-runtime-evidence-missing'
+}
+
+// behindPassed() — the verify that ran behind, at the last commit of its slice, settles the slice:
+// a clean result whose deferrals carry their probe receipts, or a partial whose failing items a
+// decision accepted (in its terminal, or in the verify record on a held accept), as driveVerify
+// accepts it. Such a slice is not verified again because the next slice moved the branch: when fix
+// commits join the tip, only its checks run again (recheckSlice).
+export function behindPassed(raw, priorDeferrals) {
+  if (!raw || raw.status === 'stopped' || raw.status === 'questions') return false
+  const t = raw.terminal || {}
+  if (recordAccepted(t.record)) return true
+  return raw.status === 'complete' && verifyClean(t, raw.residual) && probeGaps(t, raw.residual, notRuntimeAcs(raw, priorDeferrals)).length === 0
 }
 
 // What did not pass in a verify result, for the verify that runs after it: its residual items and

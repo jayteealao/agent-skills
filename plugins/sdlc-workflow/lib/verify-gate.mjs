@@ -213,11 +213,18 @@ export function verifyResultProblems(fm) {
 /**
  * Where a verify leaves its slice in the roster: `complete` for a pass, `deferred` for a clean
  * partial whose only residue is open runtime-evidence deferrals, and `in-progress` for each other
- * outcome.
+ * outcome. A partial or fail whose failing items a decision accepted (`accepted-by` and
+ * `accepted-items`; `record stage-done verify` checks the accept against the decision store first)
+ * settles the slice like a pass: `complete`, or `deferred` while an open runtime-evidence deferral
+ * of the slice stands. A missing runtime evidence is never accepted this way.
  */
 export function verifyRosterStatus(verify, index, slice) {
   const t = recordTerminal(verify, index, slice);
   if (t.result === 'pass') return 'complete';
+  const items = Array.isArray(verify?.['accepted-items']) ? verify['accepted-items'].filter((i) => String(i ?? '').trim()) : [];
+  if (String(verify?.['accepted-by'] ?? '').trim() && items.length && t.result !== 'blocked-runtime-evidence-missing') {
+    return runtimeDeferralCount(t, []) > 0 ? 'deferred' : 'complete';
+  }
   if (t.result === 'partial' && runtimeDeferralCount(t, []) > 0 && verifyClean(t, [])) return 'deferred';
   return 'in-progress';
 }
