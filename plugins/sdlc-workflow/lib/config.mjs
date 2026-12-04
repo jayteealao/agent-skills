@@ -33,6 +33,10 @@ export const DEFAULT_SDLC_CONFIG = Object.freeze({
   memory: {
     seedRules: true,
   },
+  // The push of the talk of a run: with true, a PostToolUse hook tells a sub-agent of Claude
+  // Code, after its tool calls, that a message waits for it (ids and kinds, never the text). Off
+  // by default: whether a Workflow agent receives that context is not proven yet.
+  talkPush: false,
   // Knowledge-compounding corpus (the loop that learns from past work). `.ai/solutions/`
   // is the per-repo corpus. `globalDir` optionally points plan's
   // reuse scan at a USER-LEVEL corpus read alongside it, and gives retro a place to

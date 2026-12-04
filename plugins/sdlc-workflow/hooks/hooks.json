@@ -50,7 +50,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|mcp__plugin_sdlc-workflow_wf__.*",
         "hooks": [
           {
             "type": "command",

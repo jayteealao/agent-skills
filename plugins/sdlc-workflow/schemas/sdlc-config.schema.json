@@ -273,6 +273,7 @@
         "maxPerRun": { "type": "integer", "minimum": 1, "description": "The issues that one run investigates. The next run takes the rest. Default 12." }
       }
     },
+    "talkPush": { "type": "boolean", "description": "Claude Code only: after a tool call of a sub-agent, a hook names the messages of the talk that wait for it (ids and kinds, never the text), once per message. Default false (skills/wf/reference/_talk.md)." },
     "resources": {
       "type": "array",
       "description": "The shared resources of the project that one agent uses at a time: a test machine, a device, a port, a build folder. A stage holds the key (wf.mjs talk wait --claim) before it uses the resource.",

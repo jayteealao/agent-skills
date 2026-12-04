@@ -21,6 +21,10 @@ The forms: `wf_query { "op": "help", "command": "talk" }` (CLI: `<wf> help talk`
 
 Your name in the talk is the one your prompt gives you. On Claude Code, the first name that an agent gives binds it: a later call with another name is refused, and an agent never posts as `session` or `person`. Codex and pi have no hook for it, so there the name is trusted.
 
+Claude Code only: a session reaches a sub-agent that it started itself at once with SendMessage, at the sub-agent's next tool call; post the same text to the talk, so the record holds it.
+
+Claude Code only: with `"talkPush": true` in `.ai/sdlc-config.json`, a hook tells a sub-agent after its tool calls that a message waits for it: ids and kinds, never the text, once per message. It is off by default. Turn it on only after a scripted yolo run shows that a Workflow agent receives the `additionalContext` of a `PostToolUse` hook.
+
 `--to` takes a slice, `<stage>:<slice>`, `driver`, `session` or `all`. A slice that has not started reads the message when it starts. A slice that is complete reads nothing: the command refuses the post.
 
 ## Issues
