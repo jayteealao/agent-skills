@@ -9,6 +9,7 @@ import { norm, readAnswerEvents } from './answers.mjs';
 export const WITNESS_MS = 12 * 60 * 60_000;
 
 const fold = (s) => norm(s).toLowerCase().replace(/[?.!:\s]+$/, '');
+const commas = (s) => s.replace(/\s*,\s*/g, ', ');
 
 /** The entries of a decide add call, from `entries` (a list or its JSON text) or the single form. */
 export function entriesOf(args) {
@@ -27,8 +28,10 @@ const SEPARATOR = /^\s*(?:[—–:(]|-\s)/;
  */
 export function answerMatches(answer, option) {
   // A quote around the person's words is not a change of them: "'Steer on 43' — …" is their answer.
-  const want = fold(answer).replace(/^["'“‘`]+/, '');
-  const got = fold(option);
+  // The options of a multi-select answer are joined with ", " in the log and with "," in the tool
+  // result that the agent reads: the same answer either way.
+  const want = commas(fold(answer).replace(/^["'“‘`]+/, ''));
+  const got = commas(fold(option));
   if (!want || !got) return false;
   if (want === got) return true;
   if (!want.startsWith(got)) return false;

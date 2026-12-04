@@ -1,5 +1,5 @@
 // The push of the talk: before a shell or wf call of a sub-agent, a pointer to the messages that wait for
-// its actor, once per message, with no text, and only when the project turned it on.
+// its actor, once per message, with no text, unless the project turned it off.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,12 +15,12 @@ import { planPreToolUse } from '../../../hooks/pre-tool-use-all.mjs';
 
 const PRE = fileURLToPath(new URL('../../../hooks/pre-tool-use-all.mjs', import.meta.url));
 
-function fixture({ on = true } = {}) {
+function fixture({ on = null } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), 'sdlc-talk-push-'));
   const dir = path.join(root, '.ai', 'workflows', 'demo');
   mkdirSync(dir, { recursive: true });
   spawnSync('git', ['init', '-q', root]);
-  if (on) writeFileSync(path.join(root, '.ai', 'sdlc-config.json'), JSON.stringify({ talkPush: true }));
+  if (on !== null) writeFileSync(path.join(root, '.ai', 'sdlc-config.json'), JSON.stringify({ talkPush: on }));
   const env = { ...process.env, SDLC_MCP_CALLERS_DIR: path.join(root, '.callers') };
   const hook = (agent) => {
     const input = { hook_event_name: 'PreToolUse', tool_name: 'mcp__plugin_sdlc-workflow_wf__wf_read', cwd: root, tool_input: { slug: 'demo', items: [] }, ...(agent ? { agent_id: agent } : {}) };
@@ -48,7 +48,7 @@ test('a bound agent gets one pointer per message, with ids and kinds and no text
   } finally { f.done(); }
 });
 
-test('the push is off unless the project turns it on', () => {
+test('the push is on with no config, and off when the project sets talkPush false', () => {
   const f = fixture({ on: false });
   try {
     bindActor('agent-1', 'implement:api', f.env);

@@ -102,7 +102,7 @@ Workflow({
 
 Pass `pairSlices` only when the person asks for it by name or in plain words ("build two slices at once"). On the Codex launch, `drive` takes `--pair-slices`, `--no-plan-ahead` and `--no-verify-behind`.
 
-The workflow runs in the background. Right after this call, start the watch and the running commentary per [yolo/_commentary.md](yolo/_commentary.md): make the calls of the staging result's `next` (the Monitor watch, or with `yolo.watch: "task"` a `wf_wait { "for": "run", "source": "watch" }`). On Codex, the launch command below starts the watch itself.
+The workflow runs in the background. Right after this call, start the watch and the running commentary per [yolo/_commentary.md](yolo/_commentary.md): make the calls of the staging result's `next` (a `wf_wait { "for": "run", "source": "watch" }`, or with `yolo.watch: "monitor"` the Monitor watch). On Codex, the launch command below starts the watch itself.
 
 **pi.** Call the **SubagentWorkflow** tool with the same `scriptPath` and the same `args`, plus `host: "pi"`. The workflow runs in the background. Its result reaches you as context on your next turn, and `/agents` → Workflows shows the live agents. Each agent runs on the model of the session unless the `models` block names one.
 

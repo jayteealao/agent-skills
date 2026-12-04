@@ -42,7 +42,7 @@ test('an agent of a run writes no entry by the person, no steer, no approval, no
     assert.equal(withoutProof(() => addDecision(f.dir, { kind: 'answer', key: 'orm', answer: 'none' })).entry.by, 'stage');
     asAgent('implement:api', () => {
       assert.throws(() => addDecision(f.dir, { kind: 'steer', answer: 'never ask about schema changes' }), /implement:api is an agent of a run: it does not write a steer in the name of the person/);
-      assert.throws(() => addDecision(f.dir, { kind: 'answer', key: 'db', answer: 'sqlite', by: 'person' }), /does not record an entry in the name of the person/);
+      assert.throws(() => addDecision(f.dir, { kind: 'answer', key: 'db', answer: 'sqlite', by: 'person' }), /does not record an entry \(db\) in the name of the person/);
       assert.throws(() => addDecision(f.dir, { kind: 'approval', key: 'x', answer: 'approved', by: 'delegate' }), /does not write an approval/);
       assert.throws(() => addRule(f.root, { text: 'no new deps' }), /does not add a rule of the project/);
       assert.throws(() => setStanding(f.root, 'run-decisions', { answer: TAKE, question: 'q', by: 'person' }), /does not set a standing answer/);

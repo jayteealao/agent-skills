@@ -257,7 +257,7 @@ test('a wait on the watch: a watch~ Task, the acknowledged cursor, and one watch
     appendWatchEvents(events, [{ event: 'stage-end', slug: 'demo' }]);
     const w = await rpc('tools/call', { name: 'wf_wait', arguments: { for: 'run', slug: 'demo', source: 'watch' } });
     assert.equal(w.resultType, 'task');
-    assert.match(w.taskId, /^watch~demo~E-\d+-\d+-\d+-1$/, 'with no cursor and no acknowledged one, the wait starts now');
+    assert.match(w.taskId, /^watch~demo~E-\d+-\d+-\d+-1~~[0-9a-z]+$/, 'with no cursor and no acknowledged one, the wait starts now');
     assert.equal(w.status, 'working');
     // A journal line is not a watch event: the Task waits on.
     const { appendFileSync } = await import('node:fs');
@@ -277,8 +277,14 @@ test('a wait on the watch: a watch~ Task, the acknowledged cursor, and one watch
     assert.equal(readWatchAck(p.root, 'demo'), again.cursor);
     appendWatchEvents(events, [{ event: 'run-end', slug: 'demo' }]);
     const lost = await rpc('tools/call', { name: 'wf_wait', arguments: { for: 'run', slug: 'demo', source: 'watch' } });
-    assert.equal(lost.taskId, w2.taskId, 'the wait with no cursor is the acknowledged one');
+    const cursorOf = (taskId) => taskId.split('~')[2];
+    assert.equal(cursorOf(lost.taskId), cursorOf(w2.taskId), 'the wait with no cursor is the acknowledged one');
     assert.equal(JSON.parse((await rpc('tasks/get', { taskId: lost.taskId })).result.content[0].text).data.events[0].event, 'run-end');
+    // The host may still hold the lost Task (a reload of the server keeps it): it is stale now,
+    // and ends as cancelled, so the run-end reaches the session once.
+    const stale = await rpc('tasks/get', { taskId: w2.taskId });
+    assert.equal(stale.status, 'cancelled');
+    assert.equal(stale.result, undefined);
 
     // With no Task, a wait on the watch returns at once when events wait.
     const plain = await callTool('wf_wait', { for: 'run', slug: 'demo', source: 'watch', cursor: again.cursor }, { root: p.root });
@@ -293,6 +299,10 @@ test('a wait on the watch: a watch~ Task, the acknowledged cursor, and one watch
     assert.equal(b.data.existing, true);
     assert.equal(b.data.job ?? watchJob, watchJob);
     assert.equal(jobState(p.root, 'demo', watchJob).name, 'watch');
+    // The id names the job: a status with no slug finds it in the run folder of its workflow.
+    const found = await callTool('wf_job', { op: 'status', job: watchJob }, { root: p.root });
+    assert.equal(found.ok, true, JSON.stringify(found));
+    assert.equal(found.data.job, watchJob);
   } finally {
     if (watchJob) await callTool('wf_job', { op: 'stop', slug: 'demo', job: watchJob }, { root: p.root });
     if (saved === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = saved;

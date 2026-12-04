@@ -111,3 +111,25 @@ export function readWatchAck(root, slug) {
 export function writeWatchAck(root, slug, cursor) {
   writeFileAtomic(watchCursorPath(root, slug), `${cursor}\n`);
 }
+
+export const WATCH_WAIT_FILE = '.watch-wait';
+export const watchWaitPath = (root, slug) => join(runDir(root, slug), WATCH_WAIT_FILE);
+
+/**
+ * Start a wait of the session on the watch: its mark, which replaces the mark of the wait before.
+ * The session has one watch wait. A wait that a host still holds after the session started a new
+ * one (a reload of the server, a lost turn) is a stale wait: its Task ends as cancelled, so each
+ * event reaches the session once.
+ */
+export function startWatchWait(root, slug, now = Date.now()) {
+  const prev = readWatchWait(root, slug);
+  const last = prev ? parseInt(prev, 36) : 0;
+  const mark = (Number.isFinite(last) && now <= last ? last + 1 : now).toString(36);
+  writeFileAtomic(watchWaitPath(root, slug), `${mark}\n`);
+  return mark;
+}
+
+/** The mark of the newest wait of the session on the watch, or null. */
+export function readWatchWait(root, slug) {
+  try { return readFileSync(watchWaitPath(root, slug), 'utf8').trim() || null; } catch { return null; }
+}

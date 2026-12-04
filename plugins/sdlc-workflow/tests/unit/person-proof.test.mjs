@@ -75,6 +75,12 @@ test('the witness matches the option exactly, or the option and a separator', ()
   assert.equal(answerMatches('Yes', 'Yes, but ask first'), false);
 });
 
+test('a multi-select answer matches whether its options are joined with "," or ", "', () => {
+  assert.equal(answerMatches('C1 parse,C3 stats,C6 sandbox', 'C1 parse, C3 stats, C6 sandbox'), true);
+  assert.equal(answerMatches('C1 parse, C3 stats', 'C1 parse,C3 stats'), true);
+  assert.equal(answerMatches('C1 parse,C3 stats', 'C1 parse, C3 stats, C6 sandbox'), false, 'a subset of the picks');
+});
+
 test('a witness row binds to its session; a row with no session or of another proves nothing', () => {
   const f = fixture();
   try {

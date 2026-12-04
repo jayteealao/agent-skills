@@ -12,7 +12,7 @@
  *   - a call of the wf MCP server → mcp-guard;
  *   - a shell call or a wf MCP call of a sub-agent → actor-bind first (the agent is the actor
  *     that it first names in the talk of a run), and talk-push last (a pointer to the messages that
- *     wait for the agent; off unless the project sets `talkPush`).
+ *     wait for the agent; on unless the project sets `talkPush: false`).
  * The first blocking check ends the process with exit 2 and its stderr reason.
  *
  * pre-write-validate fails closed: when it throws, the write is refused with a message that

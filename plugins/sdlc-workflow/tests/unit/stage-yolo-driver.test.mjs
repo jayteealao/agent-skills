@@ -149,21 +149,22 @@ test('--slug: the walk that the last run recorded comes back to the relaunch', (
   }
 });
 
-test('--slug: the watch is the Monitor by default, and a wait on the MCP with yolo.watch task; a launch reads the watch from now', async () => {
+test('--slug: the watch is a wait on the MCP by default, and the Monitor with yolo.watch monitor; a launch reads the watch from now', async () => {
   const { appendWatchEvents, readWatchAck, watchEventsPath } = await import('../../lib/watch-events.mjs');
   const root = scratchRepo();
   mkdirSync(join(root, '.ai', 'workflows', 'demo'), { recursive: true });
   try {
     appendWatchEvents(watchEventsPath(root, 'demo'), [{ event: 'run-end', slug: 'demo' }]);
-    const plain = stageYoloDriver(root, { slug: 'demo', log: () => {} });
-    assert.equal(plain.watch, 'monitor');
-    assert.deepEqual(plain.next.map((c) => c.tool), ['ToolSearch', 'Monitor']);
-    assert.match(readWatchAck(root, 'demo'), /-1$/, 'the run-end of an earlier run is past');
-    writeFileSync(join(root, '.ai', 'sdlc-config.json'), JSON.stringify({ yolo: { watch: 'task' } }));
     const task = stageYoloDriver(root, { slug: 'demo', log: () => {} });
     assert.equal(task.watch, 'task');
     assert.deepEqual(task.next.map((c) => [c.tool, c.arguments?.source]), [['wf_wait', 'watch']]);
     assert.deepEqual(task.fallback.map((c) => c.tool), ['ToolSearch', 'Monitor']);
+    assert.match(readWatchAck(root, 'demo'), /-1$/, 'the run-end of an earlier run is past');
+    writeFileSync(join(root, '.ai', 'sdlc-config.json'), JSON.stringify({ yolo: { watch: 'monitor' } }));
+    const plain = stageYoloDriver(root, { slug: 'demo', log: () => {} });
+    assert.equal(plain.watch, 'monitor');
+    assert.deepEqual(plain.next.map((c) => c.tool), ['ToolSearch', 'Monitor']);
+    assert.equal(plain.fallback, undefined);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

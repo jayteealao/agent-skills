@@ -277,10 +277,10 @@ export function stageYoloDriver(projectRoot, opts = {}) {
   let models = {};
   let issues = null;
   let limits = limitsOfConfig(null);
-  let watchMode = 'monitor';
+  let watchMode = 'task';
   try {
     const cfg = JSON.parse(readFileSync(path.join(projectRoot, '.ai', 'sdlc-config.json'), 'utf8').replace(/^﻿/, ''));
-    if (cfg?.yolo?.watch === 'task') watchMode = 'task';
+    if (cfg?.yolo?.watch === 'monitor') watchMode = 'monitor';
     models = modelsOf(cfg);
     issues = issuesOf(cfg);
     limits = limitsOfConfig(cfg);
@@ -302,7 +302,8 @@ export function stageYoloDriver(projectRoot, opts = {}) {
     const monitor = [{ tool: 'ToolSearch', query: 'select:Monitor' }, { tool: 'Monitor', ...watch }];
     // A launch reads the watch from now on: the events of an earlier run are not news to it.
     try { ensureRunDir(projectRoot, opts.slug); writeWatchAck(projectRoot, opts.slug, cursorNow(projectRoot, opts.slug)); } catch { /* a wait with no cursor then starts at now */ }
-    // `yolo.watch: "task"` (opt-in): the session waits on the MCP, and the Monitor watch is the fallback.
+    // `yolo.watch: "task"` (the default): the session waits on the MCP, and the Monitor watch is the
+    // fallback. `"monitor"` keeps the Monitor watch.
     staged.watch = watchMode;
     staged.next = watchMode === 'task'
       ? [{ tool: 'wf_wait', arguments: { for: 'run', slug: opts.slug, source: 'watch' }, why: 'a Task: start the watch with wf_job { "op": "watch start" } and end the turn; no Task: the Monitor calls of fallback' }]

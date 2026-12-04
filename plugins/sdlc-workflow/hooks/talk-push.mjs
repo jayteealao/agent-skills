@@ -7,8 +7,7 @@
  * that actor has unread messages newer than the last notice, it adds a pointer to the context of
  * the agent: ids, senders and kinds, never the text. Each message is announced once per agent.
  *
- * Off unless the project sets `"talkPush": true` in .ai/sdlc-config.json: whether the host
- * gives this context to a Workflow agent is not proven yet. The main session (no `agent_id`),
+ * On unless the project sets `"talkPush": false` in .ai/sdlc-config.json. The main session (no `agent_id`),
  * Codex and pi never run it. It rides the PreToolUse process that already runs for these calls,
  * so it starts no process of its own. Exports `run(input)` for the folded `pre-tool-use-all` entry.
  */
@@ -62,9 +61,9 @@ export function pushNotice(root, actor, seen = {}, now = Date.now()) {
   return { text: `${parts.join('; ')}: run talk read --as ${actor} before your next edit.`, newest };
 }
 
-/** True when the project turned the hook on: `"talkPush": true`. Read alone, with no schema check, to stay quick. */
+/** False only when the project turned the hook off: `"talkPush": false`. Read alone, with no schema check, to stay quick. */
 export function pushEnabled(root) {
-  try { return JSON.parse(readFileSync(projectConfigPath(root), 'utf8').trim())?.talkPush === true; } catch { return false; }
+  try { return JSON.parse(readFileSync(projectConfigPath(root), 'utf8').trim())?.talkPush !== false; } catch { return true; }
 }
 
 export async function run(input, env = process.env) {

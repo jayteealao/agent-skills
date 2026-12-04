@@ -37,6 +37,17 @@ test('the actors that a command names: --as of each wf call, or --stage with --s
   assert.deepEqual(actorsOf({ tool_name: 'mcp__plugin_sdlc-workflow_wf__wf_run', tool_input: { op: 'talk read', stage: 'verify', slice: 'web' } }), ['verify:web']);
 });
 
+test('a stage agent is named from its first call: the progress write, or the as of a read in items', () => {
+  const run = (ti) => actorsOf({ tool_name: 'mcp__plugin_sdlc-workflow_wf__wf_run', tool_input: ti });
+  assert.deepEqual(run({ op: 'progress set', slug: 'demo', stage: 'implement', slice: 'types' }), ['implement:types']);
+  assert.deepEqual(run({ op: 'progress set', slug: 'demo', stage: 'review' }), ['review:slug-wide']);
+  const read = (items) => actorsOf({ tool_name: 'mcp__plugin_sdlc-workflow_wf__wf_read', tool_input: { slug: 'demo', items } });
+  assert.deepEqual(read([{ op: 'record get', name: 'index' }, { op: 'talk read', as: 'implement:csv' }]), ['implement:csv']);
+  assert.deepEqual(read([{ op: 'talk read', as: 'implement:csv' }, { op: 'talk list', as: 'implement:csv' }]), ['implement:csv'], 'one name said twice is one actor');
+  assert.deepEqual(read([{ op: 'record get', name: 'index' }]), []);
+  assert.deepEqual(run({ op: 'record set', slug: 'demo', stage: 'implement', slice: 'types' }), [], 'only the progress write names the actor by stage');
+});
+
 test('an agent that posts as the session is refused; a second name is refused; the main session passes', async () => {
   const f = fixture();
   try {

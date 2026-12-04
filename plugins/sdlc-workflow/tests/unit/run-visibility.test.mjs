@@ -85,8 +85,9 @@ test('the staging of a run names the watch to start, and a run that no watch pol
   try {
     mkdirSync(path.join(root, '.ai', 'workflows', 'demo'), { recursive: true });
     const staged = stageYoloDriver(root, { slug: 'demo', log: () => {} });
-    assert.deepEqual(staged.next.map((c) => c.tool), ['ToolSearch', 'Monitor']);
-    const monitor = staged.next[1];
+    assert.deepEqual(staged.next.map((c) => c.tool), ['wf_wait']);
+    assert.deepEqual(staged.fallback.map((c) => c.tool), ['ToolSearch', 'Monitor']);
+    const monitor = staged.fallback[1];
     assert.ok(monitor.command.includes('yolo-watch.mjs') && monitor.command.endsWith(' demo'), monitor.command);
     assert.equal(monitor.timeout_ms, 1800000);
     assert.equal(stageYoloDriver(root, { log: () => {} }).next, undefined, 'no slug: no watch');

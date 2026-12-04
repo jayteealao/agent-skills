@@ -23,9 +23,14 @@ export function actorsOf(input) {
   if (typeof ti.command === 'string') return namedActors(ti.command);
   if (String(input?.tool_name ?? '').startsWith(WF_TOOL_PREFIX)) {
     if (typeof ti.as === 'string' && ti.as.trim()) return [ti.as.trim()];
-    // A talk op of a tool call names its actor by stage and slice too.
-    if (/^talk\b/.test(String(ti.op ?? '')) && typeof ti.stage === 'string' && ti.stage) {
+    // A talk op, and the progress write that a stage agent makes first, name the actor by stage
+    // and slice. Binding at that first call lets the talk pointer reach the agent from its start.
+    if (/^(talk\b|progress set$)/.test(String(ti.op ?? '')) && typeof ti.stage === 'string' && ti.stage) {
       return [`${ti.stage}:${typeof ti.slice === 'string' && ti.slice && ti.slice !== 'slug-wide' ? ti.slice : 'slug-wide'}`];
+    }
+    // The reads of one wf_read or wf_run call each name their actor (`talk read` with `as`).
+    if (Array.isArray(ti.items)) {
+      return [...new Set(ti.items.map((it) => (typeof it?.as === 'string' ? it.as.trim() : '')).filter(Boolean))];
     }
   }
   return [];

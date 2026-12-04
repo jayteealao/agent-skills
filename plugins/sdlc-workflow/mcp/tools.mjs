@@ -2,15 +2,15 @@
 // operation of wf.mjs (`op`) and gives its arguments by name, as the form in `wf.mjs help` names
 // them: `{ "op": "step done", "slug": "demo", "slice": "api", "n": 3, "sha": "HEAD" }`. Within
 // a tool, the first word of the operation may be left out (`"op": "done"` in wf_step).
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 import { allOps, callOf } from '../lib/ops/forms.mjs';
-import { workflowDir } from '../lib/records-root.mjs';
+import { runDir, workflowDir } from '../lib/records-root.mjs';
 import { TEXT_LIMIT, commandOf, invoke, invokeCode } from '../lib/ops/invoke.mjs';
 import { jobFile, jobState, listJobs, startJob, stopJob, tailOf, writeJob } from '../lib/jobs.mjs';
 import { SOURCES, cursorNow, readRunEvents, waitRunEvents } from '../lib/run-events.mjs';
-import { readWatchAck, writeWatchAck } from '../lib/watch-events.mjs';
+import { readWatchAck, readWatchWait, startWatchWait, writeWatchAck } from '../lib/watch-events.mjs';
 import { existsSync } from 'node:fs';
 import { writeFileAtomic } from '../lib/atomic-write.mjs';
 import { READS, WRITES, libraryHelp } from '../lib/ops/code-host.mjs';
@@ -434,7 +434,9 @@ async function runWait(args, ctx) {
   }
   if (ctx.tasks) {
     const kind = source === 'run' ? 'run' : source;
-    const id = [kind, slug, cursor ?? cursorNow(ctx.root, slug), ...(args.as ? [String(args.as)] : [])].join('~');
+    // A watch wait carries the mark of its start: a newer start makes an older Task stale.
+    const mark = kind === 'watch' ? startWatchWait(ctx.root, slug) : null;
+    const id = [kind, slug, cursor ?? cursorNow(ctx.root, slug), ...(args.as || mark ? [args.as ? String(args.as) : ''] : []), ...(mark ? [mark] : [])].join('~');
     return { ok: true, task: taskOf(id, ctx.root) };
   }
   // With no Task, a watch wait returns inside 50 seconds: the session then starts the Monitor watch.
@@ -541,6 +543,14 @@ async function waitCall(op, args, run) {
 const JOB_VERBS = ['status', 'logs', 'stop', 'list'];
 export const SERVER_JOBS = 'mcp-jobs';
 const jobSlug = (args) => (typeof args.slug === 'string' && args.slug ? args.slug : SERVER_JOBS);
+
+/** The workflow whose run folder holds the job `id`: the server's jobs first, else SERVER_JOBS. */
+function slugOfJob(root, id) {
+  if (existsSync(jobFile(root, SERVER_JOBS, id))) return SERVER_JOBS;
+  let names = [];
+  try { names = readdirSync(dirname(runDir(root, SERVER_JOBS)), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { /* no run folder */ }
+  return names.find((name) => existsSync(jobFile(root, name, id))) ?? SERVER_JOBS;
+}
 const jobView = (j, tail = 0) => {
   const text = tail ? tailOf(j.log, tail).tail : null;
   // An operation with JSON output (profile run): its result as data, not as text to parse.
@@ -589,12 +599,19 @@ function startOpJob(op, args, ctx, caller) {
 
 /**
  * A Task, read from disk: `job~<slug>~<id>` is a job, `run~<slug>~<cursor>[~<as>]` the next
- * events of a run after the cursor, `watch~<slug>~<cursor>` the next events of its watch, and
- * `all~<slug>~<cursor>[~<as>]` both. Returns `{ id, status, createdAt, result? }`, or null.
+ * events of a run after the cursor, `watch~<slug>~<cursor>~~<mark>` the next events of its watch,
+ * and `all~<slug>~<cursor>[~<as>]` both. A watch Task whose mark is not the newest start is stale:
+ * it ends as cancelled, so a session that waits again gets each event once. Returns
+ * `{ id, status, createdAt, result? }`, or null.
  */
 export function taskOf(id, root) {
-  const [kind, slug, ref, as] = String(id ?? '').split('~');
+  const [kind, slug, ref, rawAs, mark] = String(id ?? '').split('~');
+  const as = rawAs || null;
   if (!slug || !ref) return null;
+  if (kind === 'watch' && mark) {
+    const newest = readWatchWait(root, slug);
+    if (newest && newest !== mark) return { id, createdAt: new Date().toISOString(), pollMs: 2000, status: 'cancelled' };
+  }
   if (kind === 'job') {
     let j;
     try { j = jobState(root, slug, ref); } catch { return null; }
@@ -629,7 +646,8 @@ export function taskCancel(id, root) {
 /** status, logs, stop and list of the jobs of a workflow. */
 function jobVerb(verb, args, ctx) {
   const { root } = ctx;
-  const slug = jobSlug(args);
+  // A job id names its job: with no slug, the job is looked for in the run folder of each workflow.
+  const slug = args.slug || !args.job ? jobSlug(args) : slugOfJob(root, String(args.job));
   try {
     if (verb === 'list') return { ok: true, data: listJobs(root, slug).slice(0, Number(args.limit ?? 20)).map((j) => jobView(j)), warnings: [], next: [] };
     if (!args.job) return fail(`job ${verb} needs job: the id that the start returned`, { fix: `Call wf_job { "op": "list", "slug": "${slug}" } for the ids.` });

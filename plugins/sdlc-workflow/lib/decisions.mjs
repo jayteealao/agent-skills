@@ -286,7 +286,9 @@ export function appendEntry(list, input, { now = nowIso(), copied = false, root 
   const by = input.by ?? 'stage';
   const copy = copied && typeof input.source === 'string' && input.source.trim() !== '';
   if (!copy && by === 'person') {
-    const what = kind === 'steer' ? 'write a steer' : kind === 'approval' ? 'write an approval' : 'record an entry';
+    // The key names the entry, so a refused batch says which of its entries has no proof.
+    const named = input.key ? ` (${input.key})` : '';
+    const what = `${kind === 'steer' ? 'write a steer' : kind === 'approval' ? 'write an approval' : 'record an entry'}${named}`;
     requirePerson(what, { env, witness: root ? (session) => witnessedEntry(root, { ...input, kind }, { session }) : null });
   } else if (!copy && (kind === 'steer' || kind === 'approval') && by !== 'policy') {
     requirePerson(`write ${kind === 'steer' ? 'a steer' : 'an approval'}`, { env });

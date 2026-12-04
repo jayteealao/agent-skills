@@ -133,8 +133,8 @@
         "watch": {
           "type": "string",
           "enum": ["monitor", "task"],
-          "default": "monitor",
-          "description": "How the main session of Claude Code hears the watch. monitor: the Monitor tool, re-armed every 30 minutes. task: the session waits with wf_wait { for: \"run\", source: \"watch\" }, which comes back as an MCP Task where the client declares Tasks, and the watch runs as a job; the Monitor is the fallback. Codex keeps the watch that drive --detach starts."
+          "default": "task",
+          "description": "How the main session of Claude Code hears the watch. task (the default): the session waits with wf_wait { for: \"run\", source: \"watch\" }, which comes back as an MCP Task where the client declares Tasks, and the watch runs as a job; the Monitor is the fallback. monitor: the Monitor tool, re-armed every 30 minutes. Codex keeps the watch that drive --detach starts."
         }
       }
     },
@@ -279,7 +279,7 @@
         "maxPerRun": { "type": "integer", "minimum": 1, "description": "The issues that one run investigates. The next run takes the rest. Default 12." }
       }
     },
-    "talkPush": { "type": "boolean", "description": "Claude Code only: after a tool call of a sub-agent, a hook names the messages of the talk that wait for it (ids and kinds, never the text), once per message. Default false (skills/wf/reference/_talk.md)." },
+    "talkPush": { "type": "boolean", "default": true, "description": "Claude Code only: before a shell or wf call of a sub-agent, a hook names the messages of the talk that wait for it (ids and kinds, never the text), once per message. Default true; false turns it off (skills/wf/reference/_talk.md)." },
     "resources": {
       "type": "array",
       "description": "The shared resources of the project that one agent uses at a time: a test machine, a device, a port, a build folder. A stage holds the key (wf.mjs talk wait --claim) before it uses the resource.",

@@ -4,9 +4,22 @@
 
 The watch is `scripts/yolo-watch.mjs`. It polls the driver journal, the git HEAD, the protected files, and the usage readings. It writes one JSON line per event, and it exits by itself after the run ends. It also appends one line to `commentary.md` for each `stage-start` and `commit` event, and for each look-in of a run that decides for the person (R1).
 
-The Monitor tool stops a watch after 30 minutes at most. The session has no watch without a deadline, so it starts the watch again when it expires.
-
 ## Start the watch
+
+The watch runs as a job, and the session waits for its events on the MCP: the staging result's `next` is that wait. With `"yolo": { "watch": "monitor" }` in `.ai/sdlc-config.json`, `next` is the Monitor watch instead (The Monitor watch, below). A launch with `drive --detach` keeps its own watch.
+
+1. Right after the `Workflow(...)` call, call `wf_wait { "for": "run", "slug": "<slug>", "source": "watch" }`.
+2. **It returned a Task** (`working`): call `wf_job { "op": "watch start", "slug": "<slug>" }` (CLI: `wf.mjs watch start "<projectRoot>" <slug>`) and end the turn. The watch runs as a job; a second start returns the same job. Each Task result wakes the session with its `events` (each `{ "kind": "watch", "seq", "event", … }`, the table below). Handle them, then make the call of its `next`. There is no re-arm.
+3. **It returned without a Task** (the result has `state`): the client runs no Tasks. Start the Monitor watch of `fallback` (The Monitor watch, below).
+4. On a resume, after a compaction or after a reload of the plugins, call the wait with no cursor. It starts at the cursor of the last wait that you made, so no event is missed.
+5. A watch Task that ends as `cancelled` was replaced by a newer wait of the session: do nothing, and say nothing in chat. Only the newest wait delivers events, so each event reaches the session once.
+6. After `run-end` or `watch-end`, give the run summary and make no further wait call.
+
+In every mode the watch also writes each event that it sends, with a `seq` that only grows, to `.ai/run/<slug>/watch-events.jsonl`.
+
+## The Monitor watch (the fallback)
+
+The Monitor tool stops a watch after 30 minutes at most. The session has no watch without a deadline, so it starts the watch again when it expires.
 
 1. Right after the `Workflow(...)` call in yolo.md Step 1, start the watch with the **Monitor** tool: make the calls of the `next` field of the staging result (`ToolSearch` `select:Monitor`, then `Monitor` with its `command`, `description` and `timeout_ms` of 1800000, the maximum). The command is:
 
@@ -29,25 +42,6 @@ The Monitor tool stops a watch after 30 minutes at most. The session has no watc
    4. A `watch-timeout` line means that 110 minutes passed with no event. Start the command again, and say nothing in chat.
 5. On a relaunch of the same slug (yolo.md "Resuming"), start the same command. The person does not ask for the watch again. The new watch replaces the old one: the old watch emits `watch-replaced` and exits.
 6. When a `watch-replaced` event arrives, do not start that watch again, and say nothing in chat. Another watch reads the same journals.
-
-In every mode the watch also writes each event that it sends, with a `seq` that only grows, to `.ai/run/<slug>/watch-events.jsonl`.
-
-## The watch as an MCP wait (opt-in)
-
-With `"yolo": { "watch": "task" }` in `.ai/sdlc-config.json`, the staging result's `next` is a wait on the MCP, not the Monitor. The Monitor stays the fallback. A launch with `drive --detach` keeps its own watch.
-
-1. Right after the `Workflow(...)` call, call `wf_wait { "for": "run", "slug": "<slug>", "source": "watch" }`.
-2. **It returned a Task** (`working`): call `wf_job { "op": "watch start", "slug": "<slug>" }` (CLI: `wf.mjs watch start "<projectRoot>" <slug>`) and end the turn. The watch runs as a job; a second start returns the same job. Each Task result wakes the session with its `events` (each `{ "kind": "watch", "seq", "event", … }`, the table below). Handle them, then make the call of its `next`. There is no re-arm.
-3. **It returned without a Task** (the result has `state`): start the Monitor watch of `fallback` (Start the watch, above).
-4. On a resume or after a compaction, call the wait with no cursor. It starts at the cursor of the last wait that you made, so no event is missed.
-5. After `run-end` or `watch-end`, give the run summary and make no further wait call.
-
-The default stays the Monitor until each of these holds, on the Task path:
-- a yolo run of at least 3 hours: every event reached the session once, in order, with no re-arm turn;
-- a compaction while a Task waits: the next notification is handled with its cursor;
-- in the desktop app: a Task wakes an idle session;
-- the session closed during a run and resumed: the wait with no cursor gives the missed events;
-- fewer turns per hour of the main session than with the Monitor, by at least the re-arm turns.
 
 ## A watch that the launch started
 
