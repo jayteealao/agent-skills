@@ -29,7 +29,7 @@
  *   recover <root> <slug> <n>                      close a lost unit: stopped, commits kept
  *   wait <root> <slug> <n>                         wait for the agent of a unit (hc wait, or its result file)
  *   screen <root> <slug> <n>                       the last lines of the screen of the agent
- *   send <root> <slug> <n> --text <t>              answer a blocked agent
+ *   send <root> <slug> <n> --text <t>              answer or tell the agent of a unit; the text also goes to the talk
  *   keys <root> <slug> <n> <key>...                answer a start dialog of an agent that has not started
  *   end <root> <slug> <n> [--abandon]              end and remove the terminal of a unit
  *   result <root> <slug> <n> <file> [--check]      record the result file of a unit
@@ -1007,11 +1007,22 @@ function screenCmd(root, slug, [n]) {
   return { ok: true, unit: u.n, terminal: name, state: terminalOf(name), screen: scrubSecrets(screenOf(name)).text };
 }
 
+/**
+ * Tell the agent of a unit: the text goes to the talk of the run, to `<role>:<n>`, so an agent in
+ * a terminal and a host subagent read one channel at their reading points. An agent in a terminal
+ * also gets it on its screen.
+ */
 function sendCmd(root, slug, [n], f) {
-  const { u, name } = terminalOfUnit(root, slug, n);
   if (!str(f.text)) throw refuse('send needs --text', agentFix('Run send again with the answer in --text.'));
-  const r = sendText(name, str(f.text));
-  return { ok: true, unit: u.n, ...r, then: line(root, slug, 'wait', String(u.n)) };
+  const u = unitOf(loadRun(root, slug), n);
+  let posted = null;
+  try { posted = talkPost(workflowDir(root, slug), { by: 'session', to: [`${u.role}:${u.n}`], text: str(f.text) }).entry.id; } catch { posted = null; }
+  if (!u.agent?.terminal) {
+    if (!posted) throw refuse(`the unit ${u.n} has no terminal, and the talk of the run could not be written`, agentFix('A host subagent takes the text with SendMessage. Read the result file of the unit.', line(root, slug, 'result', `${u.n} <file>`)));
+    return { ok: true, unit: u.n, posted, do: 'The agent reads the message at its next reading point. A host subagent of this session also takes it at once with SendMessage.' };
+  }
+  const r = sendText(u.agent.terminal, str(f.text));
+  return { ok: true, unit: u.n, ...r, ...(posted ? { posted } : {}), then: line(root, slug, 'wait', String(u.n)) };
 }
 
 /**
@@ -1922,7 +1933,7 @@ function flags(args) {
 }
 
 /** The commands that write no record: they make no commit in a records clone. */
-const READ_ONLY = new Set(['state', 'outcome', 'roster', 'helpers', 'wait', 'screen', 'scrub', 'keys', 'send', 'reap']);
+const READ_ONLY = new Set(['state', 'outcome', 'roster', 'helpers', 'wait', 'screen', 'scrub', 'keys', 'reap']);
 /** The commands whose action word is optional: `unit <root> <slug> <file>` and `unit amend <root> <slug> <n>`. */
 const OPTIONAL_ACTIONS = { unit: ['amend', 'drop'] };
 /**

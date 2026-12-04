@@ -78,6 +78,13 @@ test('every scout gets the method, the coverage rule and its open findings; the 
   assert.ok(!/Verify leads/.test(sec));
 });
 
+test('each scout reads the talk once at its start, under its own name', async () => {
+  const { calls } = await review();
+  assert.match(calls.find((c) => c.label === 'scout:correctness').prompt, /talk read "\/repo" demo --as review:correctness --open/);
+  assert.match(calls.find((c) => c.label === 'scout:security').prompt, /talk read "\/repo" demo --as review:security --open/);
+  assert.match(dispatch, /talk read "<projectRoot>" \{slug\} --as review:\{rubric\} --open/);
+});
+
 test('a finding with no scenario is dropped before refutation and counted for the review file', async () => {
   const { calls, scan, writer } = await review({ findings: [finding('1', 'MED'), finding('2', 'MED', { scenario: '' })] });
   const refuters = calls.filter((c) => c.label.startsWith('refute:'));

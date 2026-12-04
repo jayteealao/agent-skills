@@ -604,6 +604,11 @@
  *   control  show <root> <slug> [--json]
  *             the stop request of <slug>, and where it lands
  *             Example: wf.mjs control show . demo
+ *   control  redirect <root> <slug> --to <actor> --text t [--json]
+ *             change the course of an agent of the run: a post of the session of kind redirect.
+ *             The agent's next step start is refused until it replies "done: ..." or "cannot: ..."
+ *             in the thread. It does not bind: a rule of the person is a steer
+ *             Example: wf.mjs control redirect . demo --to verify:api --text "check the v2 endpoint"
  *   step     start <root> <slug> <slice> <n> [--title t]
  *             Example: wf.mjs step start . demo api 3 --title "add the route"
  *   step     done <root> <slug> <slice> <n> (--sha s|HEAD | --no-change) [--no-start]
@@ -963,10 +968,11 @@ import { writeFileAtomic } from '../lib/atomic-write.mjs';
 import { notFoundLine, shellOf } from '../lib/agent-shell.mjs';
 import { withFileLock } from '../lib/file-lock.mjs';
 import { runTalk } from '../lib/talk-cli.mjs';
+import { lateSteerLine, lateSteers, openRedirects, stageStartOf, unhonouredSteers, unreadNoticeIn } from '../lib/talk-notice.mjs';
 import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, fixRounds, isProse, readChecks, sliceCheckState } from '../lib/slice-checks.mjs';
 import { jobState } from '../lib/jobs.mjs';
 import { redTestGate, verifyGate } from '../lib/stage-gates.mjs';
-import { actorOf, markRead, markSeen, messageLine, readTalk, unreadFor } from '../lib/talk.mjs';
+import { actorOf, markRead, markSeen, messageLine, post as talkPost, readTalk, unreadFor } from '../lib/talk.mjs';
 import { STAGE_SUITES, SUITES, BUDGET_PRESETS, budgetLine, noCommand, overLongBudget, profileLines, readBudget, readProfile, recordRun, setBudget, setSuite, timeBox } from '../lib/test-profile.mjs';
 import { hookSuites } from '../lib/repo-hooks.mjs';
 import { SUITE_LOG_DIR, runSuiteLogged } from '../lib/run-files.mjs';
@@ -1680,6 +1686,22 @@ function talkJournal(projectRoot, slug, stage, slice, event, fields) {
 // ---------------------------------------------------------------- step
 
 
+/**
+ * `control redirect`: the session changes the course of an agent of the run. It is a post of the
+ * session of kind redirect (lib/talk-notice.mjs); an agent of a run does not redirect another.
+ */
+function controlRedirect(projectRoot, slug, opt) {
+  const caller = callerActor();
+  if (caller && caller !== 'session' && caller !== 'unknown') throw refuse(`control redirect: only the session redirects an agent, and this call runs as ${caller}`, agentFix('Post your message with talk post --kind request, or post an issue with talk post --issue.'));
+  const to = String(opt.to ?? '').trim();
+  if (!/^[a-z][a-z0-9-]*:[A-Za-z0-9][A-Za-z0-9._-]*$/.test(to)) throw redo(`control redirect: --to must name one agent, <stage>:<slice>${to ? `, not ${to}` : ''}`, 'Run the command again with --to, the name of the agent in the talk (implement:api).');
+  if (!String(opt.text ?? '').trim()) throw redo('control redirect: --text is required', 'Run the command again with --text, the new course in one or two plain sentences.');
+  const r = talkPost(join(wfRoot(projectRoot), slug), { by: 'session', to: [to], kind: 'redirect', text: opt.text });
+  const note = `${to} reads it at its next reading point, and its next step start is refused until it replies "done: ..." or "cannot: ..." in the thread.`;
+  return opt.json ? { ...r.entry, note } : `${messageLine(r.entry)}
+${note}`;
+}
+
 export function runStep(pos, opt) {
   const [verb, root, slug, slice, n] = pos;
   if (!verb || !root || !slug) throw usage('step: <start|done|stop|retry|complete|check|where> <root> <slug> are required');
@@ -1704,6 +1726,8 @@ export function runStep(pos, opt) {
     return 0;
   }
   if (!slice) throw usage(`step ${verb}: <slice> is required`);
+  // The name of the implement agent of the slice in the talk of the run.
+  const me = `implement:${slice}`;
   // The same step command with other arguments, for the fix line of a refusal.
   const again = (v, s, tail = '') => `wf.mjs step ${v} ${word(root)} ${word(slug)} ${word(s)}${tail}`;
   // Three fix rounds that left a slice check failing: a fourth is not a fix, the plan is wrong. It
@@ -1884,6 +1908,9 @@ export function runStep(pos, opt) {
     if (skip.length && !opt.reason) throw refuse('step complete: --skip needs --reason', agentFix('Run step complete again with --reason, the reason for the skip.', again('complete', slice, ` --skip ${skip.join(',')} --reason "<why>"`)));
     const open = w.steps.filter((s) => !w.done.some((d) => d.n === s.n) && !skip.includes(s.n)).map((s) => s.n);
     if (open.length) throw refuse(`step complete: steps ${open.join(', ')} of the plan are open. Do them, or name them with --skip`, agentFix('Do the open steps first, or name them with --skip and a --reason.', again('complete', slice, ` --skip ${[...skip, ...open].join(',')} --reason "<why>"`)));
+    // A steer of the person that came after the stage began is honoured, and the record says how.
+    const unnamed = unhonouredSteers(dir, slice, stageStartOf(dir, slice));
+    if (unnamed.length) throw refuse(`step complete: the steer${unnamed.length > 1 ? 's' : ''} ${unnamed.map((x) => x.id).join(', ')} came after this stage began, and ## Steers honoured of 05-implement-${slice}.md does not name ${unnamed.length > 1 ? 'them' : 'it'}`, agentFix(`Honour each steer, then add to 05-implement-${slice}.md a section ## Steers honoured with one line per steer: "<id> — how the slice honours it". Then run step complete again.`, again('complete', slice)));
     const plan = readPlan(planDocOf(dir, slice)?.body ?? '');
     return { slice, event: 'complete', sha: sha(), planHash: plan.hash, ...(skip.length ? { skipped: skip.map((x) => ({ n: x, reason: opt.reason })) } : {}), branch };
   };
@@ -1904,6 +1931,9 @@ export function runStep(pos, opt) {
     // An implement that hard-stopped SPLIT_AFTER_STOPS times waits for the person: split the slice, or try again.
     if (verb === 'start' && w.splitQuestion) throw refuse(`step start: the implement of ${slice} hard-stopped ${w.hardStops} times: the person decides whether to split the slice`, agentFix('Hold the question for the person with decide hold. On a split, run slice split; when the person says to try again, run step retry, then start the step.', again('retry', slice)));
     refuseFourthRound(verb);
+    // A redirect of the session holds the next step until the agent answers it in its thread.
+    const redirects = verb === 'start' ? openRedirects(readTalk(dir), me) : [];
+    if (redirects.length) throw refuse(`step start: the session redirected ${me} (${redirects.map((r) => r.id).join(', ')}), and ${me} has not answered`, agentFix(`Read it with talk read --as ${me}, change course as it asks, then reply in its thread: "done: <what changed>", or "cannot: <why>". Then start the step again.`, `wf.mjs talk reply ${word(root)} ${word(slug)} ${redirects[0].id} --as ${me} --text "done: <what changed>"`));
   }
   const line = appendStep(dir, rows[verb]());
   // The progress record follows the step of the slice.
@@ -1942,7 +1972,11 @@ export function runStep(pos, opt) {
       if (inStep.length) warning = `step ${step} ran ${inStep.length} whole suite run(s) (${[...new Set(inStep.map((r) => r.suite))].join(', ')}): a step only writes (format, lint and type checks); the tests run once after the last step`;
     } catch { warning = null; }
   }
-  out(opt.json ? { ...line, ...(stopNext ? { next: stopNext } : {}), ...(warning ? { warning } : {}), ...(heldAsks.length ? { heldAsks } : {}) } : [`${line.event} ${slice}${line.step ? ` step ${line.step}` : ''}${line.sha ? ` ${line.sha.slice(0, 8)}` : ''}${line.noChange ? ' (no change)' : ''}${line.kind && line.kind !== 'fail' ? ` (${line.kind})` : ''}`, ...(warning ? [`warning: ${warning}`] : []), ...(heldAsks.length ? [`held for the person: ${heldAsks.join(', ')} (an issue that a placement left with the person)`] : []), ...(stopNext ? [`next: ${stopNext}`] : [])].join('\n'));
+  // Each step is a reading point: the messages for the agent that it has not read, and the
+  // steers of the person that came after the stage began.
+  const notice = verb === 'start' || verb === 'done' ? unreadNoticeIn(dir, me) : null;
+  const late = verb === 'start' || verb === 'done' ? lateSteers(dir, slice, stageStartOf(dir, slice)) : [];
+  out(opt.json ? { ...line, ...(stopNext ? { next: stopNext } : {}), ...(warning ? { warning } : {}), ...(notice ? { notice } : {}), ...(late.length ? { steers: late.map(lateSteerLine) } : {}), ...(heldAsks.length ? { heldAsks } : {}) } : [`${line.event} ${slice}${line.step ? ` step ${line.step}` : ''}${line.sha ? ` ${line.sha.slice(0, 8)}` : ''}${line.noChange ? ' (no change)' : ''}${line.kind && line.kind !== 'fail' ? ` (${line.kind})` : ''}`, ...(warning ? [`warning: ${warning}`] : []), ...(notice ? [`notice: ${notice}`] : []), ...late.map(lateSteerLine), ...(heldAsks.length ? [`held for the person: ${heldAsks.join(', ')} (an issue that a placement left with the person)`] : []), ...(stopNext ? [`next: ${stopNext}`] : [])].join('\n'));
   return 0;
 }
 
@@ -3569,9 +3603,10 @@ async function runMain(cmd, pos, opt) {
       case 'step': return runStep(pos, opt);
       case 'control': {
         const [action, root, slug] = pos;
-        if (!['stop', 'clear', 'show'].includes(action) || !root || !slug) throw usage('control: <stop|clear|show> <root> <slug> are required');
+        if (!['stop', 'clear', 'show', 'redirect'].includes(action) || !root || !slug) throw usage('control: <stop|clear|show|redirect> <root> <slug> are required');
         const projectRoot = resolve(root);
         if (!existsSync(join(wfRoot(projectRoot), slug))) throw noFolder(`control: no workflow folder ${join(wfRoot(projectRoot), slug)}`, root);
+        if (action === 'redirect') { out(controlRedirect(projectRoot, slug, opt)); return 0; }
         const after = opt.after ?? 'current';
         if (action === 'stop' && !STOP_AFTER.includes(after)) throw refuse(`control stop: --after must be one of ${STOP_AFTER.join(', ')}`, agentFix(`Run control stop again with --after one of ${STOP_AFTER.join(', ')}.`));
         const v = writeControl(projectRoot, slug, action, action === 'stop' ? [after] : opt.force ? ['force'] : []);

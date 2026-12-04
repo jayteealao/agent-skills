@@ -10,6 +10,7 @@ import path from 'node:path';
 
 import { run } from '../../scripts/orchestrate.mjs';
 import { decideAdd } from '../../lib/wf-ops.mjs';
+import { readTalk } from '../../lib/talk.mjs';
 import { actAsPerson } from '../helpers/person.mjs';
 
 actAsPerson();
@@ -120,5 +121,17 @@ test('a decide add that repeats a live entry writes nothing, and a delegate neve
     assert.throws(() => decideAdd(dir, { key: 'perf', question: 'Bar?', answer: 'OUT-PERF-001 may be <= 400' }, { by: 'delegate', stage: 'orchestrate' }), /bar of OUT-PERF-001/);
     decideAdd(dir, { kind: 'steer', key: 'no-new-deps', question: 'Deps?', answer: 'add no dependency' }, { by: 'person', stage: 'orchestrate' });
     assert.throws(() => decideAdd(dir, { key: 'no-new-deps', question: 'Deps?', answer: 'one is fine' }, { by: 'delegate', stage: 'orchestrate' }), /live steer/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('send puts the text in the talk of the run for the agent of the unit, with or without a terminal', () => {
+  const root = makeRoot();
+  try {
+    fullRun(root);
+    const b = dispatched(root, { role: 'builder', title: 'b', serves: ['OUT-A-002'], files: ['a.js'], body: 'Build A.' });
+    const r = ok(o(root, 'send', String(b), '--text', 'use the v2 endpoint'));
+    assert.match(r.do, /next reading point/);
+    const posts = readTalk(path.join(root, '.ai', 'workflows', S)).filter((e) => e.ev === 'post');
+    assert.deepEqual(posts.map((e) => [e.id, e.by, e.to, e.text]), [[r.posted, 'session', [`builder:${b}`], 'use the v2 endpoint']]);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

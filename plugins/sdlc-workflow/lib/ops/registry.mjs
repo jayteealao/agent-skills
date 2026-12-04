@@ -39,7 +39,7 @@ const ROWS = {
   wf_job: 'drive | profile run | receipt | talk job | design check | design captures | design review-pack',
   wf_act: `records link | records sync | records push | records flush | records close | records retry | records dismiss | records migrate
     | records claim | records release | records decline | records parked take | gh flush | gh backfill | setup | modernize | close | ship ready | ship merge | ship finish
-    | control stop | control clear | control show | worktree add | worktree remove | design publish | design server start | design server stop | design server install | design server uninstall`,
+    | control stop | control clear | control show | control redirect | worktree add | worktree remove | design publish | design server start | design server stop | design server install | design server uninstall`,
   wf_person: 'report decide | records join | records take | records parked drop | records rewrite backup | records rewrite export | records rewrite mirror | consent grant | consent revoke | rule add | rule end | rule adopt | carried place | carried drop | standing set | standing clear | standing decline | design approve | design waive | findings approve',
 };
 

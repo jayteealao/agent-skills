@@ -77,10 +77,11 @@ Body, as `# Implement: <slice-name>`, in order:
 - `## Notes on Design Choices` — bullets.
 - `## Verification Seams Built` — the seams the plan's `## Verification Strategy` named to make each user-observable AC observable: seeded fixtures, deterministic clocks, `data-testid` / accessibility ids, emulator or test config, exported test hooks, authorized tool install. `verify` relies on these; list each as `<AC id / text> → <seam built> at <file:line> (enables <tool / method> to observe it)`. If none were needed, write "None needed — [reason]."
 - `## Visual Contract Honored (only if `02c-craft.md` was present)` — for each `## Component map` row that the slice uses, `<key> — imported at <file:line> | made at <file:line>`; for each item in `02c-craft.md` → `## Mock fidelity inventory`, `<inventory item> — honored at <file:line> | deviation: <what differs and why>`. When `02c-craft.md` names `boards:`, add one line per board key of the slice: `<key> (design/r<N>/boards/<key>.png) — honored at <file:line> | deviation: <what differs and why>`.
-- `## Deviations from Plan` — a deviation of kind "planned API not found" (the plan assumed a capability the installed source does not expose) names the source file read that established the absence: the `node_modules/` or vendored path, the failing repro, or the upstream issue. A bare "the API did not work" is not a recorded deviation.
+- `## Deviations from Plan` — a "planned API not found" deviation names the source read that shows the absence: the `node_modules/` or vendored path, the failing repro, or the upstream issue. "The API did not work" alone is not one.
 - `## Anything Deferred` — capabilities deferred by shape's Round 5 restraint or the plan's ladder, plus any `sdlc-debt:` shortcut, each with its ceiling and upgrade path.
 - `## Known Risks / Caveats` — any `sdlc-debt:` shortcut whose ceiling is live in shipped code (global lock, O(n²) scan, naive heuristic, hard-coded value).
 - `## Freshness Research` — source, relevance, takeaway.
 - `## Review Fixes Applied` — reviews mode only: `<finding ID> — fixed | could-not-fix: <reason>`, one line per finding.
 - `## Packet Checks` — the long runs that are not slice steps (implement.md, `_long-runs.md` L5): the command and its result, one line each.
+- `## Steers honoured` — each late steer that a step listed: `<D-id> — how the slice honours it`.
 - `## Steps` (last) — the steps table of [_steps.md](_steps.md).

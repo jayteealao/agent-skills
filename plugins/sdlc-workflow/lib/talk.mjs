@@ -172,7 +172,10 @@ export function post(dir, m, { now = Date.now(), statusOf = () => null, pingMs =
   const text = String(m.text ?? '').trim();
   if (!text) throw redo('talk post: --text is required', 'Run the command again with --text, the message in one or two plain sentences.');
   const kind = m.kind ?? (m.wantsReply || m.issue ? 'request' : 'info');
-  if (!KINDS.includes(kind)) throw redo(`talk post: --kind must be one of ${KINDS.join(', ')}`, 'Run the command again with one of those kinds.');
+  // A redirect is the session's own post (control redirect): it holds the next step start of its
+  // receiver until the receiver replies `done:` or `cannot:` (lib/talk-notice.mjs).
+  if (kind === 'redirect' && (by !== 'session' || m.re)) throw redo('talk post: only the session redirects an agent, with control redirect', 'Post your message as info or request. The session changes the course of an agent with control redirect.');
+  if (!KINDS.includes(kind) && kind !== 'redirect') throw redo(`talk post: --kind must be one of ${KINDS.join(', ')}`, 'Run the command again with one of those kinds.');
   if (m.wantsReply && !String(m.fallback ?? '').trim()) {
     throw redo('talk post: a message that wants a reply needs --fallback', 'Run the command again with --fallback, what you do when no reply comes in time. Nobody waits without an end.');
   }

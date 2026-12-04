@@ -1,0 +1,99 @@
+// What an agent of a run is told on the result of a call that it makes anyway: the messages for it
+// that it has not read, the redirects of the session that it has not answered, and the steers of
+// the person that came after its stage began. A running agent cannot be interrupted, so each
+// such result is a reading point (lib/talk.mjs).
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { liveDecisions, readDecisions } from './decisions.mjs';
+import { readSteps } from './steps.mjs';
+import { messagesOf, readTalk, rootOf, unreadFor } from './talk.mjs';
+
+/** The kind of a post of the session that changes the course of an agent: it wants `done:` or `cannot:`. */
+export const REDIRECT = 'redirect';
+const ANSWER_RE = /^\s*(done|cannot):/i;
+const short = (s, n = 120) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+
+/**
+ * The notice of the unread messages of an actor, or null when it has none:
+ * `2 unread for implement:api: T-14 from session (redirect), T-15 from verify:api. Run talk read before your next edit.`
+ * It names ids, senders and kinds, never the text.
+ */
+export function unreadNotice(events, actor) {
+  if (!actor) return null;
+  const { messages, pings } = unreadFor(events, actor);
+  const items = [
+    ...messages.map((m) => `${m.id} from ${m.by}${m.kind && m.kind !== 'info' ? ` (${m.kind})` : ''}`),
+    ...pings.map((p) => `a ping of ${p.of} from ${p.by}`),
+  ];
+  if (!items.length) return null;
+  return `${items.length} unread for ${actor}: ${items.join(', ')}. Run talk read before your next edit.`;
+}
+
+/** The notice of the actor in the folder of a workflow, or null. Never throws. */
+export function unreadNoticeIn(dir, actor) {
+  try { return existsSync(dir) ? unreadNotice(readTalk(dir), actor) : null; } catch { return null; }
+}
+
+/**
+ * The redirects of the session to an actor that the actor has not answered: a post of kind
+ * redirect for it, open, with no reply of the actor in its thread that starts `done:` or `cannot:`.
+ */
+export function openRedirects(events, actor) {
+  const posts = messagesOf(events);
+  const sliceOf = (a) => (a.includes(':') ? a.slice(a.indexOf(':') + 1) : null);
+  const out = [];
+  for (const m of posts.values()) {
+    if (m.kind !== REDIRECT || m.re || m.closed) continue;
+    if (!(m.to ?? []).some((t) => t === actor || t === 'all' || t === sliceOf(actor))) continue;
+    const answered = [...posts.values()].some((r) => r.by === actor && r.re && rootOf(posts, r.id)?.id === m.id && ANSWER_RE.test(r.text));
+    if (!answered) out.push({ id: m.id, by: m.by, text: m.text });
+  }
+  return out;
+}
+
+/**
+ * The time the current run of the implement of a slice began: the first step start after its last
+ * complete. Null before its first step.
+ */
+export function stageStartOf(dir, slice) {
+  const rows = readSteps(dir).filter((r) => r.slice === slice);
+  let from = 0;
+  rows.forEach((r, i) => { if (r.event === 'complete') from = i + 1; });
+  return rows.slice(from).find((r) => r.event === 'start')?.at ?? null;
+}
+
+/** The live steers of a slice (its own and the slug-wide ones) written after `since`, oldest first. */
+export function lateSteers(dir, slice, since) {
+  if (!since) return [];
+  const t = Date.parse(since);
+  if (!Number.isFinite(t)) return [];
+  let list = [];
+  try { list = readDecisions(dir); } catch { return []; }
+  return liveDecisions(list, { slice }, { kind: 'steer' })
+    .filter((e) => Date.parse(e.at ?? '') > t)
+    .map((e) => ({ id: e.id, at: e.at, answer: e.answer }));
+}
+
+/** The line of a late steer, for a step result. */
+export const lateSteerLine = (s) => `steer ${s.id} came after this stage began: "${short(s.answer)}". Honour it, and name ${s.id} in ## Steers honoured of the implement record.`;
+
+/** The ids that the `## Steers honoured` section of a record names. */
+export function steersHonoured(text) {
+  const lines = String(text ?? '').replace(/\r\n/g, '\n').split('\n');
+  const at = lines.findIndex((l) => /^##\s+steers honou?red\b/i.test(l));
+  if (at < 0) return new Set();
+  let end = at + 1;
+  while (end < lines.length && !/^#{1,2}\s/.test(lines[end])) end += 1;
+  return new Set(lines.slice(at + 1, end).join('\n').match(/\bD-\d+\b/g) ?? []);
+}
+
+/** The late steers of a slice that its implement record does not name. */
+export function unhonouredSteers(dir, slice, since) {
+  const late = lateSteers(dir, slice, since);
+  if (!late.length) return [];
+  const file = join(dir, `05-implement-${slice}.md`);
+  const named = steersHonoured(existsSync(file) ? readFileSync(file, 'utf8') : '');
+  return late.filter((s) => !named.has(s.id));
+}
+

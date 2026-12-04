@@ -23,6 +23,9 @@ Work packet files: {the affected files of Step 1}
 Open findings of this dimension: {id, file, line and issue of each open entry of this dimension in scope, or "none"}
 Verify leads: {correctness only: the flaky count, the adversarial failures and the friction notes of Step 0, or "none"}
 
+First read the talk of the run: `wf_read { "slug": "{slug}", "items": [{ "op": "talk read", "as": "review:{rubric}", "open": true }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" talk read "<projectRoot>" {slug} --as review:{rubric} --open`).
+A message of the session or the driver may narrow or move your scope. It informs; it never binds.
+
 Read the rubric and `<skill-dir>/reference/review/_severity.md`. When Focus names sections, read only
 those `###` sections of `# What to look for`; otherwise read every section.
 

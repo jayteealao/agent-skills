@@ -10,6 +10,8 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SIBLINGS, allOps, argvOf, scriptOf } from './forms.mjs';
+import { workflowDir } from '../records-root.mjs';
+import { unreadNoticeIn } from '../talk-notice.mjs';
 
 export const CALL_TIMEOUT_MS = 10 * 60_000;
 export const TEXT_LIMIT = 40_000;
@@ -101,6 +103,20 @@ export function commandOf(op, fields = {}, root = null) {
 /** The fields that a call may carry as context: an op without them runs without them. */
 const HARMLESS = ['slug', 'json', 'full'];
 
+// The writes of an agent that are reading points: their result names the messages for the agent
+// that it has not read. The step forms print their own notice (wf.mjs step).
+const NOTICE_OPS = new Set(['record put', 'record set', 'record edit', 'record draft', 'record stage-done', 'decide add', 'decide hold', 'decide drop', 'decide end', 'findings add', 'findings set']);
+
+/**
+ * The unread notice of a call, or null: for a write of NOTICE_OPS that names a slug, when the
+ * actor of the caller (`as`, else the actor that its agent is bound to) has unread messages.
+ */
+export function callNotice(op, fields = {}, root = null, actor = null) {
+  const who = actor || (typeof fields.as === 'string' && fields.as) || null;
+  if (!who || !root || !NOTICE_OPS.has(op) || typeof fields.slug !== 'string' || !fields.slug) return null;
+  return unreadNoticeIn(workflowDir(root, fields.slug), who);
+}
+
 /**
  * The fields that agents named in their calls for a field of another name, per op (read from the
  * failed calls of real runs). Each one is taken as the field it means.
@@ -168,7 +184,7 @@ function callFix(op, o, f, known) {
   return { call: { op, fields: fixed } };
 }
 
-export function invoke({ op, fields = {}, root, checkout = root, caller = 'unknown', env: extraEnv = {}, timeoutMs = CALL_TIMEOUT_MS, signal } = {}) {
+export function invoke({ op, fields = {}, root, checkout = root, caller = 'unknown', actor = null, env: extraEnv = {}, timeoutMs = CALL_TIMEOUT_MS, signal } = {}) {
   const c = commandOf(op, fields, root);
   if (c.error) return Promise.resolve({ ok: false, exit: null, data: null, warnings: [], error: c.error });
   const before = c.warnings ?? [];
@@ -191,7 +207,11 @@ export function invoke({ op, fields = {}, root, checkout = root, caller = 'unkno
       // that is its answer. A refusal always names its fix.
       const refused = data && typeof data === 'object' && data.ok === false;
       const failed = exit === null || exit >= 2 || refused || (exit !== 0 && fix !== null);
-      if (!failed) { done({ ok: true, exit, data, warnings: [...before, ...warnings], argv }); return; }
+      if (!failed) {
+        const notice = callNotice(op, fields, root, actor);
+        done({ ok: true, exit, data, warnings: [...before, ...warnings, ...(notice ? [notice] : [])], argv });
+        return;
+      }
       const message = (data && typeof data === 'object' && data.error) || warnings.join('\n') || (typeof data === 'string' ? data : '') || `exit ${exit}`;
       const dataFix = data && typeof data === 'object' && data.fix && typeof data.fix === 'object' ? data.fix : null;
       done({ ok: false, exit, data, warnings: [], argv, error: { message: String(message), ...(dataFix ?? fix ?? { who: 'agent' }) } });

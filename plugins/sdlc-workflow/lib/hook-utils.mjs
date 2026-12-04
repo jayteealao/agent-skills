@@ -67,6 +67,17 @@ export function noteBeforeToolCall(text) {
   if (!systemMessageBuffer) flushSystemMessages(true);
 }
 
+/**
+ * Give the model a note after a tool call (PostToolUse `additionalContext`). The person does not
+ * see it.
+ */
+export function noteAfterToolCall(text) {
+  toolDecision = { ...(toolDecision ?? {}), hookEventName: 'PostToolUse', additionalContext: toolDecision?.additionalContext ? `${toolDecision.additionalContext}
+
+${text}` : text };
+  if (!systemMessageBuffer) flushSystemMessages(true);
+}
+
 export function flushSystemMessages(force = false) {
   if (!systemMessageBuffer && !force) return;
   const messages = systemMessageBuffer ?? [];

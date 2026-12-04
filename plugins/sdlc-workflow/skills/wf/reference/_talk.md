@@ -9,16 +9,21 @@ The log is part of the record. The session and the person read all of it with `<
 - **T1. A message informs or requests. It never binds.** Only a steer or a rule of the project binds ([_decisions.md](_decisions.md)). A message is never an approval and never an instruction of the person. Act on a message, or reply with your reason.
 - **T2. The person does not post here, and is not asked here.** Hold a question for the person with `decide hold` and wait for the answer. Record the words of the person as a steer.
 - **T3. Post as yourself.** A stage agent is `<stage>:<slice>`. A session is `session`. The driver is `driver`. A session that wants to tell an agent something posts as `session`: it does not write a steer in the name of the person. An agent of a run cannot write in the name of the person at all: wf refuses its steer, its approval, its rule of the project and its entry `--by person`.
-- **T4. Read at each reading point:** at the start of the stage (`--open`), before each step or fix round, before a long command, and before you return.
+- **T4. Read at each reading point:** at the start of the stage (`--open`), before each step or fix round, before a long command, and before you return. A notice `N unread for <you>` on the result of a wf call is a reading point too: read before your next edit. A steer that `step start` or `step done` lists came after your stage began: honour it, and name its id in `## Steers honoured` of the implement record (`step complete` refuses until then).
 - **T5. A request for a reply has an end.** `--wants-reply` needs `--fallback`, what you do when no reply comes. After 10 minutes with no receipt the talk pings the receiver, and the session is told. After 20 minutes the wait tells you to take the fallback: take it, and reply in the thread that you did.
 - **T6. Close what is handled.** `talk close` takes a thread out of every inbox.
 - **T7. Do not end your turn to wait.** Every long wait is `talk wait`, a call of 4 minutes at most that you run again at "still waiting".
+- **T8. Answer a redirect.** The session changes the course of an agent with `control redirect`, a post of kind `redirect`. Reply in its thread `done: <what changed>` or `cannot: <why>`: `step start` refuses until you do. A redirect does not bind (T1); only a steer of the person does.
 
 ## Commands
 
 The forms: `wf_query { "op": "help", "command": "talk" }` (CLI: `<wf> help talk`). `talk read --as <you>` reads what is new (`--open`: every open message). `talk post --as <you> --to <slice> --text "<3 sentences or fewer>" --refs <commit,file>` tells; add `--kind handover --key fix-<commit>` to hand a commit over, or `--wants-reply --fallback "<what you do with no reply>"` to ask. `talk reply`, `talk close --reason`, `talk ping` and `talk wait` answer, close, ping and wait; `talk list` shows the whole talk.
 
 Your name in the talk is the one your prompt gives you. On Claude Code, the first name that an agent gives binds it: a later call with another name is refused, and an agent never posts as `session` or `person`. Codex and pi have no hook for it, so there the name is trusted.
+
+Claude Code only: a session reaches a sub-agent that it started itself at once with SendMessage, at the sub-agent's next tool call; post the same text to the talk, so the record holds it.
+
+Claude Code only: with `"talkPush": true` in `.ai/sdlc-config.json`, a hook tells a sub-agent after its tool calls that a message waits for it: ids and kinds, never the text, once per message. It is off by default. Turn it on only after a scripted yolo run shows that a Workflow agent receives the `additionalContext` of a `PostToolUse` hook.
 
 `--to` takes a slice, `<stage>:<slice>`, `driver`, `session` or `all`. A slice that has not started reads the message when it starts. A slice that is complete reads nothing: the command refuses the post.
 
