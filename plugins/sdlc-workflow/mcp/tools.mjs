@@ -272,12 +272,15 @@ export async function callTool(name, args = {}, ctx = {}) {
   }
   const caller = name === 'wf_person' || mainDecide ? 'person' : (ctx.caller && ctx.caller !== 'person' ? ctx.caller : 'agent');
   const session = ctx.identity?.session_id ? { [SESSION_ENV]: String(ctx.identity.session_id) } : {};
+  // The actor of the caller in the talk of a run, for the unread notice of a write: the name that
+  // the call gives, else the one that the hook bound its agent to.
+  const actor = (typeof args.as === 'string' && args.as) || (ctx.identity?.agent_id ? boundActor(ctx.identity.agent_id, { ...process.env, ...(ctx.env ?? {}) }) : null);
   const run = async (op, fields, extra = {}) => {
     const inl = inlineFields(root, op, fields);
     if (inl.error) return fail(inl.error);
     const proof = name === 'wf_person' ? mintHostProof({ op }) : null;
     try {
-      return result(await invoke({ op, fields: inl.fields, root, checkout: args.checkout ?? root, caller, env: { ...(ctx.env ?? {}), ...session, ...extra, ...(proof?.env ?? {}) } }));
+      return result(await invoke({ op, fields: inl.fields, root, checkout: args.checkout ?? root, caller, actor, env: { ...(ctx.env ?? {}), ...session, ...extra, ...(proof?.env ?? {}) } }));
     } finally {
       proof?.release();
       for (const file of inl.files) rmSync(file, { force: true });

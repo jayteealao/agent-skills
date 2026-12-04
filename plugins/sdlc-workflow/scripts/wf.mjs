@@ -963,6 +963,7 @@ import { writeFileAtomic } from '../lib/atomic-write.mjs';
 import { notFoundLine, shellOf } from '../lib/agent-shell.mjs';
 import { withFileLock } from '../lib/file-lock.mjs';
 import { runTalk } from '../lib/talk-cli.mjs';
+import { lateSteerLine, lateSteers, openRedirects, stageStartOf, unhonouredSteers, unreadNoticeIn } from '../lib/talk-notice.mjs';
 import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, fixRounds, isProse, readChecks, sliceCheckState } from '../lib/slice-checks.mjs';
 import { jobState } from '../lib/jobs.mjs';
 import { redTestGate, verifyGate } from '../lib/stage-gates.mjs';
@@ -1704,6 +1705,8 @@ export function runStep(pos, opt) {
     return 0;
   }
   if (!slice) throw usage(`step ${verb}: <slice> is required`);
+  // The name of the implement agent of the slice in the talk of the run.
+  const me = `implement:${slice}`;
   // The same step command with other arguments, for the fix line of a refusal.
   const again = (v, s, tail = '') => `wf.mjs step ${v} ${word(root)} ${word(slug)} ${word(s)}${tail}`;
   // Three fix rounds that left a slice check failing: a fourth is not a fix, the plan is wrong. It
@@ -1884,6 +1887,9 @@ export function runStep(pos, opt) {
     if (skip.length && !opt.reason) throw refuse('step complete: --skip needs --reason', agentFix('Run step complete again with --reason, the reason for the skip.', again('complete', slice, ` --skip ${skip.join(',')} --reason "<why>"`)));
     const open = w.steps.filter((s) => !w.done.some((d) => d.n === s.n) && !skip.includes(s.n)).map((s) => s.n);
     if (open.length) throw refuse(`step complete: steps ${open.join(', ')} of the plan are open. Do them, or name them with --skip`, agentFix('Do the open steps first, or name them with --skip and a --reason.', again('complete', slice, ` --skip ${[...skip, ...open].join(',')} --reason "<why>"`)));
+    // A steer of the person that came after the stage began is honoured, and the record says how.
+    const unnamed = unhonouredSteers(dir, slice, stageStartOf(dir, slice));
+    if (unnamed.length) throw refuse(`step complete: the steer${unnamed.length > 1 ? 's' : ''} ${unnamed.map((x) => x.id).join(', ')} came after this stage began, and ## Steers honoured of 05-implement-${slice}.md does not name ${unnamed.length > 1 ? 'them' : 'it'}`, agentFix(`Honour each steer, then add to 05-implement-${slice}.md a section ## Steers honoured with one line per steer: "<id> — how the slice honours it". Then run step complete again.`, again('complete', slice)));
     const plan = readPlan(planDocOf(dir, slice)?.body ?? '');
     return { slice, event: 'complete', sha: sha(), planHash: plan.hash, ...(skip.length ? { skipped: skip.map((x) => ({ n: x, reason: opt.reason })) } : {}), branch };
   };
@@ -1904,6 +1910,9 @@ export function runStep(pos, opt) {
     // An implement that hard-stopped SPLIT_AFTER_STOPS times waits for the person: split the slice, or try again.
     if (verb === 'start' && w.splitQuestion) throw refuse(`step start: the implement of ${slice} hard-stopped ${w.hardStops} times: the person decides whether to split the slice`, agentFix('Hold the question for the person with decide hold. On a split, run slice split; when the person says to try again, run step retry, then start the step.', again('retry', slice)));
     refuseFourthRound(verb);
+    // A redirect of the session holds the next step until the agent answers it in its thread.
+    const redirects = verb === 'start' ? openRedirects(readTalk(dir), me) : [];
+    if (redirects.length) throw refuse(`step start: the session redirected ${me} (${redirects.map((r) => r.id).join(', ')}), and ${me} has not answered`, agentFix(`Read it with talk read --as ${me}, change course as it asks, then reply in its thread: "done: <what changed>", or "cannot: <why>". Then start the step again.`, `wf.mjs talk reply ${word(root)} ${word(slug)} ${redirects[0].id} --as ${me} --text "done: <what changed>"`));
   }
   const line = appendStep(dir, rows[verb]());
   // The progress record follows the step of the slice.
@@ -1942,7 +1951,11 @@ export function runStep(pos, opt) {
       if (inStep.length) warning = `step ${step} ran ${inStep.length} whole suite run(s) (${[...new Set(inStep.map((r) => r.suite))].join(', ')}): a step only writes (format, lint and type checks); the tests run once after the last step`;
     } catch { warning = null; }
   }
-  out(opt.json ? { ...line, ...(stopNext ? { next: stopNext } : {}), ...(warning ? { warning } : {}), ...(heldAsks.length ? { heldAsks } : {}) } : [`${line.event} ${slice}${line.step ? ` step ${line.step}` : ''}${line.sha ? ` ${line.sha.slice(0, 8)}` : ''}${line.noChange ? ' (no change)' : ''}${line.kind && line.kind !== 'fail' ? ` (${line.kind})` : ''}`, ...(warning ? [`warning: ${warning}`] : []), ...(heldAsks.length ? [`held for the person: ${heldAsks.join(', ')} (an issue that a placement left with the person)`] : []), ...(stopNext ? [`next: ${stopNext}`] : [])].join('\n'));
+  // Each step is a reading point: the messages for the agent that it has not read, and the
+  // steers of the person that came after the stage began.
+  const notice = verb === 'start' || verb === 'done' ? unreadNoticeIn(dir, me) : null;
+  const late = verb === 'start' || verb === 'done' ? lateSteers(dir, slice, stageStartOf(dir, slice)) : [];
+  out(opt.json ? { ...line, ...(stopNext ? { next: stopNext } : {}), ...(warning ? { warning } : {}), ...(notice ? { notice } : {}), ...(late.length ? { steers: late.map(lateSteerLine) } : {}), ...(heldAsks.length ? { heldAsks } : {}) } : [`${line.event} ${slice}${line.step ? ` step ${line.step}` : ''}${line.sha ? ` ${line.sha.slice(0, 8)}` : ''}${line.noChange ? ' (no change)' : ''}${line.kind && line.kind !== 'fail' ? ` (${line.kind})` : ''}`, ...(warning ? [`warning: ${warning}`] : []), ...(notice ? [`notice: ${notice}`] : []), ...late.map(lateSteerLine), ...(heldAsks.length ? [`held for the person: ${heldAsks.join(', ')} (an issue that a placement left with the person)`] : []), ...(stopNext ? [`next: ${stopNext}`] : [])].join('\n'));
   return 0;
 }
 
