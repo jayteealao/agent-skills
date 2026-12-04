@@ -112,6 +112,7 @@ test('the task of each role: the script writes the frame, and only a holdout rol
   assert.match(builder, /a\.js/);
   assert.match(builder, /check-cmd/, 'the task ends with the check of its result');
   assert.doesNotMatch(builder, /H\/holdout/, 'a builder never gets the path of the holdout');
+  assert.match(builder, /talk read "R" demo --as builder:1`/, 'each task names its reading points in the talk');
   const validator = renderTask({ n: 2, role: 'product-validator', title: 'v', body: 'Validate A.', serves: ['OUT-A-001'] }, ctx('product-validator'));
   assert.match(validator, /The scenarios: H\/holdout\./);
   assert.match(validator, /unjudged/);
