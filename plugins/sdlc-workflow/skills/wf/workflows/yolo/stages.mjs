@@ -435,8 +435,9 @@ export async function writeBackSliceStatus(sliceArg, idx, stagesRun) {
     `ONE-WRITER RULE: /wf verify is the one writer of a roster \`status: complete\` or \`deferred\`. You only ` +
     `MIRROR it. Read the frontmatter of this slice's verify record with ${wf(`${REC('get')} <name>`)} ` +
     `(06-verify-${sliceArg}.md, or 06-verify.md for an un-suffixed change-mode workflow). Take <status>: ` +
-    `\`complete\` when it records \`result: pass\`; \`deferred\` when it records \`result: partial\` and its only ` +
-    `residue is open runtime-evidence deferrals. Any other result: write nothing and say so in note.\n` +
+    `\`complete\` when it records \`result: pass\`, or a partial whose failing items are all in \`accepted-items\` ` +
+    `with \`accepted-by\` set; \`deferred\` when it records \`result: partial\` and its only ` +
+    `residue, apart from accepted items, is open runtime-evidence deferrals. Any other result: write nothing and say so in note.\n` +
     `1. When verify did not already set this slice's roster status to <status>, set it with ` +
     `${wf(`${REC('set')} 03-slice "slices[${sliceArg}].status=<status>"`)}. The roster is the one stored copy of the ` +
     `slice statuses: that write brings the index, the slice record and the slice counts in step, so write none ` +

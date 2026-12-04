@@ -141,6 +141,28 @@ export function repoOfUnit(contract, serves) {
   return names.length === 1 ? rs.find((r) => r.name === names[0]) ?? null : null;
 }
 
+/**
+ * The commit that an outcome is judged at. `head` is the commit of the one checkout of a run, or,
+ * for a contract over several repos, { <repo>: sha, '': <the checkout of the run> }: an outcome
+ * takes the commit of its repo, and an outcome with no repo (a standing one) that of the run.
+ */
+export function headOfOutcome(head, outcome) {
+  if (!head || typeof head !== 'object') return head ?? null;
+  return head[str(outcome?.repo)] ?? head[''] ?? null;
+}
+
+/** A commit, or the commits of several repos, as a short text: `abc123456`, or `api abc123456 · web def456789`. */
+export function headText(head) {
+  if (!head || typeof head !== 'object') return String(head ?? '').slice(0, 9);
+  return Object.entries(head).filter(([k]) => k).map(([k, v]) => `${k} ${String(v ?? '').slice(0, 9)}`).join(' · ');
+}
+
+/** A commit as a short text; a commit of one repo of several is `<repo>@<sha>`, and keeps its repo. */
+export function shortCommit(c) {
+  const [repo, sha] = String(c ?? '').includes('@') ? String(c).split('@') : [null, String(c ?? '')];
+  return repo ? `${repo}@${sha.slice(0, 9)}` : sha.slice(0, 9);
+}
+
 /** A draft contract from the outcomes of the interview. The standing outcomes are added at the approval. */
 export function draftContract({ slug, source, outcomes, commands = {}, repos = [], mergeOrder = [], now }) {
   const own = outcomes.filter((o) => !isStanding(o));
@@ -694,7 +716,7 @@ export function stateAfterVerdicts(outcome, verdicts, { head, now }) {
     const pendingFail = verdicts.some((v) => v.outcome === outcome.id && v.commit === view.last.commit && v.verdict === 'fail' && !v.void);
     return pendingFail && outcome.state === 'passed' ? { ...outcome, state: 'open' } : outcome;
   }
-  if (view.last.decision === 'pass') return view.last.commit === head ? { ...outcome, state: 'passed', 'passed-at': view.last.commit } : outcome;
+  if (view.last.decision === 'pass') return view.last.commit === headOfOutcome(head, outcome) ? { ...outcome, state: 'passed', 'passed-at': view.last.commit } : outcome;
   if (view.rounds >= ROUND_LIMIT) {
     return {
       ...outcome, state: 'held',
@@ -720,7 +742,7 @@ export function runView(contract, verdicts, { head } = {}) {
   const open = live.filter((o) => o.state === 'open');
   const held = live.filter((o) => o.state === 'held');
   const unproven = live.filter((o) => o.state === 'unproven');
-  const stale = live.filter((o) => o.state === 'passed' && head && o['passed-at'] !== head);
+  const stale = live.filter((o) => o.state === 'passed' && headOfOutcome(head, o) && o['passed-at'] !== headOfOutcome(head, o));
   const noReserve = contract?.path === 'full'
     ? live.filter((o) => o.state === 'passed' && SCENARIO_KINDS.includes(o.kind) && !isStanding(o) && !verdictView(o, verdicts).reservePassed)
     : [];
@@ -828,13 +850,13 @@ table{border-collapse:collapse;width:100%}td,th{border-top:1px solid var(--line)
 img{max-width:220px;max-height:160px;display:block;margin-top:4px}code{font-size:13px}@media (max-width:700px){td,th{display:block;border-top:0}tr{border-top:1px solid var(--line);display:block;padding:8px 0}}
 </style></head><body>
 <h1>Evidence: ${esc(contract.slug)}</h1>
-<p>${view.counts.passed} of ${view.counts.all} outcomes passed · ${view.counts.held} held · ${view.counts.unproven} unproven · ${view.counts.open} open · path ${esc(contract.path)} · commit <code>${esc(String(head ?? '').slice(0, 9))}</code> · ${esc(at)}</p>
+<p>${view.counts.passed} of ${view.counts.all} outcomes passed · ${view.counts.held} held · ${view.counts.unproven} unproven · ${view.counts.open} open · path ${esc(contract.path)} · commit <code>${esc(headText(head))}</code> · ${esc(at)}</p>
 <p>${view.finished ? 'The run finished.' : 'The run has not finished.'} ${list(units).filter((u) => u['fix-of'] != null).length} fix unit(s) of ${list(units).length} unit(s).</p>
 <table><thead><tr><th>Outcome</th><th>Says</th><th>State</th><th>Evidence</th></tr></thead><tbody>
 ${rows}
 </tbody></table>
 ${vendors?.note ? `<p class="note">${esc(vendors.note)}</p>` : ''}
-${unrecorded.length ? `<p class="note">Commits on the run branch that no unit recorded: ${unrecorded.map((c) => `<code>${esc(String(c).slice(0, 9))}</code>`).join(' ')}. The lead does not write tracked files.</p>` : ''}
+${unrecorded.length ? `<p class="note">Commits on the run branch that no unit recorded: ${unrecorded.map((c) => `<code>${esc(shortCommit(c))}</code>`).join(' ')}. The lead does not write tracked files.</p>` : ''}
 <h2>Choices of the run</h2><ul>${choice || '<li>None.</li>'}</ul>
 <h2>Findings left open</h2><ul>${found || '<li>None.</li>'}</ul>
 <h2>Known issues</h2><p class="note">Findings below the bar of a fix: no rule break at MED or higher, and no outcome named. They stay open.</p><ul>${known.map((f) => `<li><b>${esc(f.severity)}</b> ${esc(f.issue)}${f.file ? ` <code>${esc(f.file)}</code>` : ''}</li>`).join('') || '<li>None.</li>'}</ul>

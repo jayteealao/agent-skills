@@ -77,6 +77,7 @@ import {
   verdictView, voidRound, REFUSED_MODEL_RE, VERDICTS, SETS, UNJUDGED_WHY, modelEntry, MAX_BUILDERS, UNITS_PER_OUTCOME, REVIEWS_PER_MILESTONE,
   RESOURCE_RE, budgetBlock, budgetQuestion, unvalidatedBefore, findingClass, outcomeWarnings, measureJudge, barCheck, ranNoTest, knownRunner,
   failingItems, endJudged, choreTooLarge, outcomeUnits, milestoneOf, vendorView, standInOnly, resourceMax, filesMeet, repoOfUnit,
+  headOfOutcome, headText, shortCommit,
 } from '../lib/orchestrate.mjs';
 import { renderTask } from '../lib/orchestrate-tasks.mjs';
 import { endTerminal, launch, rosterOf, screenOf, sendText, sendTurn, terminalOf, terminalsOf, waitFor, exec } from '../lib/orchestrate-runner.mjs';
@@ -131,6 +132,33 @@ const limitsOf = (root) => {
 
 /** The checkout where the builders write: the root, or the checkout of a live-system run. */
 const codeRoot = (root, run) => run?.checkout?.path ?? root;
+/**
+ * The checkouts of a run, each git check runs in each: one per repo of a contract over several
+ * repos ({ name, cwd }), or the one checkout of the run ({ name: null, cwd }).
+ */
+const checkoutsOf = (root, contract, run) => {
+  const rs = list(contract?.repos);
+  return rs.length ? rs.map((r) => ({ name: str(r.name), cwd: resolve(root, str(r.root)) })) : [{ name: null, cwd: codeRoot(root, run) }];
+};
+/** The checkout where an outcome is built: the root of its repo, or the checkout of the run. */
+const codeOfOutcome = (root, contract, run, o) => {
+  const repo = str(o?.repo) ? list(contract?.repos).find((r) => r.name === str(o.repo)) : null;
+  return repo ? resolve(root, repo.root) : codeRoot(root, run);
+};
+/** The checkout where a unit works: the root of the one repo of its outcomes, or the checkout of the run. */
+const codeOfUnit = (root, contract, run, u) => {
+  const repo = repoOfUnit(contract, u?.serves);
+  return repo ? resolve(root, repo.root) : codeRoot(root, run);
+};
+/**
+ * The commit of the run: a sha for one checkout; for a contract over several repos,
+ * { <repo>: sha, '': <the checkout of the run> } (lib/orchestrate.mjs headOfOutcome reads it).
+ */
+const headsOf = (root, contract, run) => {
+  const cs = checkoutsOf(root, contract, run);
+  if (cs[0].name == null) return headOf(cs[0].cwd);
+  return { '': headOf(codeRoot(root, run)), ...Object.fromEntries(cs.map((c) => [c.name, headOf(c.cwd)])) };
+};
 const branchOf = (cwd) => { const r = git(cwd, 'rev-parse', '--abbrev-ref', 'HEAD'); return r.status === 0 ? r.stdout.trim() : null; };
 const dirtyOf = (cwd, paths) => (paths.length ? git(cwd, 'status', '--porcelain', '--', ...paths).stdout.split(/\r?\n/).filter(Boolean).map((l) => posix(l.slice(3).replace(/^"|"$/g, ''))) : []);
 
@@ -190,7 +218,7 @@ function headOf(cwd) {
   const r = git(cwd, 'rev-parse', 'HEAD');
   return r.status === 0 ? r.stdout.trim() : null;
 }
-const headOfRun = (root, slug) => headOf(codeRoot(root, loadRun(root, slug)));
+const headOfRun = (root, slug) => headsOf(root, loadContract(root, slug), loadRun(root, slug));
 
 function journal(root, slug, entry) {
   try {
@@ -301,6 +329,8 @@ function contractCmd(root, slug, [action, a], f) {
       s.contract = approveContract(s.contract, { words: f.words, oneUnit, oneUnitReason: f.reason, choice: f.path ?? null, now: nowIso() });
       // The base of the run: a commit on the run branch after it that no unit recorded was made by the lead.
       if (!s.run.base) s.run.base = headOf(codeRoot(root, s.run));
+      // A contract over several repos: each repo has its own base.
+      for (const c of checkoutsOf(root, s.contract, s.run)) if (c.name && !s.run.bases?.[c.name]) s.run.bases = { ...(s.run.bases ?? {}), [c.name]: headOf(c.cwd) };
       return { ok: true, status: 'approved', path: s.contract.path, why: s.contract['path-why'], outcomes: s.contract.outcomes.length, standing: s.contract.outcomes.filter(isStanding).map((o) => o.id), ...(s.contract.budgets ? { budgets: s.contract.budgets } : {}) };
     });
     addDecision(workflowDir(root, slug), { kind: 'approval', key: 'orchestrate-contract', by: 'person', question: 'Approve the vision contract of this run?', answer: str(f.words), stage: 'orchestrate' });
@@ -753,28 +783,29 @@ function budgetsLeft(s) {
 }
 
 /** A frozen copy of one commit for one validator: a detached worktree, set up by the commands of readiness. */
-function frozenCheckout(root, slug, run, n, head) {
-  const dir = join(codeRoot(root, run), '.scratch', 'orchestrate', slug, `v${n}`);
+function frozenCheckout(root, slug, run, n, head, code = codeRoot(root, run)) {
+  const dir = join(code, '.scratch', 'orchestrate', slug, `v${n}`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, '..'), { recursive: true });
-  const add = git(codeRoot(root, run), 'worktree', 'add', '--detach', dir, head);
+  const add = git(code, 'worktree', 'add', '--detach', dir, head);
   if (add.status !== 0) throw refuse(`the frozen checkout of the validator could not be made: ${(add.stderr || add.stdout).trim().split('\n')[0]}`, agentFix('Read the git error, or dispatch the validator with --in-place, where it blocks the builders while it runs.'));
   git(dir, 'config', 'core.longpaths', 'true');
   // Never a link to the node_modules of the main checkout: a forced remove deletes through it.
   for (const cmd of list(run.setup).map(str).filter(Boolean)) {
     const r = runShell(cmd, { cwd: dir, timeoutMs: 30 * 60_000 });
     if (r.error || r.status !== 0) {
-      removeFrozen(root, run, dir);
+      removeFrozen(root, run, dir, code);
       throw refuse(`the setup of the frozen checkout failed: \`${cmd}\` exited ${r.status}`, agentFix('Correct the setup commands of readiness, or dispatch the validator with --in-place.'));
     }
   }
   return posix(dir);
 }
-function removeFrozen(root, run, dir) {
+/** Remove a frozen copy. `code` is the checkout that made it: the checkout of its unit. */
+function removeFrozen(root, run, dir, code = codeRoot(root, run)) {
   if (!dir) return;
-  git(codeRoot(root, run), 'worktree', 'remove', '--force', dir);
+  git(code, 'worktree', 'remove', '--force', dir);
   rmSync(dir, { recursive: true, force: true });
-  git(codeRoot(root, run), 'worktree', 'prune');
+  git(code, 'worktree', 'prune');
 }
 
 /** The paths that git shows changed in a checkout: the snapshot of a dispatch, against which a result names what is outside. */
@@ -813,7 +844,7 @@ function dispatchCmd(root, slug, [n], f) {
     }
     // A bare folder in the files of a builder cannot run beside another builder: name the files.
     if (R.builds && s.run.units.some((x) => x.n !== u.n && x.state === 'running' && ROLES[x.role]?.builds)) {
-      const bare = list(u.files).filter((p) => p.endsWith('/') || (!/[*?]/.test(p) && (() => { try { return statSync(join(codeRoot(root, s.run), p)).isDirectory(); } catch { return false; } })()));
+      const bare = list(u.files).filter((p) => p.endsWith('/') || (!/[*?]/.test(p) && (() => { try { return statSync(join(codeOfUnit(root, s.contract, s.run, u), p)).isDirectory(); } catch { return false; } })()));
       if (bare.length) throw refuse(`${bare.join(', ')}: a folder, not files, while another builder runs`, agentFix('Name the files of the unit, or a glob of them, with unit amend.'));
     }
     // The whole check runs when no builder writes: no builder starts while it runs.
@@ -836,11 +867,13 @@ function dispatchCmd(root, slug, [n], f) {
       }
     }
     // The commit that the agent starts on: a verdict holds for this code and no other.
-    const head = headOf(codeRoot(root, s.run));
-    const checkout = frozen ? frozenCheckout(root, slug, s.run, u.n, head) : null;
+    // A contract over several repos: the commit, the frozen copy and the dirty files are of the repo of the unit.
+    const code = codeOfUnit(root, s.contract, s.run, u);
+    const head = headOf(code);
+    const checkout = frozen ? frozenCheckout(root, slug, s.run, u.n, head, code) : null;
     Object.assign(u, {
       'head-at-start': head, state: 'running', 'started-at': nowIso(), ...(checkout ? { checkout } : {}),
-      'dirty-at-start': R.builds ? dirtyAll(codeRoot(root, s.run)) : [],
+      'dirty-at-start': R.builds ? dirtyAll(code) : [],
       agent: { id: agent.id, program: agent.program, model: model.model, tier: model.tier, vendor: model.vendor, launch: agent.launch, ...(cont ? { terminal: cont.agent.terminal, continues: cont.n } : {}) },
     });
     delete u.result;
@@ -848,13 +881,13 @@ function dispatchCmd(root, slug, [n], f) {
     if (given) text = readFileSync(given, 'utf8');
     else { text = taskOf(root, slug, s, u); writeFileAtomic(taskPath(root, slug, u.n), text); }
     if (mentionsHoldout(text, root, slug) && !R.holdout) {
-      if (checkout) removeFrozen(root, s.run, checkout);
+      if (checkout) removeFrozen(root, s.run, checkout, code);
       throw refuse(`the task of a ${u.role} names the folder of the hidden scenarios`, agentFix('Remove the path of the holdout and every step of a scenario from the body of the unit. A fix unit is written from the outcome and from what the validator observed.'));
     }
     u.task = given ? posix(given) : taskPath(root, slug, u.n);
     const lead = sessionOf();
     if (lead) s.run.lead = { session: lead, at: nowIso() };
-    return { n: u.n, role: u.role, model, cont, task: u.task, cwd: checkout ?? codeRoot(root, s.run), ...(checkout ? { checkout: posix(checkout) } : {}) };
+    return { n: u.n, role: u.role, model, cont, task: u.task, cwd: checkout ?? code, ...(checkout ? { checkout: posix(checkout) } : {}) };
   });
   if (plan.stopped) throw refuse(`the unit ${plan.n} stopped before any build: ${plan.stopped}`, personFix('Prepare the device, or allow it for this run window: the lead asks once, and records the answer as a decision device:<serial> by the person. Then the lead adds the unit again.'));
   journal(root, slug, { event: 'agent-start', agent: `${plan.role}:${plan.n}`, stage: plan.role, model: plan.model.model });
@@ -873,7 +906,7 @@ function dispatchCmd(root, slug, [n], f) {
       ? { launch: 'hc', ...sendTurn(plan.cont.agent.terminal, plan.task) }
       : launch({ hc: roster.hc, slug, role: plan.role, n: plan.n, cwd: plan.cwd, program: agent.program, bin: agent.bin ?? null, model: agent['run-as'] ?? plan.model.model, provider: agent.provider, effort: str(f.effort) || 'high', taskFile: plan.task, dirs: ROLES[plan.role].holdout ? [posix(holdoutDir(root, slug))] : [] });
   } catch (e) {
-    update(root, slug, (s) => { const u = unitOf(s.run, plan.n); if (u.checkout) removeFrozen(root, s.run, u.checkout); Object.assign(u, { state: 'planned', agent: null, checkout: undefined }); });
+    update(root, slug, (s) => { const u = unitOf(s.run, plan.n); if (u.checkout) removeFrozen(root, s.run, u.checkout, codeOfUnit(root, s.contract, s.run, u)); Object.assign(u, { state: 'planned', agent: null, checkout: undefined }); });
     throw e;
   }
   if (launched.terminal) update(root, slug, (s) => { unitOf(s.run, plan.n).agent.terminal = launched.terminal; });
@@ -920,10 +953,10 @@ function recoverCmd(root, slug, [n]) {
     const u = unitOf(s.run, n);
     if (u.state !== 'running') throw refuse(`the unit ${u.n} is ${u.state}, not running`, agentFix('Only a running unit with no live agent is recovered.'));
     if (existsSync(resultPath(root, slug, u.n))) throw refuse(`the unit ${u.n} has a result file`, agentFix('Record it with result.', line(root, slug, 'result', `${u.n} "${resultPath(root, slug, u.n)}"`)));
-    const cwd = codeRoot(root, s.run);
+    const cwd = codeOfUnit(root, s.contract, s.run, u);
     const commits = u['head-at-start'] ? git(cwd, 'log', '--format=%H', `${u['head-at-start']}..HEAD`, '--', ...(list(u.files).length ? u.files : ['.'])).stdout.split(/\r?\n/).filter(Boolean) : [];
     const dirty = dirtyOf(cwd, list(u.files));
-    if (u.checkout) removeFrozen(root, s.run, u.checkout);
+    if (u.checkout) removeFrozen(root, s.run, u.checkout, cwd);
     Object.assign(u, { state: 'stopped', 'ended-at': nowIso(), commits, result: { status: 'blocked', why: 'recovered: the agent was lost', left: 'unknown: read the commits and the dirty files' } });
     return { ok: true, unit: u.n, state: 'stopped', commits, ...(dirty.length ? { uncommitted: dirty, do: 'The lost agent left changes in these files. Read the diff. Keep it for the next unit and say so in its body, or restore each file with git restore.' } : {}), next: 'Add a unit for the rest of the work, or widen this one with unit amend and dispatch it again.' };
   });
@@ -1012,8 +1045,9 @@ function endCmd(root, slug, [n], f = {}) {
   // --abandon: the unit fails here, in one call, and what it left in the tree is listed.
   const out = update(root, slug, (s) => {
     const u = unitOf(s.run, n);
-    const dirty = ROLES[u.role]?.builds ? dirtyOf(codeRoot(root, s.run), list(u.files)) : [];
-    if (u.checkout) removeFrozen(root, s.run, u.checkout);
+    const code = codeOfUnit(root, s.contract, s.run, u);
+    const dirty = ROLES[u.role]?.builds ? dirtyOf(code, list(u.files)) : [];
+    if (u.checkout) removeFrozen(root, s.run, u.checkout, code);
     Object.assign(u, { state: 'failed', 'ended-at': nowIso(), result: { status: 'failed', why: 'abandoned' } });
     return { dirty };
   });
@@ -1026,7 +1060,7 @@ function endCmd(root, slug, [n], f = {}) {
 function recordVerdicts(s, entries, { head, unit = null, now }) {
   for (const v of entries) {
     const o = s.contract.outcomes.find((x) => x.id === v.outcome);
-    s.run.verdicts.push({ ...v, unit, commit: head, at: now, epoch: (o['rounds-reset'] ?? 0) + (o.rewritten ?? 0) });
+    s.run.verdicts.push({ ...v, unit, commit: headOfOutcome(head, o), at: now, epoch: (o['rounds-reset'] ?? 0) + (o.rewritten ?? 0) });
   }
   const touched = new Set(entries.map((v) => v.outcome));
   s.contract.outcomes = s.contract.outcomes.map((o) => (touched.has(o.id) ? stateAfterVerdicts(o, s.run.verdicts, { head, now }) : o));
@@ -1117,24 +1151,34 @@ function checkResult(root, slug, n, file) {
 }
 
 /** The commits on the run branch since its base that no unit recorded and that change more than the records. */
-function unrecordedCommits(root, run) {
-  if (!run.base) return [];
-  const cwd = codeRoot(root, run);
-  const r = git(cwd, 'log', '--format=%H', `${run.base}..HEAD`, '--', '.', ':(exclude).ai');
-  if (r.status !== 0) return [];
+/**
+ * A contract over several repos: each repo is read since its own base, and a commit is named
+ * `<repo>@<sha>`. `contract` is null when the caller has none: the run then reads its one checkout.
+ */
+function unrecordedCommits(root, run, contract = null) {
   const recorded = run.units.flatMap((u) => list(u.commits)).map(str).filter(Boolean);
-  return r.stdout.split(/\r?\n/).filter(Boolean).filter((c) => !recorded.some((x) => c.startsWith(x) || x.startsWith(c.slice(0, 7))));
+  const out = [];
+  for (const c of checkoutsOf(root, contract, run)) {
+    const base = c.name ? run.bases?.[c.name] : run.base;
+    if (!base) continue;
+    const r = git(c.cwd, 'log', '--format=%H', `${base}..HEAD`, '--', '.', ':(exclude).ai');
+    if (r.status !== 0) continue;
+    for (const h of r.stdout.split(/\r?\n/).filter(Boolean)) {
+      if (!recorded.some((x) => h.startsWith(x) || x.startsWith(h.slice(0, 7)))) out.push(c.name ? `${c.name}@${h}` : h);
+    }
+  }
+  return out;
 }
 
 /** The paths that a builder changed outside its files: changed since its dispatch, and not in the files of the unit. */
-function outsidePaths(root, run, u) {
-  const cwd = codeRoot(root, run);
+function outsidePaths(root, run, u, contract = null) {
+  const cwd = codeOfUnit(root, contract, run, u);
   const before = new Set(list(u['dirty-at-start']));
   const now = dirtyAll(cwd).filter((p) => !before.has(p));
   const committed = u['head-at-start'] ? git(cwd, 'diff', '--name-only', `${u['head-at-start']}..HEAD`).stdout.split(/\r?\n/).filter(Boolean).map(posix) : [];
   const mineOrRecords = (p) => filesMeet([p], u.files) || p.startsWith('.ai/') || p.startsWith('.scratch/');
   // A path of another unit that ran at the same time is that unit's, not this one's.
-  const others = run.units.filter((x) => x.n !== u.n && ROLES[x.role]?.builds && ['running', 'done', 'stopped'].includes(x.state) && str(x['started-at']) <= str(u['ended-at'] ?? nowIso()) && str(x['ended-at'] ?? '9') >= str(u['started-at']));
+  const others = run.units.filter((x) => x.n !== u.n && codeOfUnit(root, contract, run, x) === cwd && ROLES[x.role]?.builds && ['running', 'done', 'stopped'].includes(x.state) && str(x['started-at']) <= str(u['ended-at'] ?? nowIso()) && str(x['ended-at'] ?? '9') >= str(u['started-at']));
   return [...new Set([...now, ...committed])].filter((p) => !mineOrRecords(p) && !others.some((x) => filesMeet([p], x.files)));
 }
 
@@ -1155,10 +1199,10 @@ function linesOf(cwd, commits) {
  * A review with a range that holds the commits of fix units checks those fixes only: it may resolve
  * the findings that they named, and no other.
  */
-function fixesReviewed(root, run, u) {
+function fixesReviewed(root, run, u, contract = null) {
   if (!u.range?.from) return null;
   const to = !u.range.to || u.range.to === 'HEAD' ? u['head-at-start'] || 'HEAD' : u.range.to;
-  const r = git(codeRoot(root, run), 'rev-list', `${u.range.from}..${to}`);
+  const r = git(codeOfUnit(root, contract, run, u), 'rev-list', `${u.range.from}..${to}`);
   if (r.status !== 0) return null;
   const inRange = r.stdout.split(/\r?\n/).filter(Boolean);
   const fixes = run.units.filter((x) => x.n !== u.n && list(x.findings).length && list(x.commits).map(str).some((c) => c && inRange.some((h) => h.startsWith(c) || c.startsWith(h))));
@@ -1212,14 +1256,15 @@ function resultCmd(root, slug, [n, file], f = {}) {
   if (checked && !checked.ok) throw refuse(`the result of the unit ${n} has ${checked.errors.length} error(s):\n${checked.errors.join('\n')}`, agentFix(`Never edit a result file yourself. Send the errors back to the agent of the unit (SendMessage for a host subagent, send for an hc agent) and ask it to correct its file and run its check: ${line(root, slug, 'result', `${n} "<file>" --check`)}. After 2 tries, record the unit with result and no file.`));
   const after = [];
   const out = update(root, slug, (s) => {
-    const cwd = codeRoot(root, s.run);
-    const head = headOf(cwd);
     const u = unitOf(s.run, n);
+    // The checkout of the unit: the root of its repo in a contract over several repos.
+    const cwd = codeOfUnit(root, s.contract, s.run, u);
+    const head = headOf(cwd);
     const role = ROLES[u.role];
     const now = nowIso();
     if (!file) {
       Object.assign(u, { state: 'failed', 'ended-at': now, result: { status: 'failed', why: 'no result file' } });
-      if (u.checkout) { removeFrozen(root, s.run, u.checkout); delete u.checkout; }
+      if (u.checkout) { removeFrozen(root, s.run, u.checkout, cwd); delete u.checkout; }
       // A builder that failed can leave a change in the working tree: the next builder must not get it unseen.
       const dirty = role.builds ? dirtyOf(cwd, list(u.files)) : [];
       return {
@@ -1250,7 +1295,7 @@ function resultCmd(root, slug, [n, file], f = {}) {
       ...(r.used && typeof r.used === 'object' ? { used: r.used } : {}),
     });
     if (role.builds) {
-      const outside = outsidePaths(root, s.run, u);
+      const outside = outsidePaths(root, s.run, u, s.contract);
       if (outside.length) { u.outside = outside; answer.outside = outside; answer['outside-do'] = 'The unit changed these paths outside its files. Read each one: keep it with unit amend for the next unit, or restore it.'; }
       if (role.small) { const why = choreTooLarge({ files: u.files, lines: linesOf(cwd, commits) }); if (why) answer.warning = `${why}: give a change of this size to a builder next time`; }
     }
@@ -1277,11 +1322,11 @@ function resultCmd(root, slug, [n, file], f = {}) {
       // A validator that the machine stopped before any verdict: each outcome of the unit is unjudged, never a round.
       if (!entries.length && blocked) entries = list(u.serves).map((id) => ({ outcome: id, verdict: 'unjudged', set: u.set ?? 'none', observed: '', evidence: [], why: `environment: ${str(r.why) || str(r.did)}`.slice(0, 400) }));
       answer.outcomes = recordVerdicts(s, entries, { head: at, unit: u.n, now });
-      if (u.checkout) { removeFrozen(root, s.run, u.checkout); answer['checkout-removed'] = u.checkout; delete u.checkout; }
+      if (u.checkout) { removeFrozen(root, s.run, u.checkout, cwd); answer['checkout-removed'] = u.checkout; delete u.checkout; }
     }
     if (role.review) {
       const found = list(r.findings);
-      const resolvable = fixesReviewed(root, s.run, u);
+      const resolvable = fixesReviewed(root, s.run, u, s.contract);
       if (found.length || resolvable) answer.findings = ledgerFindings(root, slug, u, found, resolvable);
       // The standing rules are judged once, at the end proof: its review fails them with each rule break at MED or higher that is open.
       const stand = s.contract.outcomes.find((o) => o.id === 'OUT-STAND-RULES' && endJudged(o));
@@ -1318,8 +1363,8 @@ function resultCmd(root, slug, [n, file], f = {}) {
     for (const m of s.run.milestones) {
       if (m.outcomes.length && m.outcomes.every((id) => s.contract.outcomes.find((o) => o.id === id)?.state === 'passed') && !m.verified) { m.verified = now; after.push(['verify', m.key]); }
     }
-    const unrec = unrecordedCommits(root, s.run);
-    if (unrec.length) answer.unrecorded = { commits: unrec.map((c) => c.slice(0, 9)), rule: 'A commit on the run branch that no unit recorded: the lead writes no tracked file. Tell the person.' };
+    const unrec = unrecordedCommits(root, s.run, s.contract);
+    if (unrec.length) answer.unrecorded = { commits: unrec.map(shortCommit), rule: 'A commit on the run branch that no unit recorded: the lead writes no tracked file. Tell the person.' };
     answer.state = u.state;
     return answer;
   });
@@ -1378,10 +1423,9 @@ const buildersRunning = (run) => run.units.filter((u) => u.state === 'running' &
 function measureCmd(root, slug, [id], f = {}) {
   const c = needContract(root, slug, { approved: true });
   let run = loadRun(root, slug);
-  const cwd = codeRoot(root, run);
-  const head = headOf(cwd);
-  if (!head) throw refuse('the checkout has no commit: a verdict is recorded for a commit', personFix('Make the first commit of the repo, then run the measure again.'));
+  const head = headsOf(root, c, run);
   const targets = c.outcomes.filter((o) => o.kind === 'measure' && !['dropped', 'held', 'unproven'].includes(o.state) && (!id || o.id === id));
+  if (targets.some((o) => !headOfOutcome(head, o))) throw refuse('the checkout has no commit: a verdict is recorded for a commit', personFix('Make the first commit of the repo, then run the measure again.'));
   if (id && !targets.length) throw refuse(`${id} is not a measure outcome that can run now`, agentFix('Name a measure outcome that is open or passed: state lists them.', line(root, slug, 'state')));
   // The whole check runs when no builder writes: a builder's half-made file breaks it, and it slows each builder.
   if (buildersRunning(run).length) {
@@ -1404,6 +1448,7 @@ function measureCmd(root, slug, [id], f = {}) {
       if (!command) { runs.push({ id: o.id, skipped: 'the outcome names no command' }); continue; }
       const base = run.baseline?.[o.id] ?? null;
       // A failure is confirmed: a second run, and a third when the first two do not agree.
+      const cwd = codeOfOutcome(root, c, run, o);
       const tries = [measureOnce(cwd, o, base)];
       if (tries[0].verdict === 'fail') tries.push(measureOnce(cwd, o, base));
       if (tries.length === 2 && tries[0].verdict !== tries[1].verdict) tries.push(measureOnce(cwd, o, base));
@@ -1433,13 +1478,12 @@ function baselineCmd(root, slug) {
   const c = needContract(root, slug, { approved: true });
   const run = loadRun(root, slug);
   if (run.units.some((u) => ROLES[u.role]?.builds && u['started-at'])) throw refuse('a builder has started: the baseline is of the base commit, before any build', agentFix('The baseline is taken once, at the start of the run. Without it, a check passes only with no failure.'));
-  const cwd = codeRoot(root, run);
-  const head = headOf(cwd);
+  const head = headsOf(root, c, run);
   const baseline = {};
   const already = [];
   for (const o of c.outcomes.filter((x) => x.kind === 'measure' && str(x.proof?.command))) {
-    const t = measureOnce(cwd, o, null);
-    baseline[o.id] = { commit: head, verdict: t.verdict, failing: list(t.items), code: t.code };
+    const t = measureOnce(codeOfOutcome(root, c, run, o), o, null);
+    baseline[o.id] = { commit: headOfOutcome(head, o), verdict: t.verdict, failing: list(t.items), code: t.code };
     if (t.verdict === 'pass' && !isStanding(o) && !/\bkeeps?\b/i.test(str(o.says))) already.push(o.id);
   }
   update(root, slug, (s) => { s.run.baseline = baseline; });
@@ -1455,7 +1499,7 @@ function scenarioWrongCmd(root, slug, [id], f) {
   const head = headOfRun(root, slug);
   const out = update(root, slug, (s) => {
     needApproved(s, root, slug);
-    const commit = str(f.commit) || head;
+    const commit = str(f.commit) || headOfOutcome(head, s.contract.outcomes.find((o) => o.id === id));
     s.run.verdicts = voidRound(s.run.verdicts, id, commit, { reason: f.reason, now: nowIso() });
     s.contract.outcomes = s.contract.outcomes.map((o) => (o.id === id && o.state === 'held' && o.held?.auto ? { ...o, state: 'open', held: undefined } : o));
     return { ok: true, id, voided: commit, next: 'The scenario agent rewrites the scenario. The round does not count. Never put the text of the scenario into a builder task.' };
@@ -1631,12 +1675,12 @@ function stateCmd(root, slug, _pos, f) {
   const c = loadContract(root, slug);
   if (!c) return { ok: true, contract: null, next: 'Interview the person, then write the contract.', command: line(root, slug, 'contract put', '<file>') };
   const run = loadRun(root, slug);
-  const head = headOf(codeRoot(root, run));
+  const head = headsOf(root, c, run);
   const view = runView(c, run.verdicts, { head });
   const proposal = openProposal(c);
   const next = nextOf(root, slug, c, run, view);
   const idle = idleSince(c, run, view);
-  const unrec = unrecordedCommits(root, run);
+  const unrec = unrecordedCommits(root, run, c);
   const vendors = vendorView(run.units);
   const left = c.budgets ? budgetsLeft({ contract: c, run }) : null;
   const liveOf = (u) => (u.state === 'running' && u.agent?.launch === 'host-subagent' ? hostLiveness(root, slug, u).status : null);
@@ -1650,13 +1694,13 @@ function stateCmd(root, slug, _pos, f) {
     const standing = c.outcomes.filter(isStanding).map((o) => `${o.id.replace('OUT-STAND-', '')}:${o.state}`).join(' ');
     const last = (() => { try { return parseJsonLines(readFileSync(join(workflowDir(root, slug), '.driver-journal.jsonl'), 'utf8')).lines.at(-1) ?? null; } catch { return null; } })();
     return {
-      ok: true, slug, path: c.path, commit: head ? head.slice(0, 9) : null, finished: view.finished,
+      ok: true, slug, path: c.path, commit: head ? headText(head) : null, finished: view.finished,
       counts: view.counts, milestones: run.milestones.map(msLine), standing,
       running: run.units.filter((u) => u.state === 'running').map((u) => `${u.n} ${u.role} ${u.agent?.id ?? ''} ${age(u['started-at'])}${liveOf(u) ? ` ${liveOf(u)}` : ''}`.trim()),
       ...(run.units.some((u) => u.state === 'stopped') ? { stopped: run.units.filter((u) => u.state === 'stopped').map((u) => `${u.n}: ${String(u.result?.left || u.result?.why || '').slice(0, 100)}`) } : {}),
       held: view.held.map((h) => `${h.id}: ${h.question.slice(0, 140)}`),
       ...(left ? { budgets: left } : {}), ...(idle ? { 'idle-since': idle } : {}), ...(run.paused ? { paused: run.paused.reason } : {}),
-      ...(unrec.length ? { unrecorded: unrec.map((x) => x.slice(0, 9)) } : {}),
+      ...(unrec.length ? { unrecorded: unrec.map(shortCommit) } : {}),
       validators: vendors.validators, builders: vendors.builders, ...(vendors.note ? { 'one-vendor': vendors.note } : {}),
       ...(last ? { last: `${last.event ?? ''} ${last.agent ?? ''} ${last.at ?? ''}`.trim() } : {}),
       pressure: pressureOf(slug), next,
@@ -1806,9 +1850,12 @@ function helpersCmd(root, slug) {
   });
   const bad = helpers.filter((h) => h.refused);
   // A frozen copy of a validator that no running unit owns is left over: remove it.
-  const frozenDir = join(codeRoot(root, run), '.scratch', 'orchestrate', slug);
   const owned = new Set(run.units.filter((u) => u.state === 'running' && u.checkout).map((u) => posix(u.checkout)));
-  const leftover = existsSync(frozenDir) ? readdirSync(frozenDir).map((d) => posix(join(frozenDir, d))).filter((d) => !owned.has(d)) : [];
+  const leftover = [];
+  for (const c of checkoutsOf(root, loadContract(root, slug), run)) {
+    const frozenDir = join(c.cwd, '.scratch', 'orchestrate', slug);
+    if (existsSync(frozenDir)) leftover.push(...readdirSync(frozenDir).map((d) => posix(join(frozenDir, d))).filter((d) => !owned.has(d)));
+  }
   return { ok: bad.length === 0, helpers, ...(leftover.length ? { 'leftover-checkouts': leftover, do: `Remove each left-over frozen checkout: git worktree remove --force <dir>, then git worktree prune.` } : {}), ...(bad.length ? { error: `${bad.map((h) => h.name).join(', ')}: a helper of the run uses a model that the tier data does not allow`, fix: agentFix('End each helper that the error names, and count the unit of its parent agent as failed. A harness\'s own subagents are not seen by this check.') } : {}) };
 }
 
@@ -1833,7 +1880,7 @@ function evidenceCmd(root, slug) {
     try { const r = scrubSecrets(readFileSync(p, 'utf8')); if (r.removed) { writeFileAtomic(p, r.text); scrubbed += r.removed; } } catch { /* not text */ }
   }
   const vendors = vendorView(run.units);
-  const unrecorded = unrecordedCommits(root, run);
+  const unrecorded = unrecordedCommits(root, run, c);
   // At the end of the run, the task files of the ended units go: a task of a validator names the holdout.
   const view0 = runView(c, run.verdicts, { head });
   const tasksRemoved = [];
@@ -1846,7 +1893,7 @@ function evidenceCmd(root, slug) {
   return {
     ok: true, page: posix(evidencePath(root, slug)), evidence: posix(evDir), ...view, choices: decisions, 'open-findings': findings.length,
     'known-issues': { count: known.length, path: posix(knownFile) }, ...(scrubbed ? { scrubbed } : {}),
-    ...(vendors.note ? { 'one-vendor': vendors.note } : {}), ...(unrecorded.length ? { unrecorded: unrecorded.map((x) => x.slice(0, 9)) } : {}),
+    ...(vendors.note ? { 'one-vendor': vendors.note } : {}), ...(unrecorded.length ? { unrecorded: unrecorded.map(shortCommit) } : {}),
     ...(tasksRemoved.length ? { 'tasks-removed': tasksRemoved.length } : {}),
     'stand-in-only': c.outcomes.filter((o) => o.state === 'passed' && standInOnly(o, run.verdicts)).map((o) => o.id),
   };

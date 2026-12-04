@@ -269,6 +269,18 @@ test('verifyRosterStatus: a partial is deferred only when its residue is runtime
   assert.equal(verifyRosterStatus({ result: 'partial', convergence: 'converged', 'interactive-verification': 'deferred' }, idx([{ ...open[0], 'cleared-by': 'probe-1' }]), 'api'), 'in-progress');
 });
 
+test('verifyRosterStatus: a partial whose failing items a decision accepted settles the slice', () => {
+  const open = [{ slice: 'api', reason: 'no device', 'cleared-by': null, probe: 'adb devices -> none' }];
+  const accepted = { result: 'partial', convergence: 'escalated', 'accepted-by': 'D-1199', 'accepted-items': ['AC-3', 'AC-4'] };
+  assert.equal(verifyRosterStatus(accepted, idx([]), 'api'), 'complete');
+  // An open runtime-evidence deferral beside the accept still holds the release.
+  assert.equal(verifyRosterStatus(accepted, idx(open), 'api'), 'deferred');
+  // An accept that names no one, or no item, settles nothing; nor does a missing runtime evidence.
+  assert.equal(verifyRosterStatus({ ...accepted, 'accepted-by': '' }, idx([]), 'api'), 'in-progress');
+  assert.equal(verifyRosterStatus({ ...accepted, 'accepted-items': [] }, idx([]), 'api'), 'in-progress');
+  assert.equal(verifyRosterStatus({ ...accepted, result: 'blocked-runtime-evidence-missing' }, idx([]), 'api'), 'in-progress');
+});
+
 test('recordTerminal: an index entry is keyed by its ac, else its reason, and keeps its position and receipt', () => {
   const t = recordTerminal({ result: 'partial', convergence: 'converged' }, idx([{ slice: 'ui', reason: 'x' }, { slice: 'api', ac: 'AC2', probe: 'p' }, { slice: 'api', reason: 'no key' }]), 'api');
   assert.deepEqual(t.deferrals.map((d) => [d.ac, d.at, d.probe ?? null]), [['AC2', 1, 'p'], ['no key', 2, null]]);

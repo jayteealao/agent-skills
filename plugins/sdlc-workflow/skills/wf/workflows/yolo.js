@@ -288,11 +288,18 @@ function verifyResultProblems(fm) {
 /**
  * Where a verify leaves its slice in the roster: `complete` for a pass, `deferred` for a clean
  * partial whose only residue is open runtime-evidence deferrals, and `in-progress` for each other
- * outcome.
+ * outcome. A partial or fail whose failing items a decision accepted (`accepted-by` and
+ * `accepted-items`; `record stage-done verify` checks the accept against the decision store first)
+ * settles the slice like a pass: `complete`, or `deferred` while an open runtime-evidence deferral
+ * of the slice stands. A missing runtime evidence is never accepted this way.
  */
 function verifyRosterStatus(verify, index, slice) {
   const t = recordTerminal(verify, index, slice);
   if (t.result === 'pass') return 'complete';
+  const items = Array.isArray(verify?.['accepted-items']) ? verify['accepted-items'].filter((i) => String(i ?? '').trim()) : [];
+  if (String(verify?.['accepted-by'] ?? '').trim() && items.length && t.result !== 'blocked-runtime-evidence-missing') {
+    return runtimeDeferralCount(t, []) > 0 ? 'deferred' : 'complete';
+  }
   if (t.result === 'partial' && runtimeDeferralCount(t, []) > 0 && verifyClean(t, [])) return 'deferred';
   return 'in-progress';
 }
@@ -1555,6 +1562,18 @@ function recordAccepted(rec) {
     rec.acceptHeld === true && String(rec.result || '') !== 'blocked-runtime-evidence-missing'
 }
 
+// behindPassed() — the verify that ran behind, at the last commit of its slice, settles the slice:
+// a clean result whose deferrals carry their probe receipts, or a partial whose failing items a
+// decision accepted (in its terminal, or in the verify record on a held accept), as driveVerify
+// accepts it. Such a slice is not verified again because the next slice moved the branch: when fix
+// commits join the tip, only its checks run again (recheckSlice).
+function behindPassed(raw, priorDeferrals) {
+  if (!raw || raw.status === 'stopped' || raw.status === 'questions') return false
+  const t = raw.terminal || {}
+  if (recordAccepted(t.record)) return true
+  return raw.status === 'complete' && verifyClean(t, raw.residual) && probeGaps(t, raw.residual, notRuntimeAcs(raw, priorDeferrals)).length === 0
+}
+
 // What did not pass in a verify result, for the verify that runs after it: its residual items and
 // its stop reason, at most 20.
 function failedItems(raw) {
@@ -2548,8 +2567,9 @@ function selfVerifyClause(sliceArg, idx, deferCmd) {
 // This agent runs only as the fallback, when no verify agent of the chain confirmed it.
 function sliceStatusClause(sliceArg) {
   return `\n\nLAST STEP — SLICE STATUS MIRROR (only for slice '${sliceArg}'). After you write the verify artifact, ` +
-    `take <status>: complete when it records \`result: pass\`; deferred when it records \`result: partial\` and its ` +
-    `only residue is open runtime-evidence deferrals. Then, when the roster does not hold it already, set it with ` +
+    `take <status>: complete when it records \`result: pass\`, or a partial whose failing items are all in ` +
+    `\`accepted-items\` with \`accepted-by\` set; deferred when it records \`result: partial\` and its ` +
+    `only residue, apart from accepted items, is open runtime-evidence deferrals. Then, when the roster does not hold it already, set it with ` +
     `${wf(`${REC('set')} 03-slice "slices[${sliceArg}].status=<status>"`)}. The roster is the one stored copy: that ` +
     `write brings the index, the slice record and the slice counts in step, so write none of them. Never change an entry that close set to \`skipped\`, another ` +
     `slice's entry, or \`current-stage\`, and never mark the WORKFLOW complete. For any other result, write nothing ` +
@@ -2993,8 +3013,9 @@ async function writeBackSliceStatus(sliceArg, idx, stagesRun) {
     `ONE-WRITER RULE: /wf verify is the one writer of a roster \`status: complete\` or \`deferred\`. You only ` +
     `MIRROR it. Read the frontmatter of this slice's verify record with ${wf(`${REC('get')} <name>`)} ` +
     `(06-verify-${sliceArg}.md, or 06-verify.md for an un-suffixed change-mode workflow). Take <status>: ` +
-    `\`complete\` when it records \`result: pass\`; \`deferred\` when it records \`result: partial\` and its only ` +
-    `residue is open runtime-evidence deferrals. Any other result: write nothing and say so in note.\n` +
+    `\`complete\` when it records \`result: pass\`, or a partial whose failing items are all in \`accepted-items\` ` +
+    `with \`accepted-by\` set; \`deferred\` when it records \`result: partial\` and its only ` +
+    `residue, apart from accepted items, is open runtime-evidence deferrals. Any other result: write nothing and say so in note.\n` +
     `1. When verify did not already set this slice's roster status to <status>, set it with ` +
     `${wf(`${REC('set')} 03-slice "slices[${sliceArg}].status=<status>"`)}. The roster is the one stored copy of the ` +
     `slice statuses: that write brings the index, the slice record and the slice counts in step, so write none ` +
@@ -4251,7 +4272,11 @@ if (idx.workflowType === 'update-deps') {
     if (m.note) log(`merge:${p.slice} — ${m.note}`)
     if ((m.resolved || []).length) log(`merge:${p.slice} — a conflict was resolved in ${m.resolved.join(', ')}`)
     const t = (raw && raw.terminal) || {}
-    const passed = !!raw && raw.status === 'complete' && verifyClean(t, raw.residual) && probeGaps(t, raw.residual, notRuntimeAcs(raw, idx.priorDeferrals)).length === 0
+    // A partial whose failing items a decision accepted settles like a pass: the next slice moving
+    // the branch does not verify it again, and fix commits that joined the tip get the recheck.
+    const passed = behindPassed(raw, idx.priorDeferrals)
+    const acceptedItems = passed ? (recordAccepted(t.record) ? t.record.acceptedItems : (Array.isArray(t.acceptedItems) ? t.acceptedItems.map(a => a && a.item).filter(Boolean) : [])) : []
+    const accepted = acceptedItems.length > 0
     let clean = passed
     // The verify passed on the code of its own branch. When that branch made fix commits, or the
     // merge was resolved by hand, the checks of the slice run once more on the code that holds both.
@@ -4269,8 +4294,10 @@ if (idx.workflowType === 'update-deps') {
       }
     }
     if (clean) {
-      const { res } = await settle({ ...raw, stage: 'verify', slice: p.slice }, idx, p.chain.ran)
-      log(`verify:${p.slice} passed behind, from ${p.sha}, during the next implement`)
+      const { res } = await settle({ ...raw, stage: 'verify', slice: p.slice, ...(accepted ? { status: 'complete', accepted: true } : {}) }, idx, p.chain.ran)
+      log(accepted
+        ? `verify:${p.slice} settled behind, from ${p.sha}: result=${t.result || 'partial'} with its failing items accepted (${acceptedItems.join(', ')})`
+        : `verify:${p.slice} passed behind, from ${p.sha}, during the next implement`)
       if (!wroteAny(res && res.sliceWriteBack)) await writeBackSliceStatus(p.slice, idx, ['plan', 'implement', 'verify'])
       return null
     }
