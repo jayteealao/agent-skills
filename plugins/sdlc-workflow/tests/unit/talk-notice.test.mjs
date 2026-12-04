@@ -98,6 +98,24 @@ test('a steer after the stage began is listed on step done, and step complete re
   } finally { f.done(); }
 });
 
+test('control redirect posts a redirect of the session to one agent; an agent of a run cannot redirect', () => {
+  const f = fixture();
+  try {
+    const control = (env, ...a) => spawnSync(process.execPath, [wf, 'control', 'redirect', f.root, 'demo', ...a], { encoding: 'utf8', env: { ...process.env, ...env } });
+    const r = control({ WF_ACTOR: 'session' }, '--to', 'implement:api', '--text', 'use the v2 endpoint', '--json');
+    assert.equal(r.status, 0, r.stderr);
+    const e = JSON.parse(r.stdout);
+    assert.deepEqual([e.id, e.by, e.kind, e.to], ['T-1', 'session', 'redirect', ['implement:api']]);
+    assert.match(e.note, /next step start is refused until it replies "done: \.\.\." or "cannot: \.\.\."/);
+    const agent = control({ WF_ACTOR: 'agent:general-purpose' }, '--to', 'implement:api', '--text', 'x');
+    assert.notEqual(agent.status, 0);
+    assert.match(agent.stderr, /only the session redirects an agent/);
+    assert.notEqual(control({}, '--to', 'api', '--text', 'x').status, 0, '--to names one agent, <stage>:<slice>');
+    assert.equal(readTalk(f.dir).length, 1, 'a refused redirect writes nothing');
+    assert.equal(f.step('start', '1').status, 1, 'the step start waits for the answer');
+  } finally { f.done(); }
+});
+
 test('steersHonoured reads the ids of its own section only', () => {
   assert.deepEqual([...steersHonoured('## Steers honoured\n- D-3 — x\n- D-7: y\n## Steps\n- D-9\n')], ['D-3', 'D-7']);
   assert.deepEqual([...steersHonoured('## Notes\n- D-3\n')], []);

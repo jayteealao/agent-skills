@@ -604,6 +604,11 @@
  *   control  show <root> <slug> [--json]
  *             the stop request of <slug>, and where it lands
  *             Example: wf.mjs control show . demo
+ *   control  redirect <root> <slug> --to <actor> --text t [--json]
+ *             change the course of an agent of the run: a post of the session of kind redirect.
+ *             The agent's next step start is refused until it replies "done: ..." or "cannot: ..."
+ *             in the thread. It does not bind: a rule of the person is a steer
+ *             Example: wf.mjs control redirect . demo --to implement:api --text "use the v2 endpoint"
  *   step     start <root> <slug> <slice> <n> [--title t]
  *             Example: wf.mjs step start . demo api 3 --title "add the route"
  *   step     done <root> <slug> <slice> <n> (--sha s|HEAD | --no-change) [--no-start]
@@ -967,7 +972,7 @@ import { lateSteerLine, lateSteers, openRedirects, stageStartOf, unhonouredSteer
 import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, fixRounds, isProse, readChecks, sliceCheckState } from '../lib/slice-checks.mjs';
 import { jobState } from '../lib/jobs.mjs';
 import { redTestGate, verifyGate } from '../lib/stage-gates.mjs';
-import { actorOf, markRead, markSeen, messageLine, readTalk, unreadFor } from '../lib/talk.mjs';
+import { actorOf, markRead, markSeen, messageLine, post as talkPost, readTalk, unreadFor } from '../lib/talk.mjs';
 import { STAGE_SUITES, SUITES, BUDGET_PRESETS, budgetLine, noCommand, overLongBudget, profileLines, readBudget, readProfile, recordRun, setBudget, setSuite, timeBox } from '../lib/test-profile.mjs';
 import { hookSuites } from '../lib/repo-hooks.mjs';
 import { SUITE_LOG_DIR, runSuiteLogged } from '../lib/run-files.mjs';
@@ -1680,6 +1685,22 @@ function talkJournal(projectRoot, slug, stage, slice, event, fields) {
 
 // ---------------------------------------------------------------- step
 
+
+/**
+ * `control redirect`: the session changes the course of an agent of the run. It is a post of the
+ * session of kind redirect (lib/talk-notice.mjs); an agent of a run does not redirect another.
+ */
+function controlRedirect(projectRoot, slug, opt) {
+  const caller = callerActor();
+  if (caller && caller !== 'session' && caller !== 'unknown') throw refuse(`control redirect: only the session redirects an agent, and this call runs as ${caller}`, agentFix('Post your message with talk post --kind request, or post an issue with talk post --issue.'));
+  const to = String(opt.to ?? '').trim();
+  if (!/^[a-z][a-z0-9-]*:[A-Za-z0-9][A-Za-z0-9._-]*$/.test(to)) throw redo(`control redirect: --to must name one agent, <stage>:<slice>${to ? `, not ${to}` : ''}`, 'Run the command again with --to, the name of the agent in the talk (implement:api).');
+  if (!String(opt.text ?? '').trim()) throw redo('control redirect: --text is required', 'Run the command again with --text, the new course in one or two plain sentences.');
+  const r = talkPost(join(wfRoot(projectRoot), slug), { by: 'session', to: [to], kind: 'redirect', text: opt.text });
+  const note = `${to} reads it at its next reading point, and its next step start is refused until it replies "done: ..." or "cannot: ..." in the thread.`;
+  return opt.json ? { ...r.entry, note } : `${messageLine(r.entry)}
+${note}`;
+}
 
 export function runStep(pos, opt) {
   const [verb, root, slug, slice, n] = pos;
@@ -3582,9 +3603,10 @@ async function runMain(cmd, pos, opt) {
       case 'step': return runStep(pos, opt);
       case 'control': {
         const [action, root, slug] = pos;
-        if (!['stop', 'clear', 'show'].includes(action) || !root || !slug) throw usage('control: <stop|clear|show> <root> <slug> are required');
+        if (!['stop', 'clear', 'show', 'redirect'].includes(action) || !root || !slug) throw usage('control: <stop|clear|show|redirect> <root> <slug> are required');
         const projectRoot = resolve(root);
         if (!existsSync(join(wfRoot(projectRoot), slug))) throw noFolder(`control: no workflow folder ${join(wfRoot(projectRoot), slug)}`, root);
+        if (action === 'redirect') { out(controlRedirect(projectRoot, slug, opt)); return 0; }
         const after = opt.after ?? 'current';
         if (action === 'stop' && !STOP_AFTER.includes(after)) throw refuse(`control stop: --after must be one of ${STOP_AFTER.join(', ')}`, agentFix(`Run control stop again with --after one of ${STOP_AFTER.join(', ')}.`));
         const v = writeControl(projectRoot, slug, action, action === 'stop' ? [after] : opt.force ? ['force'] : []);
