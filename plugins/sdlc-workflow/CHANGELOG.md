@@ -5,6 +5,11 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.55] - 2026-12-04
+
+- fix(sdlc-workflow): the open gaps of the filed reports
+- fix(sdlc-workflow): the bugs of the watch run, and the talk push and the MCP watch on by default
+
 ## [10.0.0-next.54] - 2026-12-04
 
 - test(sdlc-workflow): drop a talk job test that fails at random
