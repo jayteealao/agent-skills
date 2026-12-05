@@ -267,3 +267,27 @@ test('campaign: a packet whose run left an open issue is not built until the iss
     assert.deepEqual([held.investigated, held.held, held.answered], [true, true, false]);
   } finally { f.done(); }
 });
+
+test('an answer in other words: park is read before a proposal, and an exact label wins', async () => {
+  const { answerChoice } = await import('../../lib/issue-apply.mjs');
+  assert.equal(answerChoice('Park it'), 'park');
+  assert.equal(answerChoice('Leave it to a later packet or workflow (Recommended)'), 'later');
+  assert.equal(answerChoice('Add a slice in this workflow'), 'add');
+  assert.equal(answerChoice('Place as proposed (Recommended): note it in the record, then park it here'), 'park');
+  assert.equal(answerChoice('Widen restart-laws slice to cover it, for that packet'), 'park', 'no packet word alone proposes');
+  assert.equal(answerChoice('Place as proposed'), 'park', '"proposed" alone is no new packet');
+  assert.equal(answerChoice('Propose a new packet for it'), 'propose');
+  assert.equal(answerChoice('Send it to a new packet'), 'propose');
+});
+
+test('the packet of origin-packet is read from the folder of its source workflow, not from the old .ai path', async () => {
+  const { originPacketFile } = await import('../../lib/issue-apply.mjs');
+  const { workflowDir } = await import('../../lib/records-root.mjs');
+  const root = mkdtempSync(path.join(tmpdir(), 'sdlc-origin-'));
+  try {
+    const want = path.join(workflowDir(root, 'list-src'), 'work', 'p1.md');
+    assert.equal(originPacketFile(root, { 'origin-packet': '.ai/workflows/list-src/work/p1.md' }), want);
+    assert.equal(originPacketFile(root, { 'origin-packet': '.ai\\workflows\\list-src\\work\\p1.md' }), want);
+    assert.equal(originPacketFile(root, {}), null);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

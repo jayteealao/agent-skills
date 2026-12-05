@@ -29,11 +29,22 @@ import { proposePacket } from './packets.mjs';
 
 const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-/** The next packet of the campaign list of a packet workflow: `{ key, slug, file, workDir }`, or null. */
-export function nextPacketOf(projectRoot, index) {
+/**
+ * The packet file that `origin-packet` names, in the records store: the path in the index is
+ * `<.ai/workflows>/<source>/work/<packet>.md`, and the list lives in the folder of its source
+ * workflow, which may be the store and not the old `.ai` mirror. Null without one.
+ */
+export function originPacketFile(projectRoot, index) {
   const origin = index?.['origin-packet'];
   if (!origin) return null;
-  const file = resolve(projectRoot, String(origin));
+  const m = /(?:^|\/)([^/]+)\/work\/([^/]+\.md)$/.exec(String(origin).replace(/\\/g, '/'));
+  return m ? join(workflowDir(projectRoot, m[1]), 'work', m[2]) : resolve(projectRoot, String(origin));
+}
+
+/** The next packet of the campaign list of a packet workflow: `{ key, slug, file, workDir }`, or null. */
+export function nextPacketOf(projectRoot, index) {
+  const file = originPacketFile(projectRoot, index);
+  if (!file) return null;
   const workDir = dirname(file);
   if (!existsSync(file) || !existsSync(workDir)) return null;
   const read = (f) => { try { return safeParseFrontmatter(readFileSync(f, 'utf8')).data ?? null; } catch { return null; } };
@@ -86,7 +97,19 @@ export function carryToPacket(packet, row) {
   return { packet: packet.key, carried: true, file };
 }
 
-const ANSWERS = { add: /add a slice/i, propose: /new packet|propose/i, later: /later|packet|workflow/i, park: /park/i };
+// The labels of the held question (lib/issue-place.mjs), and the words of an answer in other words.
+// Park is read first: "Place as proposed ... then park it" parks. A proposal needs the words of a new
+// packet, never "proposed" alone; a later packet needs "later". An answer that names none parks.
+const LABELS = { 'add a slice in this workflow': 'add', 'leave it to a later packet or workflow': 'later', 'park it': 'park' };
+const ANSWERS = { park: /\bpark/i, add: /\badd a (new )?slice\b/i, propose: /\bnew packet\b|\bpropose an? (new )?packet\b/i, later: /\blater\b/i };
+/** The choice of an answer: add, propose, later or park. The exact label of an option wins. */
+export function answerChoice(text) {
+  const a = String(text ?? '').replace(/\s*\(recommended\)\s*/i, ' ').trim();
+  const label = LABELS[a.toLowerCase().replace(/[.\s]+$/, '')];
+  if (label) return label;
+  for (const k of ['park', 'add', 'propose', 'later']) if (ANSWERS[k].test(a)) return k;
+  return 'park';
+}
 
 /**
  * Place the issue `issueId` of the workflow folder `dir`.
@@ -161,7 +184,7 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
       : carryToPacket(packet, row);
   } else if (p.action === 'propose') {
     const prop = fm.proposal ?? {};
-    const workDir = dirname(resolve(projectRoot, String(index['origin-packet'])));
+    const workDir = dirname(originPacketFile(projectRoot, index));
     result = proposePacket(workDir, {
       title: prop.title ?? fm.cause?.summary ?? issue.text, goal: prop.scope ?? fm.cause?.summary ?? issue.text, ac: prop.ac ?? [],
       from: index.slug ?? null, issue: `${index.slug ?? ''}:${issueId}`, record: `${index.slug ?? ''}/${record}`,
@@ -184,14 +207,15 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
 function fromAnswer(fm, answer, states, packet, index = {}) {
   const a = String(answer.answer ?? '');
   const lower = [{ rung: 'person', failed: `the person answered: ${a}` }];
-  if (ANSWERS.add.test(a)) {
+  const choice = answerChoice(a);
+  if (choice === 'add') {
     const name = String(fm.proposal?.slice ?? '').trim();
     if (!name) return { status: 'ask', rung: null, target: null, action: 'park', why: `the person chose a new slice, but the investigation proposes none (${answer.id}); add it with slice add --by person`, lower, gate: null };
     return { status: 'placed', rung: 5, target: name, action: 'add', why: `the person chose a new slice (${answer.id})`, lower, gate: { pass: true, failed: [], by: 'person' } };
   }
   // A new packet, or a later packet when no packet of the list is next: the list gets a proposal,
   // which the person confirms into the board (campaign.mjs confirm).
-  if (index?.['origin-packet'] && (ANSWERS.propose.test(a) || (ANSWERS.later.test(a) && !packet))) return { status: 'placed', rung: 7, target: 'proposal', action: 'propose', why: `the person sent it to a new packet of the list (${answer.id})`, lower, gate: null };
-  if (ANSWERS.later.test(a) && packet) return { status: 'placed', rung: 6, target: packet.key, action: 'packet', why: `the person sent it to a later packet (${answer.id})`, lower, gate: null };
-  return { status: 'placed', rung: null, target: null, action: 'park', why: `the person ${ANSWERS.park.test(a) ? 'parked it' : `answered "${a}"`} (${answer.id})`, lower, gate: null };
+  if (index?.['origin-packet'] && (choice === 'propose' || (choice === 'later' && !packet))) return { status: 'placed', rung: 7, target: 'proposal', action: 'propose', why: `the person sent it to a new packet of the list (${answer.id})`, lower, gate: null };
+  if (choice === 'later' && packet) return { status: 'placed', rung: 6, target: packet.key, action: 'packet', why: `the person sent it to a later packet (${answer.id})`, lower, gate: null };
+  return { status: 'placed', rung: null, target: null, action: 'park', why: `the person ${ANSWERS.park.test(a) ?'parked it' : `answered "${a}"`} (${answer.id})`, lower, gate: null };
 }
