@@ -189,7 +189,12 @@ export const STAGE_RESULT = {
     slice: { type: 'string' },
     // 'stopped' — the agent found a stop or pause request in .control.json and did no work.
     // 'questions' — the stage met intent-bearing decisions that no live answer settles.
-    status: { enum: ['complete', 'hard-stop', 'stopped', 'questions'] },
+    // 'handover' — the agent saved its place and handed over for a fresh context; the driver
+    // starts a fresh agent of the same stage at once (runStage), so the run goes on.
+    status: { enum: ['complete', 'hard-stop', 'stopped', 'questions', 'handover'] },
+    // The step where a 'handover' resumes, and what the fresh agent needs that the records do not hold.
+    handoverAt: { type: 'string' },
+    handoverNotes: { type: 'string' },
     // The questions of a 'questions' return (the question contract).
     questions: STAGE_QUESTIONS,
     // An answered implement or verify that needs a new plan or new code.

@@ -1119,7 +1119,12 @@ const STAGE_RESULT = {
     slice: { type: 'string' },
     // 'stopped' — the agent found a stop or pause request in .control.json and did no work.
     // 'questions' — the stage met intent-bearing decisions that no live answer settles.
-    status: { enum: ['complete', 'hard-stop', 'stopped', 'questions'] },
+    // 'handover' — the agent saved its place and handed over for a fresh context; the driver
+    // starts a fresh agent of the same stage at once (runStage), so the run goes on.
+    status: { enum: ['complete', 'hard-stop', 'stopped', 'questions', 'handover'] },
+    // The step where a 'handover' resumes, and what the fresh agent needs that the records do not hold.
+    handoverAt: { type: 'string' },
+    handoverNotes: { type: 'string' },
     // The questions of a 'questions' return (the question contract).
     questions: STAGE_QUESTIONS,
     // An answered implement or verify that needs a new plan or new code.
@@ -2801,9 +2806,56 @@ async function ensureBranch(idx) {
 // runStage() — THE core wrapper. Points a fresh subagent at the on-disk
 // reference and overrides only the interactive gate. This is "wrap, not fork":
 // yolo inherits every future improvement to plan/implement/verify/review for
-// free, with zero duplicated stage logic.
+// free, with zero duplicated stage logic. An agent that hands over for a fresh
+// context is followed at once by a fresh agent of the same stage (withHandovers).
 // ---------------------------------------------------------------------------
 async function runStage(stage, sliceArg, idx, extra = {}) {
+  const label = `${stage}${sliceArg ? ':' + sliceArg : ''}`
+  return await withHandovers((handover) => runStageOnce(stage, sliceArg, idx, handover ? { ...extra, handover } : extra), label, log)
+}
+
+// The hand-overs of one stage in a row. A stage that fills its context saves its place and returns
+// status 'handover'; it is not a stop of the run, and the person is not needed. `once(handover)` runs
+// one agent of the stage, with the hand-over before it (null for the first). Past MAX_HANDOVERS in a
+// row the stage hard-stops, so a stage that cannot make progress does not loop.
+const MAX_HANDOVERS = 3
+async function withHandovers(once, label, say = () => {}) {
+  let res = await once(null)
+  for (let n = 1; res && res.status === 'handover'; n++) {
+    const at = res.handoverAt || null
+    if (n > MAX_HANDOVERS) {
+      return { ...res, status: 'hard-stop', hardStopReason: `${label} handed over for a fresh context ${MAX_HANDOVERS} times in a row${at ? `, the last at ${at}` : ''}: it makes no progress. ${res.stopReason || ''}`.trim() }
+    }
+    say(`${label}: handed over for a fresh context${at ? ` at ${at}` : ''}; a fresh agent goes on (${n} of ${MAX_HANDOVERS})`)
+    res = await once({ n, at, reason: res.stopReason || null, notes: res.handoverNotes || null })
+  }
+  return res
+}
+
+// The rule of a full context: hand over, never stop the run. 'stopped' belongs to the stop-request check,
+// and the driver reads it as the person's stop, so a stage that stopped for its context ended the run.
+function handoverRule(label) {
+  return `- FRESH CONTEXT. When your context is too full to finish the stage well (it was compacted again ` +
+    `and again), hand over; do not stop. Finish and record the step you are in (\`step done\`), and write the ` +
+    `stage record as it stands (status in-progress). Then return status 'handover', handoverAt naming the next ` +
+    `step, stopReason saying why, and handoverNotes: what the next agent needs that the records do not hold ` +
+    `(what is left of the step, the files, the traps you found). The driver starts a fresh agent of ${label} ` +
+    `at once, in the same run, with your notes; the person is not asked. Never return 'stopped' for this: ` +
+    `'stopped' is only for the stop-request check, and it ends the run.\n`
+}
+
+// The prompt of the fresh agent after a hand-over: it goes on from the saved place, it does not start again.
+function resumeAfterHandover(handover, label, sliceArg) {
+  if (!handover) return ''
+  return `\nRESUME AFTER A HAND-OVER (${handover.n} of ${MAX_HANDOVERS}). An earlier agent of ${label} ` +
+    `handed over for a fresh context${handover.at ? ` at ${handover.at}` : ''}${handover.reason ? ` (${handover.reason})` : ''}. ` +
+    `Go on from its place; do not start the stage again. ` +
+    (sliceArg ? `Read the steps it recorded: ${wf(`${WF_CMD} step where "${projectRoot}" ${slug} ${sliceArg}`)}. ` : '') +
+    `Read the stage record as it stands. Start at the first step that is not done; never redo a done step or ` +
+    `undo its commit.${handover.notes ? ` Its notes: ${String(handover.notes).slice(0, 4000)}` : ''}\n`
+}
+
+async function runStageOnce(stage, sliceArg, idx, extra = {}) {
   const sliceClause = sliceArg ? `, slice '${sliceArg}'` : ''
   const roundClause = clauseIn('round', stage) && extra.round > 1
     ? ` This is autonomous verify ROUND ${extra.round} of 2: a prior round already ran one fix pass; ` +
@@ -2992,14 +3044,16 @@ async function runStage(stage, sliceArg, idx, extra = {}) {
     `- When you stop, still finish the artifact in its honest terminal state, then return status 'hard-stop' ` +
     `with hardStopReason, or status 'questions' with the questions. When the stop is a fault of wf itself (a wf ` +
     `command that fails against its own docs, a missing option), not of the project, also return wfBug { title, body }: ` +
-    `the run end files it as a report of wf.` +
+    `the run end files it as a report of wf.\n` +
+    handoverRule(label) + resumeAfterHandover(extra.handover, label, sliceArg) +
     (clauseIn('steps', stage) ? implementStepsClause(sliceArg || slug, extra.retry === true) : '') +
     sideClause + besideClause + carriedClause +
     (clauseIn('selfVerify', stage) && extra.selfVerify && sliceArg ? selfVerifyClause(sliceArg, idx, deferCmd) : '') +
     (clauseIn('sliceStatus', stage) && sliceArg ? sliceStatusClause(sliceArg) : '') +
     CONTROL_FILE_RULE + deadDriverClause(idx.priorRun) + DECISION_CONTRACT + `\n\n` +
     `Return the terminal state: stage, slice, status ('complete' when the gate is clean, 'hard-stop' when you ` +
-    `stopped, 'questions' when an intent-bearing decision waits for the person` +
+    `stopped, 'questions' when an intent-bearing decision waits for the person, 'handover' with handoverAt when you ` +
+    `handed over for a fresh context` +
     `${extra.stopCheck === true ? ", 'stopped' when the stop-request check stopped you" : ''}), the primary ` +
     `artifactPath, and terminal fields: ${terminalFieldsOf(stage)}${extra.selfVerify ? ` (and for the verify of SELF VERIFY: ${terminalFieldsOf('verify')})` : ''} — plus the questions, the class-stamped decisions you recorded, any ` +
     `residual (could-not-fix) notes, your recovered-error list, routeBack when the answered ` +
