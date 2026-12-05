@@ -306,7 +306,7 @@ export function stageYoloDriver(projectRoot, opts = {}) {
     // fallback. `"monitor"` keeps the Monitor watch.
     staged.watch = watchMode;
     staged.next = watchMode === 'task'
-      ? [{ tool: 'wf_wait', arguments: { for: 'run', slug: opts.slug, source: 'watch' }, why: 'a Task: start the watch with wf_job { "op": "watch start" } and end the turn; no Task: the Monitor calls of fallback' }]
+      ? [{ tool: 'wf_wait', arguments: { for: 'run', slug: opts.slug, source: 'watch' }, why: 'call it now: it starts the watch job and returns a Task that wakes the session with each event; then end the turn. With no Task, its next is the Monitor watch' }]
       : monitor;
     if (watchMode === 'task') staged.fallback = monitor;
   }

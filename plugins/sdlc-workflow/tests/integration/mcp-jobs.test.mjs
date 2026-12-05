@@ -289,12 +289,19 @@ test('a wait on the watch: a watch~ Task, the acknowledged cursor, and one watch
     // With no Task, a wait on the watch returns at once when events wait.
     const plain = await callTool('wf_wait', { for: 'run', slug: 'demo', source: 'watch', cursor: again.cursor }, { root: p.root });
     assert.deepEqual(plain.data.events.map((e) => e.event), ['run-end']);
+    // It says that no Task runs, and its next is the Monitor watch, never a poll of the wait.
+    assert.equal(plain.data.tasks, false);
+    assert.deepEqual(plain.next.map((n) => n.tool), ['ToolSearch', 'Monitor']);
+    assert.match(plain.next[1].arguments.command, /yolo-watch\.mjs" ".+" demo$/);
+    assert.match(plain.warnings[0], /no MCP Tasks/);
     assert.equal((await callTool('wf_wait', { for: 'run', slug: 'demo', source: 'nope' }, { root: p.root })).ok, false);
 
     // The watch as a job: a second start while it runs returns the same job.
     const a = await callTool('wf_job', { op: 'watch start', slug: 'demo' }, { root: p.root, caller: 'session' });
     assert.equal(a.ok, true, JSON.stringify(a));
     watchJob = a.data.job;
+    assert.equal(a.data.existing, true, 'the Task wait started the watch job: the start gives that job');
+    assert.deepEqual(a.next.map((n) => n.tool), ['wf_wait'], 'a start alone wakes nothing: its next is the wait');
     const b = await callTool('wf_job', { op: 'watch', slug: 'demo' }, { root: p.root, caller: 'session' });
     assert.equal(b.data.existing, true);
     assert.equal(b.data.job ?? watchJob, watchJob);

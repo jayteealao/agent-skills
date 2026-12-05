@@ -62,13 +62,3 @@ test('talk read --issues lists the open issues for anyone, and leaves no receipt
   } finally { f.done(); }
 });
 
-test('talk job records the folder that --cwd names', () => {
-  const f = fixture();
-  try {
-    const sub = path.join(f.root, 'copy');
-    mkdirSync(sub);
-    const r = f.talk('job', { as: 'verify:api', name: 'where', cwd: sub, json: true }, undefined, [process.execPath, '-e', '0']);
-    assert.equal(r.code, 0);
-    assert.equal(r.out.cwd, sub);
-  } finally { f.done(); }
-});

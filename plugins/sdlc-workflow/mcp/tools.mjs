@@ -18,6 +18,10 @@ import { READ_TOOLS, TOOLS, opsOfTool, readFlagsOf, refusal, registry } from '..
 import { entriesOf } from '../lib/answer-witness.mjs';
 import { SESSION_ENV, mintHostProof } from '../lib/person-proof.mjs';
 import { boundActor } from '../lib/mcp-callers.mjs';
+import { fileURLToPath } from 'node:url';
+
+// The folder of the plugin that this server runs from.
+const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const ABOUT = {
   wf_context: 'Where a workflow stands and what to do next. Call it first. Give the /wf words as `argv` (["implement", "demo", "api"]) to route them, or `slug` (and `stage`, `slice`) for the brief of a stage.',
@@ -436,6 +440,11 @@ async function runWait(args, ctx) {
     const kind = source === 'run' ? 'run' : source;
     // A watch wait carries the mark of its start: a newer start makes an older Task stale.
     const mark = kind === 'watch' ? startWatchWait(ctx.root, slug) : null;
+    // The wait starts the watch job itself (a second start gives the job that runs): the session
+    // makes one call, and no session can start the job and skip the wait that wakes it.
+    if (kind === 'watch' && existsSync(workflowDir(ctx.root, slug))) {
+      try { (await import('../lib/watch-job.mjs')).startWatchJob(ctx.root, slug, { by: 'session' }); } catch { /* the wait still reads the events that the journal holds */ }
+    }
     const id = [kind, slug, cursor ?? cursorNow(ctx.root, slug), ...(args.as || mark ? [args.as ? String(args.as) : ''] : []), ...(mark ? [mark] : [])].join('~');
     return { ok: true, task: taskOf(id, ctx.root) };
   }
@@ -445,6 +454,16 @@ async function runWait(args, ctx) {
   try {
     const r = await waitRunEvents(ctx.root, slug, { cursor, as: args.as ?? null, seconds, source });
     const again = { for: 'run', slug: args.slug, cursor: r.cursor, ...(source !== 'run' ? { source } : {}), ...(args.as ? { as: args.as } : {}) };
+    // The watch of the session with no Task: the client cannot be woken by a wait, so the watch is
+    // the Monitor watch (_commentary.md), from the cursor that this call acknowledged. No poll, no job.
+    if (source === 'watch') {
+      return {
+        ok: true, data: { ...r, tasks: false, watch: 'monitor' },
+        warnings: ['this client runs no MCP Tasks: a wait cannot wake the session. Start the Monitor watch of next; do not start the watch job, and do not poll this wait.'],
+        next: [{ tool: 'ToolSearch', arguments: { query: 'select:Monitor' }, why: 'load the Monitor tool' },
+          { tool: 'Monitor', arguments: { command: `node "${join(PLUGIN_ROOT, 'skills', 'wf', 'scripts', 'yolo-watch.mjs')}" "${ctx.root}" ${slug}`, description: `yolo ${slug}`, timeout_ms: 1800000 }, why: r.events.length ? 'handle the events above, then start the watch: it streams each later event into the chat' : 'start the watch: it streams each event into the chat' }],
+      };
+    }
     return { ok: true, data: r, warnings: [], next: [{ tool: 'wf_wait', arguments: again, why: r.events.length ? 'handle the events, then call again for the next ones' : 'nothing yet: call again now' }] };
   } catch (e) { return fail(e.message); }
 }
@@ -464,7 +483,8 @@ async function watchStart(args, ctx, caller) {
     ok: true,
     data: { ...(j.id ? jobView({ ...j, op: 'watch start' }) : { state: j.state }), ...(j.existing ? { existing: true, note: 'the watch already runs as this job' } : {}) },
     warnings: [],
-    next: [],
+    // The job alone wakes no session: the wait on its events does.
+    next: [{ tool: 'wf_wait', arguments: { for: 'run', slug, source: 'watch' }, why: 'wait on the events of the watch: a Task wakes the session with each one; with no Task, its next is the Monitor watch' }],
   };
 }
 
