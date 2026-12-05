@@ -84,6 +84,7 @@ export function runTalk(pos, opt, { out, journal = () => {}, command = [] } = {}
         by: actorArg(opt, `talk ${verb}`), to: opt.to, re: verb === 'reply' ? arg : opt.re, kind: opt.kind, text: opt.text,
         refs: opt.refs, wantsReply: Boolean(opt['wants-reply']), fallback: opt.fallback, key: opt.key, run: opt.run,
         issue: verb === 'post' && Boolean(opt.issue),
+        issueKind: opt['issue-kind'] ?? null, blockingStage: opt['blocking-stage'] ?? null,
       }, { statusOf: statusFn(dir) });
       out(opt.json ? r : `${r.again ? 'posted before: ' : ''}${r.joined ? `the same issue is open as ${r.joined}; your report joined its thread: ` : ''}${messageLine(r.entry)}${r.entry.wants ? `\nWait for the reply with: talk wait --as ${r.entry.by}. With no reply by ${hhmm(r.entry.wants.fallbackAt)}, the wait tells you to take your fallback.` : ''}`);
       return 0;

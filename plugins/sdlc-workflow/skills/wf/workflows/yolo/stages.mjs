@@ -545,6 +545,34 @@ export async function planFreshness(sliceArg, since = null) {
   return s ? { fresh: false, reason: s.reason || 'the code changed under the plan' } : { fresh: true }
 }
 
+// fidelityLook() — the fidelity look of a slice whose implement just ended: a fresh reader at the
+// review tier reads the evidence of the slice (lib/fidelity.mjs, `progress evidence`) against its
+// plan, steers, rules and goals, while its verify can still act on what it finds. Drift goes to
+// the slice in the talk, as the driver; the verdict goes to the commentary. It changes no file.
+export async function fidelityLook(sliceArg) {
+  const watch = `node "${SKILL_DIR}/scripts/yolo-watch.mjs"`
+  return await spawnAgent(
+    `FIDELITY LOOK for slice '${sliceArg}' of slug '${slug}', after its implement. READ-ONLY on the code: edit no file, ` +
+    `make no commit. The project root ${projectRoot} is ABSOLUTE; run git as \`${GIT} …\`.\n\n` +
+    `1. Read the evidence of the slice whole: ${wf(`${WF_CMD} progress evidence "${projectRoot}" ${slug} ${sliceArg}`)}. ` +
+    `It judges nothing. Read the earlier fidelity verdicts of the slice in ${WF_DIR}/commentary.md (lines of event fidelity), ` +
+    `so you do not raise a settled item again.\n` +
+    `2. Answer from the evidence, the diff and the commits it names (\`${GIT} diff\`, \`${GIT} show\`), never from the stage's own report: ` +
+    `Steps: is each step that the record calls done done in the code; a step recorded with no change whose plan asks for a test, ` +
+    `a read, a doc or code first; work in a commit that no step names. Scope: does each scope item and criterion have code or a ` +
+    `test behind it (a planned file nobody changed is a lead, not a verdict). Steers and rules: apply each rule's check: to the diff. ` +
+    `Tests: a test weakened, deleted or ignored to pass. Evidence: a run that a check asks for and that did not finish. ` +
+    `Goals: the long-term goals that the steers and rules name.\n` +
+    `3. On drift, tell the slice once, so its verify fixes it or replies with its reason: ` +
+    `${wf(`${WF_CMD} talk post "${projectRoot}" ${slug} --as driver --to ${sliceArg} --key fidelity-${sliceArg} --text "<the items, one line each: what, the evidence, what to do>"`)}.\n` +
+    `4. Append your verdict to the commentary: \`${watch} note "${projectRoot}" ${slug} --event fidelity\` with the verdict on stdin ` +
+    `(on track in one line, or drift with each item on one line).\n\n` +
+    `Return { onTrack, items: [{ item, evidence, action, unsure }], posted: <the talk id or null> }: at most 8 items, the most serious first.` +
+    heartbeatClause(`fidelity:${sliceArg}`, 'Drive', 'fidelity', sliceArg),
+    { schema: FIDELITY_RESULT, label: `fidelity:${sliceArg}`, phase: 'Drive', ...SONNET }
+  )
+}
+
 // rosterNow() — the roster as it is now, between two slices. A person or a campaign can
 // change the order (campaign slice-order), retire a slice, or add one while a slice runs, and
 // orient read the roster only once, at the start. This script reads no file itself, so a
@@ -557,7 +585,7 @@ export async function rosterNow(afterSlice) {
     `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt } with the values ` +
     `copied as they are. Do not reorder, add or leave out an entry. When the command fails, return { slices: [] }.\n` +
     `2. Run ${wf(`${WF_CMD} talk read "${projectRoot}" ${slug} --as driver --issues --open --json`)} once. Return its ` +
-    `issues[] as issues, each as { id, by, text, refs, placed, refused, answered } copied as they are (answered only when the output has it; [] when it fails).\n` +
+    `issues[] as issues, each as { id, by, text, refs, placed, refused, answered, issueKind, blockingStage } copied as they are (answered, issueKind and blockingStage only when the output has them; [] when it fails).\n` +
     `Read no other file.` +
     heartbeatClause(`roster:${afterSlice}`, 'Drive', 'roster', afterSlice),
     { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...SONNET }

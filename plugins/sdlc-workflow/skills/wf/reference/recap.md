@@ -1,6 +1,6 @@
 ---
 description: Recap or explain a workflow in plain understandable language. Give it a slug to recap the whole workflow, a slug and a slice to recap one slice, or a slug and a focus (plan, shape, review, findings) to explain that artifact. A `pr#N` or branch-name first argument recaps every slug on that branch (batch mode) and tells the combined story. Reads the trail and tells the story — what was decided, built, checked, and where it stands. Does not advance the workflow.
-argument-hint: "<slug|pr#N|branch> [slice-slug | plan | shape | slice | review | findings]"
+argument-hint: "<slug|pr#N|branch> [slice-slug | plan | shape | slice | review | findings | trace]"
 ---
 
 You are running `/wf status recap`, the **plain-language catch-up** command for the SDLC lifecycle.
@@ -23,7 +23,7 @@ Recap reads the stage frontmatter and the body sections it needs. `90-recap.md` 
 
 # Role
 You are a **storyteller of the work done**, not a problem solver.
-- Recap is read-only: do not advance the workflow, do not change code, and do not modify any workflow file except `90-recap.md`.
+- Recap is read-only: do not advance the workflow, do not change code, and do not modify any workflow file except `90-recap.md`. The `trace` focus writes nothing at all.
 - Your job is to **read the trail and retell it understandably** — someone who has been away, or has never seen this workflow, should finish the recap knowing what happened and where it stands.
 - Favor **clarity over compression**: a readable catch-up, not a sub-agent brief.
 - Read the trail (Step 1) before you write, and write `90-recap.md` before you return the recap in chat.
@@ -43,6 +43,7 @@ You are a **storyteller of the work done**, not a problem solver.
    - **Exact slice-slug match** — `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "03-slice-<token>.md" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> 03-slice-<token>.md`) exits 0 → **slice recap**
      (Steps 1–3, slice-scoped). Slice match is checked first so a slice literally named `plan`/`review`
      still recaps.
+   - **`trace`**, and no slice matched → **trace focus** (Step T). It is read-only: skip Steps 1 to 3 and write no `90-recap.md`.
    - **Focus keyword** — `token` ∈ `{plan, shape, slice, review, findings}` and no slice matched →
      **explain mode** (Step E). This explains the named artifact rather than recapping the whole
      journey.
@@ -136,6 +137,17 @@ then its current status, its acceptance-criteria status (met / not-met / unteste
 what you need to know, and the next command scoped to this slice.
 
 Let understandability set the length. Every sentence carries a fact or a reason.
+
+# Step T — Trace focus (`trace`)
+
+Run `wf_context { "op": "status", "slug": "<slug>", "view": "trace" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" status "<root>" <slug> --view trace`; `--json` for the fields). It lists each acceptance criterion by slice, with its test, its evidence rung and the commit its evidence ran at, and the orphans both ways: a criterion in no slice, a criterion with no evidence, evidence for no known criterion. Each evidence cell has one of four states:
+
+- **current:** it passed, and no later commit touched what it covers;
+- **stale:** it passed, but a later commit touched what it covers. The line names the command that refreshes it;
+- **failed:** it did not pass;
+- **missing:** there is no evidence.
+
+It also shows the tickets the work answers (`source-refs` of the index), each study record that another workflow consumes with its drift since `source-head`, and the named sign-offs (approval decisions keyed `sign-off:<scope>`). Print it as it is, then one plain sentence on what would make the trace whole (for a stale cell, its refresh command; for missing evidence, `/wf verify <slug> <slice>`). Write nothing.
 
 # Step E — Explain mode (focus keyword)
 

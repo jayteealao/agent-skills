@@ -212,7 +212,7 @@ recommended-routes:
   - invocation: "/wf intake fix <description>"
     reason: "<one phrase>"
     default: true
-  - invocation: "/wf intake rca <description>"
+  - invocation: "/wf study rca <description>"
     reason: "<one phrase>"
 ---
 ```

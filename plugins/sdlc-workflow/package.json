@@ -27,7 +27,9 @@
     "verify:release": "node scripts/verify-release-pushed.mjs",
     "typecheck:mod": "tsc -p hooks/mod/tsconfig.json",
     "test:mod": "claude plugin test .",
-    "lint:load": "node scripts/lint-load.mjs"
+    "lint:load": "node scripts/lint-load.mjs",
+    "scenarios": "node tests/evals/scenarios/run.mjs",
+    "eval:router": "node tests/evals/router/run.mjs"
   },
   "comment:dependencies": "There are no dependencies. The hooks and scripts run from the source with Node 22 built-ins only: lib/yaml.mjs reads and writes YAML, and lib/schema-check.mjs checks the JSON schemas. A fresh install needs no `npm install`.",
   "comment:hosts": "ONE tree serves both hosts (SINGLE-SOURCE-PLAN): Claude Code reads .claude-plugin/plugin.json + hooks/hooks.json; Codex reads .codex-plugin/plugin.json + hooks/codex.hooks.json (declared hooks replace hooks/hooks.json discovery). Skill prose is host-neutral — verify:neutrality enforces the §3.3 budget; verify:versions keeps the two manifests, package.json, and both root catalogs on one version; verify:deployment is the machine-side Codex doctor."

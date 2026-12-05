@@ -24,7 +24,7 @@ const ROWS = {
     | rule list | rule candidates | rule audit | carried list | records status | records images | records rewrite list | records rewrite check | records rewrite verify | records parked | records parked show | board digest | page brief | page check | gh status | talk resources | talk jobs
     | design next | design status | design doctor | design list | design tokens | design components | design versions | design approved
     | design state | design refs check | design capture-path | design server status | design server url | record evidence | report list | report show
-    | packet scope`,
+    | packet scope | solutions match | docs-drift check | obligation list | flaky list`,
   wf_run: `record put | record draft | record edit | record set | record stage-done | record migrate | findings add | findings set | findings place | packet fold
     | board add | board apply | board set | board prose | board render | board adopt | board move | board regroup | board remove
     | slice drop | slice move | slice add | slice carry | slice split | slice merge | issue place | carried import | report add | report built | progress set | talk post | talk reply | talk close | talk ping | talk claim | talk release | msg post
@@ -32,7 +32,8 @@ const ROWS = {
     | design init | design foundation | design component add | design component link | design component remove | design component spec
     | design components scan | design components none | design components verify | design screen add | design screen remove | design screen rename
     | design explore add | design tokens import | design track | design review-done | design round | design restore | design rounds drop
-    | design viewports | design areas | design refs add | design comments reply | design comments add | design migrate`,
+    | design viewports | design areas | design refs add | design comments reply | design comments add | design migrate
+    | obligation add | obligation link | obligation satisfy | obligation extend | obligation trigger | flaky quarantine`,
   wf_step: 'step start | step done | step check | step stop | step retry | step complete',
   wf_decide: 'decide add | decide hold | decide drop | decide end | decide tidy | decide import',
   wf_wait: 'decide wait | talk wait | progress watch',
@@ -40,7 +41,7 @@ const ROWS = {
   wf_act: `records link | records sync | records push | records flush | records close | records retry | records dismiss | records migrate
     | records claim | records release | records decline | records parked take | gh flush | gh backfill | setup | modernize | close | ship ready | ship merge | ship finish
     | control stop | control clear | control show | control redirect | worktree add | worktree remove | design publish | design server start | design server stop | design server install | design server uninstall`,
-  wf_person: 'report decide | records join | records take | records parked drop | records rewrite backup | records rewrite export | records rewrite mirror | consent grant | consent revoke | rule add | rule end | rule adopt | carried place | carried drop | standing set | standing clear | standing decline | design approve | design waive | findings approve',
+  wf_person: 'report decide | records join | records take | records parked drop | records rewrite backup | records rewrite export | records rewrite mirror | consent grant | consent revoke | rule add | rule end | rule adopt | carried place | carried drop | standing set | standing clear | standing decline | design approve | design waive | findings approve | obligation cancel',
 };
 
 // The sibling scripts (lib/ops/forms.mjs SIBLINGS), by the same rule: long runs to wf_job, state

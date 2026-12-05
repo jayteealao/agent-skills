@@ -544,7 +544,9 @@ if (idx.workflowType === 'update-deps') {
   // Surface the charter checkpoints on the slug hand-back (both the stop and the endpoint).
   if (charterCheckpoints.length && !outcome.charterCheckpoints) outcome.charterCheckpoints = charterCheckpoints
   // The issues of the talk that this run investigated, placed, or held for the person.
-  if (issueReport.investigated.length || issueReport.placed.length || issueReport.held.length || issueReport.notStarted.length) outcome.issues = issueReport
+  if (issueReport.investigated.length || issueReport.placed.length || issueReport.held.length || issueReport.notStarted.length || (issueReport.waits || []).length) outcome.issues = issueReport
+  // The digest names each issue that still waits for an investigation, and why.
+  if ((issueReport.waits || []).length) log(`issues waiting for an investigation: ${issueReport.waits.map(w => `${w.id}${w.blocks ? ` (blocks ${w.blocks})` : ''}: ${w.why}`).join('; ')}`)
 }
 
 // Collect, then RECONCILE against what was actually recorded. The driver's
@@ -634,7 +636,7 @@ if (waiting) {
 const standingSettled = standingSettledOf(outcome)
 if (standingSettled.length) {
   outcome.standingSettled = standingSettled
-  log(`settled by standing rule, not asked: ${standingSettled.map(x => `${x.key} (${x.stage || 'stage'}${x.slice ? ':' + x.slice : ''})`).join('; ')}; ask again with standing decline <key>`)
+  log(`settled by standing rule, not asked: ${standingSettled.map(x => `${x.key} (${x.stage || 'stage'}${x.slice ? ':' + x.slice : ''})`).join('; ')}; to be asked again: /wf project standing`)
 }
 // Delegate mode: the person gets every delegate decision of this run in one list at the end.
 if (DELEGATE) outcome.delegate = { digest: `${WF_CMD} decide list "${projectRoot}" ${slug} --by delegate` }

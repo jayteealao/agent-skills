@@ -122,6 +122,27 @@ export function fidelityEvidence(projectRoot, slug, slice, { checkout = null } =
   };
 }
 
+/**
+ * The steps done with no change whose planned files no commit of the slice touched:
+ * `[{ n, title, files }]`. A file that another step changed is not named. With no base (no step
+ * started with a HEAD), nothing is known, and the list is empty.
+ */
+export function untouchedNoChangeSteps(e) {
+  if (!e?.base) return [];
+  const untouched = new Set(e.files?.untouched ?? []);
+  return (e.steps ?? [])
+    .filter((s) => s.state === 'done, no change')
+    .map((s) => ({ n: s.n, title: s.title, files: (s.files ?? []).filter((f) => untouched.has(f)) }))
+    .filter((s) => s.files.length);
+}
+
+/** One warning line for those steps, or null. */
+export function untouchedNoChangeLine(rows) {
+  if (!rows?.length) return null;
+  const each = rows.map((r) => `step ${r.n} (${r.files.slice(0, 3).join(', ')}${r.files.length > 3 ? `, and ${r.files.length - 3} more` : ''})`).join('; ');
+  return `done with no change, and no commit of the slice touched the files that the plan names for it: ${each}. Check that the work was not skipped; when it was not needed, say why in the implement record`;
+}
+
 /** The evidence as text, for a reader. */
 export function fidelityText(e) {
   const out = [`# Evidence: ${e.slug} ${e.slice}`, '', `checkout: ${e.checkout}`, `base: ${e.base ?? '(no step started)'} · HEAD: ${e.head ?? '?'}`];

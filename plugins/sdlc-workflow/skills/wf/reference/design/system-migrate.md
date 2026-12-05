@@ -12,6 +12,8 @@ Every design pass runs it first when the surface is old. A design pass is any ru
 - `<wf> design tokens <root>` refuses a row, or names a table that it ignored.
 - `<wf> design check <root>` reports a `library` failure, or a `token`, `layout` or `component` failure on a screen that this pass does not change.
 
+**Resume.** A migration that stopped part way goes on where it stopped. Run `<wf> design foundation <root>` first: its last line, `migration:`, gives the state of each step below, from the foundation and the stored check. Skip each step that is `done`. When a step says `run design check`, run `<wf> design check <root>` once, then `design foundation` again. Step 5 is `done` when no page stays in a frame; a page that you left in a frame with its reason counts as done too.
+
 Migrate the whole surface once, before the screens of the workflow. Do not migrate a part and leave the rest: the check fails on every screen until the system holds. Ask the person no question during the migration. The stop message of the round names it as the first change: "Migrated the design system: N tokens in K kinds, T themes, C components with specs, S screens moved onto the primitives, P pages off the frame, F pages left in a frame."
 
 ## Step 1 — The token tables

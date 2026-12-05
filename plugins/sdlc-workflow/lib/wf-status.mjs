@@ -1,7 +1,17 @@
 // Where a workflow stands, as data: the list of workflows, the status of one workflow, and the
 // brief block of `status --brief`. The CLI (scripts/wf.mjs) prints these; the library
 // (lib/wf-api.mjs) returns them from `wf.status.summary()`.
-import { dirname } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { hookErrorLogPath } from './error-log.mjs';
+import { machineName } from './home.mjs';
+import { lastInteraction, readAway } from './presence.mjs';
+import { linkedProject, workflowDir } from './records-root.mjs';
+import { recordsLogTail } from './records-sync.mjs';
+import { standingRule } from './standing.mjs';
+import { readSuiteReceipts } from './suite-runs.mjs';
+import { readWatchEventsAfter, watchEventsPath } from './watch-events.mjs';
 import { carriedFromBase, carriedInto, carriedOutOf, readCarried, readUnplaced } from './carried-reds.mjs';
 import { readChecks } from './slice-checks.mjs';
 import { aggregateCost, readCostRows, rebookedEntries } from './cost-ledger.mjs';
@@ -23,7 +33,13 @@ const frontmatterOf = (dir, name) => frontmatterOfDoc(dir, name);
 /** The git answers of the step record for a workflow: the branch of each row, its base for the patch search. */
 export const stepGit = (projectRoot, dir) => gitSteps(projectRoot, { base: frontmatterOfDoc(dir, INDEX_NAME)?.['base-branch'] ?? null });
 
-const STALE_DAYS = 7;
+/** A workflow, or the packet of a list, is stale after this many days with no change of its index. */
+export const STALE_DAYS = 7;
+/** The whole days since `updatedAt` when they are past STALE_DAYS, else null. */
+export function staleDays(updatedAt, now = Date.now()) {
+  const t = Date.parse(updatedAt ?? '');
+  return Number.isFinite(t) && now - t > STALE_DAYS * 86_400_000 ? Math.floor((now - t) / 86_400_000) : null;
+}
 const DONE = TERMINAL_WORKFLOW_STATUSES;
 
 // An index of an older workflow names a stage that is now a phase of another stage.
@@ -161,7 +177,13 @@ function reviewAndIssues(dir) {
 
 export async function statusOf(root, slug = null, now = Date.now()) {
   const workflows = await scanWorkflowIndexes({ projectRoot: root });
-  if (!slug) return { workflows: workflows.map((w) => summaryOf(w, now)) };
+  if (!slug) {
+    const list = workflows.map((w) => summaryOf(w, now));
+    // What changed since the person's last interaction on this computer, first (null when none).
+    let away = null;
+    try { away = sinceAway(root, list.filter((x) => x.group !== 'invalid'), { now }); } catch { away = null; }
+    return { ...(away ? { sinceAway: away } : {}), workflows: list };
+  }
   const w = workflows.find((x) => x.slug === slug || x.directorySlug === slug);
   if (!w) return { error: `Workflow ${slug} not found.` };
   const dir = w.workflowDir;
@@ -194,6 +216,8 @@ export async function statusOf(root, slug = null, now = Date.now()) {
     drive: driveClass(dir, w.frontmatter ?? frontmatterOf(dir, INDEX_NAME)),
     // The last driver run on this machine: where it stopped, why, and how to resume.
     lastRun: lastRunOf(dir, root, summary.progress),
+    // Why the last run stopped, in two or three lines, when it stopped (null while it runs).
+    stopped: summary.progress?.state === 'running' ? null : lastFailureOf(root, w.directorySlug ?? w.slug, { now }),
     next: {
       file: current ?? null,
       invocation: currentFm?.['next-invocation'] ?? summary.next,
@@ -285,3 +309,167 @@ export function briefText(b) {
 }
 
 
+// ---------------------------------------------------------------- why it stopped, since you were away
+
+const RECENT_MS = 24 * 60 * 60_000;
+const tailLines = (file, bytes = 64 * 1024) => {
+  try {
+    const text = readFileSync(file, 'utf8');
+    return text.slice(-bytes).split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  } catch { return []; }
+};
+const timeOf = (v) => { const t = Date.parse(String(v ?? '')); return Number.isFinite(t) ? t : null; };
+const STOP_STATUS = new Set(['hard-stop', 'stopped', 'error', 'failed', 'blocked']);
+
+/**
+ * Why the last run of a workflow stopped, newest first, from what is on this computer: the last
+ * stop or error of the driver journal, the failed tests of the last suite receipt, the recent
+ * hook errors of the project, and its records-sync errors. `{ lines, items }`: two or three lines
+ * (what stopped, why, the next action), and each fact with its source and time. Null when nothing
+ * stopped.
+ */
+export function lastFailureOf(root, slug, { now = Date.now() } = {}) {
+  const items = [];
+  const dir = workflowDir(root, slug);
+  const journal = tailLines(join(dir, '.driver-journal.jsonl'));
+  const stop = journal.findLast((l) => (l.event === 'run-end' && (l.stoppedAt || l.reason)) || l.event === 'stop-honoured' || (l.event === 'agent-end' && STOP_STATUS.has(String(l.status))));
+  if (stop) {
+    const where = [stop.stage, stop.slice].filter(Boolean).join(' ') || stop.agent || stop.stoppedAt || null;
+    const outcome = readDriverOutcome(dir, { root });
+    items.push({
+      source: 'driver', at: stop.at ?? null,
+      what: stop.event === 'run-end' ? `the run stopped${stop.stoppedAt ? ` at ${stop.stoppedAt}` : ''}${stop.inferred ? ' (its driver was gone)' : ''}` : stop.event === 'stop-honoured' ? 'the run stopped on a stop request' : `${where} ended ${stop.status}`,
+      why: stop.reason ?? outcome?.reason ?? null,
+      next: outcome?.resume ?? `/wf yolo ${slug}`,
+    });
+  }
+  let receipts = [];
+  try { receipts = readSuiteReceipts(root).filter((r) => !r.slug || r.slug === slug); } catch { receipts = []; }
+  const last = receipts.at(-1);
+  if (last && last.result === 'fail') {
+    const failed = Array.isArray(last.failed) ? last.failed : [];
+    items.push({
+      source: 'tests', at: last.at ?? null,
+      what: `the ${last.suite ?? 'test'} suite failed${last.stage ? ` in ${[last.stage, last.slice].filter(Boolean).join(' ')}` : ''}`,
+      why: failed.length ? `${failed.length} failed test(s): ${few(failed, 3)}` : `exit ${last.exit ?? '?'}${last.notFound ? ` (${last.notFound} not found)` : ''}`,
+      next: last.log ? `read the log ${last.log}` : `run ${last.command ?? 'the suite'} again`,
+    });
+  }
+  const hook = tailLines(hookErrorLogPath(root)).filter((e) => timeOf(e.at) !== null && now - timeOf(e.at) <= RECENT_MS).at(-1);
+  if (hook) items.push({ source: 'hook', at: hook.at, what: `the hook ${hook.label ?? '?'} failed`, why: clip(String(hook.message ?? ''), 160), next: `read ${hookErrorLogPath(root)}` });
+  const project = linkedProject(root);
+  if (project) {
+    const rec = recordsLogTail().filter((e) => e.error && e.project === project && timeOf(e.at) !== null && now - timeOf(e.at) <= RECENT_MS).at(-1);
+    if (rec) items.push({ source: 'records', at: rec.at, what: `the records ${rec.step ?? 'sync'}${rec.slug ? ` of ${rec.slug}` : ''} failed`, why: clip(String(rec.error), 160), next: `wf.mjs records status "${root}" --problems` });
+  }
+  if (!items.length) return null;
+  items.sort((a, b) => (timeOf(b.at) ?? 0) - (timeOf(a.at) ?? 0));
+  const top = items[0];
+  const lines = [clip(`stopped: ${top.what}${top.at ? ` (${top.at})` : ''}`), ...(top.why ? [clip(`why: ${top.why}`)] : []), clip(`next: ${top.next}`)];
+  if (items.length > 1) lines.push(clip(`also: ${items.slice(1, 3).map((i) => i.what).join('; ')}`));
+  return { lines: lines.slice(0, 3), items };
+}
+
+/** The milestone events of the watch that a digest shows. */
+export const DIGEST_EVENTS = ['stage-end', 'packet-end', 'question', 'run-end', 'stop'];
+const DIGEST_WORDS = { 'stage-end': /\bstages?\b/i, 'packet-end': /\bpackets?\b/i, question: /\bquestions?\b/i, 'run-end': /\bruns?\b|\bend\b/i, stop: /\bstops?\b/i };
+
+/**
+ * The kinds of milestone that the digest keeps: the standing answer of `digest-keep` names them
+ * in words (stages, packets, questions, runs, stops); with none, or one that names none, all.
+ */
+export function digestKinds(root) {
+  let answer = null;
+  try { answer = standingRule(root, 'digest-keep')?.answer ?? null; } catch { answer = null; }
+  if (!answer || /\ball\b/i.test(String(answer))) return DIGEST_EVENTS;
+  const kept = DIGEST_EVENTS.filter((k) => DIGEST_WORDS[k].test(String(answer)));
+  return kept.length ? kept : DIGEST_EVENTS;
+}
+
+const minutes = (a, b) => { const x = timeOf(a); const y = timeOf(b); return x !== null && y !== null && y >= x ? Math.round((y - x) / 60_000) : null; };
+const at = (ev) => [ev.stage, ev.slice].filter(Boolean).join(' ');
+
+/** One short line of a milestone event of the watch. */
+export function digestLine(ev) {
+  switch (ev.event) {
+    case 'stage-end': { const m = minutes(ev.startedAt, ev.at); return `${at(ev) || ev.agent || 'a stage'} ${ev.status ?? 'ended'}${m !== null ? ` in ${m} min` : ''}`; }
+    case 'packet-end': return `packet ${ev.packet ?? ev.slug} ended${ev.status ? ` ${ev.status}` : ''}`;
+    case 'question': return `question for you${at(ev) ? ` at ${at(ev)}` : ''}: ${(ev.questions ?? []).map((q) => q.key ?? q).join(', ') || '?'}`;
+    case 'run-end': return `the run ended${ev.stoppedAt ? ` at ${ev.stoppedAt}` : ''}${ev.inferred ? ' (its driver was gone)' : ''}`;
+    case 'stop': return `stopped (${ev.kind ?? 'stop'})${at(ev) ? ` at ${at(ev)}` : ''}${ev.reason ? `: ${ev.reason}` : ''}`;
+    default: return null;
+  }
+}
+
+/**
+ * The digest of a workflow's run since `from` (ms or ISO), from the milestone events of its watch
+ * (watch-events.jsonl): `[{ at, event, line }]`, oldest first, the kinds of `digest-keep` only.
+ */
+export function runDigest(root, slug, { from = null, kinds = null } = {}) {
+  const since = typeof from === 'number' ? from : timeOf(from);
+  const keep = new Set(kinds ?? digestKinds(root));
+  let events = [];
+  try { events = readWatchEventsAfter(watchEventsPath(root, slug), 0).events; } catch { events = []; }
+  return events
+    .filter((ev) => keep.has(ev.event) && (since === null || (timeOf(ev.at) ?? 0) > since))
+    .map((ev) => ({ at: ev.at ?? null, event: ev.event, line: digestLine(ev) }))
+    .filter((d) => d.line);
+}
+
+/** The commits on the checked-out branch since `from` (ms): `{ count, subjects }`. */
+function landedSince(root, from) {
+  const r = spawnSync('git', ['-C', root, 'log', `--since=${new Date(from).toISOString()}`, '--format=%h %s', '-n', '50'], { encoding: 'utf8', windowsHide: true });
+  if (r.status !== 0) return { count: 0, subjects: [] };
+  const rows = r.stdout.split(/\r?\n/).filter(Boolean);
+  return { count: rows.length, subjects: rows.slice(0, 3) };
+}
+
+/** The interaction gap from which the since-away view shows. */
+export const AWAY_VIEW_MS = 15 * 60_000;
+
+/**
+ * What changed since the person's last interaction in the project, on this computer: the digest
+ * of each run, what landed, what waits, the cost, and why a run stopped. Null when the person was
+ * here a moment ago and no away window ended. `workflows` are the summaries of statusOf.
+ */
+export function sinceAway(root, workflows, { now = Date.now() } = {}) {
+  const last = lastInteraction(root, { now });
+  if (!last) return null;
+  const from = Date.parse(last.at);
+  const away = readAway(root, { now });
+  const awayEnded = away && (away.active || (away.endedAt && Date.parse(away.endedAt) >= from));
+  if (now - from < AWAY_VIEW_MS && !awayEnded) return null;
+  const digest = [];
+  const stopped = [];
+  let output = 0;
+  let input = 0;
+  for (const w of workflows ?? []) {
+    const d = runDigest(root, w.directorySlug ?? w.slug, { from });
+    if (d.length) digest.push({ slug: w.slug, events: d });
+    if (d.some((e) => e.event === 'run-end' || e.event === 'stop')) {
+      const f = lastFailureOf(root, w.slug, { now });
+      if (f) stopped.push({ slug: w.slug, lines: f.lines });
+    }
+    let rows = [];
+    try { rows = readCostRows(workflowDir(root, w.slug)).filter((r) => (timeOf(r.ts) ?? 0) > from); } catch { rows = []; }
+    if (rows.length) { const t = aggregateCost(rows).total; output += t.output; input += t.input + t.cacheRead + t.cacheWrite; }
+  }
+  const waits = (workflows ?? []).filter((w) => w.openQuestions > 0 || w.progress?.state === 'waiting').map((w) => `${w.slug}: ${w.openQuestions > 0 ? `${w.openQuestions} question(s)` : 'a run waits on you'}`);
+  return {
+    from: last.at, source: last.source, computer: machineName(), away,
+    digest, landed: landedSince(root, from), waits, cost: output || input ? { input, output } : null, stopped,
+  };
+}
+
+/** The since-away view in a few lines, or ''. */
+export function sinceAwayText(v) {
+  if (!v) return '';
+  const lines = [`since you were away (${v.from}, your last interaction on this computer, ${v.computer}; another computer's are not seen here):`];
+  if (v.away?.active) lines.push(`  away mode is on since ${v.away.since}${v.away.until ? ` until ${v.away.until}` : ''}: only a question that needs you is pushed`);
+  for (const d of v.digest) lines.push(clip(`  ${d.slug}: ${d.events.slice(-6).map((e) => e.line).join('; ')}`, 400));
+  if (v.landed.count) lines.push(clip(`  landed: ${v.landed.count} commit(s): ${v.landed.subjects.join('; ')}`, 300));
+  if (v.waits.length) lines.push(clip(`  waits on you: ${few(v.waits, 4)}`, 300));
+  if (v.cost) lines.push(`  cost: ${v.cost.input} input and ${v.cost.output} output tokens`);
+  for (const s of v.stopped) lines.push(...s.lines.map((l, i) => `  ${i ? '  ' : `${s.slug} `}${l}`));
+  return lines.length > 1 || v.away?.active ? lines.join('\n') : '';
+}

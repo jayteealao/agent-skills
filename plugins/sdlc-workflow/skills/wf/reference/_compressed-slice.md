@@ -2,7 +2,7 @@
 
 This is the **slug-mode** output contract, shared by the `/wf intake` mode dispatcher (`reference/intake.md`), every intake mode card that attaches a slice, and `/wf probe` (`reference/probe.md`). When a command resolves to **slug-mode** (see the trigger below), its output is rerouted to **one compressed slice** on that workflow instead of a standalone flow. This contract **overrides** any "create a new workflow", "create a branch", "write a top-level `00-index.md`", or "write a standalone `01-<op>.md` / off-pipeline artifact" instruction in the calling reference. The reference's *content discipline* (research, sub-agents, body sections, analysis depth) still applies in full; only the *output destination* and *index bookkeeping* change.
 
-Throughout, `<op>` is the operation that produced the slice: an intake mode (`fix`, `rca`, `investigate`, `discover`, `hotfix`, `refactor`, `update-deps`, `ideate`, `audit`, `brainstorm`, `simplify`, `task`) or `probe`.
+Throughout, `<op>` is the operation that produced the slice: an intake mode (`fix`, `rca`, `investigate`, `discover`, `hotfix`, `refactor`, `update-deps`, `ideate`, `audit`, `brainstorm`, `simplify`, `task`), a study mode (`map`, `evaluate`, `research`, `reverse`), or `probe`.
 
 ## The trigger and the mode cards
 
@@ -20,7 +20,7 @@ A compressed slice carries its records **inline in the artifact body** and never
 ## Slice-slug derivation
 
 - Form: `<op>-<short-descriptor>` (lowercase kebab-case, ≤5 words).
-- Source the descriptor from the command's first descriptive argument when available (for example `/wf intake <slug> rca "payment spike"` → `rca-payment-spike`). If there is no descriptive argument or it is generic, fall back to `<op>-<utc-date>` (for example `ideate-2026-06-18`).
+- Source the descriptor from the command's first descriptive argument when available (for example `/wf study <slug> rca "payment spike"` → `rca-payment-spike`). If there is no descriptive argument or it is generic, fall back to `<op>-<utc-date>` (for example `ideate-2026-06-18`).
 - Collision: if `wf_read { "slug": "<slug>", "items": [{ "op": "record list" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record list "<root>" <slug>`) already names `03-slice-<slice-slug>.md`, append `-2`, `-3`, … until unique.
 
 ## Write exactly one artifact
@@ -33,7 +33,7 @@ schema: sdlc/v1
 type: slice
 slug: <slug>
 slice-slug: <slice-slug>
-slice-type: <op>            # fix | rca | probe | investigate | discover | hotfix | update-deps | refactor | ideate | simplify | audit | task | brainstorm
+slice-type: <op>            # fix | rca | probe | investigate | discover | hotfix | update-deps | refactor | ideate | simplify | audit | task | brainstorm | map | evaluate | research | reverse
 compressed: true
 origin: intake/<op>         # probe writes origin: probe
 status: defined

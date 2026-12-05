@@ -23,7 +23,9 @@
  *
  * Two flags, when the person asks for them: `--no-ci` does not wait for or read the last CI run
  * of master, and `--no-smoke` skips the smoke flow of the install step (the reinstall and doctor
- * still run). The gates of preflight always run.
+ * still run). The gates of preflight always run. `--scenarios` adds a step to preflight: the
+ * scenario replay of tests/evals/scenarios/ on each host CLI on PATH, against its baseline. It
+ * starts paid host runs, so it runs only when the person asks; it replaces no other check.
  *
  * `next` is the channel for daily work: 9.x.y → 10.0.0-next.0 → 10.0.0-next.1 … and
  * `major` ships 10.0.0 from the last next. A file another session changed is never staged.
@@ -212,6 +214,7 @@ function context(opts = {}) {
     install: opts.install ?? installHosts,
     doctor: opts.doctor ?? ((c) => runDoctor({ pluginRoot: c.root })),
     smoke: opts.smoke ?? smokeHosts,
+    scenarios: opts.scenarios ?? null,
     restartDesign: opts.restartDesign ?? restartDesignServer,
     pointShim: opts.pointShim ?? pointShimAtInstall,
     generate: opts.generate ?? ((c) => generate({ root: c.root, write: true })),
@@ -272,6 +275,12 @@ function preflight(ctx, state) {
   const ci = ctx.checkCi(ctx);
   if (!ci.ok) stop(ci.reason, ci.fix);
   ctx.log(`[release]   CI: ${ci.reason}`);
+  if (ctx.scenarios) {
+    const results = ctx.scenarios(ctx);
+    for (const r of results) ctx.log(`[release]   scenarios ${r.host}: ${r.skipped ? `skipped (${r.reason})` : r.ok ? 'OK' : 'FAIL'}`);
+    const failed = results.filter((r) => !r.skipped && !r.ok);
+    if (failed.length) stop(`the scenarios failed on ${failed.map((r) => r.host).join(', ')}:\n${failed.map((r) => r.tail).join('\n')}`, personFix('The scenario replay rose above its baseline or a scenario did not end: the person reads the run folders it names, fixes the cause, then runs the release again with --scenarios; it resumes at this step.'));
+  }
   ctx.liveRuns(ctx);
   state.sourceSha = ctx.mustGit('rev-parse', 'HEAD');
 }
@@ -653,21 +662,38 @@ export async function release(level, opts = {}) {
   return state;
 }
 
+/** The hosts of the scenario replay. */
+export const SCENARIO_HOSTS = Object.freeze(['claude', 'codex']);
+const SCENARIO_RUNNER = join('tests', 'evals', 'scenarios', 'run.mjs');
+
+/**
+ * The scenario replay of the candidate on each host CLI on PATH, against tests/evals/scenarios/baseline.json.
+ * Claude loads the plugin of this tree; Codex runs its installed plugin.
+ */
+export function runScenarios(ctx, { has = (cmd) => ctx.run(process.platform === 'win32' ? 'where' : 'which', [cmd], {}).status === 0 } = {}) {
+  return SCENARIO_HOSTS.map((host) => {
+    if (!has(host)) return { host, skipped: true, reason: `no ${host} CLI on PATH` };
+    const r = ctx.run(process.execPath, [join(ctx.root, SCENARIO_RUNNER), '--host', host, '--yes', '--plugin-dir', ctx.root], { cwd: ctx.root });
+    return { host, ok: r.status === 0, tail: (r.stdout || r.stderr || '').trim().split('\n').slice(-12).join('\n') };
+  });
+}
+
 const isMain = isMainModule(import.meta.url);
-/** The options of the flags of the command line: --no-ci and --no-smoke. */
+/** The options of the flags of the command line: --no-ci, --no-smoke and --scenarios. */
 export function flagOptions(argv) {
   const opts = {};
   if (argv.includes('--no-ci')) opts.checkCi = () => ({ ok: true, reason: 'not read (--no-ci)' });
   if (argv.includes('--no-smoke')) opts.smoke = () => HOSTS.map((host) => ({ host, skipped: true, reason: '--no-smoke' }));
+  if (argv.includes('--scenarios')) opts.scenarios = runScenarios;
   return opts;
 }
 
 if (isMain) {
   const level = process.argv[2];
   const flags = process.argv.slice(3);
-  const unknown = flags.filter((a) => !['--no-ci', '--no-smoke'].includes(a));
+  const unknown = flags.filter((a) => !['--no-ci', '--no-smoke', '--scenarios'].includes(a));
   if (unknown.length) {
-    console.error(`[release] unknown flag ${unknown.join(' ')}: the flags are --no-ci and --no-smoke`);
+    console.error(`[release] unknown flag ${unknown.join(' ')}: the flags are --no-ci, --no-smoke and --scenarios`);
     process.exit(2);
   }
   release(level, flagOptions(flags)).catch((err) => {

@@ -156,10 +156,15 @@ test('affectedTests: node --test runs the test files that import a changed file'
   } finally { r.done(); }
 });
 
-test('affectedTests: another runner falls back to the affected command of the profile', () => {
+test('affectedTests: an affected command that reads SDLC_BASE runs as the profile gives it', () => {
   const sel = affectedTests('.', ['src/a.py'], { profile: { affected: { command: 'pytest $(git diff --name-only "$SDLC_BASE")' } } });
-  assert.equal(sel.runner, null);
   assert.equal(sel.command, 'pytest $(git diff --name-only "$SDLC_BASE")');
+});
+
+test('affectedTests: another runner falls back to the affected command of the profile', () => {
+  const sel = affectedTests('.', ['src/a.rb'], { profile: { affected: { command: 'bundle exec rspec spec/fast' } } });
+  assert.equal(sel.runner, null);
+  assert.equal(sel.command, 'bundle exec rspec spec/fast');
 });
 
 test('suiteEnv: the base is the commit before the first step of the slice, and the files changed from it', () => {

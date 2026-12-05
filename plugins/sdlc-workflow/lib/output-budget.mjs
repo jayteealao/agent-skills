@@ -10,7 +10,7 @@ export function compact(v) {
     const c = compact(x);
     if (c === null || c === undefined || c === '') continue;
     if (Array.isArray(c) && !c.length) continue;
-    if (c && typeof c === 'object' && !Array.isArray(c) && !Object.keys(c).length) continue;
+    if (c && typeof c === 'object' && !Array.isArray(c) && !(c instanceof Date) && !Object.keys(c).length) continue;
     out[k] = c;
   }
   return out;

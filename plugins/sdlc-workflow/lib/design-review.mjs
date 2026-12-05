@@ -240,6 +240,28 @@ export function waiveReview(root, slug, { reason, now = new Date(), env = proces
   return { ok: true, slug, at, screens, reason: why };
 }
 
+/**
+ * A review thread that the design session resolved with its fix: the screen is stamped as it is
+ * now in each review of its workflows that read it, so the fix starts no new review. A thread of a
+ * person, or a screen that no review read, stamps nothing. Returns `{ stamped: [workflow] }`.
+ */
+export function stampThreadFix(root, key, threadId, { now = new Date() } = {}) {
+  const thread = readComments(root, key).threads.find((t) => t.id === threadId);
+  if (!thread || thread.open || !isReviewThread(thread)) return { stamped: [] };
+  const stamped = [];
+  for (const slug of readManifest(root).screens[key]?.workflows ?? []) {
+    const prior = readReviewStamp(root, slug);
+    if (!prior?.screens?.[key]) continue;
+    const fingerprint = screenFingerprints(root, slug, listScreens(root, { workflow: slug, withHtml: true }).filter((s) => s.key === key))[key];
+    if (!fingerprint || fingerprint === prior.screens[key]) continue;
+    const at = nowIso(now);
+    const last = { at, screens: [key], packets: 0, added: 0, byScreen: {}, fixed: threadId };
+    writeReviewStamp(root, slug, { ...prior, screens: { ...prior.screens, [key]: fingerprint }, history: [...(prior.history ?? []), last].slice(-HISTORY) });
+    stamped.push(slug);
+  }
+  return { stamped };
+}
+
 /** The review of a workflow for `design status`: the last review, the open review threads and the screens changed since. */
 export function reviewSummary(root, slug, keys, state = reviewState(root, slug)) {
   const open = openReviewThreads(root, keys);

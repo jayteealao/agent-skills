@@ -53,7 +53,8 @@
  *
  * Every command prints one JSON object.
  */
-import { progressOf } from '../lib/progress.mjs';
+import { progressOf, driverLive as liveOf } from '../lib/progress.mjs';
+import { preflight as runPreflight } from './stage-yolo-driver.mjs';
 import { isMainModule, runShell } from '../lib/proc.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -70,7 +71,7 @@ import { OPEN_STATUSES, mergeRun, readLedger, updateLedger, writeLedger } from '
 import { agentFix, failureOf, fixLines, personFix, refuse, withFix } from '../lib/fix.mjs';
 import { safeParseFrontmatter } from '../lib/frontmatter.mjs';
 import { sdlcHomeDir } from '../lib/home.mjs';
-import { STALE_FLOOR_MS, parseJsonLines } from '../lib/live-events.mjs';
+import { parseJsonLines } from '../lib/live-events.mjs';
 import {
   ROLES, SCENARIO_KINDS, answerHeld, approveContract, checkDispatch, designApproved, draftContract, holdOutcome, isStanding, markUnproven,
   openProposal, packetsView, pathUp, proposeChanges, renderEvidence, runView, scrubSecrets, settleProposal, startBlock, stateAfterVerdicts,
@@ -858,6 +859,12 @@ function dispatchCmd(root, slug, [n], f) {
       if (R.validator || R.judge) throw refuse('a validator or a scenario agent always gets a fresh agent', agentFix('Run dispatch again with no --continue.'));
       if (!ROLES[cont.role].builds || !cont.agent?.terminal) throw refuse(`the unit ${cont.n} has no live builder to continue`, agentFix('Run dispatch again with no --continue: the unit gets a fresh agent.'));
     }
+    // The run pre-flight of an agent that builds or measures: its test runners, the records and the
+    // project's own check, before the agent starts (the frozen copy and the dirty files are its own).
+    if (R.builds || R.measures) {
+      const pf = runPreflight(root, { git: false });
+      if (pf) throw refuse(`dispatch: pre-flight: ${pf.item}: ${pf.problem}`, pf.fix);
+    }
     const serial = deviceOf(u);
     if (serial) {
       const why = devicePreflight(root, slug, serial, s.run);
@@ -1537,19 +1544,8 @@ function sectionList(text, heading) {
   return text.slice(m.index + m[0].length).split(/\n## /)[0].split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith('- ') && l !== '- None.').map((l) => l.slice(2));
 }
 
-function driverLive(root, slug) {
-  const file = join(workflowDir(root, slug), '.driver-journal.jsonl');
-  try {
-    const last = parseJsonLines(readFileSync(file, 'utf8')).lines.at(-1);
-    if (!last || last.event === 'run-end' || String(last.run ?? '').startsWith('orchestrate-')) return false;
-    // The host process of the run decides when the record names one: a run that sits in a long suite
-    // writes no journal line and is still live. Silence decides only with no such record.
-    let alive = null;
-    try { const p = progressOf(workflowDir(root, slug), slug); alive = p && p.status === 'running' ? p.hostAlive ?? null : null; } catch { /* no record */ }
-    if (alive !== null) return alive;
-    return Date.now() - statSync(file).mtimeMs < STALE_FLOOR_MS;
-  } catch { return false; }
-}
+// The run-end agent of an orchestrate run writes its own lines after the end: such a run is not live.
+const driverLive = (root, slug) => liveOf(workflowDir(root, slug), slug, { ignore: (last) => String(last.run ?? '').startsWith('orchestrate-') });
 
 const ownerPath = (root, src) => join(workflowDir(root, src), OWNER_FILE);
 /** The run that owns a list, or null. scripts/campaign.mjs reads it: the walk refuses a list that has an owner. */

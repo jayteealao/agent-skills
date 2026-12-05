@@ -1,43 +1,60 @@
 #!/usr/bin/env node
 /**
- * hooks/run-notice.mjs — SessionStart: name each run that stopped or died, with one resume command.
+ * hooks/run-notice.mjs — SessionStart: where each workflow run stands, with what to do about it.
  *
- * A driver that dies leaves its progress record at `running`. lib/progress.mjs reads the record
- * and the driver journal; a run quiet for longer than its limit is stopped. Claude Code shows the
- * notice to the person as a systemMessage. The Codex adapter (hooks/session-start.mjs) calls
- * runNotice itself and gives the text to the model. A compaction is not a session start.
- * Always exits 0: a session start must never fail on a notice.
+ * lib/progress.mjs `runState` classes each run of the project with its record, its journal and
+ * its stop request, and `runNotices` words it:
+ *   - live: its driver lives (host alive, or the journal still moves): the session restores its
+ *     watch and starts no new driver;
+ *   - awaiting input: it waits on a question of the person, which the notice names;
+ *   - stopped on purpose: named, never resumed on its own;
+ *   - confirmed dead: resumed only by the session that launched it, through the launch claim of
+ *     the staging (scripts/stage-yolo-driver.mjs). A dead run with no end in its journal gets an
+ *     inferred end, so no later reader takes it for live.
+ * A run of another session gets one line. At a compaction only the runs of this session are
+ * named, and a run that records no session (an older plugin started it) gets a line and is not
+ * resumed. The session start also writes the session file of its host process
+ * (.ai/run/session-<hostPid>.json), from which `progress set` learns the session of a run.
+ *
+ * Claude Code shows the text to the person (systemMessage) and gives it to the model
+ * (additionalContext). The Codex adapter (hooks/session-start.mjs) and the pi bridge run this
+ * hook and give its text to the model. Always exits 0: a session start must never fail on a notice.
  */
-import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 
-import { stoppedRuns } from '../lib/progress.mjs';
-import { outputSystemMessage, projectRootFromInput } from '../lib/hook-utils.mjs';
+import { agentHostOf, runNotices, writeSessionFile } from '../lib/progress.mjs';
+import { hostProcess } from '../lib/proc.mjs';
+import { workflowsRoot } from '../lib/records-root.mjs';
+import { outputSessionStart, projectRootFromInput } from '../lib/hook-utils.mjs';
 import { readStdinJson } from '../lib/stdin.mjs';
 
-/** The notice text for a project, or null when no run stopped. */
-export function runNotice(projectRoot, { now = Date.now() } = {}) {
-  const runs = stoppedRuns(projectRoot, { now });
-  if (!runs.length) return null;
-  // `status --brief` prints where each one stands: the stage, the step, the questions, the next command.
-  // A run that died may have left work in the checkout: say how much, so the resume judges it.
-  let left = null;
-  if (runs.some((r) => r.dead)) {
-    try {
-      const r = spawnSync('git', ['-C', projectRoot, 'status', '--porcelain'], { encoding: 'utf8', windowsHide: true, timeout: 15000 });
-      const n = r.status === 0 ? r.stdout.split(/\r?\n/).filter(Boolean).length : 0;
-      if (n) left = `The checkout has ${n} uncommitted file${n === 1 ? '' : 's'}: a run that died may have left them. The next run judges them before its own work; do not restore or delete them.`;
-    } catch { /* no git: no count */ }
-  }
-  return ['Stopped workflow runs:', ...runs.map((r) => `- ${r.slug}: ${r.line}`), ...(left ? [left] : []), 'Run `wf.mjs status <root> <slug> --brief` for where a workflow stands.'].join('\n');
+export { runNotices };
+
+/**
+ * The notice text for a project, or null when no run needs a word. `source: 'compact'` names only
+ * the runs of `sessionId` and the live or dead runs that record no session.
+ */
+export function runNotice(projectRoot, { source = 'startup', ...opts } = {}) {
+  return runNotices(projectRoot, { ...opts, own: source === 'compact' }).text;
 }
 
 async function main() {
   if (process.env.CLAUDE_PLUGIN_INSTALL === '1') return;
   if (process.env.SDLC_DISPATCH_ACTIVE === '1') return;
-  const input = await readStdinJson();
-  if (input?.source === 'compact') return;
-  const text = runNotice(projectRootFromInput(input));
-  if (text) outputSystemMessage(text);
+  const input = (await readStdinJson()) ?? {};
+  const projectRoot = projectRootFromInput(input);
+  if (!existsSync(workflowsRoot(projectRoot))) return;
+  const sessionId = typeof input.session_id === 'string' && input.session_id ? input.session_id : null;
+  const source = typeof input.source === 'string' ? input.source : 'startup';
+  // The session of this host process, for `progress set` of a driver that this session starts.
+  if (sessionId) {
+    try {
+      const h = hostProcess();
+      if (h) writeSessionFile(projectRoot, { hostPid: h.pid, sessionId, agentHost: agentHostOf(), source });
+    } catch { /* the host variable still names the session */ }
+  }
+  const text = runNotice(projectRoot, { sessionId, source });
+  if (text) outputSessionStart({ systemMessage: text, additionalContext: text });
 }
 
 const isMain = process.argv[1] && /run-notice\.mjs$/.test(process.argv[1].replace(/\\/g, '/'));

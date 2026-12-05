@@ -46,6 +46,10 @@ Every code fix in handoff is delegated to a subagent so the orchestrator context
 
 The subagent commits but does **not** push; the orchestrator pushes once after a batch (triage step 7) so a single CI run covers all fixes in the iteration. After the subagents return, the orchestrator re-runs the `## CI watch procedure` to confirm the fixes are green (in T5.3).
 
+# Docs drift (before the push of step 7)
+
+Run `wf_query { "op": "docs-drift check", "base": "<base-branch>" }` (CLI: `wf.mjs docs-drift check "<root>" --base <base-branch>`). Each `definite` row is a doc that names a path, symbol or flag the diff deletes, renames or removes: fix the doc on the docs path (the T3 docs of [_docs.md](_docs.md), or one docs commit), and list it in `## Documentation Changes`. List the `mentions` (a doc names an edited path) under `## Documentation Changes` as "to check" only. Neither blocks the push.
+
 # The CI watch steps (7a to 7d)
 
 The steps of [handoff.md](../handoff.md) `# Procedure` that run with a PR (`mode:pr`), after the push and the PR of step 7.

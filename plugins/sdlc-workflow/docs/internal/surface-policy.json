@@ -1,8 +1,9 @@
 {
-  "keys": 19,
-  "intakeModes": 17,
+  "keys": 20,
+  "intakeModes": 13,
+  "studyModes": 10,
   "reviewRubrics": 12,
   "aggregates": 7,
-  "artifactStems": 42,
-  "frontmatterTypes": 75
+  "artifactStems": 49,
+  "frontmatterTypes": 79
 }

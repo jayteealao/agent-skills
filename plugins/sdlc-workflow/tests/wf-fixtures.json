@@ -18,7 +18,7 @@
       "id": "wf-intake-rca-mode",
       "purpose": "intake 'rca' mode \u00e2\u20ac\u201d root-cause-first entry (two positional args: incident + date).",
       "invocation": "/wf intake rca payment-timeout 2026-04-30",
-      "expectedReferencePath": "skills/wf/reference/intake/rca.md"
+      "expectedReferencePath": "skills/wf/reference/study/rca.md"
     },
     {
       "id": "wf-intake-update-deps-mode",
@@ -30,25 +30,25 @@
       "id": "wf-intake-ideate-mode",
       "purpose": "intake 'ideate' mode \u00e2\u20ac\u201d pre-pipeline ideation; the mode reference creates no workflow.",
       "invocation": "/wf intake ideate",
-      "expectedReferencePath": "skills/wf/reference/intake/ideate.md"
+      "expectedReferencePath": "skills/wf/reference/study/ideate.md"
     },
     {
       "id": "wf-intake-brainstorm-mode",
       "purpose": "intake 'brainstorm' mode - the thinking-partner loop; a terminal workflow-index slug with the 01-brainstorm board, stays open.",
       "invocation": "/wf intake brainstorm a per-slug cost budget",
-      "expectedReferencePath": "skills/wf/reference/intake/brainstorm.md"
+      "expectedReferencePath": "skills/wf/reference/study/brainstorm.md"
     },
     {
       "id": "wf-intake-investigate-mode",
       "purpose": "intake 'investigate' mode \u00e2\u20ac\u201d solution-options sketch.",
       "invocation": "/wf intake investigate payments",
-      "expectedReferencePath": "skills/wf/reference/intake/investigate.md"
+      "expectedReferencePath": "skills/wf/reference/study/investigate.md"
     },
     {
       "id": "wf-intake-discover-mode",
       "purpose": "intake 'discover' mode \u00e2\u20ac\u201d hypothesis test; everything after the keyword is the statement.",
       "invocation": "/wf intake discover users abandon checkout flow",
-      "expectedReferencePath": "skills/wf/reference/intake/discover.md"
+      "expectedReferencePath": "skills/wf/reference/study/discover.md"
     },
     {
       "id": "wf-intake-hotfix-mode",
@@ -66,7 +66,7 @@
       "id": "wf-intake-audit-mode",
       "purpose": "intake 'audit' mode — terminal defect hunt across a named subsystem (no symptom, no hypothesis, no diff). Everything after the keyword is the concern plus optional paths.",
       "invocation": "/wf intake audit paint-ordering code, GPU and CPU paths",
-      "expectedReferencePath": "skills/wf/reference/intake/audit.md"
+      "expectedReferencePath": "skills/wf/reference/study/audit.md"
     },
     {
       "id": "wf-task-description",
@@ -78,7 +78,7 @@
       "id": "wf-intake-slug-mode-compressed-slice",
       "purpose": "Slug-mode: an existing slug BEFORE a mode keyword attaches a compressed slice. intake.md checks slug existence first, then loads the mode reference, which writes via _compressed-slice.md.",
       "invocation": "/wf intake add-onboarding rca login regression",
-      "expectedReferencePath": "skills/wf/reference/intake/rca.md"
+      "expectedReferencePath": "skills/wf/reference/study/rca.md"
     },
     {
       "id": "wf-probe-slug",

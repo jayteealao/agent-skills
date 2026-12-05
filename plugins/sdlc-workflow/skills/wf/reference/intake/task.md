@@ -84,7 +84,7 @@ Write the brief. Write `01-task.md` and `00-index.md` as drafts `<wf-dir>/.draft
 - `## Acceptance Criteria`: each names how it will be observed (the concrete read-back), not only what should be true.
 - `## Assumptions / Open Questions`, and `## Gate Decision` (written at the gate).
 
-`00-index.md` is a fully conformant `type: index` (the heavy 22-field set of `intake/default.md`) with `workflow-type: task`. `progress:` marks `slice` and `plan` as `skipped`, `review` and `ship` as `skipped` (Step 4 revisits them), and `intake: complete`. The put registers the row ([_intake-context.md](_intake-context.md)).
+`00-index.md` is a fully conformant `type: index` (the heavy 22-field set of `intake/default.md`) with `workflow-type: task`, and each ticket or issue that the person named in `source-refs`. `progress:` marks `slice` and `plan` as `skipped`, `review` and `ship` as `skipped` (Step 4 revisits them), and `intake: complete`. The put registers the row ([_intake-context.md](_intake-context.md)).
 
 **[Gate].** Apply the blast-radius table as a gate question per [_gate-question.md](../_gate-question.md) (Proceed / Adjust / Escalate).
 - `repo-local` may go on without the pause when it is low-risk, at your discretion: record `auto-proceeded-low-risk` in the brief.
@@ -133,7 +133,7 @@ The artifact trail is the state. Run `/wf intake task <slug>` again: the orienta
 
 - **The deliverable turns out to be a behavior change in product code:** escalate to `/wf intake fix <description>`.
 - **The work needs more than one slice:** it is a feature. Escalate to `/wf intake <description>`.
-- **The work is a read-only investigation:** route by its shape. A defect hunt with no symptom → `/wf intake audit <concern>`; a yes/no hypothesis → `/wf intake discover`; approaches to a decided problem → `/wf intake investigate`.
+- **The work is a read-only investigation:** route by its shape. A defect hunt with no symptom → `/wf study audit <concern>`; a yes/no hypothesis → `/wf study discover`; approaches to a decided problem → `/wf study investigate`.
 - **The request has more than one independent outcome:** `task` is not a todo list. List the outcomes and have the person pick one, or escalate to a feature.
 
 # What this command is NOT

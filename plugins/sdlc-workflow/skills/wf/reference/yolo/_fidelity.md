@@ -4,11 +4,12 @@ The watch tells you that a stage is alive. It does not tell you that the stage d
 
 ## When
 
-Run one look for each of these:
+The driver runs the look itself when an `implement` ends: a reader at the review tier, beside the verify of the slice. It tells the slice of any drift in the talk (`--as driver`, key `fidelity-<slice>`) and appends its verdict to the commentary with `--event fidelity`. Do not run a second look on that `stage-end`: read the verdict in the commentary, and act on a drift that is the person's call (below).
+
+Run a look yourself for each of these, while the implement still runs:
 
 1. A `fidelity` event: a running slice recorded another 5 steps as done.
 2. A `look-in` whose due stage is `implement`: the stage runs past its time. Run the look with the look-in (C7 of [_commentary.md](_commentary.md)), in a second sub-agent.
-3. A `stage-end` of `implement`: before its verify has spent its time.
 
 One look at a time for a slice. When a look for the slice is still running, skip the new one.
 

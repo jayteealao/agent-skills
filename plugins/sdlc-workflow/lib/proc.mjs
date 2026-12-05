@@ -5,6 +5,8 @@ import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { shellOf } from './agent-shell.mjs';
+
 const realPath = (p) => { try { return realpathSync.native(p); } catch { return realpathSync(p); } };
 
 /**
@@ -35,11 +37,18 @@ export function pidAlive(pid) {
 // The programs that host an agent session. A command of a stage runs under one of them.
 const HOST_NAMES = /^(claude|codex)(\.exe)?$/i;
 
+/** The variable in which a host names its own process for the commands it runs (pi runs as `node`). */
+export const HOST_PID_ENV = 'SDLC_HOST_PID';
+
 /**
  * The nearest ancestor of `pid` that is an agent host: { pid, name }, or null when none is found
- * or the process table cannot be read. One call reads the table of the machine (about a second on Windows).
+ * or the process table cannot be read. A live process that the host names in SDLC_HOST_PID comes
+ * first: pi runs as `node`, which no executable name tells apart. Otherwise one call reads the
+ * table of the machine (about a second on Windows).
  */
-export function hostProcess({ pid = process.pid, names = HOST_NAMES } = {}) {
+export function hostProcess({ pid = process.pid, names = HOST_NAMES, env = process.env, alive = pidAlive } = {}) {
+  const named = Number(env?.[HOST_PID_ENV]);
+  if (Number.isInteger(named) && named > 0 && alive(named)) return { pid: named, name: String(env.SDLC_HOST || 'host') };
   try {
     const table = new Map();
     const win = process.platform === 'win32';
@@ -74,7 +83,7 @@ export function killTree(pid) {
   try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
 }
 
-// The runner of runShell: a node child that reads the spec on stdin, starts the command through the shell, ends the whole
+// The runner of runShell: a node child that reads the spec on stdin, starts the command in the shell that shellSpec chose, ends the whole
 // tree of the command when the time is up, and prints one JSON result. The command's children
 // hold the pipes of the runner, never those of the caller, so the caller's wait ends with the
 // runner.
@@ -84,7 +93,7 @@ const chunks = [];
 process.stdin.on('data', (d) => chunks.push(d));
 process.stdin.on('end', () => {
 const spec = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-const child = spawn(spec.command, { cwd: spec.cwd, env: spec.env, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
+const child = spawn(spec.file, spec.args, { cwd: spec.cwd, env: spec.env, shell: spec.shell, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
 const out = []; const err = []; let timedOut = false; let spawnError = null;
 child.stdout.on('data', (d) => out.push(d)); child.stderr.on('data', (d) => err.push(d));
 child.on('error', (e) => { spawnError = { code: e.code ?? null, message: e.message }; });
@@ -106,24 +115,50 @@ child.stdin.end(spec.input ?? '');
 });
 `;
 
+// The names of a shell that a caller may pass, or that a record kept: the system shell (cmd.exe on
+// Windows, /bin/sh elsewhere) and the agent's shell, a POSIX shell (a login Git Bash on Windows,
+// /bin/sh elsewhere). A command recorded under /bin/sh was written for a POSIX shell.
+const SYSTEM_SHELLS = new Set(['system', 'cmd', 'cmd.exe']);
+const AGENT_SHELLS = new Set(['agent', 'bash', 'sh', '/bin/sh', 'git bash', 'git bash (login)']);
+
+/**
+ * How runShell starts `command`: the `{ file, args, shell, env, name }` of shellOf (lib/agent-shell.mjs).
+ * `shell` picks the shell: none or `'system'` keeps the shell that runShell always used (cmd.exe on
+ * Windows, /bin/sh elsewhere); `'agent'` is the shell an agent's command is written for (a login
+ * Git Bash on Windows, cmd.exe when there is none); the name that a record kept (`'cmd.exe'`,
+ * `'Git Bash (login)'`, `'/bin/sh'`) picks the same shell again; any other value is the path of a bash.
+ * Throws on an empty or unknown value that is not a path.
+ */
+export function shellSpec(command, { shell = undefined, env = process.env, platform = process.platform, bash = undefined } = {}) {
+  const key = shell == null ? 'system' : String(shell).trim().toLowerCase();
+  if (!key) throw new Error('the shell is empty: name system, agent, or the path of a bash');
+  if (SYSTEM_SHELLS.has(key)) return shellOf(command, { env, platform, bash: null });
+  if (AGENT_SHELLS.has(key)) return shellOf(command, { env, platform, bash });
+  if (!/[\\/]/.test(key)) throw new Error(`unknown shell "${shell}": name system, agent, or the path of a bash`);
+  return shellOf(command, { env, platform, bash: String(shell).trim() });
+}
+
 /**
  * Run the shell command `command` in `cwd` and wait for it. When it runs past `timeoutMs`, the
  * whole process tree of the command is ended (killTree), not only the shell. No console window
- * opens on Windows. `env` replaces the environment. Returns the shape of spawnSync:
- * `{ status, signal, stdout, stderr, error, timedOut }`; a command that timed out has
- * `status: null` and `error.code === 'ETIMEDOUT'`.
+ * opens on Windows. `env` replaces the environment; the node that runs wf comes first on its PATH.
+ * `shell` picks the shell (shellSpec); with none, the system shell runs it, as it always did.
+ * Returns the shape of spawnSync: `{ status, signal, stdout, stderr, error, timedOut, shell }`,
+ * where `shell` names the shell that ran it; a command that timed out has `status: null` and
+ * `error.code === 'ETIMEDOUT'`.
  */
-export function runShell(command, { cwd = process.cwd(), timeoutMs = null, env = process.env, input = '', maxBuffer = 64 * 1024 * 1024 } = {}) {
-  const spec = JSON.stringify({ command, cwd, env, input, timeoutMs: timeoutMs || null });
+export function runShell(command, { cwd = process.cwd(), timeoutMs = null, env = process.env, input = '', maxBuffer = 64 * 1024 * 1024, shell = undefined } = {}) {
+  const sh = shellSpec(command, { shell, env });
+  const spec = JSON.stringify({ file: sh.file, args: sh.args, shell: sh.shell, cwd, env: sh.env, input, timeoutMs: timeoutMs || null });
   // The outer time box only guards against a runner that hangs itself.
   const outer = timeoutMs ? timeoutMs + 30_000 : undefined;
   const r = spawnSync(process.execPath, ['-e', SHELL_RUNNER], { input: spec, encoding: 'utf8', windowsHide: true, timeout: outer, maxBuffer });
   let res = null;
   try { res = JSON.parse(r.stdout); } catch { /* the runner failed */ }
   if (!res) {
-    return { status: null, signal: r.signal ?? null, stdout: '', stderr: String(r.stderr ?? ''), timedOut: r.error?.code === 'ETIMEDOUT', error: r.error ?? new Error(`the command could not be run: ${String(r.stderr ?? '').trim()}`) };
+    return { status: null, signal: r.signal ?? null, stdout: '', stderr: String(r.stderr ?? ''), timedOut: r.error?.code === 'ETIMEDOUT', error: r.error ?? new Error(`the command could not be run: ${String(r.stderr ?? '').trim()}`), shell: sh.name };
   }
-  if (res.timedOut) return { status: null, signal: res.signal ?? 'SIGKILL', stdout: res.stdout, stderr: res.stderr, timedOut: true, error: Object.assign(new Error(`the command timed out after ${timeoutMs} ms`), { code: 'ETIMEDOUT' }) };
+  if (res.timedOut) return { status: null, signal: res.signal ?? 'SIGKILL', stdout: res.stdout, stderr: res.stderr, timedOut: true, error: Object.assign(new Error(`the command timed out after ${timeoutMs} ms`), { code: 'ETIMEDOUT' }), shell: sh.name };
   const error = res.error ? Object.assign(new Error(res.error.message), { code: res.error.code }) : undefined;
-  return { status: res.status, signal: res.signal, stdout: res.stdout, stderr: res.stderr, timedOut: false, error };
+  return { status: res.status, signal: res.signal, stdout: res.stdout, stderr: res.stderr, timedOut: false, error, shell: sh.name };
 }

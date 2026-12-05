@@ -100,7 +100,7 @@ export function standingSettledOf(o) {
     for (const d of (r && r.decisions) || []) {
       const key = d && typeof d.standingKey === 'string' ? d.standingKey.trim() : ''
       if (!key) continue
-      out.push({ slice: r.slice || null, stage: r.stage || null, key, decision: d.decision || '', revoke: `${WF_CMD} standing decline "${projectRoot}" ${key}` })
+      out.push({ slice: r.slice || null, stage: r.stage || null, key, decision: d.decision || '', revoke: `/wf project standing, then ask about ${key} again` })
     }
   }
   return out

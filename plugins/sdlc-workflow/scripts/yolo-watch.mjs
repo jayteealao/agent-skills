@@ -86,7 +86,7 @@ import { RUN_DECISIONS_KEY, decisionsOf, delegatesDecisions, liveDecisions, runD
 import { readDoc } from '../lib/records.mjs';
 import { heldQuestions } from '../lib/decide-wait.mjs';
 import { readTalk, watchEventsOf } from '../lib/talk.mjs';
-import { readProgress } from '../lib/progress.mjs';
+import { endedRun, liveHostPid, appendRunEnd as writeRunEnd } from '../lib/progress.mjs';
 import { readSteps } from '../lib/steps.mjs';
 import { pidAlive, isMainModule } from '../lib/proc.mjs';
 import { clearStopRequest, lastRunEndAt, madeAfterLastRun, madeForGoneRun } from '../lib/stop-request.mjs';
@@ -102,6 +102,8 @@ import { createDriveActivity, driveRunsDir, newestRun, queueMessage, watchMessag
 import { appendRecord, writeFileAtomic } from '../lib/atomic-write.mjs';
 import { appendWatchEvents, watchEventsPath } from '../lib/watch-events.mjs';
 import { WATCH_JOB_NAME } from '../lib/watch-job.mjs';
+import { isAway } from '../lib/presence.mjs';
+import { standingKeyOf } from '../lib/standing.mjs';
 
 /** The sub-commands of this script (the watch itself takes <projectRoot> <slug>): a fix names only these. */
 export const COMMANDS = Object.freeze(['note', 'control', 'end', 'line', 'stop-check', 'help']);
@@ -133,6 +135,20 @@ export const NOT_NEWS_EVENTS = Object.freeze(['stage-start']);
 export const isRoutine = (ev) => Boolean(ev) && NOT_NEWS_EVENTS.includes(ev.event);
 /** True when an event wakes the session: news, and not a look-in that goes to commentary.md only. */
 export const isNews = (ev) => Boolean(ev) && !ev.quiet && !NOT_NEWS_EVENTS.includes(ev.event);
+/**
+ * True for an event that waits for the digest while the person is away: every event but a
+ * question that needs the person (a question of intent, or one that no standing answer may
+ * settle) and the lines of the watch itself (its end, its timeout, its replacement).
+ */
+export function keptWhileAway(ev) {
+  if (!ev || typeof ev.event !== 'string') return false;
+  if (ev.event.startsWith('watch-')) return false;
+  if (ev.event !== 'question') return true;
+  return !(ev.questions || []).some((q) => {
+    try { return standingKeyOf(q?.key, q?.class) === null; } catch { return true; }
+  });
+}
+const awayNow = (root) => { try { return isAway(root); } catch { return false; } };
 const STATE_VERSION = 1;
 
 export const journalPath = (root, slug) => path.join(workflowDir(root, slug), '.driver-journal.jsonl');
@@ -763,6 +779,8 @@ export function createWatcher({
           fact([r.slug], `look-in · ${r.stage || r.agent}${r.slice ? ` · slice ${r.slice}` : ''} · ${r.minutes} min, expected ${r.expectedMinutes} min`, ev.at);
         }
       }
+      // An event kept while the person is away: the digest of their return reads it here.
+      if (ev.away && !['commit', 'look-in'].includes(ev.event)) fact(Array.isArray(ev.slugs) ? ev.slugs : ev.slug ? [ev.slug] : [], `kept while away · ${ev.event}${ev.stage ? ` · ${ev.stage}` : ''}${ev.slice ? ` · slice ${ev.slice}` : ''}${ev.reason ? ` · ${ev.reason}` : ''}`, ev.at);
     }
   }
 
@@ -953,12 +971,8 @@ export const stopLands = (after) => (after === 'current'
 
 /** The host process that the progress record of a workflow names, when it is of this machine; else null. */
 export function hostPidOf(root, slug, { since = 0 } = {}) {
-  try {
-    const p = readProgress(workflowDir(root, slug));
-    // A record from before the watch started may be of an earlier run, whose host is gone by now.
-    if (!p || (Date.parse(p.updatedAt || '') || 0) < since) return null;
-    return p.status === 'running' && p.host === os.hostname() && Number.isInteger(p.hostPid) ? p.hostPid : null;
-  } catch { return null; }
+  // A record from before the watch started may be of an earlier run, whose host is gone by now.
+  try { return liveHostPid(workflowDir(root, slug), { since, host: os.hostname() }); } catch { return null; }
 }
 
 /** A run that no watch polled for this long has no watch: the stop-check says so in the journal. */
@@ -1005,35 +1019,10 @@ export function stopCheck(root, slug) {
 }
 
 /** True when the newest line of the run `run` that is not of its run-end agent is its run-end. */
-export function alreadyEnded(lines, run) {
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const l = lines[i];
-    if (l.run !== run) continue;
-    if (l.event === 'run-end') return true;
-    // The run-end agent's own lines come before the end it writes.
-    if (l.agent === 'run-end') continue;
-    if (l.event === 'agent-start' || l.event === 'agent-end') return false;
-  }
-  return false;
-}
+export const alreadyEnded = endedRun;
 
 export function appendRunEnd(root, slug, stoppedAt = null, nowMs = Date.now(), opts = {}) {
-  const file = journalPath(root, slug);
-  const lines = readJournalFrom(file, 0).lines.filter(Boolean);
-  let run = null;
-  for (const l of lines) if (l.run) run = l.run;
-  if (opts.run) run = opts.run;
-  // The driver's last step and the main session can both end one run: the second end appends
-  // nothing. A run id that comes back (a resumed run, or the fallback id run-<slug>) ran agents
-  // after its last end: that is a new end, and it is written.
-  if (run && alreadyEnded(lines, run)) return null;
-  const line = {
-    at: iso(nowMs), run, event: 'run-end', agent: opts.agent || 'main-session',
-    ...(stoppedAt ? { stoppedAt } : {}), ...(opts.reason ? { reason: String(opts.reason) } : {}),
-  };
-  mkdirSync(path.dirname(file), { recursive: true });
-  appendRecord(file, `${JSON.stringify(line)}\n`);
-  return line;
+  return writeRunEnd(path.dirname(journalPath(root, slug)), { stoppedAt, now: nowMs, reason: opts.reason || null, run: opts.run || null, agent: opts.agent || null, inferred: !!opts.inferred });
 }
 
 /**
@@ -1244,6 +1233,8 @@ async function watch(root, slugs, flags) {
       events.push(...w.pollFidelity());
       // Routine events go to commentary.md and wake no session; --all prints every event.
       if (!flags.all) for (const ev of events) if (isRoutine(ev) || ev.routine) ev.quiet = true;
+      // While the person is away, only a gate that needs them wakes the session; the rest waits for the digest.
+      if (!flags.all && awayNow(root)) for (const ev of events) if (!ev.quiet && keptWhileAway(ev)) { ev.quiet = true; ev.away = true; }
       w.recordFacts(events);
       // A quiet look-in (a delegated run) is in commentary.md: on stdout it would wake the session.
       const shown = events.filter((ev) => !ev.quiet);
@@ -1260,6 +1251,8 @@ async function watch(root, slugs, flags) {
         goneAt ??= Date.now();
         if (Date.now() - goneAt >= 2 * journalMs) {
           const ev = { event: 'run-end', slug: slugs[0], stoppedAt: 'driver', inferred: true, reason: 'the driver process is gone, and it wrote no end of the run', at: new Date().toISOString() };
+          // Write the end down, so no later reader takes the run for live and no relaunch loop starts.
+          try { appendRunEnd(root, slugs[0], 'driver', Date.now(), { reason: ev.reason, agent: 'watch', inferred: true }); } catch { /* the journal cannot be written: the event still says it */ }
           send([ev]);
           if (queue) queue.push([ev]);
           break;

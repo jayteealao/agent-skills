@@ -16,6 +16,7 @@ import path from 'node:path';
 import { codexEntry } from './drive.mjs';
 import { pidAlive } from './proc.mjs';
 import { applyLines, freshRunState, parseJsonLines } from './live-events.mjs';
+import { lastJournalLine } from './progress.mjs';
 
 /** The folder that holds one folder per driver run of a project. */
 export const driveRunsDir = (root) => path.join(root, '.scratch', 'wf', 'drive');
@@ -179,7 +180,9 @@ function detached(argv, { cwd, env, outFile, errFile, start = spawn }) {
 export function startDetached({ projectRoot, slug, run, driveArgv, watchArgv = null, thread = null, env = process.env, start = spawn, now = () => new Date() }) {
   const runDir = path.join(driveRunsDir(projectRoot), run);
   mkdirSync(runDir, { recursive: true });
-  const childEnv = codexEnv(env);
+  // The driver process loses the session variables of Codex: SDLC_RUN_THREAD keeps the session that
+  // launched it (the owner of the run), and SDLC_DRIVE_CHILD says that this launch staged and claimed it.
+  const childEnv = codexEnv(env, { SDLC_DRIVE_CHILD: '1', ...(thread ? { SDLC_RUN_THREAD: String(thread) } : {}) });
   const log = path.join(runDir, 'drive.err.log');
   const pid = detached(driveArgv, { cwd: projectRoot, env: childEnv, outFile: path.join(runDir, 'drive.out.log'), errFile: log, start });
   // The watch ends when the driver process is gone, also when the run wrote no end.
@@ -250,7 +253,29 @@ export function journalAgents(journalFile, { now = Date.now() } = {}) {
     const startedMs = Date.parse(at || '');
     return { n: i + 1, label, state: 'running', minutes: Number.isFinite(startedMs) ? Math.round((now - startedMs) / 60000) : null, quietMinutes: null, waitsOn: null };
   });
-  return { run: st.run, agents, ended: st.ended };
+  // The end of a run is read as every liveness reader reads it (lib/progress.mjs): the lines of
+  // the run-end agent after the end do not reopen it.
+  const ended = st.ended || lastJournalLine(path.dirname(journalFile))?.event === 'run-end';
+  return { run: st.run, agents: ended ? [] : agents, ended };
+}
+
+/**
+ * The Codex session that launched the newest detached run of a slug (`thread` of its run.json),
+ * or null. The driver process of a detached run has no session variable of its own.
+ */
+export function runThreadOf(projectRoot, slug) {
+  const run = newestRun(projectRoot, slug);
+  return run ? readRunInfo(path.join(driveRunsDir(projectRoot), run))?.thread ?? null : null;
+}
+
+/**
+ * Whether a drive with no --detach starts detached: on Codex only, when `drive.detachDefault` of
+ * .ai/sdlc-config.json is true. Claude Code keeps the attached driver; pi runs in-process.
+ */
+export function detachDefaultOf(projectRoot, env = process.env) {
+  const codex = env.SDLC_HOST === 'codex' || Boolean(sessionThread(env));
+  if (!codex) return false;
+  try { return JSON.parse(readFileSync(path.join(projectRoot, '.ai', 'sdlc-config.json'), 'utf8').replace(/^﻿/, ''))?.drive?.detachDefault === true; } catch { return false; }
 }
 
 /** The view of the newest run of a slug: its processes, its agents and its last commentary lines. */

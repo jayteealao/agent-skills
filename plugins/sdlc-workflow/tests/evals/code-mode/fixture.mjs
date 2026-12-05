@@ -88,7 +88,7 @@ export function makeFixture(root, { findings = true, suite = true } = {}) {
   appendStep(dir, { slice: 's3', event: 'start', step: 3, title: 'Retry', head, branch: 'main' }, { now: AT });
   writeDriverOutcome(dir, { run: 'run-7', driver: 'yolo', status: 'stopped', stoppedAt: 'implement s3 step 3', reason: 'a question to the person: the retry limit', resume: `/wf yolo ${SLUG} s3` }, { now: AT });
 
-  const art = readFileSync(join(PLUGIN_ROOT, 'skills', 'wf', 'reference', 'intake', 'brainstorm', '_artifact.md'), 'utf8');
+  const art = readFileSync(join(PLUGIN_ROOT, 'skills', 'wf', 'reference', 'study', 'brainstorm', '_artifact.md'), 'utf8');
   const board = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(art)[1]);
   const thread = board.threads[0].key;
   board.items = [...board.items, ...BOARD_ITEMS.map((key, n) => ({ ...board.items[0], key, thread, text: `Board item ${n + 1}.` }))];

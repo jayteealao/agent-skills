@@ -118,6 +118,15 @@
           "type": "array",
           "items": { "type": "string" },
           "description": "What live steer entries of the workflow's decision store (`decisions.yaml`) this stage honored, e.g. [\"avoided config/loader.ts\", \"used the queue approach\"]. Present only when the store holds a live steer entry; omit the field entirely otherwise. See `reference/_decisions.md`."
+        },
+        "source-refs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Optional: the ticket or issue URLs or ids that the work answers. Intake fills it when the work starts from a ticket; `status recap <slug> trace` shows it. `refs` stays for artifact filenames. No ticket is synced or edited."
+        },
+        "source-head": {
+          "type": "string",
+          "description": "Optional: the commit of the code that a study record read (a map, a reverse, a diagnosis) when another workflow consumes it. `status recap <slug> trace` compares it with the code now and reports the drift."
         }
       },
       "required": ["schema", "type"]
@@ -212,7 +221,7 @@
             "feature", "fix", "quick", "rca", "investigate",
             "rf", "refactor", "hotfix", "dep-update", "update-deps",
             "docs", "discover", "standard", "adopt", "task", "audit", "brainstorm",
-            "optimize", "prototype", "small"
+            "optimize", "prototype", "small", "incident", "map", "evaluate", "research", "reverse"
           ]
         },
         "public-surface": {},
@@ -471,7 +480,50 @@
         "tags": { "$ref": "#/$defs/stringArray" },
         "refs": { "$ref": "#/$defs/refs" },
         "next-command": { "type": "string" },
-        "next-invocation": { "type": "string" }
+        "next-invocation": { "type": "string" },
+        "incident": {
+          "type": "object",
+          "description": "intake/incident.md: the facts of a live incident (01-incident.md). Optional; only an incident writes it. A time that nobody knows is the string unknown, never a guess.",
+          "properties": {
+            "service": { "type": "string" },
+            "environment": { "type": "string" },
+            "impact": { "type": "string" },
+            "severity": { "type": "string", "description": "In the scheme the ship-plan names; otherwise low, medium, high or critical." },
+            "severity-scheme": { "type": "string" },
+            "detected-at": { "type": "string" },
+            "started-at": { "type": "string" },
+            "owner": { "type": "string", "description": "The responsible person or role." },
+            "escalation": { "type": "string", "description": "The route to escalate by. Escalation surfaces the action to the person; nothing is paged." },
+            "phase": { "enum": ["triage", "mitigate", "stabilise", "fix", "recovered", "closed"] },
+            "stabilise-criteria": {
+              "type": "array",
+              "description": "Measurable criteria written at triage: a signal, its target, and how long it must hold.",
+              "items": { "type": "object", "required": ["signal", "target"], "properties": { "signal": { "type": "string" }, "target": { "type": "string" }, "for-minutes": { "type": "integer", "minimum": 0 }, "check": { "type": "string" } } }
+            },
+            "mitigations": {
+              "type": "array",
+              "items": { "type": "object", "required": ["step"], "properties": { "step": { "type": "string" }, "source": { "type": "string" }, "reversible": { "type": "boolean" }, "confirmed-by": { "type": "string" }, "at": { "type": "string" }, "result": { "type": "string" } } }
+            },
+            "recovery": {
+              "type": "object",
+              "description": "The recovery declaration: the observation that met the stabilise criteria. Separate from the fix: recovery feeds the time to restore; the hotfix closes the code.",
+              "properties": { "declared-at": { "type": "string" }, "observation": { "type": "string" }, "criteria-met": { "$ref": "#/$defs/stringArray" } }
+            },
+            "alerts": {
+              "type": "array",
+              "description": "The alerts attached to the incident, one per source id. A recovery notification is timeline evidence; it does not declare recovery.",
+              "items": { "type": "object", "required": ["source-id"], "properties": { "source-id": { "type": "string" }, "received-at": { "type": "string" }, "signal": { "type": "string" }, "kind": { "enum": ["firing", "recovery", "other"] } } }
+            },
+            "deployed": {
+              "type": "object",
+              "description": "The release that runs in the environment, from a ship run or from the deploy evidence.",
+              "properties": { "sha": { "type": "string" }, "environment": { "type": "string" }, "source": { "type": "string" } }
+            },
+            "trigger-id": { "type": "string", "description": "The rollout trigger that opened this incident after an automatic rollback, if any." },
+            "timeline-cursor": { "type": "string", "description": "The run-events cursor up to which the timeline was read (lib/run-events.mjs)." },
+            "fix": { "type": "string", "description": "The slug of the hotfix that the fix forked." }
+          }
+        }
       }
     },
 
@@ -673,6 +725,7 @@
         "scope-at": { "type": "string", "description": "When the criteria or the scope of the slice last changed (a split, a merge). A plan older than this is written again before the implement." },
         "split-from": { "type": "string", "description": "The slice that this part was cut from (slice split)." },
         "split-into": { "type": "array", "items": { "type": "string" }, "description": "The parts that slice split cut from this slice; it keeps the first." },
+        "kept-built": { "type": "string", "description": "When slice split --keep built cut the unbuilt criteria out of this started slice: it kept its plan, implement record and commits." },
         "merged-from": { "type": "array", "items": { "type": "string" }, "description": "The slices that slice merge joined into this one." },
         "merged-into": { "type": "string", "description": "The slice that this dropped slice was merged into." },
         "made-for": { "type": "string", "description": "The key of the issue that slice add made this slice for (rung 5)." },
@@ -878,6 +931,24 @@
         "stage-number": { "const": 6 },
         "result": { "enum": ["pass", "fail", "partial", "blocked-runtime-evidence-missing"] },
         "verified-head": { "type": "string", "description": "The commit that a clean verify (pass, a partial with only deferrals, or a partial whose failing items are all accepted) checked. A later verify of the slice at this HEAD, with the same plan, keeps the clean result." },
+        "partial-cause": { "enum": ["runtime-evidence-deferred", "environment", "accepted-failure", "flaky-test", "out-of-scope", "other"], "description": "Optional, with result: partial: the main reason the verify is partial. `status metrics` counts the partial verifies by it." },
+        "ac-evidence": {
+          "type": "array",
+          "description": "Optional: one row per acceptance criterion, with the commit its evidence ran at. `status recap <slug> trace` marks each row current, stale (a later commit touched what it covers), failed or missing.",
+          "items": {
+            "type": "object",
+            "required": ["ac"],
+            "properties": {
+              "ac": { "type": "string" },
+              "result": { "type": "string" },
+              "rung": { "type": "string" },
+              "test": { "type": "string" },
+              "verified-head": { "type": "string", "description": "The commit at which the evidence ran." },
+              "command": { "type": "string", "description": "The command that refreshes the evidence." },
+              "covers": { "type": "array", "items": { "type": "string" }, "description": "The files or folders the evidence covers." }
+            }
+          }
+        },
         "metric-checks-run":                { "type": "integer", "minimum": 0 },
         "metric-checks-passed":             { "type": "integer", "minimum": 0 },
         "metric-acceptance-met":            { "type": "integer", "minimum": 0 },
@@ -1190,6 +1261,41 @@
             }
           }
         },
+        "rollout-watch": {
+          "type": "array",
+          "description": "scripts/rollout-watch.mjs: the receipt of the watch of each rollout stage, written by the job that watches it. Every reading is also in .ai/run/<slug>/rollout/.",
+          "items": {
+            "type": "object",
+            "required": ["stage"],
+            "properties": {
+              "stage": { "type": "string" },
+              "environment": { "type": "string" },
+              "artifact": { "type": "string" },
+              "mode": { "enum": ["rollback", "watch-only"] },
+              "mode-reason": { "type": "string" },
+              "started-at": { "type": "string" },
+              "ends-at": { "type": "string" },
+              "ended-at": { "type": "string" },
+              "outcome": { "enum": ["watching", "pass", "hold", "rolled-back", "escalated"] },
+              "reason": { "type": "string" },
+              "reading-count": { "type": "integer", "minimum": 0 },
+              "sufficient": { "type": "integer", "minimum": 0 },
+              "readings": { "type": "array", "items": { "type": "object" } },
+              "trigger": {
+                "type": "object",
+                "description": "The one automatic rollback of the stage, written before rollback-cmd runs.",
+                "properties": {
+                  "id": { "type": "string" },
+                  "at": { "type": "string" },
+                  "state": { "enum": ["started", "done", "rollback-failed", "verify-failed"] },
+                  "rollback-exit": { "type": ["integer", "null"] },
+                  "verify-exit": { "type": ["integer", "null"] },
+                  "incident": { "type": "string", "description": "The slug of the incident that ship opened for this trigger." }
+                }
+              }
+            }
+          }
+        },
         "post-release-bump-sha": { "type": "string" },
         "recovery-actions-taken": { "$ref": "#/$defs/stringArray" },
         "rolled-back": { "type": "boolean" },
@@ -1434,7 +1540,7 @@
         "next-invocation": {"type":"string"},
         "type": { "const": "augmentation" },
         "augmentation-type": {
-          "enum": ["benchmark", "experiment", "instrument", "migrate", "rca", "tune"]
+          "enum": ["benchmark", "experiment", "instrument", "migrate", "rca", "tune", "codemod"]
         },
         "parent-workflow": { "type": "string" }
       },
@@ -1473,7 +1579,35 @@
               },
               "requires-instrument": { "type": "boolean" },
               "status": { "const": "ready" },
-              "created-at": { "$ref": "#/$defs/iso8601" }
+              "created-at": { "$ref": "#/$defs/iso8601" },
+              "min-runtime": { "type": "string", "description": "The minimum runtime before a readout, as written in the design (for example 14 days). Optional: an older record keeps it only in its tables." },
+              "min-sample": { "type": "string", "description": "The minimum sample per cohort before a readout." },
+              "guardrails": {
+                "type": "array",
+                "description": "The guardrail metrics and the regression that stops the experiment.",
+                "items": { "type": "object", "required": ["metric"], "properties": { "metric": { "type": "string" }, "threshold": { "type": "string" } } }
+              },
+              "stop-rules": {
+                "type": "array",
+                "description": "The stopping rules: a condition and the action it takes (win, loss, maximum runtime).",
+                "items": { "type": "object", "required": ["condition", "action"], "properties": { "rule": { "type": "string" }, "condition": { "type": "string" }, "action": { "type": "string" } } }
+              },
+              "readout": {
+                "type": "object",
+                "description": "intake/readout.md: the outcome of the experiment and what it was read from.",
+                "properties": {
+                  "outcome": { "enum": ["win", "lose", "inconclusive"] },
+                  "reason": { "type": "string" },
+                  "next-decision": { "enum": ["extend", "stop", "redesign", "remove-flag"] },
+                  "window": { "type": "string" },
+                  "data-source": { "type": "string" },
+                  "exclusions": { "type": "string" },
+                  "conditions-met": { "type": "boolean" },
+                  "rules-from": { "enum": ["frontmatter", "tables"] },
+                  "read-at": { "$ref": "#/$defs/iso8601" },
+                  "flag-removal": { "type": "string" }
+                }
+              }
             }
           }
         },
@@ -1735,6 +1869,36 @@
         "source": { "type": "string" },
         "created-at": { "$ref": "#/$defs/iso8601" },
         "updated-at": { "$ref": "#/$defs/iso8601" },
+        "ship-environments": {
+          "type": "array",
+          "description": "Block A — the deploy targets in promotion order. `auto-rollback: allowed` on an environment lets the rollout watch roll a stage back there on its own; without it, the watch only watches and holds.",
+          "items": { "type": "object", "properties": { "name": { "type": "string" }, "auto-rollback": { "enum": ["allowed", "off"] } } }
+        },
+        "rollout-stage-checks": {
+          "type": "object",
+          "description": "Block E — the watch of each rollout stage, keyed by the name in rollout-stages (scripts/rollout-watch.mjs). Each stage names its artifact and environment; analysis { cmd, window-minutes, cadence-seconds, freshness-seconds, min-observations, threshold { above | below } }; and the reversal: rollback-cmd, rollback-verify-cmd (default: the plan-wide ones) and reversible-steps.",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "artifact": { "type": "string" },
+              "environment": { "type": "string" },
+              "analysis": {
+                "type": "object",
+                "properties": {
+                  "cmd": { "type": "string" },
+                  "window-minutes": { "type": "number", "exclusiveMinimum": 0 },
+                  "cadence-seconds": { "type": "number", "exclusiveMinimum": 0 },
+                  "freshness-seconds": { "type": "number", "exclusiveMinimum": 0 },
+                  "min-observations": { "type": "integer", "minimum": 1 },
+                  "threshold": { "type": "object", "properties": { "above": { "type": "number" }, "below": { "type": "number" } } }
+                }
+              },
+              "rollback-cmd": { "type": "string" },
+              "rollback-verify-cmd": { "type": "string" },
+              "reversible-steps": { "$ref": "#/$defs/stringArray" }
+            }
+          }
+        },
         "code-quality": {
           "type": "object",
           "description": "Block H — inbound code-quality gates: format-check / lint / type-check / test-coverage (each {tool,cmd}), commit-convention, pr-title-convention. Read by /wf-meta build-pipeline (Audits K-L)."
@@ -2013,7 +2177,7 @@
         "updated-at": { "$ref": "#/$defs/iso8601" },
         "sources": {
           "type": "array",
-          "description": "Every outside source the run read (intake/ideate/_sources.md).",
+          "description": "Every outside source the run read (study/ideate/_sources.md).",
           "items": {
             "type": "object",
             "required": ["id", "kind", "origin", "state"],
@@ -2081,10 +2245,10 @@
               "seen-in": { "type": "string" },
               "changed": { "type": "string" },
               "refresh": { "enum": ["still-valid", "stale", "done-elsewhere", "new"] },
-              "triage": { "enum": ["open", "take", "later", "drop", "brainstorm"], "description": "The person's triage state (intake/ideate/_loop.md). Absent reads as open (a run from before the loop)." },
+              "triage": { "enum": ["open", "take", "later", "drop", "brainstorm"], "description": "The person's triage state (study/ideate/_loop.md). Absent reads as open (a run from before the loop)." },
               "triage-reason": { "type": "string", "minLength": 1, "description": "The person's words for the triage state. Required on a drop." },
               "triage-at": { "$ref": "#/$defs/iso8601" },
-              "round": { "type": "integer", "minimum": 1, "description": "The round that found the idea (intake/ideate/_rounds.md). Absent means round 1." },
+              "round": { "type": "integer", "minimum": 1, "description": "The round that found the idea (study/ideate/_rounds.md). Absent means round 1." },
               "parent": { "type": "string", "description": "The idea that a deeper or similar round, or a split, grew this idea from." },
               "merged-into": { "type": "string", "description": "The idea that this idea was merged or split into. Not shown and not picked." },
               "rescued": { "type": "boolean" },
@@ -2120,7 +2284,7 @@
         },
         "rounds": {
           "type": "array",
-          "description": "The scans of this run. Round 1 is the first scan; each steer adds one round (intake/ideate/_rounds.md).",
+          "description": "The scans of this run. Round 1 is the first scan; each steer adds one round (study/ideate/_rounds.md).",
           "items": {
             "type": "object",
             "required": ["n", "kind"],
@@ -2171,7 +2335,7 @@
         "stack": { "type": "object", "description": "The stack of the list, detected once and confirmed by the person at done (user-confirmed: true). campaign.mjs open copies it into each packet's 00-index.md.", "properties": { "user-confirmed": { "type": "boolean" } } },
         "stories": {
           "type": "array",
-          "description": "The story of each session, told to the person at a pause, in the chat return, and on the next resume (intake/brainstorm/_talk.md).",
+          "description": "The story of each session, told to the person at a pause, in the chat return, and on the next resume (study/brainstorm/_talk.md).",
           "items": {
             "type": "object",
             "required": ["session", "text"],
@@ -2182,7 +2346,7 @@
             }
           }
         },
-        "focus": { "enum": ["general", "design"], "description": "design: the board concentrates on how the idea looks and behaves (intake/brainstorm/_design.md). Absent means general." },
+        "focus": { "enum": ["general", "design"], "description": "design: the board concentrates on how the idea looks and behaves (study/brainstorm/_design.md). Absent means general." },
         "sketches": {
           "type": "array",
           "items": {
@@ -2310,6 +2474,7 @@
             "properties": {
               "key": { "$ref": "#/$defs/brainstormKey" },
               "order": { "type": "integer", "minimum": 1, "description": "The brainstorm sequence: every packet has one, and the orders are 1 to n, each used once. Packet N may use anything that packets 1 to N-1 built." },
+              "retire-when": { "type": "object", "required": ["condition"], "properties": { "condition": { "type": "string", "description": "When the old thing may go, in the person's words (for example: no call of the old endpoint for two weeks)." }, "check": { "type": ["string", "null"], "description": "A command whose output lists the consumers left (one per line); empty output means none is left. Optional." }, "accepted": { "type": "array", "items": { "type": "string" }, "description": "Consumers the person accepts as left, by name." }, "held": { "type": "string", "description": "With no check: the person's words that the condition holds." } }, "description": "The retirement condition of the remove packet of a deprecation or a replacement. Optional." },
               "why-here": { "type": "string", "description": "Why the packet comes after the packets before it, in the person's words. Required on each packet after order 1; the campaign reads it as evidence for the dependency graph." },
               "title": { "type": "string" },
               "shape": { "enum": ["intake", "investigate", "rca", "fix", "hotfix", "discover", "task", "extension", "design", "design-direction", "write-now"], "description": "write-now: a packet that changes only documents, written by the brainstorm in the same session. It gets no packet." },
@@ -2413,6 +2578,7 @@
         "revision": { "type": "integer", "minimum": 1 },
         "origin-source": { "type": "string" },
         "order": { "type": "integer", "minimum": 1 },
+        "retire-when": { "type": "object", "required": ["condition"], "properties": { "condition": { "type": "string", "description": "When the old thing may go, in the person's words (for example: no call of the old endpoint for two weeks)." }, "check": { "type": ["string", "null"], "description": "A command whose output lists the consumers left (one per line); empty output means none is left. Optional." }, "accepted": { "type": "array", "items": { "type": "string" }, "description": "Consumers the person accepts as left, by name." }, "held": { "type": "string", "description": "With no check: the person's words that the condition holds." } }, "description": "The retirement condition of the remove packet of a deprecation or a replacement. Optional." },
         "why-here": { "type": "string" },
         "state": { "enum": ["written", "open", "built", "done", "dropped"] },
         "carried-decisions": {
@@ -2639,9 +2805,9 @@
         "observation": { "type": "string" },
         "cause": { "type": "object", "properties": { "file": { "type": ["string", "null"] }, "line": { "type": ["integer", "null"] }, "commit": { "type": ["string", "null"] }, "branch": { "type": ["string", "null"] }, "summary": { "type": "string" }, "confidence": { "enum": ["reproduced", "suspected"] } } },
         "reproduction": { "type": ["object", "null"], "properties": { "command": { "type": "string" }, "tail": { "type": "string" } } },
-        "owner": { "type": "object", "properties": { "slice": { "type": ["string", "null"] }, "insideCriteria": { "type": "boolean" }, "cites": { "type": ["string", "null"] } } },
+        "owner": { "type": "object", "properties": { "slice": { "type": ["string", "null"] }, "by": { "enum": ["commit", "criteria", "files", null] }, "insideCriteria": { "type": "boolean" }, "cites": { "type": ["string", "null"] } } },
         "scope": { "type": "object", "required": ["inside"], "properties": { "inside": { "type": "boolean" }, "cites": { "type": ["string", "null"] } } },
-        "coverage": { "type": "array", "items": { "type": "object", "required": ["slice", "covers"], "properties": { "slice": { "type": "string" }, "covers": { "type": "boolean" }, "cites": { "type": ["string", "null"] }, "reason": { "type": ["string", "null"] }, "stepsLeft": { "type": ["integer", "null"] } } } },
+        "coverage": { "type": "array", "items": { "type": "object", "required": ["slice", "covers"], "properties": { "slice": { "type": "string" }, "covers": { "type": "boolean" }, "files": { "type": "boolean" }, "cites": { "type": ["string", "null"] }, "reason": { "type": ["string", "null"] }, "stepsLeft": { "type": ["integer", "null"] } } } },
         "size": { "type": "object", "required": ["steps"], "properties": { "steps": { "type": "integer", "minimum": 1 } }, "description": "The plan steps that the fix needs: the placer measures it against the room of each slice and the budget of the packet." },
         "proposal": { "type": ["object", "null"], "properties": { "slice": { "type": "string" }, "title": { "type": "string" }, "scope": { "type": "string" }, "ac": { "type": "array", "items": { "type": "string" } }, "after": { "type": "array", "items": { "type": "string" } }, "before": { "type": "array", "items": { "type": "string" } }, "files": { "type": "array", "items": { "type": "string" } }, "complexity": { "type": "string" }, "uxImpact": { "type": "string" } } },
         "packetFit": { "type": ["object", "null"], "properties": { "packet": { "type": ["string", "null"] }, "fits": { "type": "boolean" }, "cites": { "type": ["string", "null"] }, "reason": { "type": ["string", "null"] } } },
@@ -2793,7 +2959,7 @@
         "type": { "const": "brainstorm" },
         "topic": { "type": "string" },
         "board": { "type": "string", "pattern": "^brainstorm-board(-[a-z0-9-]+)?[.]json$" },
-        "focus": { "enum": ["general", "design"], "description": "design: a design brainstorm (intake/brainstorm/_design.md)." },
+        "focus": { "enum": ["general", "design"], "description": "design: a design brainstorm (study/brainstorm/_design.md)." },
         "page": { "type": ["string", "null"] },
         "status": { "enum": ["open", "distilled"] },
         "created-at": { "$ref": "#/$defs/iso8601" },
@@ -2974,7 +3140,7 @@
             "workflow-index", "discover", "fix-plan", "investigate",
             "hf-brief", "hf-plan", "hf-implement", "hf-verify",
             "rf-brief", "rf-baseline", "rf-plan", "rf-implement", "rf-verify",
-            "close-record", "routing"
+            "close-record", "routing", "map", "evaluate", "research", "reverse"
           ]
         }
       }

@@ -32,7 +32,7 @@ The person changes a contract from an instruction or an intake with `/wf orchest
 
 ## A source that changes
 
-The person can reopen a brainstorm at any time, also while the run works on its list. The rules of "Reopening a list" in [../intake/brainstorm/_work.md](../intake/brainstorm/_work.md) hold as they are: the brainstorm session owns the board and the work packet files, each change of the list adds 1 to `list-revision`, and a started work packet is never rewritten.
+The person can reopen a brainstorm at any time, also while the run works on its list. The rules of "Reopening a list" in [../study/brainstorm/_work.md](../study/brainstorm/_work.md) hold as they are: the brainstorm session owns the board and the work packet files, each change of the list adds 1 to `list-revision`, and a started work packet is never rewritten.
 
 1. **The run does not stop.** Builders go on with the outcomes that the change does not touch.
 2. **`state` shows it.** Run `<o> state <root> <slug>` before each milestone and each validation round. When the list has a newer revision, the result has `source-changed`, with the path of `work/changes.md`.

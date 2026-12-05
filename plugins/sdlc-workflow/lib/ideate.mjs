@@ -1,4 +1,4 @@
-// lib/ideate.mjs — the pure side of /wf intake ideate: its sources and its triage.
+// lib/ideate.mjs — the pure side of /wf study ideate: its sources and its triage.
 //
 // Five jobs, each with a test:
 //   classifyArgs        Step 0: give each argument a kind from its shape (section 3);
@@ -13,7 +13,7 @@ import { BUILD_FORMS, PACKET_FORMS, TARGETED_FORMS, UX_IMPACTS } from './packets
 
 export const LENSES = Object.freeze(['quality', 'performance', 'security', 'dx', 'feature', 'architecture']);
 export const RESERVED = Object.freeze(['research', 'issues']);
-// The words after an ideate slug that run a round (intake/ideate/_rounds.md).
+// The words after an ideate slug that run a round (study/ideate/_rounds.md).
 export const STEER_WORDS = Object.freeze(['deeper', 'similar', 'lens', 'direction', 'surprise']);
 export const TRIAGE_STATES = Object.freeze(['open', 'take', 'later', 'drop', 'brainstorm']);
 export const ROUND_KINDS = Object.freeze(['initial', 'deeper', 'similar', 'lens', 'direction']);
@@ -129,7 +129,7 @@ export function sourceItemProblems(fm) {
     if (!it?.result) { out.push(`source item ${id}: has no result. Give it one of ${RESULTS.join(', ')}`); continue; }
     if (!RESULTS.includes(it.result)) { out.push(`source item ${id}: result ${it.result} is not one of ${RESULTS.join(', ')}`); continue; }
     if (ISSUE_ONLY.has(it.result) && kindOf.get(src) !== 'issues') out.push(`source item ${id}: ${it.result} is for issue items only`);
-    // Each result needs its key (intake/ideate/_sources.md, "Every item gets a result").
+    // Each result needs its key (study/ideate/_sources.md, "Every item gets a result").
     const need = REQUIRED_KEYS[it.result] ?? [];
     const missing = need.filter((k) => it[k] === undefined || it[k] === null || String(it[k]).trim() === '');
     if (missing.length) out.push(`source item ${id}: ${it.result} needs ${missing.join(' and ')}`);
@@ -242,10 +242,10 @@ const strings = (v) => (Array.isArray(v) ? v.map((x) => String(x).trim()).filter
  *   /wf intake <slug-suggestion>                  intake
  *   /wf intake <existing-slug> <scope> (extension) extension of <existing-slug>
  *   /wf intake fix|hotfix [<existing-slug>] <text> fix or hotfix
- *   /wf intake rca|investigate|discover|task <text>
+ *   /wf study rca|investigate|discover <text>, /wf intake task <text>
  */
 export function entryForm(entry, { isWorkflow = () => false } = {}) {
-  const m = /^\/wf\s+intake\s+(.*)$/is.exec(String(entry ?? '').trim());
+  const m = /^\/wf\s+(?:intake|study)\s+(.*)$/is.exec(String(entry ?? '').trim());
   if (!m) return { form: null };
   let rest = m[1].trim();
   const marked = /\(extension\)\s*$/i.test(rest);
@@ -278,7 +278,7 @@ function boardEvidence(ev, slug) {
 const isIso = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(s) && !Number.isNaN(Date.parse(s));
 
 /**
- * Build the board of an ideate pick (intake/ideate.md, Pick): the shape of a brainstorm board
+ * Build the board of an ideate pick (study/ideate.md, Pick): the shape of a brainstorm board
  * (`$defs.brainstormBoard`), so campaign.mjs reads it and the write hook accepts it.
  *
  *   slug      the ideate workflow slug

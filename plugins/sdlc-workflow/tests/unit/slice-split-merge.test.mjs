@@ -126,3 +126,29 @@ test('a slice whose implement started is cut only after its run of steps hard-st
     assert.equal(readDoc(f.dir, '05-implement-engine-rules.md'), null, 'the new part starts fresh');
   } finally { f.done(); }
 });
+
+test('split --keep built: a started slice keeps its passed criteria, plan and status; the unbuilt ones become a defined slice', () => {
+  const f = fixture();
+  try {
+    writeDoc(f.dir, '03-slice-engine.md', { frontmatter: { ...readDoc(f.dir, '03-slice-engine.md').frontmatter, status: 'in-progress', 'next-invocation': '/wf verify demo engine' }, body: sliceBody('engine', [1, 2, 3, 4]) });
+    const ix = readDoc(f.dir, '03-slice.md');
+    writeDoc(f.dir, '03-slice.md', { frontmatter: { ...ix.frontmatter, slices: ix.frontmatter.slices.map((s) => (s.slug === 'engine' ? { ...s, status: 'in-progress' } : s)) }, body: ix.body });
+    writeDoc(f.dir, '05-implement-engine.md', { frontmatter: { schema: 'sdlc/v1', type: 'implement', slug: 'demo', 'slice-slug': 'engine', status: 'complete' } });
+    const parts = [{ slice: 'engine', acs: '1,2' }, { slice: 'engine-rest', acs: '3,4' }];
+    assert.throws(() => splitSlice(f.dir, 'engine', { parts, decision: 'D-001' }, { decisions: f.decisions }), /has started its implement/);
+    assert.throws(() => splitSlice(f.dir, 'engine', { parts, decision: 'D-001', keep: 'all' }, { decisions: f.decisions }), /--keep takes built/);
+    const r = splitSlice(f.dir, 'engine', { parts, decision: 'D-001', keep: 'built' }, { decisions: f.decisions });
+    assert.equal(r.keptBuilt, true);
+    const kept = readDoc(f.dir, '03-slice-engine.md').frontmatter;
+    assert.equal(kept.status, 'in-progress');
+    assert.equal(kept['next-invocation'], '/wf verify demo engine');
+    assert.equal(kept['scope-at'], undefined, 'the plan of the built part is not written again');
+    assert.ok(kept['kept-built']);
+    const rest = readDoc(f.dir, '03-slice-engine-rest.md');
+    assert.equal(rest.frontmatter.status, 'defined');
+    assert.deepEqual(acBlocks(rest.body).blocks.map((b) => b.slice(0, 6)), ['- AC-3', '- AC-4']);
+    const roster = frontmatterOfDoc(f.dir, '03-slice.md').slices;
+    assert.deepEqual(roster.filter((s) => s.slug.startsWith('engine')).map((s) => [s.slug, s.status]), [['engine', 'in-progress'], ['engine-rest', 'defined']]);
+    assert.ok(frontmatterOfDoc(f.dir, '05-implement-engine.md'), 'the implement record stays');
+  } finally { f.done(); }
+});

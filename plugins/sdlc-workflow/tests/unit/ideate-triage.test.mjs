@@ -91,7 +91,7 @@ test('9.1: the schema refuses a wrong triage state, a drop with no reason, and a
 });
 
 test('11: the loop and rounds procedures exist', () => {
-  for (const rel of ['skills/wf/reference/intake/ideate/_loop.md', 'skills/wf/reference/intake/ideate/_rounds.md']) {
+  for (const rel of ['skills/wf/reference/study/ideate/_loop.md', 'skills/wf/reference/study/ideate/_rounds.md']) {
     assert.ok(existsSync(path.join(pluginRoot, rel)), `${rel} exists`);
   }
 });

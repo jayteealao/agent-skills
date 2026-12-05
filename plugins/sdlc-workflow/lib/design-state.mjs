@@ -428,7 +428,7 @@ export function designCards(root, screens, checks) {
 }
 
 /** The design decisions of the workflows that changed a screen. */
-function designDecisions(root, workflows) {
+export function designDecisions(root, workflows) {
   const out = [];
   for (const w of workflows) {
     const dir = workflowDir(root, w);

@@ -10,8 +10,9 @@
 //   rca                a forwarded RCA: 01-rca.md and its synthesized 02-shape.md are the intake
 //   self-managed       update-deps: the driver wraps the update-deps steps, not implement/verify
 //   optimize           the metric loop runs under its own driver; the driver runs verify and review
-//   terminal-analysis  investigate / discover / ideate / audit / brainstorm: no decided build
-//   refused            prototype / task: the person steers every round or every gate
+//   terminal-analysis  investigate / discover / ideate / audit / brainstorm / map / evaluate /
+//                      research / reverse: no decided build
+//   refused            prototype / task / incident: the person steers every round or every gate
 //   small              the small path runs implement and verify inside intake
 //
 // The design gate is not here: a person confirms the design, and the orient step reads it.
@@ -27,8 +28,8 @@ export const DRIVE_CLASSES = Object.freeze({
   rca: Object.freeze(['rca']),
   'self-managed': Object.freeze(['update-deps']),
   optimize: Object.freeze(['optimize']),
-  'terminal-analysis': Object.freeze(['investigate', 'discover', 'ideate', 'audit', 'brainstorm']),
-  refused: Object.freeze(['prototype', 'task']),
+  'terminal-analysis': Object.freeze(['investigate', 'discover', 'ideate', 'audit', 'brainstorm', 'map', 'evaluate', 'research', 'reverse']),
+  refused: Object.freeze(['prototype', 'task', 'incident']),
   small: Object.freeze(['small']),
 });
 
@@ -45,14 +46,19 @@ const NAMED_LEAD = new Set([...CHANGE_MODES, 'quick', 'adopt', 'update-deps', 'r
 /** The route and the reason of each type that a driver never drives. `<slug>` is filled in. */
 const TERMINAL = {
   investigate: ['investigate emits option sketches that nobody has picked', 'pick an option in 01-investigate.md, then /wf intake fix <option> (or /wf intake <option>); /wf yolo drives it after its intake and shape'],
-  discover: ['discover emits a verdict, and its follow-up is more analysis', 'act on the verdict in 01-discover.md (/wf intake rca <symptom> if it failed; no build if it holds)'],
+  discover: ['discover emits a verdict, and its follow-up is more analysis', 'act on the verdict in 01-discover.md (/wf study rca <symptom> if it failed; no build if it holds)'],
   ideate: ['ideate emits a ranked menu, and each idea becomes its own workflow', '/wf intake <chosen-idea>'],
   audit: ['audit emits findings, and each finding has its own route', "each finding's route in 07-review.md (## Triage Decisions)"],
-  brainstorm: ['brainstorm keeps an open board that the person continues', '/wf intake brainstorm <slug> to continue, or a candidate entry command from 01-brainstorm.md once distilled'],
+  brainstorm: ['brainstorm keeps an open board that the person continues', '/wf study brainstorm <slug> to continue, or a candidate entry command from 01-brainstorm.md once distilled'],
+  map: ['map emits a map of the code, and the work that reads it is its own workflow', '/wf intake refactor <target> from <slug>, /wf study investigate <problem> from <slug>, or /wf study audit <concern> from <slug>'],
+  evaluate: ['evaluate emits options to build or buy that nobody has picked', 'pick an option in 01-evaluate.md (/wf study evaluate <slug> <option>), then the route of its ## Routing'],
+  research: ['research emits an answer or a decision, and its follow-up is its own workflow', 'act on the answer in 01-research.md, or the route that it names'],
+  reverse: ['reverse emits a spec of observed behaviour, and the build from it is its own workflow', '/wf intake <the spec> from <slug>'],
 };
 const REFUSED = {
   prototype: ['a prototype is steered by the person, one round at a time', '/wf loop prototype <slug> <request>'],
   task: ['a task resolves its blast-radius gates with the person', '/wf intake task <slug>'],
+  incident: ['the person confirms each mitigation of a live incident', '/wf intake incident <slug>'],
 };
 
 /** The intake lead of a build or change-mode workflow: the named file, else any 01-*.md of type intake. */
@@ -140,8 +146,8 @@ export function driveClass(dir, index = null) {
       const why = lowHigh ? 'low root-cause confidence and high blast radius' : `the recommended next step is ${next}`;
       return block(`RCA recommends human triage (${why})`,'read the record 01-rca.md of <slug> and choose the build route by hand, then /wf yolo <slug>', extra);
     }
-    if (!rca) return block('the RCA record 01-rca.md is missing', '/wf intake rca <slug>', extra);
-    if (!frontmatterOfDoc(dir, '02-shape.md')) return block('the RCA has no synthesized 02-shape.md', '/wf intake rca <slug>', extra);
+    if (!rca) return block('the RCA record 01-rca.md is missing', '/wf study rca <slug>', extra);
+    if (!frontmatterOfDoc(dir, '02-shape.md')) return block('the RCA has no synthesized 02-shape.md', '/wf study rca <slug>', extra);
     return drive({ ...extra, reviewDimension: /hotfix/.test(next) ? 'security' : null });
   }
 

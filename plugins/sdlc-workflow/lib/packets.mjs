@@ -485,6 +485,7 @@ export function packetFrontmatter(board, packet, { revision = 1, generatedAt = n
     'origin-source': board.slug,
     order: packet.order ?? 1,
     ...(packet['why-here'] ? { 'why-here': packet['why-here'] } : {}),
+    ...(packet['retire-when']?.condition ? { 'retire-when': packet['retire-when'] } : {}),
     state: state ?? (isStartedState(packet.state) ? packet.state : 'written'),
     'carried-decisions': decisions.map((i) => ({
       key: i.key,

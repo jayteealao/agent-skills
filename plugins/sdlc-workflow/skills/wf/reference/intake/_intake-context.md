@@ -36,9 +36,9 @@ Every mode that creates a workflow names it in three steps. A mode card cites th
 **Reserved words.** `wf/SKILL.md` reads a command word before it reads a slug, so a new
 workflow's slug must not be one of these words:
 <!-- generated from skills/wf/keys.json by npm run generate; edit keys.json -->
-- the keys: `intake`, `shape`, `design`, `slice`, `plan`, `implement`, `verify`, `review`, `handoff`, `ship`, `retro`, `probe`, `yolo`, `campaign`, `orchestrate`, `loop`, `status`, `project`, `docs`;
-- the sub-keys: `goal`, `optimize`, `prototype`, `recap`, `ship-plan`, `observability`;
-- the intake mode words: `fix`, `rca`, `investigate`, `discover`, `audit`, `hotfix`, `refactor`, `update-deps`, `ideate`, `brainstorm`, `adopt`, `optimize`, `simplify`, `task`, `amend`, `modernize`, `close`.
+- the keys: `intake`, `study`, `shape`, `design`, `slice`, `plan`, `implement`, `verify`, `review`, `handoff`, `ship`, `retro`, `probe`, `yolo`, `campaign`, `orchestrate`, `loop`, `status`, `project`, `docs`;
+- the sub-keys: `goal`, `optimize`, `prototype`, `recap`, `ship-plan`, `observability`, `architecture`, `health`, `standing`;
+- the mode words: `fix`, `hotfix`, `refactor`, `update-deps`, `adopt`, `optimize`, `simplify`, `task`, `incident`, `amend`, `modernize`, `close`, `readout`, `investigate`, `discover`, `audit`, `rca`, `ideate`, `brainstorm`, `map`, `evaluate`, `research`, `reverse`.
 <!-- end generated -->
 
 An existing workflow with a reserved slug keeps its name. `wf_run { "op": "index", "check": true }` (CLI: `node "<skill-dir>/scripts/wf.mjs" index "<root>" --check`) and `/wf status` flag it.

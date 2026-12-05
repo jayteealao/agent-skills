@@ -36,9 +36,20 @@
         ]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/prompt-note.mjs\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
-        "matcher": "Write|Edit|MultiEdit|Bash|PowerShell|mcp__plugin_sdlc-workflow_wf__.*",
+        "matcher": "Write|Edit|MultiEdit|Bash|PowerShell|AskUserQuestion|mcp__plugin_sdlc-workflow_wf__.*",
         "hooks": [
           {
             "type": "command",

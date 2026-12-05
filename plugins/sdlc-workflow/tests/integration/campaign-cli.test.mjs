@@ -407,7 +407,7 @@ test('6.1: a packet of another form is routed to its own command, never opened',
     ], ['d-one']);
     assert.equal(run(['write', dir]).ok, true);
     const st = run(['status', root, SRC]);
-    assert.deepEqual([st.current.step, st.current.route], ['route', '/wf intake rca why-slow']);
+    assert.deepEqual([st.current.step, st.current.route], ['route', '/wf study rca why-slow']);
     assert.equal(run(['open', root, SRC, 'why-slow']).ok, false);
     const closed = run(['close', root, SRC, 'why-slow', 'done']);
     assert.equal(closed.ok, true, JSON.stringify(closed));
@@ -1305,7 +1305,7 @@ test('next gives one action at a time over the whole walk, and changes nothing',
 
     // A routed packet: the person runs its command; a complete workflow closes it.
     a = next(...F);
-    assert.deepEqual([a.action, a.route, a.tell], ['route-stop', '/wf intake rca why-slow', 'Type `/wf intake rca why-slow`']);
+    assert.deepEqual([a.action, a.route, a.tell], ['route-stop', '/wf study rca why-slow', 'Type `/wf study rca why-slow`']);
     mkdirSync(wf(root, 'why-slow'), { recursive: true });
     writeFileSync(path.join(wf(root, 'why-slow'), '00-index.md'), '---\nschema: sdlc/v1\ntype: workflow-index\nslug: why-slow\nstatus: complete\n---\n');
     a = next(...F);
@@ -1481,7 +1481,7 @@ test('plan shows the whole walk: forms, states, design, stops, slices, and a cos
     ]);
     assert.deepEqual(p.packets.map((r) => r.stops.map((s) => s.kind)), [[], ['design', 'carried', 'try-out'], ['route']]);
     assert.equal(p.packets[1].stops.find((s) => s.kind === 'carried').count, 1);
-    assert.equal(p.packets[2].stops[0].route, '/wf intake rca why-slow');
+    assert.equal(p.packets[2].stops[0].route, '/wf study rca why-slow');
     assert.deepEqual(p.totals.stops, { route: { count: 1, packets: 'why-slow' }, design: { count: 1, packets: 'screen' }, carried: { count: 1, packets: 'screen' }, 'try-out': { count: 1, packets: 'screen' } });
     assert.equal(p.totals.slicesLeft, 18);
     // No past run: no number.

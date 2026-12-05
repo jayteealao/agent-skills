@@ -57,8 +57,8 @@ You expand the scope. You do not solve the problem. Keep the stated order only w
 3b. **Shape pre-flight (entry guard).** Extension needs a slice roster, and the `extension` branch of the dispatch routes any slug on disk here, also a workflow that cannot have one. Check before you read further:
    - **An analysis parent** (`workflow-type: rca` / `discover` / `investigate` / `ideate`) has no roster, and never will. Stop: *"`<slug>` is a `<type>` analysis workflow — it has no slice roster to extend. Route its decision instead: record the pick/route (`/wf intake <type> <slug> …`) or start the follow-on work with `/wf intake "<scope>" from <slug>`."*
    - **Another workflow with no roster:** stop, and name the command of its type: *"`<slug>` is a `<type>` workflow — it has no slice roster to extend. Run `<command>`."*, where `<command>` is:
-     - `brainstorm` → `/wf intake brainstorm <slug>`
-     - `audit` → `/wf intake audit <slug>`, or `/wf intake <slug> close` when its routes are done
+     - `brainstorm` → `/wf study brainstorm <slug>`
+     - `audit` → `/wf study audit <slug>`, or `/wf intake <slug> close` when its routes are done
      - `task` → `/wf intake task <slug>`
      - `optimize` → `/wf loop optimize <slug>`
      - `prototype` → `/wf loop prototype <slug>`

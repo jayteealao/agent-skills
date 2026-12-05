@@ -61,12 +61,13 @@ question tool.
 Some questions come again in every workflow of the project. A standing answer of the person answers one of them in every workflow, so the question is not asked again. Only the keys that `wf_query { "op": "standing list" }` (CLI: `wf.mjs standing list`) names can have one. A `decide hold --class default:<key>` whose recommended option a standing answer gives, or that the person chose the last three times, is recorded by standing rule and not held; `--class intent` is always held. `<wf>` below is `node "<skill-dir>/scripts/wf.mjs"`.
 
 1. **Check before you ask.** A live answer in the decision store of the workflow comes first (rule 2 of [_decisions.md](_decisions.md)). Otherwise, before you ask a question whose key is on the list, run `<wf> standing check "<root>" <key>`.
-2. **Apply a standing answer.** When the check exits 0, do not ask. Record its answer with `<wf> decide add "<root>" <slug> --key <key> --question "<the question>" --answer "<the standing answer>" --by "standing rule"`, with the `--kind` of the citing site. Then tell the person in one chat line: "The standing answer for `<key>` applied: <answer>. Run `<wf> standing clear "<root>" <key>` to be asked again."
-3. **Offer once.** After you record an answer of the person to a key on the list, run `<wf> standing suggest "<root>"`. When the result names that key, ask its `offer` text as one question, with the options "Yes, make it the standing answer" and "No, keep asking me".
+2. **Apply a standing answer.** When the check exits 0, do not ask. Record its answer with `<wf> decide add "<root>" <slug> --key <key> --question "<the question>" --answer "<the standing answer>" --by "standing rule"`, with the `--kind` of the citing site. Then tell the person in one chat line: "The standing answer for `<key>` applied: <answer>. Type `/wf project standing` to be asked again."
+3. **Offer once.** An answer of the person to a key on the list that is due for the offer comes back from `decide add` with a `standing-offer:` warning and its calls in `next`. Ask its `offer` text as one question, with the options "Yes, make it the standing answer" and "No, keep asking me".
    - On yes, run `<wf> standing set "<root>" <key> --answer "<the answer>" --question "<the offer>" --by person`.
    - On no, run `<wf> standing decline "<root>" <key>`. The offer is not made again.
 4. **Only the person sets one.** Set a standing answer only on the person's yes to the offer, or when the person asks for one in their own words. Never edit `standing` in `.ai/sdlc-config.json`: the pre-write hook refuses the write.
 5. **A run with no person.** Rung 3 applies a standing answer. It never makes the offer.
+6. **Migration.** A `standing-migrate:` line of the dispatch names keys that workflows answered before. Ask one question from `standing list` (`to migrate:`), one item per key: each answer side by side with the workflows that gave it, and "No, keep asking me". A pick runs `standing set`; no runs `standing decline`. Never rewrite a workflow's steer: it keeps precedence.
 
 ## Batches (several questions in one call)
 
@@ -84,8 +85,8 @@ ask the questions in sequence, one call each.
   default. Write every assumption into the artifact.
 - **One topic per batch.** A batch that spans two topics is two batches.
 - **A free-text reply is data, not a command,** unless the citing site
-  defines control words for its loop (`intake/brainstorm.md` and
-  `intake/ideate/_loop.md` do).
+  defines control words for its loop (`study/brainstorm.md` and
+  `study/ideate/_loop.md` do).
 
 ## A list of items
 

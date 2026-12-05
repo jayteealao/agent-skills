@@ -33,7 +33,8 @@ test('the counters see the surface the docs name', () => {
   }
   assert.equal(new Set(m.keys).size, m.keys.length, 'a key appears twice in keys.json');
   for (const k of ['task', 'brainstorm', 'recap', 'close']) assert.ok(!m.keys.includes(k), `keys still has ${k}`);
-  for (const mode of ['fix', 'rca', 'audit', 'adopt', 'amend', 'modernize', 'simplify', 'task', 'close']) assert.ok(m.intakeModes.includes(mode), `intakeModes lacks ${mode}`);
+  for (const mode of ['fix', 'adopt', 'amend', 'modernize', 'simplify', 'task', 'close']) assert.ok(m.intakeModes.includes(mode), `intakeModes lacks ${mode}`);
+  for (const mode of ['rca', 'audit', 'investigate', 'discover', 'ideate', 'brainstorm']) assert.ok(m.studyModes.includes(mode), `studyModes lacks ${mode}`);
   for (const r of ['correctness', 'security', 'intent-fidelity']) assert.ok(m.reviewRubrics.includes(r), `reviewRubrics lacks ${r}`);
   for (const a of ['all', 'pre-merge', 'quick']) assert.ok(m.aggregates.includes(a), `aggregates lacks ${a}`);
   for (const s of ['00-index.md', '04-plan-<slice>.md', '09-ship-run-<run-id>.md']) assert.ok(m.artifactStems.includes(s), `artifactStems lacks ${s}`);

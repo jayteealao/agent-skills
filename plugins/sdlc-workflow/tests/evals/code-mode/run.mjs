@@ -105,7 +105,7 @@ function writeConfig(at) {
  * The environment of a run: its own SDLC home, and no variable of a Claude Code session that
  * started the runner, so the host starts as a session of its own.
  */
-function envOf(cell, at) {
+export function envOf(cell, at) {
   const env = { ...process.env, SDLC_HOME: join(at, 'home') };
   for (const k of Object.keys(env)) if (k === 'CLAUDECODE' || k.startsWith('CLAUDE_')) delete env[k];
   return env;

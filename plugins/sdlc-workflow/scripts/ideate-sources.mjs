@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * scripts/ideate-sources.mjs — the disk side of /wf intake ideate with sources.
+ * scripts/ideate-sources.mjs — the disk side of /wf study ideate with sources.
  * skills/wf/scripts/ideate-sources.mjs runs this script.
  *
  *   args      <root> <argument text...>             the kind of each argument (section 3)
@@ -223,7 +223,7 @@ function check(root, slug) {
 }
 
 /**
- * The pick (intake/ideate.md, Pick): build ideate-work.json from the ideas roster of
+ * The pick (study/ideate.md, Pick): build ideate-work.json from the ideas roster of
  * 01-ideate.md and the input file, then write the list with `campaign.mjs write`. Nothing is
  * written when the input or the list check fails.
  */

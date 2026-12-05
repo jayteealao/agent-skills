@@ -25,6 +25,7 @@ You are running the shape phase of `/wf intake`, the second half of stage 1 of 9
 | `00-index.md` | artifact | always | |
 | `01-intake.md` | artifact | always | |
 | `decisions.yaml` | artifact | if-present | |
+| `/.ai/architecture.md` | artifact | if-present | |
 | `design/_lane.md` | procedure | always | UX impact; The human rule; The design record |
 | `shape/_artifact.md` | procedure | always | |
 | `shape/_fidelity.md` | procedure | always | |
@@ -150,13 +151,19 @@ Classify the documentation that this feature needs by the doc types of [shape/_a
 Write `## Documentation Plan` per [Artifacts](#artifacts). When no user-facing doc is needed (an internal refactor, a test-only change), write "None required" with the reason.
 
 # Step 6b — Augmentation plan
-Decide which of the six augmentations this work needs (`instrument`, `experiment`, `migrate`, `benchmark`, `profile`, `tune`; the table of [shape/_artifact.md](shape/_artifact.md), "The augmentations"), so that plan, implement and verify follow it:
+Decide which of the seven augmentations this work needs (`instrument`, `experiment`, `migrate`, `benchmark`, `profile`, `tune`, `codemod`; the table of [shape/_artifact.md](shape/_artifact.md), "The augmentations"), so that plan, implement and verify follow it:
 
 1. Fold 1 or 2 questions into the interview, for example: *"Is any part of this perf-sensitive? Is the rollout risky enough for a flag/canary? Is there a behavior change worth instrumenting in production?"* Ask only what the interview did not answer.
 2. Write `## Augmentation Plan` and set `augmentations-needed:` in the frontmatter. Both are required when the answer is none: write "None required — [reason]" and `augmentations-needed: []`.
 
 # Step 6c — Threat model (when the work crosses a trust boundary)
 When the brief adds or changes a trust boundary (an endpoint, a login or a permission, a token or a secret, an upload, a webhook, a call to another service, or data of users that leaves the process), write `## Threat Model` per [shape/_artifact.md](shape/_artifact.md). Otherwise leave the section out. Review checks the diff against it ([review/security.md](review/security.md)).
+
+# Step 6d — Architecture (when the work crosses a boundary)
+When `.ai/architecture.md` exists, check the brief against its boundaries, dependency rules and invariants, and name a conflict in the interview. When the work settles an architecture decision, write it as a record per "Decisions and project rules" of [architecture.md](architecture.md), and offer the person to make a new rule a project rule in their own words. When the file is missing and the work spans more than one module, offer `/wf project architecture init` per [project/_offer.md](project/_offer.md).
+
+# Step 6e — Adoption matrix (when the work makes stack choices)
+When the work adds or rules out a library, a framework, a service or a tool, or the stack fingerprint of `00-index.md` is empty (a new project, which chooses its whole stack), write `## Adoption Matrix` per [shape/_artifact.md](shape/_artifact.md). Ask each `USE` and `AVOID` choice in the interview (Round 5 or an extension round) unless the person already made it; do not choose for the person. Otherwise leave the section out.
 
 # Steps 7 to 7b — The fidelity gate
 Run the adversarial pre-mortem (Step 7), adjudicate every `open` entry of the intent-risk (RIM) ledger (Step 7a, a gate: a shape with an open RIM does not write `status: complete`), and write the `## Intake Fidelity` table (Step 7b, required), per [shape/_fidelity.md](shape/_fidelity.md).

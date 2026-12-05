@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { cleanScope, liveDecisions, readDecisions } from './decisions.mjs';
+import { runNotices } from './progress.mjs';
 import { readSteps } from './steps.mjs';
 import { messagesOf, readTalk, rootOf, unreadFor } from './talk.mjs';
 
@@ -30,6 +31,16 @@ export function unreadNotice(events, actor) {
   ];
   if (!items.length) return null;
   return `${items.length} unread for ${actor}: ${items.join(', ')}. Run talk read before your next edit.`;
+}
+
+/**
+ * The notice of the runs of a project for the first call that a session makes after the wf server
+ * starts (a reload, a restart): the runs that `sessionId` launched, and the live or dead runs that
+ * record no session, each with what to do (lib/progress.mjs runNotices). Null when none needs a
+ * word. Never throws.
+ */
+export function runsNoticeOf(root, { sessionId = null } = {}) {
+  try { return runNotices(root, { sessionId, own: true }).text; } catch { return null; }
 }
 
 /** The notice of the actor in the folder of a workflow, or null. Never throws. */

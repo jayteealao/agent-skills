@@ -15,8 +15,7 @@
  * the host judge reads the transcript, and its last line is the `GOAL:` line.
  * `check` exits 0 for every verdict: a failing proof is evidence, not an error.
  */
-import { isMainModule } from '../lib/proc.mjs';
-import { spawnSync } from 'node:child_process';
+import { isMainModule, runShell } from '../lib/proc.mjs';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -124,7 +123,9 @@ function arm(root, slug, f) {
 function runProofs(root, proofs) {
   return proofs.map((command) => {
     const t0 = Date.now();
-    const r = spawnSync(command, { cwd: root, shell: true, encoding: 'utf8', windowsHide: true, timeout: PROOF_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 });
+    // A proof is a command line that an agent or the person wrote: it runs in the agent's shell
+    // (a login Git Bash on Windows), with the environment of this process, and a timeout ends its whole tree.
+    const r = runShell(command, { cwd: root, shell: 'agent', timeoutMs: PROOF_TIMEOUT_MS });
     const out = `${r.stdout || ''}${r.stderr || ''}`.split(/\r?\n/).filter((l) => l.trim()).slice(-EVIDENCE_TAIL).join('\n');
     return { command, code: r.status ?? 1, ms: Date.now() - t0, out };
   });

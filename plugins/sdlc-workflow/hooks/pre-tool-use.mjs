@@ -17,8 +17,13 @@
 // the shell-write guard and the leak guard of publishing commands; the event cwd stays the cwd
 // of the payload, so a relative target resolves against the folder the shell ran in.
 // All the policy runs of one event share one deadline under the host's 5 s hook timeout.
+//
+// The question tool (request_user_input, request_user_input_async) goes to the same policy as
+// Claude Code's AskUserQuestion: a question that names an id with no words beside it, or a
+// workflow word, gets a note for the agent as additionalContext. The question is never blocked.
 
 import {
+  emitAdditionalContext,
   emitPermissionDecision,
   parseHookArgs,
   readEvent,
@@ -34,6 +39,30 @@ import {
 } from './_adapter.mjs';
 
 const DEADLINE_MS = 4000;
+
+const QUESTION_TOOL = /^request_user_input(?:_async)?$/;
+
+/** The additionalContext lines that a policy printed. */
+function contextOf(stdout) {
+  const out = [];
+  for (const line of String(stdout ?? '').split(/\r?\n/)) {
+    if (!line.trim().startsWith('{')) continue;
+    try {
+      const text = JSON.parse(line)?.hookSpecificOutput?.additionalContext;
+      if (typeof text === 'string' && text.trim()) out.push(text.trim());
+    } catch { /* not a JSON line */ }
+  }
+  return out;
+}
+
+/** The question tool: the note of the question check, forwarded to the agent. Never blocks. */
+function questionEvent(layout, event, cwd) {
+  const stdin = { cwd: event.cwd || cwd, hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', tool_input: event.tool_input ?? {}, session_id: event.session_id ?? null };
+  const res = runPolicy(layout.runtimeRoot, 'pre-tool-use-all', stdin, { cwd, timeoutMs: DEADLINE_MS });
+  const notes = contextOf(res.stdout);
+  if (notes.length) emitAdditionalContext('PreToolUse', notes.join('\n\n'));
+  return 0;
+}
 
 /** The shell command of an event: a string, or an argv array joined with spaces. */
 function commandOfEvent(event) {
@@ -53,6 +82,7 @@ function main() {
   const event = readEvent();
   if (!event) return 0;
   const cwd = findProjectRoot(event.cwd);
+  if (QUESTION_TOOL.test(String(event.tool_name ?? ''))) return questionEvent(layout, event, cwd);
 
   // Only files whose full new content is visible pre-write can be validated. A record file
   // (a .yaml beside the records of a workflow) goes to the check too: scripts write those.

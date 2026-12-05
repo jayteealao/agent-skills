@@ -78,6 +78,20 @@ ${text}` : text };
   if (!systemMessageBuffer) flushSystemMessages(true);
 }
 
+/**
+ * The output of a SessionStart hook in one line of JSON: `systemMessage` for the person, and
+ * `additionalContext` for the model. Either may be left out; with neither, nothing is written.
+ */
+export function outputSessionStart({ systemMessage = null, additionalContext = null } = {}, write = (s) => process.stdout.write(s)) {
+  if (!systemMessage && !additionalContext) return null;
+  const out = {
+    ...(systemMessage ? { systemMessage } : {}),
+    ...(additionalContext ? { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } } : {}),
+  };
+  write(`${JSON.stringify(out)}\n`);
+  return out;
+}
+
 export function flushSystemMessages(force = false) {
   if (!systemMessageBuffer && !force) return;
   const messages = systemMessageBuffer ?? [];

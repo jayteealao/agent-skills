@@ -75,12 +75,13 @@ When a workflow changes screens, `/wf design` draws each screen as an HTML page 
 
 `scripts/wf.mjs design server start` serves a canvas of every screen of every repo on this computer, on 127.0.0.1 and your tailnet. Open it on a phone to review the screens and comment on them. `scripts/wf.mjs design migrate <repo>` moves the design boards of an older workflow onto the surface, once per repo. [skills/wf/reference/design/_surface.md](skills/wf/reference/design/_surface.md) lists every design command.
 
-## The 19 keys
+## The 20 keys
 
 <!-- generated from skills/wf/keys.json by npm run generate; edit keys.json -->
 | Key | Does |
 |---|---|
-| `intake` | Entry dispatcher. A description starts stage 1: the brief and the shape (acceptance criteria, documentation plan, augmentations) in one run, or the small path that you choose: implement and verify now, one commit on the checked-out branch, one note; a mode (`fix`, `rca`, `investigate`, `discover`, `audit`, `hotfix`, `refactor`, `update-deps`, `ideate`, `brainstorm`, `adopt`, `optimize`, `simplify`, `task`) runs an entry flow. A slug plus `amend`, `modernize` or `close` edits, backfills or closes the workflow or one slice. `brainstorm` thinks an idea through with you until you say `done`; `simplify` runs three read-only reviewers; `task` is work whose deliverable is not a code change. |
+| `intake` | Entry dispatcher. A description starts stage 1: the brief and the shape (acceptance criteria, documentation plan, augmentations) in one run, or the small path that you choose: implement and verify now, one commit on the checked-out branch, one note; a mode (`fix`, `hotfix`, `refactor`, `update-deps`, `adopt`, `optimize`, `simplify`, `task`, `incident`) runs an entry flow. A slug plus `amend`, `modernize`, `close` or `readout` edits, backfills, closes or reads out the workflow or one slice. `simplify` runs three read-only reviewers; `task` is work whose deliverable is not a code change; `incident` runs a live incident from triage to recovery. |
+| `study` | Analysis that commits to no build: `investigate`, `discover`, `audit`, `rca`, `ideate`, `brainstorm`, `map`, `evaluate` and `research`. `brainstorm` thinks an idea through with you until you say `done`; `ideate` scans for improvements; `audit` hunts defects in a named part of the code. |
 | `shape` | Alias of `intake` for this release: runs the shape phase on an existing workflow. |
 | `design` | Human-only design stage between intake and slice: the person approves the screens on the design surface before any driver runs. `amend` reopens an approved design, and `import` turns outside design work into screens. `explore` sketches ideas and settles nothing. More forms: a move after the slug focuses the stage, `audit` and `critique` run a design review, and `record`, `extract`, `direction` and `sync` keep the design record of the project. |
 | `slice` | Decomposes the shape into shippable slices. |
@@ -96,8 +97,8 @@ When a workflow changes screens, `/wf design` draws each screen as an HTML page 
 | `campaign` | Walks the ordered list of work packets that a brainstorm or an ideate pick wrote, one work packet at a time on one branch: slices and yolo-drives each work packet, reads its decision fidelity, and pauses for a try-out when the work packet can be tried. One PR per list, or stacked PRs per work packet. |
 | `orchestrate` | Takes one instruction, one intake or one list of work packets from your words to proof, with agents and without you. The lead interviews you, writes a vision contract of checkable outcomes, and you approve it once. Builders do the work, and separate validators judge it: a validator that runs the product, hidden scenarios that no builder sees, measured outcomes, and a validator of deliverables. The run comes back to you only for a change of the contract, ends with an evidence page, and stops before the merge. |
 | `loop` | Three loops. `loop goal` hands a slug to the host goal, and the goal check decides that the goal is met. `loop optimize` changes the code toward one metric and keeps or reverts each trial. `loop prototype` proves an idea by running code in its own worktree, one round per request of the person. |
-| `status` | Dashboard; per-slug detail with the next command; `deep` drift check; `advise` sequencing. `status recap` is the plain-language catch-up for a slug or a branch. |
-| `project` | The project-level contracts: `project ship-plan` (`init`, `build`, `edit`, `audit` for `.ai/ship-plan.md`) and `project observability` (`init`, `build`, `audit` for `.ai/observability.md`). |
+| `status` | Dashboard; per-slug detail with the next command; `deep` drift check; `advise` sequencing; `metrics` over a period in words. `status recap` is the plain-language catch-up for a slug or a branch; `recap <slug> trace` shows the evidence of each criterion. |
+| `project` | The project-level contracts: `project ship-plan`, `project observability`, `project architecture` and `project health` (`init`, `edit`, `audit`; `build` for the first two, `run` for health). Alone, it shows each contract and offers the next action; `project standing` lists the standing answers. |
 | `docs` | Documentation router: the orchestrator pipeline, or one Diátaxis primitive. |
 
 Every key runs on every host.

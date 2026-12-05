@@ -11,6 +11,7 @@ import { isMainModule } from '../lib/proc.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { BEAT_MS, callerOf, takeCaller, writeBeat } from '../lib/mcp-callers.mjs';
 import { callTool, taskOf, taskCancel, toolList } from './tools.mjs';
+import { runsNoticeOf } from '../lib/talk-notice.mjs';
 
 const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const VERSION = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'package.json'), 'utf8')).version;
@@ -114,6 +115,22 @@ function taskView(t, projectRoot) {
   return { taskId: now.id, status: now.status, createdAt: now.createdAt, lastUpdatedAt: new Date().toISOString(), ttlMs: 24 * 3600_000, pollIntervalMs: now.pollMs ?? 2000, ...(now.result ? { result: toolResult(now.result) } : {}) };
 }
 
+// The runs of the project are checked once per server start, on the first call of a session (not
+// of a sub-agent): after a reload, the session learns again of the runs it launched. A reload does
+// not wake an idle client; the notice comes with the next call.
+let runsChecked = false;
+
+/** The result with the runs notice of the first call of a session, as a warning (the talk notice pattern). */
+export function withRunsNotice(r, identity, { rootDir = root(), env = process.env, notice = runsNoticeOf } = {}) {
+  if (runsChecked || callerOf(identity).startsWith('agent:')) return r;
+  runsChecked = true;
+  const text = notice(rootDir, { sessionId: identity?.session_id ?? env.CLAUDE_CODE_SESSION_ID ?? null });
+  return text ? { ...r, warnings: [...(r.warnings ?? []), text] } : r;
+}
+
+/** Forget the check of the runs, as a new server start does (tests). */
+export const resetRunsCheck = () => { runsChecked = false; };
+
 export async function handle(m) {
   const meta = m.params?._meta ?? {};
   const modern = meta['io.modelcontextprotocol/protocolVersion'] === MODERN;
@@ -146,7 +163,7 @@ export async function handle(m) {
         const { [PAGE_ARG]: _page, ...opArgs } = args;
         const r = await callTool(name, opArgs, { root: root(), tasks, caller: callerOf(identity), identity });
         if (r.task) return ok({ ...taskView(r.task, root()), ...(modern ? { resultType: 'task' } : {}) });
-        return ok(toolResult(r, { name, args }));
+        return ok(toolResult(withRunsNotice(r, identity), { name, args }));
       } catch (e) {
         log('call failed', name, e.stack ?? e.message);
         return ok(toolResult({ ok: false, error: { message: e.message, who: 'person', fix: 'Report this error: it is a defect of the wf server.' } }));

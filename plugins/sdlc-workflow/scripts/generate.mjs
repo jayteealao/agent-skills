@@ -18,9 +18,13 @@ export { HOSTS, PLUGIN_ROOT, REGISTRY_REL, hostRows, loadRegistry, registryError
 const tick = (s) => `\`${s}\``;
 const orList = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} or ${items.at(-1)}`);
 const andList = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
+/** The keys, sub-keys or modes that the router and the briefs offer: an `experimental: true` entry still runs when named, but is not offered. */
+export const offered = (items) => (items ?? []).filter((x) => x?.experimental !== true);
 
 export function context(reg) {
-  const modes = reg.keys.find((k) => k.name === 'intake')?.modes ?? [];
+  const modes = offered(reg.keys.find((k) => k.name === 'intake')?.modes);
+  const studyModes = offered(reg.keys.find((k) => k.name === 'study')?.modes);
+  const keys = offered(reg.keys);
   // Rows with the same gap hosts share one clause: `a`, `b` and `c` are not available on Codex or pi.
   const byHosts = new Map();
   for (const r of hostRows(reg)) {
@@ -29,10 +33,11 @@ export function context(reg) {
   }
   const gaps = [...byHosts].map(([on, ids]) => `${andList(ids)} ${ids.length < 2 ? 'has a gap' : 'have gaps'} on ${on}`);
   return {
-    keyCount: String(reg.keys.length),
-    stageCount: String(reg.keys.filter((k) => k.stage).length),
-    keyList: reg.keys.map((k) => k.name).join(', '),
+    keyCount: String(keys.length),
+    stageCount: String(keys.filter((k) => k.stage).length),
+    keyList: keys.map((k) => k.name).join(', '),
     entryModes: modes.filter((m) => m.kind === 'entry').map((m) => tick(m.name)).join(', '),
+    studyModes: andList(studyModes.map((m) => tick(m.name))),
     maintenanceModes: orList(modes.filter((m) => m.kind === 'maintenance').map((m) => tick(m.name))),
     hostGaps: gaps.length ? `${gaps.join('; ')}` : 'every key runs on every host',
   };
@@ -69,14 +74,15 @@ export function keyTables(reg) {
   const ctx = context(reg);
   const out = [];
   for (const g of reg.groups) {
-    const keys = reg.keys.filter((k) => k.group === g.id);
+    const keys = offered(reg.keys).filter((k) => k.group === g.id);
     out.push(`### ${g.title}`, '', '| Key | Arguments | Does | Writes |', '|---|---|---|---|');
     for (const k of keys) out.push(`| ${tick(k.name)} | ${cellArgs(k.args)} | ${fill(k.does, ctx)} | ${k.writes} |`);
     out.push('');
   }
   out.push('| Sub-key | Reference |', '|---|---|');
-  for (const k of reg.keys.filter((x) => x.subkeys?.length)) {
-    out.push(`| ${k.subkeys.map((s) => tick(`${k.name} ${s.name}`)).join(', ')} | ${k.subkeys.map((s) => tick(s.reference)).join(', ')} |`);
+  for (const k of offered(reg.keys).filter((x) => offered(x.subkeys).length)) {
+    const subs = offered(k.subkeys);
+    out.push(`| ${subs.map((s) => tick(`${k.name} ${s.name}`)).join(', ')} | ${subs.map((s) => tick(s.reference)).join(', ')} |`);
   }
   out.push('', hostSentence(reg));
   return out.join('\n');
@@ -93,19 +99,38 @@ export function hostTable(reg) {
   return out.join('\n');
 }
 
-/** The reserved slug words of intake/_intake-context.md, in three lists. */
+/** The reserved slug words of intake/_intake-context.md, in three lists: the mode words are those of every key with modes. */
 export function reservedBlock(reg) {
   const words = (xs) => xs.map(tick).join(', ');
   return [
     `- the keys: ${words(reg.keys.map((k) => k.name))};`,
     `- the sub-keys: ${words(reg.keys.flatMap((k) => (k.subkeys ?? []).map((s) => s.name)))};`,
-    `- the intake mode words: ${words((reg.keys.find((k) => k.name === 'intake')?.modes ?? []).map((m) => m.name))}.`,
+    `- the mode words: ${words(reg.keys.flatMap((k) => (k.modes ?? []).map((m) => m.name)))}.`,
   ].join('\n');
+}
+
+/** The signal table and the near-collisions of intake/_auto-route.md, from the signals of keys.json. */
+const cell = (text) => String(text).replace(/\|/g, '\\|');
+
+export function autoRouteBlock(reg) {
+  const rows = ['| Signal in the description | Route |', '|---|---|'];
+  const near = [];
+  for (const k of offered(reg.keys)) {
+    for (const m of offered(k.modes)) {
+      if (m.signals) rows.push(`| ${cell(m.signals)} | ${tick(`/wf ${k.name} ${m.name}`)} |`);
+      near.push(...(m.near ?? []));
+    }
+  }
+  for (const o of reg.outsideRoutes ?? []) {
+    if (o.signals) rows.push(`| ${cell(o.signals)} | ${o.route} |`);
+    near.push(...(o.near ?? []));
+  }
+  return [...rows, '', '**Near-collisions.** When a description could fit two rows:', '', ...[...new Set(near)].map((n) => `- ${n}`)].join('\n');
 }
 
 export function readmeBlock(reg) {
   const ctx = context(reg);
-  const rows = ['| Key | Does |', '|---|---|', ...reg.keys.map((k) => `| ${tick(k.name)} | ${fill(k.summary ?? k.does, ctx)} |`)];
+  const rows = ['| Key | Does |', '|---|---|', ...offered(reg.keys).map((k) => `| ${tick(k.name)} | ${fill(k.summary ?? k.does, ctx)} |`)];
   return [...rows, '', `${ctx.hostGaps[0].toUpperCase()}${ctx.hostGaps.slice(1)}.`].join('\n');
 }
 
@@ -143,12 +168,13 @@ function replaceJsonString(text, key, value, file, anchor = null) {
 export function targets(reg) {
   const ctx = context(reg);
   const m = reg.manifest;
-  const hint = `"<slug> | <${reg.keys.map((k) => k.name).join('|')}> [args...]"`;
+  const hint = `"<slug> | <${offered(reg.keys).map((k) => k.name).join('|')}> [args...]"`;
   const count = (t, f) => replaceOnce(t, /one of the \d+ keys/, `one of the ${ctx.keyCount} keys`, f);
   return [
     ['skills/wf/SKILL.md', (t, f) => replaceOnce(t, /^argument-hint: .*$/m, `argument-hint: ${hint}`, f)],
     ['skills/wf/reference/route.md', (t, f) => replaceBlock(count(t, f), keyTables(reg), f)],
     ['skills/wf/reference/intake/_intake-context.md', (t, f) => replaceBlock(t, reservedBlock(reg), f)],
+    ['skills/wf/reference/intake/_auto-route.md', (t, f) => replaceBlock(t, autoRouteBlock(reg), f)],
     ['skills/wf/reference/_host-invocation.md', (t, f) => replaceBlock(t, hostTable(reg), f)],
     ['README.md', (t, f) => replaceBlock(replaceOnce(t, /^## The \d+ keys$/m, `## The ${ctx.keyCount} keys`, f), readmeBlock(reg), f)],
     ['.claude-plugin/plugin.json', (t, f) => replaceJsonString(t, 'description', fill(m.claude, ctx), f)],

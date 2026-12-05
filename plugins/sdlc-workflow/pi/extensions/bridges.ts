@@ -9,7 +9,9 @@ import { fileURLToPath } from "node:url";
 // question tool, and it has no runner for SubagentStart. These bridges serve the bundled tools:
 // rpiv's ask_user_question gets the PostToolUse entries of hooks.json for AskUserQuestion, and
 // pi-subagents' Agent gets the context of hooks/subagent-start.mjs, the SubagentStart hook of
-// the plugin (the SubagentStart entry of hooks.json is for Claude Code: pi-code never runs it). There is no SubagentStop bridge: the
+// the plugin (the SubagentStart entry of hooks.json is for Claude Code: pi-code never runs it).
+// ask_user_question also gets the PreToolUse entries for AskUserQuestion (the question check).
+// There is no SubagentStop bridge: the
 // plugin's Stop re-check reads a ledger that only its Codex PostToolUse hook writes, and pi runs
 // the PostToolUse checks of hooks.json, which verify each write as it lands.
 
@@ -100,6 +102,16 @@ export function claudeAnswers(details: unknown): Record<string, string> {
   return out;
 }
 
+/** The session of pi, as its shells see it in PI_SESSION_ID; null when it cannot be read. */
+export function sessionIdOf(ctx: unknown): string | null {
+  try {
+    const id = (ctx as { sessionManager?: { getSessionId?: () => string } })?.sessionManager?.getSessionId?.();
+    return typeof id === "string" && id ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The plugin versions in the Claude Code plugin cache, which pi-code loads the skills from. */
 export function cachedPluginVersions(home = homedir()): string[] {
   const dir = join(home, ".claude", "plugins", "cache", "agent-skills-marketplace", "sdlc-workflow");
@@ -136,8 +148,32 @@ export function subagentStartCommand(pluginRoot: string): string {
   return `node "${join(pluginRoot, "hooks", "subagent-start.mjs")}"`;
 }
 
+/** The SessionStart hook of the plugin that says where each workflow run stands, as a command. */
+export function runNoticeCommand(pluginRoot: string): string {
+  return `node "${join(pluginRoot, "hooks", "run-notice.mjs")}"`;
+}
+
+/** The text of a SessionStart hook's output, for the model: its additionalContext, else its systemMessage. */
+export function sessionStartTextOf(stdout: string): string | null {
+  const context = additionalContextOf(stdout);
+  if (context.length) return context.join("\n\n");
+  for (const line of stdout.split(/\r?\n/)) {
+    if (!line.trim().startsWith("{")) continue;
+    try {
+      const o = JSON.parse(line);
+      if (typeof o?.systemMessage === "string" && o.systemMessage.trim()) return o.systemMessage.trim();
+    } catch {
+      // Not a JSON line.
+    }
+  }
+  return null;
+}
+
 /** The bridges, over the hooks of `pluginRoot`. */
 export function installBridges(pi: ExtensionAPI, pluginRoot: string) {
+  // pi runs as `node`, which no executable name tells apart from other node processes: the
+  // commands it runs learn its process from SDLC_HOST_PID, so a run records its host (lib/proc.mjs).
+  process.env.SDLC_HOST_PID ??= String(process.pid);
   // SubagentStart: the hook's additionalContext goes in front of the child's prompt.
   pi.on("tool_call", (event, ctx) => {
     if (event.toolName !== "Agent") return;
@@ -148,26 +184,60 @@ export function installBridges(pi: ExtensionAPI, pluginRoot: string) {
     if (context.length) input.prompt = `${context.join("\n\n")}\n\n${input.prompt}`;
   });
 
-  // PostToolUse on AskUserQuestion: the hooks see the answers in Claude Code's shape.
+  // PreToolUse on AskUserQuestion: the hooks check the question before it is shown. pi gives a
+  // tool_call handler no way to add context, so their notes wait for the result of the call. The
+  // question is never blocked.
+  const questionNotes = new Map<string, string[]>();
+  pi.on("tool_call", (event, ctx) => {
+    if (event.toolName !== "ask_user_question") return;
+    const payload = { hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_input: event.input, cwd: ctx.cwd, session_id: sessionIdOf(ctx) };
+    const notes = hookCommands(pluginRoot, "PreToolUse", "AskUserQuestion").flatMap((h) => additionalContextOf(runHook(pluginRoot, h.command, payload, ctx.cwd, h.timeoutMs).stdout));
+    if (notes.length) questionNotes.set(event.toolCallId ?? "", notes);
+  });
+
+  // PostToolUse on AskUserQuestion: the hooks see the answers in Claude Code's shape, with the
+  // session of pi, so the answer log proves the answers of this session. Their notes (the witness
+  // id of the logged answer) and the notes of the question check go into the tool result.
   pi.on("tool_result", (event, ctx) => {
-    if (event.toolName !== "ask_user_question" || event.isError) return;
+    if (event.toolName !== "ask_user_question") return;
+    const before = questionNotes.get(event.toolCallId ?? "") ?? [];
+    questionNotes.delete(event.toolCallId ?? "");
+    if (event.isError) return;
     const payload = {
       hook_event_name: "PostToolUse",
       tool_name: "AskUserQuestion",
       tool_input: event.input,
       tool_response: { answers: claudeAnswers((event as { details?: unknown }).details) },
       cwd: ctx.cwd,
+      session_id: sessionIdOf(ctx),
     };
-    for (const h of hookCommands(pluginRoot, "PostToolUse", "AskUserQuestion")) runHook(pluginRoot, h.command, payload, ctx.cwd, h.timeoutMs);
+    const after = hookCommands(pluginRoot, "PostToolUse", "AskUserQuestion").flatMap((h) => additionalContextOf(runHook(pluginRoot, h.command, payload, ctx.cwd, h.timeoutMs).stdout));
+    const notes = [...before, ...after];
+    if (!notes.length) return;
+    return { content: [...(event.content ?? []), { type: "text" as const, text: notes.join("\n\n") }] };
   });
 
   // Print and JSON modes take no reply: the model must know, so that a gate takes its default.
+  // The run notice of the session start reaches the model once, at its first turn.
+  let runNoticeText: string | null = null;
   pi.on("before_agent_start", (event, ctx) => {
-    if (!NO_REPLY_MODES.includes(ctx.mode)) return;
-    return { systemPrompt: `${event.systemPrompt}\n\n${NO_REPLY_NOTE}` };
+    const notes = [
+      ...(NO_REPLY_MODES.includes(ctx.mode) ? [NO_REPLY_NOTE] : []),
+      ...(runNoticeText ? [runNoticeText] : []),
+    ];
+    runNoticeText = null;
+    if (!notes.length) return;
+    return { systemPrompt: `${event.systemPrompt}\n\n${notes.join("\n\n")}` };
   });
 
-  pi.on("session_start", async (_event, ctx) => {
+  pi.on("session_start", async (event, ctx) => {
+    // Where each workflow run stands: the person sees it now, the model at its first turn.
+    const payload = { hook_event_name: "SessionStart", source: (event as { reason?: string })?.reason ?? "startup", cwd: ctx.cwd, session_id: sessionIdOf(ctx) };
+    const notice = sessionStartTextOf(runHook(pluginRoot, runNoticeCommand(pluginRoot), payload, ctx.cwd, HOOK_TIMEOUT_MS).stdout);
+    if (notice) {
+      runNoticeText = notice;
+      ctx.ui.notify(notice, "info");
+    }
     // The stable entry point ~/.sdlc/bin/wf.mjs follows the plugin of this session. The seed-memory
     // hook writes it; the memory seed itself is off on pi.
     spawnSync("node", [join(pluginRoot, "hooks", "seed-memory.mjs")], {

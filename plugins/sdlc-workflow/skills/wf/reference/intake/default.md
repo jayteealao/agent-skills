@@ -20,6 +20,7 @@ You are running `/wf intake`, **stage 1 of 9** in the SDLC lifecycle. This file 
 | `intake/default/_questions.md` | procedure | always | |
 | `intake/default/_artifact.md` | procedure | always | |
 | `intake/default/_test-profile.md` | procedure | mode:no-profile | |
+| `_greenfield.md` | procedure | mode:greenfield | Intake |
 | `intake/default/_revise.md` | procedure | on-resume | |
 | `01-intake.md` | writes | | |
 
@@ -77,6 +78,8 @@ You orchestrate the workflow. You do not solve the problem.
 
 Run the probes in `intake/default/_stack-fingerprint.md`: the repo signals (manifests, platforms, UI framework, build, testing, observability, integration markers) and the session catalog (the skills, commands and MCP servers that this run sees). Write the result into the draft of `00-index.md` as the `stack:` block, with `user-confirmed: false`. Record only what you detect: leave a field out rather than guess. Recommend nothing here. That conversation belongs in shape, after Batch B confirms or corrects the fingerprint.
 
+When the fingerprint finds no manifest and no platform, the repo is new: list `greenfield` in `modes:`, and follow "Intake" of [../_greenfield.md](../_greenfield.md).
+
 # Step 2 — Test profile (asked once for the project)
 
 The first-run setup asks for the suites once for the project ([../setup.md](../setup.md)). Run `wf_query { "op": "profile show" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" profile show "<projectRoot>"`). When it prints a suite, use the profile as it is. Do not ask about a missing suite, because the repo has none; implement records `receipt: none (no suite in the profile)`.
@@ -118,7 +121,7 @@ Inputs: `$ARGUMENTS` (the full raw request), `$0` (the first token, when given).
 
 Do this in order:
 1. Parse the request, and derive the slug of the workflow.
-2. Create the `<wf-dir>/` directory. Write the draft `<wf-dir>/.draft/00-index.md` with the index template in `intake/default/_artifact.md`, then run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`). The first `decide add` creates `decisions.yaml`.
+2. Create the `<wf-dir>/` directory. Write the draft `<wf-dir>/.draft/00-index.md` with the index template in `intake/default/_artifact.md` (each ticket or issue the person named, URL or id, in `source-refs`), then run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`). The first `decide add` creates `decisions.yaml`.
 3. Ask focused product-owner questions in two batches per `intake/default/_questions.md`: substance first (**Batch B**), process second (**Batch A**). Batch B is free text: the outcome, the success criteria, the non-goals, the constraints, and the stack confirmation. Batch A asks the path question first, then the gate questions of the branch strategy and the appetite. Intake does not ask the review scope. When the person takes the small path, [intake/small.md](small.md) runs the rest of this run, and the steps below do not run.
 4. Record every answer, structured and free text, with `decide add` per [_decisions.md](../_decisions.md).
 5. Run freshness research for each external technology, dependency, platform, API or standard that the request mentions or clearly implies.

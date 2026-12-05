@@ -48,6 +48,7 @@ runtime-evidence-deferrals:
     wall-ownership: code-owned | environment-negotiable | external   # ladder triage verdict
     clearing-event: "<the provisionable act that clears this — never a passive wait>"
     clearing-probe: "<ONE side-effect-free command answering 'has that act happened yet?'>"
+    verified-head: "<the HEAD sha at which the probe ran>"
     cleared-by: null    # set to <probe-descriptor> when a probe run clears the deferral
     repeat-of: <slice-slug>   # only when this deferral's constraint matches an earlier entry
     absorbed-by: [<slice-slug>, ...]   # slices that inherit this open deferral instead of clearing it

@@ -20,7 +20,7 @@ function fixture() {
   const dir = path.join(root, '.ai', 'workflows', 'ideas');
   mkdirSync(dir, { recursive: true });
   writeDoc(dir, INDEX_NAME, { frontmatter: { schema: 'sdlc/v1', type: 'index', slug: 'ideas', status: 'active', 'workflow-type': 'brainstorm' } });
-  const doc = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'reference', 'intake', 'brainstorm', '_artifact.md'), 'utf8');
+  const doc = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'reference', 'study', 'brainstorm', '_artifact.md'), 'utf8');
   const board = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(doc)[1]);
   Object.assign(board, { slug: 'ideas', 'updated-at': '2026-10-25T10:00:00Z' });
   const file = path.join(dir, 'brainstorm-board.json');
@@ -65,7 +65,7 @@ test('board refusals: a used key, a missing thread, an item that another entry n
 
 /** The example board of the reference, with its area not closed and one idea not decided. */
 function openBoard() {
-  const doc = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'reference', 'intake', 'brainstorm', '_artifact.md'), 'utf8');
+  const doc = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'reference', 'study', 'brainstorm', '_artifact.md'), 'utf8');
   const board = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(doc)[1]);
   board.areas[0].scope = null;
   board.items.push({ key: 'red-warning', kind: 'idea', thread: 'limit-per-project', text: 'The warning is red.', source: 'agent' });

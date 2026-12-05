@@ -22,6 +22,8 @@ const DESIGN_OF_WORKFLOW = new Set(['versions', 'captures', 'reviews']);
  * - `design-item`: `<project>/_design/items/<screen>/**`. The unit is that folder.
  * - `design-comment`, `design-approval`: add-only files of the design surface.
  * - `design-project`: a file of the design surface of the whole project (`_design/checks.json`).
+ * - `project-records`: a file of the project's own records (`_project/obligations.yaml`, the flaky
+ *   list, the health ledger). The unit is that file; each path is sent when the remote did not change it.
  * - `project`: a file at the top of a project folder.
  * - `machine`: `.machines/<machine>.json`. The unit is the machine.
  * - `repo`: the git settings and `.notes/**` of the repo.
@@ -53,6 +55,7 @@ export function unitOf(path) {
     if (third === 'approvals') return parts.length >= 5 ? { kind: 'design-approval', unit: null, project, addOnly: true } : null;
     return null;
   }
+  if (second === '_project') return parts.length === 3 && NAME.test(third) ? { kind: 'project-records', unit: `${project}/_project/${third}`, project, addOnly: false } : null;
   if (!NAME.test(second)) return null;
   const slug = second;
   if (third === 'inbox' && parts.length === 4) return { kind: 'inbox', unit: null, project, slug, addOnly: true };

@@ -12,7 +12,7 @@ You turn the person's words into one `/wf` command. You do not do the work of a 
 Step 0 gives you every token, the key candidate included, and the reason it did not dispatch:
 
 - `empty`: `/wf` has no arguments (Step 2).
-- `not a key`: the first token is not one of the 19 keys of the [key tables](#key-tables).
+- `not a key`: the first token is not one of the 20 keys of the [key tables](#key-tables).
 - `missing <position>`: a required position of the key is empty, for example the slug of `/wf implement`.
 - `<token> does not fit <position>`: a token is not of the class that the Arguments cell names.
 - `<token> does not fit the form`: tokens are left after the last position of every form.
@@ -52,14 +52,18 @@ Use the first row that matches the text. A near match is a Levenshtein distance 
 | names an open workflow and a stage or action ("review the export work", "ship the login PR") | `/wf <key> <slug>`, with the slice or the dimension when the text names one |
 | asks about the state of all work ("what should I work on next") | `/wf status advise` |
 | asks about the state of one workflow ("where is export") | `/wf status <slug>` |
+| says that the person goes away ("going to bed", "away mode", "back at 7") | away mode: `wf_context { "op": "status", "away": "now" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" status "<projectRoot>" --away now`), with the end time they named in place of `now`; say in one line that only a question that needs them reaches them until they are back |
+| asks to tell another session or a run of this project something | `wf_run { "op": "talk post", "slug": "<slug>", "as": "session", "text": "<the message>" }`; never ask the person to copy it between sessions |
 | asks whether built work runs ("does it actually work") | `/wf probe <slug>`, or `/wf probe sweep` when the text names no workflow |
 | names a loop, a project contract, documentation or design setup | the matching key or sub-key |
 | asks to audit, clean up or find conflicts in the project rules, the steers, or the carried reds | read `reference/rules-audit.md` and follow it |
+| asks to understand or decide, and matches one study row of the signal table in [intake/_auto-route.md](intake/_auto-route.md) | `/wf study <mode> <text>` |
+| asks how a library, framework or SDK works | the study-sources skill |
 | asks for new work of any kind | `/wf intake <text>` |
 
-A question about the code of the project is not help. "Why does the export fail" is new work, so its route is `/wf intake why does the export fail`.
+A question about the code of the project is not help. "Why does the export fail" is analysis, so its route is `/wf study rca why does the export fail`.
 
-**Intake keeps its classifier.** Never choose an intake mode from the text. When the text names an intake mode word of the `intake` row (`fix`, `rca`, `brainstorm`, and so on), the route is `/wf intake <mode> <the rest of the text>`. Otherwise the route is `/wf intake <text>`, and intake's own classifier chooses the mode.
+**Study modes come from the signals; modes that build stay with intake.** When the text matches exactly one study row of the signal table strongly, the route is `/wf study <mode> <the rest of the text>`. Never choose a mode that builds or acts on production (`fix`, `hotfix`, `refactor`, `update-deps`, `incident`, `readout`) from the text: when the text names one, the route is `/wf intake <mode> <the rest of the text>`; otherwise the route is `/wf intake <text>`, and intake's own classifier proposes the mode.
 
 When a closed workflow is the near match, add ` (closed)` to its option.
 
@@ -69,7 +73,7 @@ Help answers a question about `/wf` from these sources, in this order:
 
 1. The [key tables](#key-tables) at the end of this file.
 2. The `description` and `argument-hint` frontmatter of the key's reference file.
-3. The section of the reference file that the question names. For an intake mode, read `reference/intake/<mode>.md`. For the difference between two intake modes, use the list "Not this mode" below first.
+3. The section of the reference file that the question names. For a mode, read `reference/intake/<mode>.md` or `reference/study/<mode>.md`. For the difference between two intake modes, use the list "Not this mode" below first.
 
 Never read a file under `docs/site/`. The reference files are what the keys run, so an answer from them matches the behaviour.
 
@@ -80,7 +84,7 @@ Never read a file under `docs/site/`. The reference files are what the keys run,
 
 ## Not this mode
 
-The contrasts between intake modes and the keys near them. The auto-route discriminators of [intake.md](intake.md) hold the contrasts between the modes that intake proposes.
+The contrasts between intake modes and the keys near them. The near-collisions of [intake/_auto-route.md](intake/_auto-route.md) hold the contrasts between the modes that the signals point to.
 
 - `rca` starts from a symptom and finds why it broke. `discover` starts from a theory and gives a verdict. `investigate` starts from a stated problem and sketches how to solve it.
 - An explanation of how existing code or an artifact works is `/wf status recap <slug> [plan|shape|slice|review|findings]`, or a plain conversation outside `/wf`. It is not `rca`, `discover` or `investigate`.
@@ -96,6 +100,8 @@ The contrasts between intake modes and the keys near them. The auto-route discri
 # Step 5 — Ask
 
 **The intake skip.** When the only route is `/wf intake <text>` with no mode word, ask no question. Go to Step 6. Intake asks its own questions before it writes. When the route names a mode word, or intake is one of two routes, ask the confirm question.
+
+**Fewer confirms (`route-confirm: build-only` on the dispatch).** Two more routes run with no question: a read-only route (`status`, `status recap … trace`, `status metrics`, help), with one line that names the command; and a `/wf study <mode>` route with exactly one strong match, whose first line names the command and says how to stop ("say stop to end it"). `status recap` and `status` without `trace` write records, so they are confirmed. Routes that build, drivers, outward acts and ambiguous text are confirmed as before. With no `route-confirm:` line, confirm as above.
 
 **The confirm question.** For every other route, ask one question per [_gate-question.md](_gate-question.md):
 
@@ -123,7 +129,7 @@ After the yes, print the `wf dispatch:` line of `SKILL.md` Step 0 for the chosen
 
 - The router never runs a command without the person's yes. A Continue pick and the intake skip are the only exceptions.
 - The router never writes an artifact.
-- The router never chooses an intake mode that the person did not name.
+- The router never chooses a mode that builds and that the person did not name.
 - The router never creates or renames a slug.
 - The router never puts the person's text into a shell command.
 
@@ -136,10 +142,11 @@ The dispatch reads the forms of these tables from `skills/wf/keys.json` and chec
 
 | Key | Arguments | Does | Writes |
 |---|---|---|---|
-| `intake` | `[<slug>] [<mode>] [text]` | Entry dispatcher. A description starts stage 1: the brief, then the shape work in the same run, or the small path when the person chooses it (implement and verify now, one commit on the checked-out branch, one note). A mode (`fix`, `rca`, `investigate`, `discover`, `audit`, `hotfix`, `refactor`, `update-deps`, `ideate`, `brainstorm`, `adopt`, `optimize`, `simplify`, `task`) runs an entry flow. An existing slug plus a mode attaches a compressed slice; a slug plus free scope extends the workflow. A slug plus `amend`, `modernize` or `close` edits, backfills or closes the workflow or one slice. | per mode |
+| `intake` | `[<slug>] [<mode>] [text]` | Entry dispatcher. A description starts stage 1: the brief, then the shape work in the same run, or the small path when the person chooses it (implement and verify now, one commit on the checked-out branch, one note). A mode (`fix`, `hotfix`, `refactor`, `update-deps`, `adopt`, `optimize`, `simplify`, `task`, `incident`) runs an entry flow. An existing slug plus a mode attaches a compressed slice; a slug plus free scope extends the workflow. A slug plus `amend`, `modernize`, `close` or `readout` edits, backfills, closes or reads out the workflow or one slice. | per mode |
+| `study` | `[<slug>] [<mode>] [text]` | Analysis that commits to no build: `investigate`, `discover`, `audit`, `rca`, `ideate`, `brainstorm`, `map`, `evaluate` and `research`. A mode with a question or a target runs it; plain text lets study pick the mode. An existing slug before a mode attaches the analysis as a compressed slice, and a slug plus the mode's own words continues it (for example `<slug> brainstorm design`). | per mode |
 | `shape` | `<slug> [text]` | Alias of `intake` for this release: runs the shape phase of intake on a workflow whose brief is written. Use `/wf intake`. | `02-shape.md` |
 | `design` | `<slug> [amend\|import] [text]` · `explore [<slug>] [text]` · `[<slug>] [audit\|critique\|extract\|record\|direction\|sync] [text]` · `system` | Human-only: the person approves the screens before drivers run. | `02c-craft.md` |
-| `slice` | `<slug> [text]` | Decompose the shape into shippable slices. | `03-slice.md`, `03-slice-<slug>.md` |
+| `slice` | `<slug> <slice> split\|drop\|move [text]` · `<slug> [text]` | Decompose the shape into shippable slices. `split`, `drop` and `move` change one slice of the roster, a started one too. | `03-slice.md`, `03-slice-<slug>.md` |
 | `plan` | `<slug> [<slice> [text]]` · `<slug> all` | Per-slice plan with a reuse scan. Applies the augmentation plan via `reference/augment/<type>.md`. | `04-plan-<slice>.md` |
 | `implement` | `<slug> [<slice>\|reviews]` · `<slug> <slice> reviews` | Code the slice. `reviews` runs fix-blockers mode on the selected slice or on the named slice. | `05-implement-<slice>.md` |
 | `verify` | `<slug> [<slice>]` | Tests, lints, typecheck, the user-observable AC gate, one user-gated fix loop, augmentation re-checks. | `06-verify-<slice>.md` |
@@ -162,15 +169,15 @@ The dispatch reads the forms of these tables from `skills/wf/keys.json` and chec
 
 | Key | Arguments | Does | Writes |
 |---|---|---|---|
-| `status` | `[<slug>\|pr#N\|<branch>] [deep]` · `advise [<branch>\|pr#N\|fast]` · `recap <slug>\|pr#N\|<branch> [<slice>\|plan\|shape\|slice\|review\|findings]` | Dashboard; per-slug detail with the next command; `INDEX.md` reconciliation; `deep` drift check; `advise` cross-slug sequencing, and on the person's yes a fleet of independent workflows run at the same time, each in its own worktree. `recap` tells a workflow's or a branch's story, or explains one artifact. | none; `recap` writes `90-recap.md` |
-| `project` | `ship-plan init\|build\|edit\|audit [text]` · `observability init\|build\|audit [text]` | The project-level contracts: author, build, edit, or audit `.ai/ship-plan.md` and `.ai/observability.md`. | `.ai/ship-plan.md`, `.ai/observability.md`, and their audit files |
+| `status` | `[<slug>\|pr#N\|<branch>] [deep]` · `advise [<branch>\|pr#N\|fast]` · `metrics [text]` · `recap <slug>\|pr#N\|<branch> [<slice>\|plan\|shape\|slice\|review\|findings\|trace]` | Dashboard; per-slug detail with the next command; `INDEX.md` reconciliation; `deep` drift check; `advise` cross-slug sequencing, and on the person's yes a fleet of independent workflows run at the same time, each in its own worktree. `metrics` shows the delivery metrics over a period in words, each with its source. `recap` tells a workflow's or a branch's story, or explains one artifact; `recap <slug> trace` lists each acceptance criterion with its evidence and whether that evidence is current. | none; `recap` writes `90-recap.md` |
+| `project` | `[text]` · `ship-plan init\|build\|edit\|audit [text]` · `observability init\|build\|edit\|audit [text]` · `architecture init\|edit\|audit [text]` · `health init\|edit\|run\|audit [text]` · `standing [text]` | The project-level contracts: author, build, edit, or audit `.ai/ship-plan.md`, `.ai/observability.md`, `.ai/architecture.md` and `.ai/health.md`. Alone, it shows each contract and the due obligations, and offers the next action. `standing` lists the standing answers and clears one. | `.ai/ship-plan.md`, `.ai/observability.md`, `.ai/architecture.md`, `.ai/health.md`, and their audit files |
 | `docs` | `[plan\|tutorial\|how-to\|reference\|explanation\|readme\|review [text]]` · `<slug>\|--audit-only\|<path>` | Documentation router: the orchestrator pipeline, or one Diátaxis primitive. | per primitive |
 
 | Sub-key | Reference |
 |---|---|
 | `loop goal`, `loop optimize`, `loop prototype` | `reference/goal.md`, `reference/optimize.md`, `reference/prototype.md` |
 | `status recap` | `reference/recap.md` |
-| `project ship-plan`, `project observability` | `reference/ship-plan.md`, `reference/observability.md` |
+| `project ship-plan`, `project observability`, `project architecture`, `project health`, `project standing` | `reference/ship-plan.md`, `reference/observability.md`, `reference/architecture.md`, `reference/health.md`, `reference/project/standing.md` |
 
 Every key runs on Claude Code, Codex and pi in the same form, with these exceptions:
 

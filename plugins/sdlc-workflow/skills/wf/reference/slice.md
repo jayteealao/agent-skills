@@ -35,6 +35,7 @@ You are running `/wf slice`, stage 3 of 9. It asks the person how to cut the wor
 | `design/_design-context.md` | procedure | mode:design | Design modes |
 | `design/onboard.md` | procedure | mode:design | |
 | `design/polish.md` | procedure | mode:design | |
+| `_greenfield.md` | procedure | mode:greenfield | Slice |
 | `03-slice-<slice>.md` | writes | | |
 | `03-slice.md` | writes | | |
 
@@ -49,6 +50,9 @@ You run the slice stage: you cut the shaped spec into slices, never build them.
 Apply [_workflow-rules.md](_workflow-rules.md). `<wf>` below stands for `node "<skill-dir>/scripts/wf.mjs"`, with `<skill-dir>` per [_host-invocation.md](_host-invocation.md). Read and write every record per [_records.md](_records.md). Record every answer with `decide add` per [_decisions.md](_decisions.md). On a script answer with `ok: false`, follow the failure rule of [_host-invocation.md](_host-invocation.md).
 
 # Step 0 — Orient (do this before all other steps)
+0. **One slice: `<slug> <slice> split|drop|move [text]`** ("split this slice", "drop the export part"). Skip the rest of this file. Confirm once, naming what is kept and what goes, then record the person's yes (`decide add --by person`) and run the op on its id:
+   - `split`: `wf_run { "op": "slice split", "part": "<slice>:<ac>,…;<new>:<ac>,…", "decision": "<id>" }`. For a started or verifying slice add `"keep": "built"`: the criteria that verify passed stay with its plan, implement record and commits; the rest become a new defined slice. Moving one criterion out is a split; never edit a criterion's text.
+   - `drop`: `wf_run { "op": "slice drop", "reason": "<why>", "decision": "<id>" }`. `move`: `wf_run { "op": "slice move", "to": "<slug>", "reason": "<why>" }`.
 1. The first argument is the slug; the dispatcher refuses a call without one. Text after the slug is a focus hint. Record it with `decide add --key slice-focus --stage slice`, and apply it when you choose the slices.
 2. Read the index with `<wf> record get "<root>" <slug> index`: `current-stage`, `status`, `selected-slice`, `open-questions`.
 3. Check the prerequisites:
@@ -59,7 +63,7 @@ Apply [_workflow-rules.md](_workflow-rules.md). `<wf>` below stands for `node "<
    | `02-shape.md` shows `Status: Awaiting input` | Stop. Tell the person to answer the open shape questions first. |
    | `current-stage` is past slice | Say in chat that this is a re-run, and go on. [_additive-write.md](_additive-write.md) snapshots the earlier revisions and appends the `revisions:` ledger. |
 
-   Stack gate: Apply the slice column of the table in [runtime-adapters.md](runtime-adapters.md) → Stack gate.
+   Stack gate: Apply the slice column of the table in [runtime-adapters.md](runtime-adapters.md) → Stack gate. When the stack has `greenfield: true`, or no manifest and no platform, list `greenfield` in `modes:`: the scaffold slice comes first, with a walking-skeleton deploy criterion, per "Slice" of [_greenfield.md](_greenfield.md).
 4. Use the design artifacts when they are there. When neither `02b-design.md` nor `02c-craft.md` exists, skip this item.
    - From `02b-design.md`, take the content inventory, the states (empty, error, loading, first-run) and the visual direction. State transitions (empty against populated) and surface boundaries (the main view against a settings drawer) inform the slice boundaries: give each distinct state or surface its own slice, or justify the grouping in `## Slice Strategy` of `03-slice.md`, one sentence per state or surface.
    - From `02c-craft.md`, take the `## Mock fidelity inventory` and the notes of each surface. The same rule applies to distinct visual surfaces (card, detail, drawer) and signature interactions. Do not cut around token choices, motion specs or implementation details; they belong to plan and implement. When `02c-craft.md` adds surfaces or states that neither the shape nor `02b-design.md` has, record an open question on the master index instead of widening the scope.

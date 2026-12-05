@@ -172,6 +172,12 @@ How far `/wf project observability build` should go, recorded so `build` never o
   only with an explicit per-run confirm and a print-only fallback. Never silent.
 - **print-only** — `build` emits nothing to any remote; it writes the exact commands to the compliance artifact.
 
+## Objectives (optional, no block letter)
+For each user journey that matters (checkout, sign-in, the main API), the SLI built from Block A's fields, its
+target, the error-budget policy (what stops when the budget is spent), the alerts (a fast and a slow burn rate,
+and whether each pages), and a runbook path under `docs/runbooks/`. Skip it when the project has no journey that
+anyone is paged for yet; `/wf project observability edit` adds it later.
+
 ## Client / edge scope (optional, no block letter)
 Whether the contract covers a browser/edge tier (client wide events, error boundary, `sendBeacon` transport) or
 server units only. Default: server units first; client/edge is an opt-in extension.

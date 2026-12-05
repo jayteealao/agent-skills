@@ -76,6 +76,12 @@ function fixture() {
   ] }));
   addDecision(p.wf('find-wf'), { by: 'person', key: 'finding:COR-2', question: 'Accept?', answer: 'keep the criterion' });
 
+  // An obligation after ship whose date passed; a satisfied one waits on nobody.
+  p.file('_project', 'obligations.yaml', yaml({ obligations: [
+    { id: 'ob-1', source: 'ship-wf/09-ship-run-r1.md', kind: 'rollout-check', what: 'Check the error rate a week after the rollout', owner: 'ops', due: '2026-10-17T00:00:00Z', state: 'pending', writer: 'ship' },
+    { id: 'ob-2', source: 'ship-wf/09-ship-run-r1.md', kind: 'cleanup', what: 'done already', owner: 'ops', due: '2026-10-01T00:00:00Z', state: 'satisfied', writer: 'ship' },
+  ] }));
+
   // A closed workflow waits on nobody, whatever its index says.
   p.index('closed-wf', { status: 'closed', 'open-questions': [{ key: 'old', question: 'An old question' }], 'next-invocation': '/wf ship closed-wf' });
   return p;
@@ -99,8 +105,9 @@ test('the inbox lists one entry of each kind, oldest first, each with what the p
       ['wait-wf', 'awaiting-input'],
       ['opt-wf', 'optimize'],
       ['find-wf', 'finding'],
+      ['ship-wf', 'obligation'],
     ]);
-    assert.equal(r.count, 12);
+    assert.equal(r.count, 13);
     assert.deepEqual(new Set(r.entries.map((e) => e.kind)), new Set(INBOX_KINDS));
     const by = (slug, kind) => r.entries.find((e) => e.slug === slug && e.kind === kind);
     for (const e of r.entries) {
@@ -126,8 +133,8 @@ test('the inbox lists one entry of each kind, oldest first, each with what the p
     assert.deepEqual([by('find-wf', 'finding').key, by('find-wf', 'finding').answer], ['finding:COR-1', '/wf review find-wf triage'], 'an answered, a kept and a plain finding do not show');
     assert.ok(!r.entries.some((e) => e.slug === 'closed-wf'));
     assert.ok(r.sources.length >= 7 && r.notOnDisk.length >= 1, 'the sources and the states that are not on disk are listed');
-    assert.match(inboxText(r), /^12 thing\(s\) wait on you now, oldest first:\n1\. demo-engine \(digest, since 2026-10-03\)/);
-    assert.deepEqual([r.now, r.later], [12, 0]);
+    assert.match(inboxText(r), /^13 thing\(s\) wait on you now, oldest first:\n1\. demo-engine \(digest, since 2026-10-03\)/);
+    assert.deepEqual([r.now, r.later], [13, 0]);
     assert.doesNotMatch(by('find-wf', 'finding').ask, /COR-1/);
   } finally { p.done(); }
 });
@@ -144,7 +151,7 @@ test('an empty project, and the CLI', async () => {
   try {
     const json = spawnSync(process.execPath, [WF, 'inbox', f.root, '--json'], { encoding: 'utf8' });
     assert.equal(json.status, 0, json.stderr);
-    assert.equal(JSON.parse(json.stdout).count, 12);
+    assert.equal(JSON.parse(json.stdout).count, 13);
   } finally { f.done(); }
 });
 

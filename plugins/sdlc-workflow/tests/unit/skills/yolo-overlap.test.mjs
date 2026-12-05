@@ -332,7 +332,7 @@ test('a question that a standing answer settled is listed at the end of the run 
   assert.equal(r.outcome.ok, true, r.outcome.reason);
   assert.equal(r.outcome.standingSettled.length, 1);
   assert.equal(r.outcome.standingSettled[0].key, 'next-step');
-  assert.match(r.outcome.standingSettled[0].revoke, /standing decline "\/repo" next-step$/);
+  assert.match(r.outcome.standingSettled[0].revoke, /^\/wf project standing, then ask about next-step again$/);
   assert.match(r.prompt('plan:a'), /--class intent/);
 });
 

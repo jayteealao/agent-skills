@@ -150,17 +150,41 @@ export function commitInRepo(sha, cwd = process.cwd()) {
   return spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd, encoding: 'utf8', windowsHide: true }).status === 0;
 }
 
+/** True when `sha` is HEAD or an ancestor of HEAD in `cwd`. */
+export function commitOnHead(sha, cwd = process.cwd()) {
+  return spawnSync('git', ['merge-base', '--is-ancestor', sha, 'HEAD'], { cwd, encoding: 'utf8', windowsHide: true }).status === 0;
+}
+
+/**
+ * The commit that a note names: the first word of 7 to 40 hex letters that git holds as a commit
+ * (`commitExists`) and that HEAD contains (`onHead`). Null when the note names none.
+ */
+export function commitInNote(note, { commitExists = commitInRepo, onHead = commitOnHead } = {}) {
+  for (const m of String(note ?? '').matchAll(/\b[0-9a-f]{7,40}\b/gi)) {
+    const sha = m[0].toLowerCase();
+    if (commitExists(sha) && onHead(sha)) return sha;
+  }
+  return null;
+}
+
 /**
  * Record that a group was built, by the commit that built it. Only a group that the person
- * decided to build is built, and only by a commit that git finds (`commitExists`).
+ * decided to build is built, and only by a commit that git finds (`commitExists`). With no
+ * `commit`, a commit named in the decision note (or in `note`) is taken, only when git holds it
+ * and HEAD contains it (`onHead`); otherwise the commit must be named.
  */
-export function builtReport(id, { commit, release = null, note = '', home = sdlcHomeDir(), now = nowIso(), commitExists = commitInRepo } = {}) {
-  if (!commit) throw new Error('--commit <sha> is required: the commit that built the report');
+export function builtReport(id, { commit, release = null, note = '', home = sdlcHomeDir(), now = nowIso(), commitExists = commitInRepo, onHead = commitOnHead } = {}) {
   const g = groups(readAll(home)).find((x) => x.id === id || x.sightings.some((s) => s.id === id));
   if (!g) throw new Error(`no report ${id}`);
   if (g.decision?.decision !== 'build') throw new Error(`${g.id} is ${g.decision ? `decided ${g.decision.decision}` : 'not decided'}: only a report that the person decided to build is built`);
+  let from = null;
+  if (!commit) {
+    commit = commitInNote(g.decision.note, { commitExists, onHead }) ?? commitInNote(note, { commitExists, onHead });
+    if (!commit) throw new Error('--commit <sha> is required: the commit that built the report (no note names a commit that HEAD contains)');
+    from = 'note';
+  }
   if (!commitExists(String(commit))) throw new Error(`git finds no commit ${commit}`);
-  const entry = { id: g.id, commit: String(commit), ...(release ? { release: String(release) } : {}), note: String(note ?? ''), at: now };
+  const entry = { id: g.id, commit: String(commit), ...(from ? { commitFrom: from } : {}), ...(release ? { release: String(release) } : {}), note: String(note ?? ''), at: now };
   writeFileAtomic(join(reportsDir(home), 'built', `${g.id}.json`), `${JSON.stringify(entry, null, 2)}\n`);
   return entry;
 }

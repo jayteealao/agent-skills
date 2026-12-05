@@ -354,7 +354,7 @@ async function validateBrainstormBoards(paths, config, schemaPath) {
   }
   reason.push('The board does not conform to $defs.brainstormBoard\n');
   reason.push('(see plugins/sdlc-workflow/schemas/frontmatter.schema.json and\n');
-  reason.push('skills/wf/reference/intake/brainstorm/_artifact.md). Fix the board, then continue.\n');
+  reason.push('skills/wf/reference/study/brainstorm/_artifact.md). Fix the board, then continue.\n');
   refuseWrite(checksModeOf(config), reason.join(''));
 }
 
@@ -412,13 +412,13 @@ async function enforceIdeateRecord(paths, config) {
     if (f.coverage.length) {
       reason.push(`wf-postwrite-verify: source coverage FAILED for ${f.path.original}\n`);
       for (const p of f.coverage) reason.push(`  - ${p}\n`);
-      reason.push('Every source item needs exactly one result (skills/wf/reference/intake/ideate/_sources.md).\n');
+      reason.push('Every source item needs exactly one result (skills/wf/reference/study/ideate/_sources.md).\n');
       reason.push('Give each named item its result, then continue.\n');
     }
     if (f.triage.length) {
       reason.push(`wf-postwrite-verify: ideate triage check FAILED for ${f.path.original}\n`);
       for (const p of f.triage) reason.push(`  - ${p}\n`);
-      reason.push('Fix the named ideas (skills/wf/reference/intake/ideate/_loop.md), then continue.\n');
+      reason.push('Fix the named ideas (skills/wf/reference/study/ideate/_loop.md), then continue.\n');
     }
   }
   refuseWrite(checksModeOf(config), reason.join(''));

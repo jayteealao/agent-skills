@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>wf Command Reference</title>
-<meta name="wf:commands" content="campaign, design, docs, handoff, implement, intake, intake adopt, intake amend, intake audit, intake brainstorm, intake close, intake discover, intake fix, intake hotfix, intake ideate, intake investigate, intake modernize, intake optimize, intake rca, intake refactor, intake simplify, intake task, intake update-deps, loop, loop goal, loop optimize, loop prototype, orchestrate, plan, probe, project, project observability, project ship-plan, retro, review, shape, ship, slice, status, status recap, verify, yolo">
+<meta name="wf:commands" content="campaign, design, docs, handoff, implement, intake, intake adopt, intake amend, study audit, study brainstorm, intake close, study discover, intake fix, intake hotfix, intake incident, study ideate, study investigate, intake modernize, intake optimize, intake readout, study rca, intake refactor, intake simplify, intake task, intake update-deps, loop, loop goal, loop optimize, loop prototype, orchestrate, plan, probe, project, project architecture, project health, project observability, project ship-plan, project standing, retro, review, shape, ship, slice, status, study, status recap, verify, yolo, study map, study evaluate, study research, study reverse">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -500,7 +500,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
         <li><b>Your workflows on GitHub</b><span>When the records repo is set up, each workflow has an issue there, and one board shows them all. Each state change updates the issue, and a <code>needs-me</code> label marks the work that waits on you. Answer in the session, not on GitHub.</span></li>
         <li><b>Continue on any computer</b><span>A repo linked to the records repo keeps its records there. Each step is committed and pushed in the background, and a <code class="hp">/wf</code> call waits on no network. One computer owns a workflow at a time, named in its <code>owner</code> file. A computer that is not the owner cannot send the workflow: its copy is parked, and nothing is lost. To move, hand it over with <code>wf.mjs records release --to</code>, or take it over on the other computer after a yes. <code>wf.mjs records sync</code> pulls at any time. Computers and projects leave each other messages with <code>wf.mjs msg</code>.</span></li>
         <li><b>The model asks once</b><span>The agent may start <code class="hp">/wf</code> on its own only after you said yes once, for that workflow or for its list. Your answer to the question is the record of the consent.</span></li>
-        <li><b>Six sub-keys</b><span><code>loop goal · optimize · prototype</code>, <code>status recap</code>, <code>project ship-plan · observability</code>. A bare <code class="hp">/wf loop</code> or <code class="hp">/wf project</code> asks which one.</span></li>
+        <li><b>Nine sub-keys</b><span><code>loop goal · optimize · prototype</code>, <code>status recap</code>, <code>project ship-plan · observability · architecture · health · standing</code>. A bare <code class="hp">/wf loop</code> asks which one; a bare <code class="hp">/wf project</code> shows each contract and offers the next action.</span></li>
         <li><b>A bare /wf asks</b><span><code class="hp">/wf</code> alone asks what you want to do: continue one of your three newest open workflows, ask a question about /wf, or show all keys.</span></li>
         <li><b>Plain words are routed</b><span>Words that do not fit a key go to the router, for example <code><span class="hp">/wf</span> keep going on export</code> or a misspelled key. It names one command and asks first. A request for new work goes straight to intake. A question such as "how do I ship a hotfix" gets an answer and the command.</span></li>
         <li><b>Every run ends the same way</b><span>A status line, a short story of what happened, an <code>Artifacts:</code> line, and one <code>Next:</code> command.</span></li>
@@ -538,7 +538,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
       </div>
       <h3 class="group">Lanes that lead to code</h3>
       <div class="cmds" data-group="build"></div>
-      <h3 class="group">Think first <em>these end in a decision or a finding, never in code</em></h3>
+      <h3 class="group">Study first <em><code>/wf study</code>: these end in a decision or a finding, never in code</em></h3>
       <div class="cmds" data-group="think"></div>
       <h3 class="group">Grow a workflow you already have</h3>
       <div class="cmds" data-group="grow"></div>
@@ -734,11 +734,11 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
         <table>
           <thead><tr><th>Command</th><th>Does</th></tr></thead>
           <tbody>
-            <tr data-s><td><code><span class="hp">/wf</span> intake brainstorm &lt;idea&gt;</code></td><td>Opens a new board on the idea.</td></tr>
-            <tr data-s><td><code><span class="hp">/wf</span> intake brainstorm &lt;brainstorm-slug&gt;</code></td><td>Resumes the board. It opens with the story of the last sitting, and never asks again what the board answers.</td></tr>
-            <tr data-s><td><code><span class="hp">/wf</span> intake brainstorm design &lt;idea&gt;</code></td><td>A new board with the design focus: how the idea looks and behaves.</td></tr>
-            <tr data-s><td><code><span class="hp">/wf</span> intake brainstorm &lt;brainstorm-slug&gt; design</code></td><td>Switches an open board to the design focus.</td></tr>
-            <tr data-s><td><code><span class="hp">/wf</span> intake brainstorm &lt;brainstorm-slug&gt; add &lt;text&gt;</code></td><td>Quick capture: one new piece of work, for example a bug you found while trying built work, written as a packet.</td></tr>
+            <tr data-s><td><code><span class="hp">/wf</span> study brainstorm &lt;idea&gt;</code></td><td>Opens a new board on the idea.</td></tr>
+            <tr data-s><td><code><span class="hp">/wf</span> study brainstorm &lt;brainstorm-slug&gt;</code></td><td>Resumes the board. It opens with the story of the last sitting, and never asks again what the board answers.</td></tr>
+            <tr data-s><td><code><span class="hp">/wf</span> study brainstorm design &lt;idea&gt;</code></td><td>A new board with the design focus: how the idea looks and behaves.</td></tr>
+            <tr data-s><td><code><span class="hp">/wf</span> study brainstorm &lt;brainstorm-slug&gt; design</code></td><td>Switches an open board to the design focus.</td></tr>
+            <tr data-s><td><code><span class="hp">/wf</span> study brainstorm &lt;brainstorm-slug&gt; add &lt;text&gt;</code></td><td>Quick capture: one new piece of work, for example a bug you found while trying built work, written as a packet.</td></tr>
             <tr data-s><td><code><span class="hp">/wf</span> intake &lt;slug&gt; brainstorm design [idea]</code></td><td>Brainstorms the design of an existing workflow. At done it routes to <code>design &lt;slug&gt;</code>, or <code>design &lt;slug&gt; amend</code> when the design is already confirmed.</td></tr>
             <tr data-s><td><code><span class="hp">/wf</span> intake &lt;slug&gt; brainstorm &lt;topic&gt;</code></td><td>A brainstorm as one compressed slice on an existing workflow. The agreed pieces become a later extension.</td></tr>
           </tbody>
@@ -819,7 +819,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
           <li data-s><b>One strict order</b><span>Every work packet gets a place, 1 to n, and each one after the first gets a reason for its place. The campaign builds them in that order, one at a time.</span></li>
           <li data-s><b>Confirmed once</b><span>For each build packet you confirm the goal, the scope, the acceptance criteria, <code>ux-impact</code> and <code>try-out</code>, and the stack once for the list. The campaign does not ask again.</span></li>
           <li data-s><b>What a packet carries</b><span>Your decisions word for word with their dates, the findings, the open questions, the sources, and the start command.</span></li>
-          <li data-s><b>Then</b><span>With any build packet: <code><span class="hp">/wf</span> campaign &lt;slug&gt;</code>. A packet of another form prints its own command, for example <code><span class="hp">/wf</span> intake investigate &lt;packet-slug&gt;</code>.</span></li>
+          <li data-s><b>Then</b><span>With any build packet: <code><span class="hp">/wf</span> campaign &lt;slug&gt;</code>. A packet of another form prints its own command, for example <code><span class="hp">/wf</span> study investigate &lt;packet-slug&gt;</code>.</span></li>
           <li data-s><b>Design</b><span><code>design</code> and <code>design-direction</code> are not forms. A design focus marks a packet with one of them, so the campaign stops for the design stage.</span></li>
           <li data-s><b>A page for each brainstorm</b><span>After each check-in, at a pause and at the end, an agent updates one page that shows the map, the threads, every decision and the work packets, in light and dark.</span></li>
           <li data-s><b>The board stays open</b><span>Resume it at any time. Retire it with <code><span class="hp">/wf</span> intake &lt;slug&gt; close</code> when no thread is live.</span></li>
@@ -989,17 +989,17 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
           </tbody>
         </table>
       </div>
-      <p class="aside" data-s>Use a word in the loop, or after the slug: <code><span class="hp">/wf</span> intake ideate &lt;slug&gt; direction payments</code>. A round shows at most 5 new ideas, never repeats an idea you dropped, and keeps every triage choice.</p>
+      <p class="aside" data-s>Use a word in the loop, or after the slug: <code><span class="hp">/wf</span> study ideate &lt;slug&gt; direction payments</code>. A round shows at most 5 new ideas, never repeats an idea you dropped, and keeps every triage choice.</p>
 
       <h3 class="group" id="id-pick">Pick and refresh</h3>
       <div class="tbl-wrap">
         <table>
           <thead><tr><th>Command</th><th>Does</th></tr></thead>
           <tbody>
-            <tr data-s><td><code><span class="hp">/wf</span> intake ideate &lt;slug&gt;</code></td><td>Goes back into the loop: the story of the last sitting, where we are, then the open ideas. A closed run with ideas kept for later reopens.</td></tr>
-            <tr data-s><td><code><span class="hp">/wf</span> intake ideate &lt;slug&gt; IDEA-003 IDEA-007 [reason]</code></td><td>Picks ideas without the loop. With two or more, you agree their order and why each comes where it does. Writes <code>ideate-work.json</code> and one packet per idea in <code>work/</code>, then closes the run.</td></tr>
+            <tr data-s><td><code><span class="hp">/wf</span> study ideate &lt;slug&gt;</code></td><td>Goes back into the loop: the story of the last sitting, where we are, then the open ideas. A closed run with ideas kept for later reopens.</td></tr>
+            <tr data-s><td><code><span class="hp">/wf</span> study ideate &lt;slug&gt; IDEA-003 IDEA-007 [reason]</code></td><td>Picks ideas without the loop. With two or more, you agree their order and why each comes where it does. Writes <code>ideate-work.json</code> and one packet per idea in <code>work/</code>, then closes the run.</td></tr>
             <tr data-s><td>after a pick</td><td>You confirm the grouping, <code>ux-impact</code>, <code>try-out</code> and the stack. A pick with a build packet prints <code><span class="hp">/wf</span> campaign &lt;slug&gt;</code>. A packet of another form prints its own command. Nothing starts by itself.</td></tr>
-            <tr data-s><td><code><span class="hp">/wf</span> intake ideate &lt;slug&gt; refresh</code></td><td>Checks each idea again: still valid, stale, or done elsewhere. Reads each source again, so new items get a result and removed items are withdrawn. A closed run reopens only when a new idea appears.</td></tr>
+            <tr data-s><td><code><span class="hp">/wf</span> study ideate &lt;slug&gt; refresh</code></td><td>Checks each idea again: still valid, stale, or done elsewhere. Reads each source again, so new items get a result and removed items are withdrawn. A closed run reopens only when a new idea appears.</td></tr>
           </tbody>
         </table>
       </div>
@@ -1085,7 +1085,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
           <thead><tr><th>Form</th><th>What the campaign does</th></tr></thead>
           <tbody>
             <tr data-s><td><code>intake</code> · <code>extension</code> · <code>fix</code> · <code>hotfix</code></td><td>Builds it: open, design when needed, slice, drive, fidelity, try-out, done.</td></tr>
-            <tr data-s><td><code>investigate</code> · <code>discover</code> · <code>rca</code> · <code>task</code></td><td>Stops and prints its command, for example <code><span class="hp">/wf</span> intake investigate &lt;packet-slug&gt;</code>. When that workflow is complete or closed, the work packet is done.</td></tr>
+            <tr data-s><td><code>investigate</code> · <code>discover</code> · <code>rca</code> · <code>task</code></td><td>Stops and prints its command, for example <code><span class="hp">/wf</span> study investigate &lt;packet-slug&gt;</code>. When that workflow is complete or closed, the work packet is done.</td></tr>
             <tr data-s><td>any form</td><td>When you drop a work packet, the campaign marks it dropped and continues with the next one.</td></tr>
           </tbody>
         </table>
@@ -1118,7 +1118,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
       </div>
       <ul class="rules">
         <li data-s><b>A problem is fixed in a review run</b><span>When you answer "fix" to a fidelity row or describe a try-out problem, the campaign writes the problem as one finding of the work packet and runs the driver again. The driver skips every built slice. The review fixes the finding in one step and one commit, then checks only its own fix. A defect never becomes a new slice.</span></li>
-        <li data-s><b>New scope becomes a new work packet</b><span>When the problem is new scope, add it to the list with <code><span class="hp">/wf</span> intake brainstorm &lt;slug&gt; add &lt;text&gt;</code>. A fix or a hotfix goes before the first work packet that is not sliced; any other form goes last.</span></li>
+        <li data-s><b>New scope becomes a new work packet</b><span>When the problem is new scope, add it to the list with <code><span class="hp">/wf</span> study brainstorm &lt;slug&gt; add &lt;text&gt;</code>. A fix or a hotfix goes before the first work packet that is not sliced; any other form goes last.</span></li>
       </ul>
 
       <h3 class="group" id="cg-ship">Handoff and ship <em>one PR for the list</em></h3>
@@ -1548,6 +1548,9 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
     { g: "build", id: "intake-task", name: "intake task", b: ["gate"], syn: ["intake task <description>", "intake task <task-slug>   # resume", "intake <slug> task <description>"],
       d: "For work whose result is not a code change: a chore, an environment operation such as rotating a key, a document, or coordination with someone outside. Each criterion says how its outcome is observed. Shared, external or irreversible actions always stop for your authorization, and an outcome the agent only claims cannot close a criterion.",
       w: ["intake.yaml#task", "slices.yaml#implement", "slices.yaml#verify"], n: "Done", t: "chore ops rotate key dns rfc document non-code" },
+    { g: "build", id: "intake-incident", name: "intake incident", b: ["gate"], syn: ["intake incident <description>", "intake incident <alert file or link>", "intake incident <incident-slug>   # resume"],
+      d: "Runs a live incident with you: triage, mitigation, stabilisation, then the fix. Triage records the service, environment, impact, severity, owner and times (unknown stays unknown), and writes measurable criteria for stable. Mitigation offers only the reversible steps of your ship plan, and each one runs on your confirmation. Recovery is declared when the criteria are observed to hold, apart from the fix, which forks as a hotfix. An alert file or link attaches to the open incident of the same service and environment, once per alert. The timeline comes from the run's own events.",
+      w: ["intake.yaml#incident"], n: "intake hotfix <description> from <slug> · then · retro <slug> incident", t: "incident outage alert paged mitigate rollback recover sev on-call" },
     { g: "build", id: "intake-adopt", name: "intake adopt", b: ["solo"], syn: ["intake adopt"],
       d: "The reverse entry. It reads the change already in your working tree and rebuilds the brief, shape, slice, plan and implementation record from it, marked as adopted. You confirm before anything is written, and the workflow lands at verify.",
       w: ["intake.yaml#adopt", "…", "slices.yaml#implement"], n: "verify <slug>", t: "already done uncommitted existing diff reconstruct" },
@@ -1555,25 +1558,40 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
       d: "Sets up a metric loop. You confirm the metric command and its direction, a guard command that must pass after every change, the paths a trial may change, and the budget. Intake runs the metric and the guard once to prove that both work.",
       more: "lp-optimize", w: ["intake.yaml#optimize", "intake.yaml#optimize-spec"], n: "loop optimize <slug>", t: "faster smaller metric performance benchmark" },
 
-    { g: "think", id: "intake-rca", name: "intake rca", b: ["ro", "term"], syn: ["intake rca <symptom>", "intake <slug> rca <symptom>"],
+    { g: "think", id: "study", name: "study", b: ["ro", "term"], syn: ["study <mode> <text>", "study <text>", "study <slug> <mode> …"],
+      d: "Analysis that commits to no build: investigate, discover, audit, rca, ideate, brainstorm, map, evaluate and research, and the experimental reverse. Name a mode, or give plain words and study picks the mode. A slug first attaches the analysis to that workflow. The old forms (intake rca …) still run and say once that they moved.",
+      w: [], n: "the mode's own next step", t: "analyse understand decide study question" },
+    { g: "think", id: "intake-rca", name: "study rca", b: ["ro", "term"], syn: ["study rca <symptom>", "study <slug> rca <symptom>"],
       d: "Root-cause analysis when the cause is unknown. Parallel diagnosis agents return the cause with confidence, blast radius and a suggested fix shape. rca never writes the fix. You record the route (plan, fix or hotfix), and the diagnosis travels with the next workflow.",
-      w: ["intake.yaml#rca", "intake.yaml#shape"], n: "intake rca <slug> <route>", t: "why broken root cause regression diagnose" },
-    { g: "think", id: "intake-investigate", name: "intake investigate", b: ["ro", "term"], syn: ["intake investigate <problem>", "intake investigate <slug> <option>   # record your pick"],
+      w: ["intake.yaml#rca", "intake.yaml#shape"], n: "study rca <slug> <route>", t: "why broken root cause regression diagnose" },
+    { g: "think", id: "intake-investigate", name: "study investigate", b: ["ro", "term"], syn: ["study investigate <problem>", "study investigate <slug> <option>   # record your pick"],
       d: "Sketches every distinct way to solve an open design question, up to three as full cards with scope, risk, effort, reversibility and the unknown that could kill each one. It never picks the winner: you do, and the pick closes the workflow.",
       w: ["intake.yaml#investigate"], n: "intake … from <slug>", t: "options approaches how should we choose compare" },
-    { g: "think", id: "intake-discover", name: "intake discover", b: ["ro", "term"], syn: ["intake discover <hypothesis>", "intake <slug> discover <hypothesis>"],
+    { g: "think", id: "intake-discover", name: "study discover", b: ["ro", "term"], syn: ["study discover <hypothesis>", "study <slug> discover <hypothesis>"],
       d: "Tests one claim against the code: is X actually the case? Agents argue for it, argue against it and propose counter-hypotheses. The verdict is holds, partial, fails or inconclusive, with cited evidence.",
       w: ["intake.yaml#discover"], n: "the route the verdict names", t: "is it true feasible hypothesis question check" },
-    { g: "think", id: "intake-audit", name: "intake audit", b: ["ro", "term"], syn: ["intake audit <concern> [paths…]", "intake audit <audit-slug>   # re-run, same ledger", "intake <slug> audit <concern>"],
+    { g: "think", id: "intake-audit", name: "study audit", b: ["ro", "term"], syn: ["study audit <concern> [paths…]", "study audit <audit-slug>   # re-run, same ledger", "study <slug> audit <concern>"],
       d: "Hunts unknown defects in a named subsystem when there is no symptom, no hypothesis and no diff. You confirm the file surface first. Review rubrics serve as lenses, and every candidate finding must survive refutation. Each accepted finding routes to its own command.",
       w: ["intake.yaml#audit", "findings.yaml", "review.yaml"], n: "each finding routes · close <slug> retires it", t: "bugs defects hunt subsystem assumptions" },
-    { g: "think", id: "intake-ideate", name: "intake ideate", b: ["ro", "term"], syn: ["intake ideate [sources] [research] [issues] [lens] [count] [topic]", "intake ideate <ideate-slug>   # back into the loop", "intake ideate <ideate-slug> deeper|similar|lens|direction|surprise <target>", "intake ideate <ideate-slug> <idea-id> [<idea-id>…]", "intake ideate <ideate-slug> refresh", "intake <slug> ideate [area]"],
+    { g: "think", id: "intake-ideate", name: "study ideate", b: ["ro", "term"], syn: ["study ideate [sources] [research] [issues] [lens] [count] [topic]", "study ideate <ideate-slug>   # back into the loop", "study ideate <ideate-slug> deeper|similar|lens|direction|surprise <target>", "study ideate <ideate-slug> <idea-id> [<idea-id>…]", "study ideate <ideate-slug> refresh", "study <slug> ideate [area]"],
       d: "Surfaces work nobody asked for. Agents scan six lenses (quality, performance, security, DX, feature gaps, architecture), cull weak ideas and rank the rest by impact, effort and confidence. Sources such as a URL, a file, react@19.0.0, an issue link, issues or research add a seventh lens. Then you go through the ideas with the agent: take, keep for later or drop each one, talk one through, or look deeper or in a new direction in the same run. At done, the ideas you took become work packets.",
       more: "ideate-guide", w: ["intake.yaml#ideate", "ideate-work.json", "work/index.md", "work/<packet>.md"], n: "campaign <slug> · or · the printed command", t: "ideas suggestions improve what next roadmap github issues triage discuss deeper direction" },
-    { g: "think", id: "intake-brainstorm", name: "intake brainstorm", b: ["you"],
-      syn: ["intake brainstorm <idea>", "intake brainstorm design <idea>", "intake brainstorm <brainstorm-slug> [design]   # resume", "intake brainstorm <brainstorm-slug> add <text>", "intake <slug> brainstorm design [idea]", "intake <slug> brainstorm <topic>"],
+    { g: "think", id: "intake-brainstorm", name: "study brainstorm", b: ["you"],
+      syn: ["study brainstorm <idea>", "study brainstorm design <idea>", "study brainstorm <brainstorm-slug> [design]   # resume", "study brainstorm <brainstorm-slug> add <text>", "study <slug> brainstorm design [idea]", "study <slug> brainstorm <topic>"],
       d: "A thinking partner for a half-formed idea. Each turn is a batch of one to four plain questions, and the board stays open until you say done. In a reply, steer with park, pull, drop, board, look it up, second opinion, cohere, pause or done. design focuses on how the idea looks and behaves, with rough sketches. At done you keep or cut each item and agree the work packets.",
       more: "brainstorm-guide", w: ["intake.yaml#brainstorm", "brainstorm-board.json", "work/<packet>.md"], n: "campaign <slug> · or · the printed command", t: "think idea explore discuss rubber duck sketch" },
+    { g: "think", id: "study-map", name: "study map", b: ["ro", "term"], syn: ["study map <path or area>", "study <slug> map <path>"],
+      d: "Charts a part of the code before anyone changes it: the modules, the entry points, the data flow, the seams where a change can go in, and the gaps in the tests, each with file:line. It records the commit it was drawn at, so a refactor, an investigate or an audit started from it reads again only what changed since.",
+      w: ["01-map.md"], n: "intake refactor … from <slug> · study investigate … from <slug> · study audit … from <slug>", t: "understand legacy codebase layout map modernise walk through architecture" },
+    { g: "think", id: "study-evaluate", name: "study evaluate", b: ["ro", "term"], syn: ["study evaluate <need>", "study evaluate <slug> <option>   # record your pick"],
+      d: "Build or buy. You weight the criteria first (cost, lock-in, licence, fit, time). Then it sketches the ways to build it here beside outside libraries, services and products, reads each one's real source or docs, and scores every option on your criteria. It never picks: you do.",
+      w: ["01-evaluate.md"], n: "intake … from <slug>", t: "build or buy vendor library compare choose criteria" },
+    { g: "think", id: "study-research", name: "study research", b: ["ro", "term"], syn: ["study research <question>", "study <slug> research <question>"],
+      d: "An evidence notebook for one question. It reads the project's past solutions, this code, the installed source of the dependencies and outside documents, writes a note for each, tags each claim direct or indirect and for or against, and ends in an answer or a decision.",
+      w: ["01-research.md", "research/"], n: "the route the answer names", t: "research question evidence sources answer best practice" },
+    { g: "think", id: "study-reverse", name: "study reverse", b: ["ro", "term"], syn: ["study reverse <target> [behaviour]"],
+      d: "Experimental. Recovers how a built artifact behaves when its source is not here: a binary, an app package, a closed endpoint, a file format. It asks you first that you may analyse it, hands capture to an installed reverse-engineering skill when there is one, and writes claims with confidence, a spec and replay fixtures.",
+      w: ["01-reverse.md", "fixtures/"], n: "intake … from <slug>", t: "reverse engineer binary protocol format spec decompile" },
     { g: "think", id: "intake-simplify", name: "intake simplify", b: ["nocode"], syn: ["intake simplify [branch [<base>] | commit <sha-or-range> | plan <slug> <slice> | codebase [<path>]]", "intake <slug> simplify [scope]"],
       d: "Three reviewers (reuse, quality, efficiency) sweep one scope, the branch diff by default, and route each finding to the command that should fix it. Simplify also collects sdlc-debt: markers from the whole repo.",
       w: ["intake.yaml#simplify"], n: "the routed commands", t: "cleanup duplication tidy debt" },
@@ -1584,7 +1602,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
     { g: "grow", id: "intake-attach", name: "intake <slug> <mode>", b: ["slug"], syn: ["intake <slug> <mode> <description>"],
       d: "An existing slug plus a mode word runs that mode as one compressed slice on the workflow: no new workflow and no new branch. Every mode can attach this way except adopt and optimize.",
       w: ["slice-<mode>-<descriptor>.yaml#slice"], n: "per mode", t: "compressed slice attach mid-flight" },
-    { g: "grow", id: "intake-packet", name: "intake <mode> <packet-slug>", syn: ["intake investigate|discover|rca|task <packet-slug>"],
+    { g: "grow", id: "intake-packet", name: "intake <mode> <packet-slug>", syn: ["study investigate|discover|rca|task <packet-slug>"],
       d: "Runs an investigate, discover, rca or task work packet that a brainstorm or an ideate pick wrote. The new workflow takes the packet slug and starts from the packet. A build packet is refused: /wf campaign <source-slug> opens and builds it.",
       w: ["per the packet's form"], n: "per mode", t: "work packet brainstorm ideate list" },
 
@@ -1597,6 +1615,9 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
     { g: "maint", id: "intake-close", name: "intake <slug> close", b: ["slug"], syn: ["intake <slug> close [reason]", "intake <slug> close <slice> [reason]"],
       d: "Ends the whole workflow at the stage it reached, or ends one slice so the slices after it are unblocked. Reasons: cancelled, superseded, deferred, completed-externally, merged-into. Close deletes nothing and edits no code.",
       w: ["retro.yaml#close", "skip-slice-<slice>.md"], n: "Done · or · the next slice", t: "stop cancel abandon end skip finish archive" },
+    { g: "maint", id: "intake-readout", name: "intake <slug> readout", b: ["slug"], syn: ["intake <slug> readout"],
+      d: "Reads out the experiment of a workflow by the rules its design recorded: the minimum runtime and sample, the guardrails and the stopping rules. It takes an export you supply or a query the project already authorized, and records the window, the source and whether the conditions were met. The outcome is win, lose or inconclusive; too little data or a guardrail breach is inconclusive, with one next decision. A win or a loss opens the slice that removes the flag. Status offers it when a readout is due.",
+      w: ["augment.yaml#experiment"], n: "intake <slug> fix \"remove the flag\" · or · the next decision", t: "experiment result readout a/b test flag win lose" },
 
     { g: "drive", id: "probe", name: "probe", b: ["nocode"], syn: ["probe <slug> [<target>|sweep]", "probe sweep [<path>]"],
       d: "Drives the running app, not the code, and compares what it observes with the acceptance criteria. sweep checks the whole user surface against the criteria, the charter and nine classes of surface defect. As the first word, sweep runs on any repo with no workflow at all.",
@@ -1620,18 +1641,27 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
       d: "Proves an idea by running code in its own worktree on a poc/<slug> branch. Each request of yours runs one round: research, prove, compare, diagnose, decide, generalize, document or talk. Every proof gets a card with its evidence and a repeat run. Only a decide round commits. graduate prints the intake command for a real workflow.",
       more: "lp-prototype", w: ["prototype-ledger.json", "intake.yaml#prototype", "report.html"], n: "loop prototype <slug> <request>", t: "poc spike experiment proof of concept try" },
 
-    { g: "nav", id: "status", name: "status", b: ["ro"], syn: ["status", "status <slug|pr#N|branch> [deep]", "status advise [<branch>|pr#N|fast]"],
-      d: "With no argument, the table of every workflow. With a slug, where it stands and the exact next command. deep checks for drift against code, git and dependencies. advise ranks what to do next across every open workflow, and on your yes runs the independent ones at the same time, each in its own worktree. Every run first reconciles INDEX.md with the disk.",
+    { g: "nav", id: "status", name: "status", b: ["ro"], syn: ["status", "status <slug|pr#N|branch> [deep]", "status advise [<branch>|pr#N|fast]", "status metrics [period in words]"],
+      d: "With no argument, the table of every workflow. With a slug, where it stands and the exact next command. deep checks for drift against code, git and dependencies. advise ranks what to do next across every open workflow, and on your yes runs the independent ones at the same time, each in its own worktree. metrics shows cycle time, stage and wait time, fix rounds, cost per shipped slice, deployment frequency and lead time over a period in words, each with its source, or why it is not available. Every run but metrics first reconciles INDEX.md with the disk.",
       w: ["INDEX.md", "augment.yaml#sync (deep)"], n: "the command it prints", t: "where am i dashboard list next lost overview" },
-    { g: "nav", id: "status-recap", name: "status recap", b: ["ro"], syn: ["status recap <slug|pr#N|branch> [<slice>|plan|shape|slice|review|findings]"],
-      d: "A plain-language catch-up: what was decided, built and checked, and where the workflow stands. Name a slice to recap one slice, or a focus word to have one artifact explained. A branch tells the combined story. Recap never moves the workflow forward.",
+    { g: "nav", id: "status-recap", name: "status recap", b: ["ro"], syn: ["status recap <slug|pr#N|branch> [<slice>|plan|shape|slice|review|findings]", "status recap <slug> trace"],
+      d: "A plain-language catch-up: what was decided, built and checked, and where the workflow stands. Name a slice to recap one slice, or a focus word to have one artifact explained. A branch tells the combined story. trace lists each acceptance criterion by slice, test, evidence rung and commit, marks its evidence current, stale, failed or missing, and writes nothing. Recap never moves the workflow forward.",
       w: ["retro.yaml#recap"], n: "the command it names", t: "catch up summary story explain what happened resume" },
     { g: "nav", id: "project-ship-plan", name: "project ship-plan", syn: ["project ship-plan init [--from-template <kind>]", "project ship-plan build [--dry-run]", "project ship-plan edit", "project ship-plan audit [<lens>|triage]"],
       d: "The release-pipeline contract that ship reads. init writes .ai/ship-plan.md, optionally from a template: npm-public, pypi, container-image, server-deploy, kotlin-maven-central, library-internal, android-play, ios-appstore, desktop-signed. build brings the repo and CI into line. edit amends one block. audit reviews soundness across seven lenses and fixes nothing.",
       w: [".ai/ship-plan.md", ".ai/ship-plan-audit.md"], n: "ship <slug>", t: "release pipeline ci cd setup publish" },
-    { g: "nav", id: "project-observability", name: "project observability", syn: ["project observability init", "project observability build [--dry-run]", "project observability audit [<lens>|triage]"],
-      d: "The observability contract: schema, sampling, redaction, pipeline, backend and dashboards. init inventories what exists and writes the contract. build writes adapters, pipeline config, infrastructure and dashboards, and stops before each billable step. audit reviews and fixes nothing. To change the contract, edit the file.",
-      w: [".ai/observability.md", ".ai/observability-audit.md"], n: "project observability build", t: "logging telemetry metrics tracing analytics dashboards" },
+    { g: "nav", id: "project-observability", name: "project observability", syn: ["project observability init", "project observability build [--dry-run]", "project observability edit", "project observability audit [<lens>|triage]"],
+      d: "The observability contract: schema, sampling, redaction, pipeline, backend and dashboards. init inventories what exists and writes the contract. build writes adapters, pipeline config, infrastructure and dashboards, and stops before each billable step. edit amends one block, the Objectives included: the SLIs, targets, error budget, alerts and runbooks of each journey. audit reviews and fixes nothing.",
+      w: [".ai/observability.md", ".ai/observability-audit.md"], n: "project observability build", t: "logging telemetry metrics tracing analytics dashboards slo alerts" },
+    { g: "nav", id: "project-architecture", name: "project architecture", syn: ["project architecture init", "project architecture edit", "project architecture audit"],
+      d: "The architecture contract: the boundaries of the code, the dependency rules between them, and the invariants. init maps them from the code and your answers. edit amends one block. audit checks the code against it and fixes nothing. Shape, plan and the architecture review read it; a rule becomes a project rule only in your own words.",
+      w: [".ai/architecture.md", ".ai/architecture-audit.md", "docs/adr/"], n: "project architecture audit", t: "boundaries layers dependencies invariants adr" },
+    { g: "nav", id: "project-health", name: "project health", syn: ["project health init", "project health edit", "project health run [sweep]"],
+      d: "The sweeps that keep a project healthy between workflows: dependencies, debt, docs drift, flaky tests, infra drift, expired flags, re-probes and the contract audits. Sweeps only propose. The flaky list comes from the suite receipts; a quarantine needs your yes in the CI-red question and has an expiry. Obligations after ship show when they are due. run is the entry a scheduler calls.",
+      w: [".ai/health.md", ".ai/health-audit.md", "_project/"], n: "project health run", t: "maintenance flaky tests debt sweep obligations" },
+    { g: "nav", id: "project-standing", name: "project standing", syn: ["project standing"],
+      d: "Lists the standing answers of the project in plain words, and offers to clear one, so that its question is asked again.",
+      w: [], n: "Done", t: "standing answers stop answering show my answers" },
     { g: "nav", id: "docs", name: "docs", syn: ["docs [<slug>|<path>|--audit-only]", "docs <primitive>"],
       d: "With no argument, a slug or a path, it runs the documentation pipeline: discover, audit, plan, generate and review. A slug fulfills the shape's documentation plan. A primitive (plan, tutorial, how-to, reference, explanation, readme, review) writes one Diátaxis document in place.",
       w: ["project doc paths", ".ai/docs/<run-id>/"], n: "Done", t: "documentation readme tutorial how-to diataxis write" }
@@ -1642,6 +1672,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
       ["Build a new feature", "intake", "intake <description>"],
       ["Fix a small, obvious bug", "intake-fix", "intake fix <description>"],
       ["Production is down", "intake-hotfix", "intake hotfix <description>"],
+      ["Run a live incident", "intake-incident", "intake incident <description>"],
       ["Restructure code, same behavior", "intake-refactor", "intake refactor <description>"],
       ["Update dependencies", "intake-update-deps", "intake update-deps"],
       ["Do work that is not code", "intake-task", "intake task <description>"],
@@ -1650,14 +1681,17 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
       ["Make a number better", "intake-optimize", "intake optimize <description>"]
     ]],
     ["Think first", [
-      ["Find out why something broke", "intake-rca", "intake rca <symptom>"],
-      ["Choose between approaches", "intake-investigate", "intake investigate <problem>"],
-      ["Check whether something is true", "intake-discover", "intake discover <hypothesis>"],
-      ["Hunt for bugs nobody has seen", "intake-audit", "intake audit <concern>"],
-      ["Get ideas for what to do", "intake-ideate", "intake ideate [topic]"],
-      ["Think a rough idea through", "intake-brainstorm", "intake brainstorm <idea>"],
-      ["Turn GitHub issues into work", "id-sources", "intake ideate issues"],
-      ["See what a library upgrade offers", "id-args", "intake ideate react@19.0.0"],
+      ["Find out why something broke", "intake-rca", "study rca <symptom>"],
+      ["Choose between approaches", "intake-investigate", "study investigate <problem>"],
+      ["Check whether something is true", "intake-discover", "study discover <hypothesis>"],
+      ["Hunt for bugs nobody has seen", "intake-audit", "study audit <concern>"],
+      ["Get ideas for what to do", "intake-ideate", "study ideate [topic]"],
+      ["Think a rough idea through", "intake-brainstorm", "study brainstorm <idea>"],
+      ["Understand code before changing it", "study-map", "study map <path>"],
+      ["Build it or buy it", "study-evaluate", "study evaluate <need>"],
+      ["Answer a question from sources", "study-research", "study research <question>"],
+      ["Turn GitHub issues into work", "id-sources", "study ideate issues"],
+      ["See what a library upgrade offers", "id-args", "study ideate react@19.0.0"],
       ["Find cleanup candidates", "intake-simplify", "intake simplify"],
       ["Work on the look of the UI", "design", "design <slug>"]
     ]],
@@ -1715,14 +1749,16 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
     ["slices.yaml", "slice", "The roster of slices, and the plan, implement and verify summaries. Record names: 03-slice.md, 04-plan.md, 05-implement.md, 06-verify.md."],
     ["slice-<slice>.yaml", "slice, plan, implement, verify", "One slice: its slice, plan, implement and verify sections. Raw verify output is in verify-evidence/<slice>/. Record names: 03-slice-<slice>.md to 06-verify-<slice>.md."],
     ["review.yaml · review-<slice>.yaml", "review", "The review of the whole workflow, or of one slice, written from the findings ledger, with one section per review command. Record names: 07-review.md, 07-review-<slice>.md."],
-    ["findings.yaml", "review, intake audit", "The accumulating findings ledger. Each review run merges into it."],
+    ["findings.yaml", "review, study audit", "The accumulating findings ledger. Each review run merges into it."],
     ["augment.yaml", "the add-ons, status deep", "The add-ons, for example a benchmark, an experiment or instrumentation, and the drift sync of status deep. Record names: 04b-…, 04c-…, 05b-… to 05z-…, 08b-…, 00-sync.md."],
     ["ship.yaml", "ship", "The PR phase, each release run, the run list and the rollbacks. Record names: 08-handoff.md, 09-ship-run-<run-id>.md, 09-ship-runs.md, 09-rollback-<run-id>.md."],
     ["retro.yaml", "retro, status recap, intake close", "The lessons and the changes they caused, the plain-language recap, and why the workflow ended. Record names: 10-retro.md, 90-recap.md, 99-close.md."],
     ["decisions.yaml", "wf.mjs decide", "Your answers, approvals, try-out results and standing instructions."],
     ["work/<packet>.md", "brainstorm, ideate", "A work packet: decisions word for word, findings, and its state in the campaign."],
     [".ai/ship-plan.md", "project ship-plan", "The project's release contract. Ship reads it."],
-    [".ai/observability.md", "project observability", "The project's telemetry contract."]
+    [".ai/observability.md", "project observability", "The project's telemetry contract, with its Objectives."],
+    [".ai/architecture.md", "project architecture", "The project's boundaries, dependency rules and invariants."],
+    [".ai/health.md", "project health", "The project's sweeps. What wf writes for it lives in the _project folder of the workflows."]
   ];
 
   var RULES = [

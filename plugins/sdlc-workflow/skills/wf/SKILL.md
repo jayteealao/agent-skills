@@ -1,7 +1,7 @@
 ---
 name: wf
 description: The single entry point for the SDLC lifecycle. Runs one operation per key — the nine stages (intake → design → slice → plan → implement → verify → review → ship → retro), the drivers (probe, yolo, campaign), the loops (`loop`), navigation (`status`), and the routers (`project`, `docs`) — and writes its artifact to the folder of the workflow, `<wf-dir>/`. `intake` also runs the entry modes, extension, and the maintenance words; `review` is the whole review surface. Plain words and questions about `/wf` go to the router.
-argument-hint: "<slug> | <intake|shape|design|slice|plan|implement|verify|review|handoff|ship|retro|probe|yolo|campaign|orchestrate|loop|status|project|docs> [args...]"
+argument-hint: "<slug> | <intake|study|shape|design|slice|plan|implement|verify|review|handoff|ship|retro|probe|yolo|campaign|orchestrate|loop|status|project|docs> [args...]"
 ---
 
 # Role
@@ -43,7 +43,7 @@ Run this check before any read or write. Its result is your first visible output
    - `reason: host gap: …`: tell the person that the key does not run on this host and why. STOP.
    - `contracts:`: the contracts of this call (Role). Read them before the reference. With `short base` on the line, read the brief of the stage first: its `## Short base` section states the rules of the contracts that the line leaves out.
    - `host-note:`: a part of the key that runs in another form, or does not run, on this host. Apply it.
-   - `alias-of: <key>`: the key is an old name that stays for this release only. Tell the person in one line to use `/wf <key>` from now on, then run the reference.
+   - `alias-of: <key>`: an old name, kept for now. Tell the person in one line to use `/wf <key>` from now on (`(stored: …)`: say nothing), then run the reference.
    - `next-of: <slug> → /wf <step>`: the person typed only a slug. Say in one line that the next step of `<slug>` is `/wf <step>`, then run it. The `args=` of the first line are the arguments of that step. When the line ends with a reason in brackets, the workflow has no next step to run: run `/wf status <slug>` and give the reason.
    - `close-ask: <slug> (<why>)`: the branch of an open workflow is merged. Before the key runs, ask the person per [_gate-question.md](reference/_gate-question.md): "The branch of `<slug>` is merged (<why>). Close the workflow?" When there are several `close-ask:` lines, ask per "A list of items" of [_gate-question.md](reference/_gate-question.md): "Close all (Recommended)" or "Go through them one by one". On yes, run `wf_act { "op": "close", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" close "<projectRoot>" <slug>`). On no, run the same command with `--decline`. Then run the key.
    - `first-run: reference/setup.md`: the repo has no `.ai/` folder. Run [setup.md](reference/setup.md) first, then the key.

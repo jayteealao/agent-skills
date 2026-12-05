@@ -7,16 +7,17 @@
 // manifest, saves the approved version, one picture per screen and one per component that the
 // screens use in the records, writes the confirmation fields into `02c-craft.md`, and sets the
 // next step of the workflow in its index.
-import { existsSync, mkdirSync, readFileSync, rmSync, readdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { findAnswer, norm, readAnswerEvents } from './answers.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { SYSTEM_CHECKS, captureComponents, captureScreens, systemFailures } from './design-check.mjs';
-import { approvalPicture, commitDesignRecords, componentPictureKey, readChecks } from './design-records.mjs';
+import { approvalPicture, commitDesignRecords, componentPictureKey, readChecks, readComments } from './design-records.mjs';
 import { componentFile, componentRel, workflowComponents } from './design-components.mjs';
-import { isWorkflowSlug, listVersions, saveApproved } from './design-versions.mjs';
-import { COMPONENTS_FILE, KEY_RE, DTCG_DIR, LAYOUT_SHEET, MANIFEST_FILE, SURFACE_REL, TOKENS_FILE, TOKENS_JSON, listScreens, readManifest, screenRel, surfaceDir, updateManifest } from './design-surface.mjs';
+import { isWorkflowSlug, listVersions, saveApproved, versionDir, versionDrift, versionsDir } from './design-versions.mjs';
+import { designReopened } from './design-lane.mjs';
+import { COMPONENTS_FILE, KEY_RE, DTCG_DIR, LAYOUT_SHEET, MANIFEST_FILE, SCREENS_DIR, SURFACE_REL, TOKENS_FILE, TOKENS_JSON, listScreens, readManifest, screenFile, screenRel, surfaceDir, updateManifest, withDesignLock, writeJson } from './design-surface.mjs';
 import { Refusal, agentFix, personFix, refuse } from './fix.mjs';
 import { answerSession, requirePerson } from './person-proof.mjs';
 import { INDEX_NAME, frontmatterOfDoc, setFields } from './records.mjs';
@@ -189,7 +190,7 @@ export function waiveCause(root, slug, { cause, reason, now = new Date() } = {})
  * approval yet, the design stays in progress and the next step is the design stage. The result
  * carries those index fields in `index`.
  */
-export async function approveDesign(root, slug, { keys = null, slice = null, since = null, reason = null, now = new Date(), browser = undefined } = {}) {
+export async function approveDesign(root, slug, { keys = null, slice = null, since = null, reason = null, now = new Date(), browser = undefined, witness = null } = {}) {
   if (!isWorkflowSlug(slug)) return fail(`${slug} is not the slug of a workflow`, agentFix('Give the slug of the workflow: the name of its folder, with no path. Then run the command again.'));
   const dir = workflowDir(root, slug);
   if (!frontmatterOfDoc(dir, INDEX_NAME)) return fail(`no workflow ${slug}`, agentFix('Run the command again with the slug of a workflow of this project.'));
@@ -210,7 +211,7 @@ export async function approveDesign(root, slug, { keys = null, slice = null, sin
     } else {
       const marks = [contract['answered-at'], lastApprovalAnswer(root, slug)].filter((t) => t && Number.isFinite(Date.parse(t)));
       const mark = marks.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
-      answer = findAnswer(root, question, { since: since ?? mark, ...answerSession('record an approval') });
+      answer = findAnswer(root, question, { since: since ?? mark, ...answerSession('record an approval', process.env, { witness }) });
       if (!answer || (mark && Date.parse(answer.at) <= Date.parse(mark))) {
         return fail('no new answer event for the approval question', agentFix(`Ask the approval question with the host question tool, with this exact text and the options ${APPROVE_LABEL}, Adjust and Stop. Then run the command again.`), { question });
       }
@@ -345,4 +346,188 @@ export async function approveDesign(root, slug, { keys = null, slice = null, sin
     }
     throw e;
   }
+}
+
+/* ───────────────────────── a thread fix after the approval ───────────────────────── */
+
+// The approval binds three things: the commit of the screens (approval-commit), the copy of each
+// page in the approved version, and the picture of each page that verify holds the build against.
+// A fix of a comment thread after the approval may change the element of the thread and nothing
+// else: then the page is committed again, the version takes the page and the new commit, and the
+// picture is taken again, so the approved page never changes under its picture. Any wider change
+// needs a new approval.
+
+const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+const RAW_TAGS = new Set(['script', 'style', 'textarea', 'title']);
+const TAG_RE = /<!--[\s\S]*?-->|<![^>]*>|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>/g;
+
+/** The elements of a page as a tree: `{ tag, attrs, start, end, children, parent }`, `start` and `end` the span of the element in the text. */
+function htmlTree(html) {
+  const top = { tag: '#root', attrs: {}, start: 0, end: html.length, children: [], parent: null };
+  let cur = top;
+  const re = new RegExp(TAG_RE.source, 'g');
+  let m;
+  while ((m = re.exec(html))) {
+    if (m[1]) {
+      const tag = m[1].toLowerCase();
+      let n = cur;
+      while (n !== top && n.tag !== tag) n = n.parent;
+      if (n === top) continue;
+      for (let c = cur; c !== n; c = c.parent) c.end = m.index;
+      n.end = re.lastIndex;
+      cur = n.parent;
+      continue;
+    }
+    if (!m[2]) continue;
+    const tag = m[2].toLowerCase();
+    const attrs = {};
+    for (const a of m[3].matchAll(/([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? '';
+    const node = { tag, attrs, start: m.index, end: re.lastIndex, children: [], parent: cur };
+    cur.children.push(node);
+    if (VOID_TAGS.has(tag) || m[4]) continue;
+    if (RAW_TAGS.has(tag)) {
+      const close = new RegExp(`</${tag}\\s*>`, 'gi');
+      close.lastIndex = re.lastIndex;
+      node.end = close.exec(html) ? close.lastIndex : html.length;
+      re.lastIndex = node.end;
+      continue;
+    }
+    node.end = html.length;
+    cur = node;
+  }
+  return top;
+}
+
+/** A selector as its compounds, right to left by `comb`; null for a form that the scoped check does not read (a pseudo-class, a quoted space). */
+function parseSelector(selector) {
+  const parts = [];
+  let comb = ' ';
+  for (const t of String(selector ?? '').trim().replace(/\s*>\s*/g, ' > ').split(/\s+/).filter(Boolean)) {
+    if (t === '>') { comb = '>'; continue; }
+    const m = /^([a-zA-Z][\w-]*|\*)?((?:#[\w-]+|\.[\w-]+|\[[^\]\s]+\])*)$/.exec(t);
+    if (!m || (!m[1] && !m[2])) return null;
+    const tests = [...m[2].matchAll(/#([\w-]+)|\.([\w-]+)|\[([\w:-]+)(?:([~^$*|]?=)(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\]/g)]
+      .map((x) => ({ id: x[1], cls: x[2], attr: x[3], op: x[4], value: x[5] ?? x[6] ?? x[7] ?? '' }));
+    parts.push({ comb, tag: m[1] && m[1] !== '*' ? m[1].toLowerCase() : null, tests });
+    comb = ' ';
+  }
+  return parts.length ? parts : null;
+}
+
+function matchesCompound(n, c) {
+  if (n.tag === '#root' || (c.tag && n.tag !== c.tag)) return false;
+  return c.tests.every((t) => {
+    if (t.id) return n.attrs.id === t.id;
+    if (t.cls) return String(n.attrs.class ?? '').split(/\s+/).includes(t.cls);
+    const v = n.attrs[t.attr.toLowerCase()];
+    if (v === undefined) return false;
+    switch (t.op) {
+      case undefined: return true;
+      case '=': return v === t.value;
+      case '~=': return v.split(/\s+/).includes(t.value);
+      case '^=': return v.startsWith(t.value);
+      case '$=': return v.endsWith(t.value);
+      case '*=': return v.includes(t.value);
+      case '|=': return v === t.value || v.startsWith(`${t.value}-`);
+      default: return false;
+    }
+  });
+}
+
+function matches(n, parts, i = parts.length - 1) {
+  if (!matchesCompound(n, parts[i])) return false;
+  if (i === 0) return true;
+  if (parts[i].comb === '>') return Boolean(n.parent) && matches(n.parent, parts, i - 1);
+  for (let a = n.parent; a && a.tag !== '#root'; a = a.parent) if (matches(a, parts, i - 1)) return true;
+  return false;
+}
+
+/** The elements of a page that a selector names. */
+function selectAll(html, parts) {
+  const out = [];
+  const walk = (n) => { for (const c of n.children) { if (matches(c, parts)) out.push(c); walk(c); } };
+  walk(htmlTree(html));
+  return out;
+}
+
+/**
+ * Did the change from `before` to `after` stay inside the element that `selector` names? The
+ * selector names one element in each page, and the two pages are the same outside it. Returns
+ * `{ within: true }`, or `{ within: false, why }`.
+ */
+export function diffWithinElement(before, after, selector) {
+  const a = String(before ?? '').replace(/\r\n/g, '\n');
+  const b = String(after ?? '').replace(/\r\n/g, '\n');
+  const parts = parseSelector(selector);
+  if (!parts) return { within: false, why: `the selector ${String(selector ?? '').slice(0, 80) || '(none)'} of the thread is not one that the scoped check reads (a tag, #id, .class and [attribute] with descendant or child steps)` };
+  const [x, y] = [selectAll(a, parts), selectAll(b, parts)];
+  if (x.length !== 1 || y.length !== 1) return { within: false, why: `the selector ${selector} names ${x.length} element(s) in the approved page and ${y.length} in the page now, not one` };
+  const outside = (text, el) => `${text.slice(0, el.start)}\u0000${text.slice(el.end)}`;
+  return outside(a, x[0]) === outside(b, y[0]) ? { within: true } : { within: false, why: `the change reaches outside the element ${selector} of the thread` };
+}
+
+/** The extra files of a screen (its folder `screens/<key>/`) as one text, for a comparison. */
+function folderText(dir) {
+  if (!existsSync(dir)) return '';
+  return readdirSync(dir, { recursive: true }).map(String).sort().map((f) => join(dir, f)).filter((f) => statSync(f).isFile())
+    .map((f) => `${f.slice(dir.length)}\u0000${readFileSync(f, 'utf8').replace(/\r\n/g, '\n')}`).join('\u0001');
+}
+
+/**
+ * The scoped re-snap of a thread fix after the approval. When the page of `key` differs from its
+ * approved version only inside the element of the thread, the page is committed, the version
+ * takes the page and the new commit (with the fix in `fixes`), the pictures of the approval move
+ * to the new commit with a new picture of this screen, and the manifest and `02c-craft.md` name
+ * the new commit. Returns `{ resnapped: true, workflow, version, commit, from }`; or
+ * `{ resnapped: false, why, needsApproval }` when nothing was approved under the page
+ * (`needsApproval: false`), or when the change needs a new approval (`needsApproval: true`).
+ */
+export async function resnapThreadFix(root, key, threadId, { browser = undefined, now = new Date() } = {}) {
+  const drift = versionDrift(root, [key], { restores: false })[0];
+  if (!drift) return { resnapped: false, needsApproval: false, why: 'the page is as its approved version, or no approval holds it' };
+  const slug = drift.workflow;
+  const dir = workflowDir(root, slug);
+  const no = (why) => ({ resnapped: false, needsApproval: true, workflow: slug, version: drift.version, why });
+  if (designReopened(frontmatterOfDoc(dir, INDEX_NAME))) return { resnapped: false, needsApproval: false, workflow: slug, why: `the design of ${slug} is reopened: its next approval takes the change` };
+  const contract = frontmatterOfDoc(dir, '02c-craft.md');
+  const v = listVersions(root, slug).approved.find((x) => x.id === drift.version);
+  if (!contract || !v?.commit || String(contract['design-version'] ?? '') !== v.id || String(contract['approval-commit'] ?? '') !== v.commit) return no(`02c-craft.md of ${slug} does not name ${drift.version} and its commit`);
+  const selector = readComments(root, key).threads.find((t) => t.id === threadId)?.anchor?.selector ?? null;
+  if (!selector) return no('the thread names no element: the change needs a new approval');
+  const vdir = versionDir(root, slug, v.id);
+  const held = join(vdir, SCREENS_DIR);
+  if (folderText(join(held, key)) !== folderText(join(surfaceDir(root), SCREENS_DIR, key))) return no(`the files of the folder screens/${key}/ changed: the change needs a new approval`);
+  let before = null;
+  try { before = readFileSync(join(held, `${key}.html`), 'utf8'); } catch { return no(`${v.id} of ${slug} holds no page of ${key}`); }
+  const after = readFileSync(screenFile(root, key), 'utf8');
+  const scope = diffWithinElement(before, after, selector);
+  if (!scope.within) return no(`${scope.why}: the change needs a new approval`);
+  let pictures = null;
+  try { pictures = await captureScreens(root, [key], { browser }); } catch (e) { return no(`the picture of ${key} failed (${e.message}): the change needs a new approval`); }
+  if (!pictures?.[key]) return no(`no browser for the picture of ${key}: the change needs a new approval`);
+  const c = commitSurface(root, [screenRel(key)], `design: fix ${key} for a comment thread of ${slug}`);
+  const from = v.commit;
+  const at = nowIso(now);
+  withDesignLock(versionsDir(root, slug), () => {
+    cpSync(screenFile(root, key), join(held, `${key}.html`));
+    const meta = JSON.parse(readFileSync(join(vdir, 'version.json'), 'utf8'));
+    writeJson(join(vdir, 'version.json'), { ...meta, commit: c.commit, fixes: [...(Array.isArray(meta.fixes) ? meta.fixes : []), { screen: key, thread: threadId, at, from, commit: c.commit }] });
+  });
+  // The pictures of the approval go with its commit: the other screens and the components as they were, this screen new.
+  const old = dirname(approvalPicture(root, from, key));
+  const next = dirname(approvalPicture(root, c.commit, key));
+  if (old !== next && existsSync(old)) cpSync(old, next, { recursive: true });
+  mkdirSync(next, { recursive: true });
+  writeFileAtomic(approvalPicture(root, c.commit, key), pictures[key]);
+  updateManifest(root, (m) => {
+    let changed = false;
+    for (const s of Object.values(m.screens)) {
+      for (const a of s?.approvals ?? []) if (a?.workflow === slug && a.version === v.id && a.commit === from) { a.commit = c.commit; changed = true; }
+    }
+    return changed;
+  });
+  commitSurface(root, [`${SURFACE_REL}/${MANIFEST_FILE}`], `design: record the fix of ${key} for ${slug}`);
+  setFields(dir, '02c-craft.md', { 'approval-commit': c.commit });
+  commitDesignRecords(root, `design: ${v.id} of ${slug} takes the fix of ${key}`);
+  return { resnapped: true, workflow: slug, version: v.id, commit: c.commit, from, screen: key };
 }

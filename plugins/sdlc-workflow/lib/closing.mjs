@@ -8,7 +8,9 @@
 // background check refreshes a stale answer for the next call. A person who says no is not asked again.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { dropRounds } from './design-versions.mjs';
+import { keepRounds } from './design-versions.mjs';
+import { personFix } from './fix.mjs';
+import { listPackets } from './packet-scope.mjs';
 import { sdlcHomeDir } from './home.mjs';
 import { defaultRun } from './last-mile.mjs';
 import { INDEX_NAME, frontmatterOfDoc, setFields, writeDoc } from './records.mjs';
@@ -73,7 +75,8 @@ export function closeCandidates(root, workflows, { run = defaultRun, now = Date.
     if (w.classification === 'invalid' || !isOpen(fm)) continue;
     const slug = w.directorySlug ?? w.slug;
     const reason = mergedReason(root, fm, { run, cache, key: `${root}::${slug}`, now, offline, stale });
-    if (reason) out.push({ slug, reason });
+    // A list with open packets is not offered: its close would be refused.
+    if (reason && !listPackets(w.workflowDir ?? workflowDir(root, slug)).some((p) => !['done', 'dropped'].includes(p.state))) out.push({ slug, reason });
   }
   if (JSON.stringify(cache) !== before) writeCache(cache);
   return out;
@@ -92,6 +95,15 @@ export function closeWorkflow(root, slug, { reason = 'merged', note = null, decl
     return { ok: true, declined: true };
   }
   if (!isOpen(fm)) return { ok: true, closed: false, reason: `${slug} is already ${fm.status}` };
+  // A list closes after its packets: `campaign close` closes one packet, not the list.
+  const openPackets = listPackets(dir).filter((p) => !['done', 'dropped'].includes(p.state)).map((p) => p.key);
+  if (openPackets.length) {
+    return {
+      ok: false, reason: `${slug} is a list with ${openPackets.length} open packet(s): ${openPackets.slice(0, 5).join(', ')}${openPackets.length > 5 ? ', …' : ''}`,
+      openPackets,
+      fix: personFix(`The list ${slug} still has open packets: the person finishes each (/wf campaign ${slug}) or drops it (campaign close <packet-key> dropped), then closes the list.`),
+    };
+  }
   const progress = fm.progress && typeof fm.progress === 'object' ? fm.progress : {};
   const done = Object.entries(progress).filter(([, v]) => v === 'complete' || v === 'skipped').map(([k]) => k);
   const open = Object.entries(progress).filter(([, v]) => v !== 'complete' && v !== 'skipped').map(([k]) => k);
@@ -112,7 +124,8 @@ export function closeWorkflow(root, slug, { reason = 'merged', note = null, decl
     status: 'closed', 'close-reason': reason, 'closed-at': at,
     'next-invocation': 'Done', ...(files.includes('99-close.md') ? {} : { 'workflow-files': [...files, '99-close.md'] }),
   });
-  dropRounds(root, slug);
-  return { ok: true, closed: true };
+  // The design draft rounds go to the workflow's history, not away.
+  const rounds = keepRounds(root, slug);
+  return { ok: true, closed: true, ...(rounds ? { rounds } : {}) };
 }
 

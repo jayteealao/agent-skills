@@ -46,6 +46,8 @@ A step runs no test. After the commit of the last step, and before the receipt, 
 1. The tests that the slice wrote or changed, and the tests that cover the files of the slice.
 2. Each check under `## Slice Checks` of the plan: a guard set, a measured run, a device check.
 
+When the plan has `## Properties`, write each as a test with the stack's property library, and keep each shrunk counterexample as an example test. A suite over the check budget does not start: run the narrower set that the refusal names.
+
 Keep the output of each run in a file, per [../_workflow-rules.md](../_workflow-rules.md). A long run is not a slice check: it stays a packet check ([../_long-runs.md](../_long-runs.md) L5).
 
 ### Record each check
@@ -83,6 +85,8 @@ When a slice check or the receipt is red:
 2. Run again only the checks that failed, and the tests of the changed files with the command that `wf_query { "op": "profile affected" }` (CLI: `wf.mjs profile affected "<root>"`) prints. Never the whole suite between fixes. When they pass, run all the slice checks and the receipt once more.
 
 One round is steps 1 and 2. The limit counts the rounds of the slice over all its reds ([../_fix-loop.md](../_fix-loop.md), "Round budgets"). Only a required check that is still red counts (an environment fault never does), and a revised plan starts the count again. Past the limit, `step check` records the red and its `next` says to route back; `step start` and `step done` refuse. Then run `<wf> step stop "<projectRoot>" <slug> <slice-slug> --kind fail --reason "<the checks that are still red>"` and stop. Do not run a check again when no code changed since it passed.
+
+A red test that `flaky list` names (it failed and passed at one commit) is not a fix round. Ask the person, with the quarantine as one option, as the CI-red question of [../handoff/_ci-red-routing.md](../handoff/_ci-red-routing.md) does; on that pick, run `flaky quarantine` as it says, and settle the test in `red-tests` as `ignored` with the expiry as the reason.
 
 ## The test receipt
 

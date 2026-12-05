@@ -43,7 +43,7 @@ const ROWS = [
   ['discover', {}, 'terminal-analysis', false, /01-discover\.md/],
   ['ideate', {}, 'terminal-analysis', false, /^\/wf intake <chosen-idea>$/],
   ['audit', {}, 'terminal-analysis', false, /each finding's route in 07-review\.md/],
-  ['brainstorm', {}, 'terminal-analysis', false, /^\/wf intake brainstorm q /],
+  ['brainstorm', {}, 'terminal-analysis', false, /^\/wf study brainstorm q /],
   ['prototype', {}, 'refused', false, /^\/wf loop prototype q <request>$/],
   ['task', {}, 'refused', false, /^\/wf intake task q$/],
   ['small', { '01-small.md': DONE }, 'small', false, /^\/wf intake q$/],

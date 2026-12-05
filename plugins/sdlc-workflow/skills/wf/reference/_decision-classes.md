@@ -53,6 +53,8 @@ scaffolding, error-message wording, and library idioms *within* an already-commi
   waits for the answer in `decide wait`. It never settles it. The run ends with the question only when the wait
   command itself fails. In delegate mode the stage settles it by its recommended option, except a question that a
   steer, a project rule or a note keeps for the person: that one is held and waited on too.
+- An intent-bearing decision made in a slice raises the effort of its review (rule `irreversible` of
+  "Raise the effort" in [review/_select.md](review/_select.md)).
 - A recorded autonomous decision carries a mandatory `class: implementation-detail` stamp. An
   autonomous record may never carry `class: intent-bearing` — writing one is the tell that the
   policy overstepped.

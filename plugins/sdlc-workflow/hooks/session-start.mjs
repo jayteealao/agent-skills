@@ -9,11 +9,13 @@
 //   2. runs the one-time removal of the old hub and tray from this machine
 //      (hooks/machine-cleanup.mjs). After the first clean run it only checks a
 //      marker file;
-//   3. names each workflow run that stopped or died (hooks/run-notice.mjs), as
-//      context for the model.
+//   3. tells the model where each workflow run stands (hooks/run-notice.mjs), with
+//      the source and the session of the start, so a run of this session is
+//      watched again or resumed and a run of another session is only named.
 //
-// A `compact` source returns at once: a context compaction is not a session
-// start. Always exits 0 — a session start must never block a session.
+// A `compact` source runs only step 3: a context compaction is not a session
+// start, but the session must learn again of the runs it launched. Always
+// exits 0 — a session start must never block a session.
 
 import {
   emitAdditionalContext,
@@ -32,24 +34,26 @@ function main() {
   const args = parseHookArgs();
   const layout = resolveLayout(args);
   const event = readEvent() ?? {};
-  if (event.source === 'compact') return;
+  const compact = event.source === 'compact';
   const projectRoot = findProjectRoot(event.cwd);
 
-  if (process.env.SDLC_DISABLE_MEMORY_SEED !== '1') {
+  if (!compact && process.env.SDLC_DISABLE_MEMORY_SEED !== '1') {
     runPolicy(layout.runtimeRoot, 'seed-memory', { cwd: projectRoot, hook_event_name: 'SessionStart' }, {
       cwd: projectRoot,
       timeoutMs: 8000,
     });
   }
 
-  runPolicy(layout.runtimeRoot, 'machine-cleanup', { cwd: projectRoot, hook_event_name: 'SessionStart' }, {
-    cwd: projectRoot,
-    timeoutMs: 20000,
-  });
+  if (!compact) {
+    runPolicy(layout.runtimeRoot, 'machine-cleanup', { cwd: projectRoot, hook_event_name: 'SessionStart' }, {
+      cwd: projectRoot,
+      timeoutMs: 20000,
+    });
+  }
 
-  // 3. Names each workflow run that stopped or died, with its resume command. On Codex the
-  //    notice goes to the model, which tells the person.
-  const notice = runPolicy(layout.runtimeRoot, 'run-notice', { cwd: projectRoot, hook_event_name: 'SessionStart' }, {
+  // 3. Where each workflow run stands, with what to do about it. On Codex the notice goes to the
+  //    model, which tells the person.
+  const notice = runPolicy(layout.runtimeRoot, 'run-notice', { cwd: projectRoot, hook_event_name: 'SessionStart', source: event.source ?? 'startup', session_id: event.session_id ?? null }, {
     cwd: projectRoot,
     timeoutMs: 8000,
   });

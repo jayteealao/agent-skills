@@ -22,12 +22,12 @@ export const BOUNDARY_PATH = resolve(
 );
 const DEFAULT_ROOTS = ['.ai/', '.claude/'];
 
-// The 19 live /wf keys, plus the keys that a release removed (brainstorm, simplify,
+// The live /wf keys, plus the keys that a release removed (brainstorm, simplify,
 // task, close, goal, optimize, prototype, recap, ship-plan, observability) and
 // retired skill suffixes, because prompts and old artifacts still print them.
 const WF_KEYS =
   'intake|shape|slice|plan|implement|verify|review|handoff|ship-plan|ship|retro|' +
-  'design|brainstorm|probe|simplify|auto|yolo|campaign|loop|goal|optimize|prototype|status|recap|project|close|docs|observability|task';
+  'design|brainstorm|probe|simplify|auto|yolo|campaign|orchestrate|study|loop|goal|optimize|prototype|status|recap|project|close|docs|observability|task';
 const SKILL_SUFFIXES = `${WF_KEYS}|meta|quick|next|resume|amend|extend|announce`;
 // Stage tokens that appear in NN-stage artifact stems (06-verify-core.md, 02b-design.md…).
 const STAGE_NAMES =

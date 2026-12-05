@@ -11,7 +11,7 @@ The watch runs as a job, and the session waits for its events on the MCP: the st
 1. Right after the `Workflow(...)` call, call `wf_wait { "for": "run", "slug": "<slug>", "source": "watch" }`.
 2. **It returned a Task** (`working`): end the turn. The wait started the watch as a job (a second start returns the same job). Starting the job with `wf_job { "op": "watch start" }` alone wakes nothing: only the wait does. Each Task result wakes the session with its `events` (each `{ "kind": "watch", "seq", "event", … }`, the table below). Handle them, then make the call of its `next`. There is no re-arm.
 3. **It returned without a Task** (the result has `tasks: false`): the client runs no Tasks, and no wait can wake the session. Handle the events it returned, then make the Monitor calls of its `next` (The Monitor watch, below). Do not start the watch job, and do not poll the wait: a poll gives the person no stage notes between turns.
-4. On a resume, after a compaction or after a reload of the plugins, call the wait with no cursor. It starts at the cursor of the last wait that you made, so no event is missed.
+4. On a resume, after a compaction or after a reload of the plugins, call the wait with no cursor. It starts at the cursor of the last wait that you made, so no event is missed. The notice "Workflow runs:" (at the session start, or with the first wf call after a reload) says what to do with each run: a live run gets its watch back and no new driver, a run that waits names its question, a run stopped on purpose stays stopped, and only a dead run that this session launched is resumed.
 5. A watch Task that ends as `cancelled` was replaced by a newer wait of the session: do nothing, and say nothing in chat. Only the newest wait delivers events, so each event reaches the session once.
 6. After `run-end` or `watch-end`, give the run summary and make no further wait call.
 
@@ -60,7 +60,7 @@ A host with no Monitor tool launches the driver with `wf_job { "op": "drive", "d
 | Event | What happened | Chat | Push |
 |---|---|---|---|
 | `stage-start` | A stage agent started. The watch writes the line to `commentary.md` and does not send it to the session (`--all` sends every event). | Nothing. | no |
-| `stage-end` | A stage agent ended. | The full stage note (C1). After `implement`, a fidelity look ([_fidelity.md](_fidelity.md)). | no |
+| `stage-end` | A stage agent ended. | The full stage note (C1). After `implement`, the driver runs the fidelity look itself; its verdict comes in the commentary ([_fidelity.md](_fidelity.md)). | no |
 | `commit` | A new commit is on the branch: `sha`, `subject`, `files` (the count) and `committedAt`. The watch writes it to `commentary.md` and sends it to the session. | One line, as it lands: `commit <sha> · <subject> (<files> files)`. Several commits of one wake go in one block, one line each. Append nothing to `commentary.md`: the watch wrote it. | no |
 | `decision` | The stage artifact waits for input, or records an `intent-bearing` decision. | A full note: the decision, the artifact, and what the person decides. | yes |
 | `question` | A stage agent holds an intent-bearing decision and waits for the answer in `decide wait`. `questions` lists each held question: its `key`, `question`, `options`, `recommended`, `stage` and `slice`. `until` is the end of the current call; the stage calls again until the answer is in the store. A question gives one event. | Ask the questions at once (C8). | yes |

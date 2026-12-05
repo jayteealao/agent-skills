@@ -25,6 +25,8 @@ Claude Code only: a session reaches a sub-agent that it started itself at once w
 
 Claude Code only: a hook tells a sub-agent before its shell and wf calls that a message waits for it: ids and kinds, never the text, once per message. It is on by default; `"talkPush": false` in `.ai/sdlc-config.json` turns it off.
 
+**From one session to another.** A session that has something for the session that watches a run of the same project posts it to the talk of that workflow: `wf_run { "op": "talk post", "slug": "<slug>", "as": "session", "text": "<what it needs to know>" }` (CLI: `<wf> talk post "<projectRoot>" <slug> --as session --text "…"`). With no `--to`, a post as `session` goes to `session`: the watch of the run shows it to the session that watches. Never ask the person to copy a message from one session to another.
+
 `--to` takes a slice, `<stage>:<slice>`, `driver`, `session` or `all`. A slice that has not started reads the message when it starts. A slice that is complete reads nothing: the command refuses the post. The driver reads only issues (`--issue`): any other post to `driver` goes to the session through the watch, and the session answers it.
 
 ## Issues
@@ -33,7 +35,9 @@ An issue outside the acceptance criteria of your own stage is not yours to fix, 
 
 `<wf> talk post "<projectRoot>" <slug> --as <you> --issue --text "<what fails, and the command that shows it>" --refs <file:line,commit>`
 
-The post goes to the driver. A post with the same refs joins the open thread of the issue. The driver investigates issues at the end of a slice, in the order they were posted: its first reply in the thread says `investigating:`, and the placement follows there. An investigation first checks the issue at the tip of the list: one that a later commit fixed is closed, and you are told. Do not name a slice for it and do not edit the roster: the driver investigates the issue and places it ([_issue-placement.md](_issue-placement.md)). When the driver gives an issue to your stage, take it in and close the thread when it is handled. When you cannot take it, reply `cannot: <why>` in the thread. `<wf> talk read "<projectRoot>" <slug> --as driver --issues` lists the open issues.
+Add `--issue-kind regression|bug|flaky|docs` when you know the kind, and `--blocking-stage <stage>` (or `<stage>:<slice>`) when a stage cannot go on without the fix.
+
+The post goes to the driver. A post with the same refs joins the open thread of the issue. The driver investigates issues at the end of a slice: an issue that blocks a stage first (it has a slot of its own, so it never waits behind the others), then by kind in the order above, then in the order they were posted. The run-end digest names each issue that still waits, and why: its first reply in the thread says `investigating:`, and the placement follows there. An investigation first checks the issue at the tip of the list: one that a later commit fixed is closed, and you are told. Do not name a slice for it and do not edit the roster: the driver investigates the issue and places it ([_issue-placement.md](_issue-placement.md)). When the driver gives an issue to your stage, take it in and close the thread when it is handled. When you cannot take it, reply `cannot: <why>` in the thread. `<wf> talk read "<projectRoot>" <slug> --as driver --issues` lists the open issues.
 
 ## Long commands
 

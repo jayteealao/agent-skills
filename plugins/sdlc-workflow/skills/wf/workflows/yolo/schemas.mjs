@@ -507,9 +507,26 @@ export const ROSTER_NOW = {
           refused: { type: 'array' },
           // The person answered the question held for it: it is placed again now.
           answered: { type: 'boolean' },
+          // Its kind, and the stage that it blocks: the queue takes them first (issues.mjs issueOrder).
+          issueKind: { type: 'string' },
+          blockingStage: { type: 'string' },
         },
       },
     },
+  },
+}
+// FIDELITY_RESULT — the fidelity look of a slice after its implement (stages.mjs fidelityLook).
+export const FIDELITY_RESULT = {
+  type: 'object',
+  required: ['onTrack'],
+  properties: {
+    onTrack: { type: 'boolean' },
+    items: {
+      type: 'array',
+      items: { type: 'object', properties: { item: { type: 'string' }, evidence: { type: 'string' }, action: { type: 'string' }, unsure: { type: 'boolean' } } },
+    },
+    // The talk post that told the stage of the drift, when there was one.
+    posted: { type: ['string', 'null'] },
   },
 }
 export const INVESTIGATED = {

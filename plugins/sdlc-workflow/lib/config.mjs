@@ -37,6 +37,13 @@ export const DEFAULT_SDLC_CONFIG = Object.freeze({
   // shell and wf calls, that a message waits for it (ids and kinds, never the text). On by
   // default; false turns it off.
   talkPush: true,
+  // How the router asks before it runs a route: 'all' confirms every route but the intake skip;
+  // 'build-only' runs read-only and one-match study routes at once (route.md, Step 5).
+  route: { confirm: 'all' },
+  // Codex only: a driver run starts detached unless the person asks to watch it.
+  drive: { detachDefault: false },
+  // A stage offers to start or update a project contract in its own gate when it needs one.
+  contracts: { offer: false },
   // Knowledge-compounding corpus (the loop that learns from past work). `.ai/solutions/`
   // is the per-repo corpus. `globalDir` optionally points plan's
   // reuse scan at a USER-LEVEL corpus read alongside it, and gives retro a place to

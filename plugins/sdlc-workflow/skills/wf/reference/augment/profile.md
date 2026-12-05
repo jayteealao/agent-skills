@@ -18,7 +18,7 @@ This sub-procedure runs from `plan` (shape-flagged) or from `/wf probe` (ad-hoc)
 | Requires | See [## Requires](#requires). The calling stage also passes a code area, function name, file path, or endpoint. |
 | Produces | `.ai/profiles/profile-<timestamp>-<slug>/01-profile.md` — the profiling analysis |
 | Does NOT | Start a workflow, write any workflow artifact, modify application code. |
-| Next | `/wf intake investigate <domain>` — to rank this profiling finding among other investment opportunities |
+| Next | `/wf study investigate <domain>` — to rank this profiling finding among other investment opportunities |
 | Alt next | `/wf intake <description>` — if the profiling surfaced a clear high-value optimization |
 
 ## Requires
@@ -31,7 +31,7 @@ This sub-procedure runs from `plan` (shape-flagged) or from `/wf probe` (ad-hoc)
 # Core discipline
 - **Evidence first.** Every hotspot claim must cite a specific `file:line` or tool output. Do not say "this is probably slow" without a data point.
 - **Static analysis is fast; dynamic profiling is authoritative.** Always do static first. If runtime tools are available, run them too and let dynamic data override static guesses.
-- **Do not optimize.** This command produces an analysis. Optimization decisions belong to a follow-up workflow (`/wf intake fix`, `/wf intake`, `/wf intake investigate`).
+- **Do not optimize.** This command produces an analysis. Optimization decisions belong to a follow-up workflow (`/wf intake fix`, `/wf intake`, `/wf study investigate`).
 - **One area at a time.** If asked to profile a large system, ask for a more specific entry point (a function, endpoint, or file path) before proceeding.
 - Do not modify application code. Do not run commands that mutate state (DB writes, API calls to production, git commits).
 - If profiling tools are available, run them in read-only or test-only mode.
@@ -144,7 +144,7 @@ Then write the frontmatter `recommended-routes`. Pick the default from this tabl
 |--------|----------------|
 | Clear high-ROI hotspot found, mechanism understood | `/wf intake fix <description>` — small targeted optimization |
 | High-ROI hotspot found but scope is medium+ | `/wf intake <description>` — full workflow for this investment |
-| Multiple hotspots found, need ranking | `/wf intake investigate <domain>` — rank all opportunities before committing |
+| Multiple hotspots found, need ranking | `/wf study investigate <domain>` — rank all opportunities before committing |
 | Hotspots found but no clear improvement path | Run dynamic profiling with `<tool>` to get runtime data before deciding |
 | No significant hotspots found | Domain appears healthy — consider profiling a different area or accepting current performance |
 

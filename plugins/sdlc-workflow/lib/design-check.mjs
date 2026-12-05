@@ -18,7 +18,7 @@ import { pathToFileURL } from 'node:url';
 import { browserCandidates, noBrowserReason, removeProfile, sweepProfiles } from './design-browser.mjs';
 import { groupFailures, readChecks, writeChecks } from './design-records.mjs';
 import { componentFile, componentSpec, componentSpecs, specProblems } from './design-components.mjs';
-import { COMPONENTS_FILE, LAYOUT_SHEET, STATES, TOKENS_FILE, listScreens, parseViewport, readManifest, readTokenModel, screenUrl, surfaceDir } from './design-surface.mjs';
+import { COMPONENTS_FILE, LAYOUT_SHEET, STATES, TOKENS_FILE, listScreens, parseViewport, readManifest, readTokenModel, screenUrl, surfaceDir, undrawnScreen } from './design-surface.mjs';
 import { frameFailures } from './design-embed.mjs';
 import { versionDrift } from './design-versions.mjs';
 import { agentFix, personFix, refuse } from './fix.mjs';
@@ -1187,7 +1187,92 @@ export function staticScreenChecks(screens) {
     if (keys.length <= MAX_REPEAT) continue;
     for (const key of keys) out.push({ screen: key, check: 'layout', cause: `repeated:${sel}`, message: `The rule ${sel} is repeated in ${keys.length} screens: use the layout primitives of layout.css, or move it to components.css` });
   }
+  // What the board shows across screens and workflows: no failure, a note for the approval question.
+  return Object.defineProperty(out, 'cohesion', { value: boardCohesion(screens) });
+}
+
+/** The share of the content of two screens that they have in common, from which two near-duplicates are told. */
+export const NEAR_DUPLICATE = 0.85;
+/** The most items of each kind that the cohesion of a board keeps. */
+const MAX_COHESION = 20;
+
+/** What a page shows, as a set: each element with its component and classes, and each word of its text. */
+function pageSignature(html) {
+  const body = String(html ?? '').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ');
+  const out = new Set();
+  for (const m of body.matchAll(/<([a-z][a-z0-9-]*)\b([^>]*)>/gi)) {
+    const cls = (/\bclass=["']([^"']*)["']/i.exec(m[2])?.[1] ?? '').split(/\s+/).filter(Boolean).sort();
+    const comp = /\bdata-component=["']?([\w-]+)/i.exec(m[2])?.[1];
+    out.add(`<${m[1].toLowerCase()}${comp ? `@${comp}` : ''}${cls.map((c) => `.${c}`).join('')}`);
+  }
+  for (const w of body.replace(/<[^>]+>/g, ' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) out.add(w);
   return out;
+}
+
+const overlap = (a, b) => {
+  let both = 0;
+  for (const x of a) if (b.has(x)) both += 1;
+  const all = a.size + b.size - both;
+  return all ? both / all : 0;
+};
+
+/** The top-level declarations of the own styles of a page, at-rule blocks left out: `[{ selector, prop, value }]`. */
+function ownDeclarations(html) {
+  const css = [...String(html ?? '').matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/@[^{};]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, ' ');
+  return cssDeclarations(css).flatMap((d) => d.selector.split(',').map((s) => ({ ...d, selector: s.trim().replace(/\s+/g, ' ') })));
+}
+
+/**
+ * The cohesion of the board, with no browser: what a check of one screen cannot see. `screens`:
+ * `[{ key, html, exists, legacy, title, area, flow, workflows }]`. Returns `{ duplicates, disagreements }`:
+ * - `duplicates`: two drawn screens of the same area or the same flow, in workflows that share no
+ *   workflow, whose content is at least NEAR_DUPLICATE the same: `{ screens: [a, b], area, flow, workflows: [[..], [..]], share }`.
+ * - `disagreements`: one class selector that the own styles of two or more screens set to different
+ *   values: `{ selector, prop, values: [{ value, screens }] }`. The look belongs to the library.
+ */
+export function boardCohesion(screens) {
+  const pages = (screens ?? []).filter((s) => s?.exists && !s.legacy && s.html && !undrawnScreen(s.html, s.key, s.title ?? s.key));
+  const duplicates = [];
+  const sig = new Map(pages.map((s) => [s.key, pageSignature(s.html)]));
+  for (let i = 0; i < pages.length; i += 1) {
+    for (let j = i + 1; j < pages.length; j += 1) {
+      const [a, b] = [pages[i], pages[j]];
+      const place = (a.area && a.area === b.area) || (a.flow && a.flow === b.flow);
+      const wa = a.workflows ?? [];
+      const wb = b.workflows ?? [];
+      if (!place || !wa.length || !wb.length || wa.some((w) => wb.includes(w))) continue;
+      const share = overlap(sig.get(a.key), sig.get(b.key));
+      if (share >= NEAR_DUPLICATE) duplicates.push({ screens: [a.key, b.key], area: a.area === b.area ? a.area ?? null : null, flow: a.flow === b.flow ? a.flow ?? null : null, workflows: [wa, wb], share: Math.round(share * 100) / 100 });
+    }
+  }
+  const set = new Map();
+  for (const s of pages) {
+    for (const d of ownDeclarations(s.html)) {
+      if (!/\.[\w-]/.test(d.selector) || d.prop.startsWith('--')) continue;
+      const id = `${d.selector}\u0000${d.prop}`;
+      if (!set.has(id)) set.set(id, new Map());
+      const byValue = set.get(id);
+      const v = d.value.replace(/\s+/g, ' ').toLowerCase();
+      byValue.set(v, [...new Set([...(byValue.get(v) ?? []), s.key])]);
+    }
+  }
+  const disagreements = [];
+  for (const [id, byValue] of set) {
+    if (byValue.size < 2) continue;
+    const [selector, prop] = id.split('\u0000');
+    disagreements.push({ selector, prop, values: [...byValue].map(([value, keys]) => ({ value, screens: keys })) });
+  }
+  return { duplicates: duplicates.slice(0, MAX_COHESION), disagreements: disagreements.slice(0, MAX_COHESION) };
+}
+
+/** The lines of the cohesion of a board, of the screens `keys` (all with none), for the approval question. */
+export function cohesionLines(cohesion, keys = null) {
+  const mine = (list) => !keys || list.some((k) => keys.includes(k));
+  return [
+    ...(cohesion?.duplicates ?? []).filter((d) => mine(d.screens)).map((d) => `near-duplicate: ${d.screens.join(' and ')} (${d.area ? `area ${d.area}` : `flow ${d.flow}`}; ${Math.round(d.share * 100)}% the same) in ${d.workflows.map((w) => w.join(', ')).join(' and ')}: draw one screen for both, or say how they differ`),
+    ...(cohesion?.disagreements ?? []).filter((d) => mine(d.values.flatMap((v) => v.screens))).map((d) => `disagree: ${d.selector} { ${d.prop} } is ${d.values.map((v) => `${v.value} on ${v.screens.join(', ')}`).join('; ')}: one look belongs in components.css, as a component or a variant`),
+  ];
 }
 
 /**
@@ -1291,7 +1376,7 @@ export async function runChecks(root, { keys = null, workflow = null, now = new 
   const all = listScreens(root, { withHtml: true });
   const isLegacy = (x) => x.legacy === true || /<meta\s+name=["']wf:(?:legacy|migrated-from)["']/i.test(x.html ?? '');
   // The static checks read every screen of the surface: a rule that three screens repeat is a fault of each.
-  const statics = staticScreenChecks(all.map((x) => ({ key: x.key, html: x.html, exists: x.exists, legacy: isLegacy(x) })));
+  const statics = staticScreenChecks(all.map((x) => ({ key: x.key, html: x.html, exists: x.exists, legacy: isLegacy(x), title: x.title, area: x.area, flow: x.flow, workflows: x.workflows })));
   let screens = all.filter((s) => !workflow || (s.workflows ?? []).includes(workflow)).map(({ html, ...x }) => {
     const legacy = isLegacy({ ...x, html });
     return legacy ? { ...x, legacy: true, states: x.states.length ? x.states : ['default'] } : x;
@@ -1448,6 +1533,7 @@ export async function runChecks(root, { keys = null, workflow = null, now = new 
     failures: [...kept, ...failures],
     library: [...library],
     truncated, notices,
+    cohesion: statics.cohesion,
   };
   writeChecks(root, result);
   return { ok: failures.length === 0 && library.length === 0, ...result, checked: [...checked], new: failures, kept: kept.length };

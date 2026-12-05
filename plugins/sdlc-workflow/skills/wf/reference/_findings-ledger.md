@@ -1,7 +1,7 @@
 # Findings-ledger contract (shared)
 
 This file is the single source for the **findings ledger** of a workflow. Three sources write
-to it: the review stage (`review/_stage.md`), the audit intake mode (`intake/audit.md`) and the
+to it: the review stage (`review/_stage.md`), the audit intake mode (`study/audit.md`) and the
 PR-comment triage of handoff (`handoff/_pr-triage.md`). All three cite this file. None of them
 restates it. A compressed audit slice does **not** write to the ledger: `_compressed-slice.md`
 makes a slice-mode run one-shot, and the slice body says so.

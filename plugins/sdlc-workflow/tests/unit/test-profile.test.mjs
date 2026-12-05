@@ -173,7 +173,8 @@ test('the check budget: presets, the longest check of a stage, long runs, and th
 });
 
 test('profile run warns when a run is over the long-run budget', () => {
-  const f = fixture({ testProfile: { heavy: { command: 'node -e "setTimeout(()=>{},1200)"', estimateSeconds: 1 }, budget: { slice: 0, long: 0, machines: [] } } });
+  // The estimate fits the budget, so the run starts; it then takes longer than the budget.
+  const f = fixture({ testProfile: { heavy: { command: 'node -e "setTimeout(()=>{},1200)"', estimateSeconds: 0 }, budget: { slice: 0, long: 0, machines: [] } } });
   try {
     const r = spawnSync(process.execPath, [path.join(pluginRoot, 'scripts', 'wf.mjs'), 'profile', 'run', f.root, 'heavy', '--json'], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);

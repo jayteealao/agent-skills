@@ -3,8 +3,9 @@
 // (lib/answers.mjs). A decide add of the main session that records such an answer, with the
 // question that was asked and the option the person picked, needs no second ask: the host already
 // asked the person. wf_person stays for what the log cannot prove: an answer typed in the chat, a
-// steer, an approval.
-import { norm, readAnswerEvents } from './answers.mjs';
+// steer, an approval. An entry may name the event by the witness id `A-<n>` that the hook gave
+// back; matching the question text stays as the fallback.
+import { WITNESS_ID, norm, readAnswerEvents } from './answers.mjs';
 
 export const WITNESS_MS = 12 * 60 * 60_000;
 
@@ -17,7 +18,7 @@ export function entriesOf(args) {
   if (typeof list === 'string') { try { list = JSON.parse(list); } catch { return null; } }
   if (Array.isArray(list)) return list;
   if (list && typeof list === 'object') return [list];
-  return [{ kind: args?.kind, key: args?.key, question: args?.question, answer: args?.answer, by: args?.by, replaces: args?.replaces }];
+  return [{ kind: args?.kind, key: args?.key, question: args?.question, answer: args?.answer, by: args?.by, replaces: args?.replaces, witness: args?.witness }];
 }
 
 const SEPARATOR = /^\s*(?:[—–:(]|-\s)/;
@@ -66,7 +67,24 @@ export function witnessedEntry(root, entry, { session = null, now = Date.now(), 
   if (!entry.question) return false;
   if (Array.isArray(entry.replaces) ? entry.replaces.length : entry.replaces) return false;
   const log = sessionEvents(root, session, { now, events });
+  if (witnessById(entry, log)) return true;
   return log.some((ev) => (ev.questions ?? []).some((q) => matches(entry, q)));
+}
+
+/**
+ * Whether the witness id of an entry (`witness: "A-<n>"`, which the question hook gave back)
+ * names an event of this session's log whose answer is the entry's: its question with the same
+ * text, or its only question when the agent wrote the question in other words. The answer must
+ * still be the option the person picked.
+ */
+function witnessById(entry, log) {
+  const id = typeof entry.witness === 'string' ? entry.witness.trim() : '';
+  if (!WITNESS_ID.test(id)) return false;
+  const ev = log.findLast((e) => e.id === id);
+  if (!ev) return false;
+  const qs = ev.questions ?? [];
+  const q = qs.find((x) => fold(entry.question) === fold(x.question)) ?? (qs.length === 1 ? qs[0] : null);
+  return Boolean(q && answerMatches(entry.answer, q.answer));
 }
 
 /**

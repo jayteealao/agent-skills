@@ -191,13 +191,21 @@ export function parkedText(parked, directWriter = null) {
   return parts.join('; ');
 }
 
-/** The line of `wf status` about the sync, or null when it is current. */
-export function syncLine(t = now()) {
+/** The units of `project` among `units`: its own (`<project>/...`). With no project, all of them. */
+const unitsOf = (units, project) => (project ? (units ?? []).filter((u) => String(u).startsWith(`${project}/`)) : (units ?? []));
+
+/**
+ * The line of `wf status` about the sync, or null when it is current. With `{ project }`, the
+ * parked units are that project's only: another project's parked work is not this one's to see.
+ * A failed sync stays: the sync of the records clone is shared by every project.
+ */
+export function syncLine(t = now(), { project = null } = {}) {
   if (!composeOn()) return null;
   const s = readSyncState();
   const wake = readJson(wakePath());
   if (s.lastError?.error) return `records sync failed at ${s.lastError.at}: ${s.lastError.error}`;
-  if (s.parked?.units?.length) return `records: ${parkedText(s.parked, s.directWriter)}`;
+  const parked = s.parked ? { ...s.parked, units: unitsOf(s.parked.units, project), unowned: unitsOf(s.parked.unowned, project) } : null;
+  if (parked?.units?.length) return `records: ${parkedText(parked, s.directWriter)}`;
   const since = wake && wake.at > (s.syncStarted ?? 0) ? wake.first ?? wake.at : null;
   if (since && t - since > TIMES.lateMs) return `records: changes since ${iso(since)} are saved on this computer and not sent yet${committerAlive() ? '' : ': no committer runs; run wf.mjs records flush'}`;
   return null;

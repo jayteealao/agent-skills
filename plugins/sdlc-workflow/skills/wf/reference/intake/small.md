@@ -33,6 +33,7 @@ Do this step once, right after the path question. On a resume, start at the firs
    - `current-stage: implement`, `stage-number: 5`, `selected-slice: <slug>`;
    - `progress`: `intake: complete`, `design: skipped`, `slice: skipped`, `plan: skipped`, `implement: in-progress`, `verify: not-started`, `review: skipped`, `ship: skipped`, `retro: skipped`;
    - `design-skip-reason: "small path"`;
+   - `source-refs`: each ticket or issue that the person named (URL or id), when there is one;
    - `next-invocation: "/wf intake <slug>"`.
 3. Write the draft `<wf-dir>/.draft/01-small.md`. Take the frontmatter of the intake template of [intake/default/_artifact.md](default/_artifact.md), with these values: `small-path: true`, `status: awaiting-input`, `refs: { index: 00-index.md }`, `commit-sha: []`, `pr-wanted: null`. The intake record takes only `complete` or `awaiting-input` as its status. The note stays `awaiting-input` until Step 4 sets `complete`. It has these sections:
    - `## Request`: the restated request, in one paragraph.

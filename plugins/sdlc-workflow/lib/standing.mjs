@@ -22,7 +22,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { writeFileAtomic } from './atomic-write.mjs';
-import { decisionsOf } from './decisions.mjs';
+import { DECISIONS_FILE, answeredBy, decisionsOf } from './decisions.mjs';
 import { withFileLock } from './file-lock.mjs';
 import { projectConfigPath, workflowsRoot } from './records-root.mjs';
 import { agentFix, personFix, refuse } from './fix.mjs';
@@ -71,8 +71,8 @@ export function standingKeyOf(questionKey, cls = null) {
   return Object.hasOwn(STANDING_KEYS, k) ? k : null;
 }
 
-/** The command that the person runs to be asked a standing key again. */
-export const revokeCommand = (root, key) => `wf.mjs standing decline ${/\s/.test(root) ? `"${root}"` : root} ${key}`;
+/** What the person types to be asked a standing key again: `/wf project standing` lists and clears them in plain words. */
+export const revokeCommand = (root, key) => `/wf project standing, then ask about ${key} again`;
 
 /** The `by` of a decision entry that a standing answer settled. */
 export const STANDING_RULE_BY = 'standing rule';
@@ -97,10 +97,10 @@ function readConfig(root) {
   } catch { return {}; }
 }
 
-/** The standing setting of a project: { rules, declined }, each a map by key. */
+/** The standing setting of a project: { rules, declined, migrated }, rules and declined each a map by key. */
 export function readStanding(root) {
   const s = readConfig(root).standing;
-  return { rules: isMap(s?.rules) ? s.rules : {}, declined: isMap(s?.declined) ? s.declined : {} };
+  return { rules: isMap(s?.rules) ? s.rules : {}, declined: isMap(s?.declined) ? s.declined : {}, migrated: isMap(s?.migrated) ? s.migrated : null };
 }
 
 // Read the config, change the standing setting in place, and write the config back, under the
@@ -115,8 +115,10 @@ function writeStanding(root, mutate) {
     }
     if (!isMap(cfg)) throw refuse(`${file} is not a JSON object: repair it first`, agentFix('Repair the file that the error names so that it holds one JSON object, then run the command again.'));
     const standing = { rules: isMap(cfg.standing?.rules) ? cfg.standing.rules : {}, declined: isMap(cfg.standing?.declined) ? cfg.standing.declined : {} };
+    // The mark of the migration survives every write: the migration is asked once per project.
+    if (isMap(cfg.standing?.migrated)) standing.migrated = cfg.standing.migrated;
     const result = mutate(standing);
-    if (!Object.keys(standing.rules).length && !Object.keys(standing.declined).length) delete cfg.standing;
+    if (!Object.keys(standing.rules).length && !Object.keys(standing.declined).length && !standing.migrated) delete cfg.standing;
     else cfg.standing = standing;
     const eol = text.includes('\r\n') ? '\r\n' : '\n';
     writeFileAtomic(file, `${JSON.stringify(cfg, null, 2).replace(/\n/g, eol)}${eol}`);
@@ -135,6 +137,20 @@ function knownKey(key, verb) {
 export function standingRule(root, key) {
   if (!Object.hasOwn(STANDING_KEYS, String(key ?? ''))) return null;
   return readStanding(root).rules[key] ?? null;
+}
+
+/**
+ * The answer that binds a standing key in one workflow, in the order of precedence: a live entry
+ * of the workflow (its steer or answer) first, then the standing answer of the project.
+ * `{ key, answer, source: 'workflow' | 'standing', id?, at? }`, or null when neither exists.
+ */
+export function boundAnswer(root, slugDir, key) {
+  if (!Object.hasOwn(STANDING_KEYS, String(key ?? ''))) return null;
+  let entry = null;
+  try { entry = slugDir ? answeredBy(decisionsOf(slugDir), key) : null; } catch { entry = null; }
+  if (entry) return { key, answer: String(entry.answer), source: 'workflow', id: entry.id };
+  const rule = root ? standingRule(root, key) : null;
+  return rule ? { key, answer: String(rule.answer), source: 'standing', at: rule.at } : null;
 }
 
 /** The workflow folders of a project, sorted: the records clone when the project is linked. */
@@ -216,6 +232,80 @@ export function refuseUncoveredStanding(root, { key, answer, cls = null } = {}) 
   throw refuse(`decide add: no standing answer of the project covers ${key ?? 'this question'} with that answer, so it is not recorded by standing rule`, agentFix('Hold the question for the person with decide hold, or record your own choice with --by stage.'));
 }
 
+/**
+ * The newest answer of the person to each standing key in each workflow:
+ * Map<key, [{ slug, id, at, answer }]>, one row per workflow that answered it.
+ */
+function workflowAnswers(root) {
+  const out = new Map();
+  const named = new RegExp(`\\b(${Object.keys(STANDING_KEYS).join('|')})\\b`);
+  for (const { slug, dir } of workflowDirs(root)) {
+    // A store that names no standing key is not parsed: the scan runs at a dispatch.
+    try { if (!named.test(readFileSync(join(dir, DECISIONS_FILE), 'utf8'))) continue; } catch { /* no store: the legacy inputs */ }
+    let list = [];
+    try { list = decisionsOf(dir); } catch { list = []; }
+    const newest = new Map();
+    for (const e of list) {
+      if (!Object.hasOwn(STANDING_KEYS, String(e.key ?? '')) || e.by !== 'person' || !['answer', 'steer'].includes(e.kind)) continue;
+      const prev = newest.get(e.key);
+      if (!prev || String(e.at ?? '') >= prev.at) newest.set(e.key, { slug, id: e.id, at: String(e.at ?? ''), answer: String(e.answer) });
+    }
+    for (const [k, row] of newest) { if (!out.has(k)) out.set(k, []); out.get(k).push(row); }
+  }
+  return out;
+}
+
+// The keys still to migrate: answered in a workflow, with no standing answer and no declined offer.
+// When workflows disagree, every variant is shown with its workflows: none is picked by recency alone.
+function migrationOf(answers, { rules, declined }) {
+  const keys = [];
+  for (const key of Object.keys(STANDING_KEYS)) {
+    if (rules[key] || declined[key]) continue;
+    const rows = answers.get(key) ?? [];
+    if (!rows.length) continue;
+    const variants = new Map();
+    for (const r of rows) {
+      const k = sameAnswerKey(r.answer);
+      if (!variants.has(k)) variants.set(k, { answer: r.answer, at: r.at, workflows: [] });
+      const v = variants.get(k);
+      v.workflows.push(r.slug);
+      if (r.at > v.at) { v.at = r.at; v.answer = r.answer; }
+    }
+    const list = [...variants.values()].sort((a, b) => b.workflows.length - a.workflows.length || a.answer.localeCompare(b.answer));
+    keys.push({ key, about: STANDING_KEYS[key].about, conflict: list.length > 1, variants: list });
+  }
+  return keys;
+}
+
+/**
+ * The migration of a project's per-workflow answers to standing answers, or null: the project has
+ * no `migrated` mark and a workflow answered a standing key that has no standing answer and no
+ * declined offer. `{ keys: [{ key, about, conflict, variants: [{ answer, at, workflows }] }] }`.
+ * The person answers it in one question; each pick goes through `standing set`, each "keep
+ * asking" through `standing decline`. Steers of the workflows are never rewritten.
+ */
+export function standingMigration(root) {
+  const s = readStanding(root);
+  if (s.migrated) return null;
+  const keys = migrationOf(workflowAnswers(root), s);
+  return keys.length ? { keys } : null;
+}
+
+let pluginVersion;
+function versionOfPlugin() {
+  if (pluginVersion === undefined) {
+    try { pluginVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version ?? null; } catch { pluginVersion = null; }
+  }
+  return pluginVersion;
+}
+
+// After a set or a decline: once no answered key is left to migrate, the project gets its mark,
+// so the migration is never offered again.
+function markWhenMigrated(s, answers) {
+  if (s.migrated || !answers.size || migrationOf(answers, s).length) return;
+  s.migrated = { version: versionOfPlugin(), at: nowIso() };
+}
+
 /** Set a standing answer. Only the person sets one: `by` must be `person`, with the person's answer and the question. */
 export function setStanding(root, key, { answer, question, by } = {}) {
   knownKey(key, 'set');
@@ -224,8 +314,27 @@ export function setStanding(root, key, { answer, question, by } = {}) {
   if (answer == null || !String(answer).trim()) throw refuse('standing set: --answer is required: the answer of the person, in their words', agentFix('Run standing set again with --answer, the answer of the person in their words.'));
   if (question == null || !String(question).trim()) throw refuse('standing set: --question is required: the question as the person saw it', agentFix('Run standing set again with --question, the question as the person saw it.'));
   const rule = { answer: String(answer), question: String(question), by: 'person', at: nowIso() };
-  writeStanding(root, (s) => { s.rules[key] = rule; delete s.declined[key]; });
+  const answers = workflowAnswers(root);
+  writeStanding(root, (s) => { s.rules[key] = rule; delete s.declined[key]; markWhenMigrated(s, answers); });
   return { key, rule };
+}
+
+/**
+ * The offer of a standing answer for one key, right after the person answered it, or null:
+ * the offer of suggestStanding, with the call that sets it on the person's yes and the one that
+ * declines it on no.
+ */
+export function standingOffer(root, key) {
+  if (!root || !Object.hasOwn(STANDING_KEYS, String(key ?? ''))) return null;
+  const s = suggestStanding(root).find((r) => r.key === key);
+  if (!s) return null;
+  return {
+    ...s,
+    next: [
+      { tool: 'wf_person', arguments: { op: 'standing set', key, answer: s.answer, question: s.offer, by: 'person' }, why: `ask the person once: "${s.offer}" (Yes, make it the standing answer / No, keep asking me); this call on yes` },
+      { tool: 'wf_person', arguments: { op: 'standing decline', key }, why: 'on no: the offer is not made again' },
+    ],
+  };
 }
 
 /**
@@ -236,7 +345,8 @@ export function declineStanding(root, key) {
   knownKey(key, 'decline');
   personOnly('decline a standing answer');
   const at = nowIso();
-  writeStanding(root, (s) => { delete s.rules[key]; s.declined[key] = { at }; });
+  const answers = workflowAnswers(root);
+  writeStanding(root, (s) => { delete s.rules[key]; s.declined[key] = { at }; markWhenMigrated(s, answers); });
   return { key, declined: { at } };
 }
 
@@ -254,12 +364,18 @@ export function clearStanding(root, key) {
 
 /** The standing answers, the declined offers and the keys that may have one. */
 export function listStanding(root) {
-  const { rules, declined } = readStanding(root);
-  return { rules, declined, keys: Object.fromEntries(Object.entries(STANDING_KEYS).map(([k, v]) => [k, v.about])) };
+  const { rules, declined, migrated } = readStanding(root);
+  const migration = migrated ? null : standingMigration(root);
+  return { rules, declined, keys: Object.fromEntries(Object.entries(STANDING_KEYS).map(([k, v]) => [k, v.about])), ...(migrated ? { migrated } : {}), ...(migration ? { migration } : {}) };
+}
+
+/** The lines of a migration: each key with its answers side by side, and the workflows of each. */
+export function migrationLines(migration) {
+  return (migration?.keys ?? []).map((k) => `to migrate: ${k.key} (${k.about}): ${k.variants.map((v) => `"${v.answer}" in ${v.workflows.join(', ')}`).join(' | ')}`);
 }
 
 /** One line for a person: the rule, and how to clear it. */
-export const standingLine = (key, rule, root = '<root>') => `${key}: "${rule.answer}" (set ${String(rule.at).slice(0, 10)}); clear it with wf.mjs standing clear ${/\s/.test(root) ? `"${root}"` : root} ${key}`;
+export const standingLine = (key, rule, root = '<root>') => `${key}: "${rule.answer}" (set ${String(rule.at).slice(0, 10)}); clear it with /wf project standing`;
 
 /**
  * True when a write of .ai/sdlc-config.json changes the standing setting. The person sets it
@@ -307,6 +423,7 @@ export function runStanding(pos, opt) {
       const lines = [
         ...Object.entries(l.rules).map(([k, r]) => standingLine(k, r, root)),
         ...Object.entries(l.declined).map(([k, d]) => `${k}: offer declined ${String(d.at).slice(0, 10)}`),
+        ...migrationLines(l.migration),
       ];
       return { code: 0, value: l, text: lines.join('\n') || `no standing answers; the keys that may have one: ${Object.keys(l.keys).join(', ')}` };
     }

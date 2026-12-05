@@ -18,6 +18,12 @@ split: <e.g., "50/50 by user_id hash">
 flag-name: <e.g., "enable_new_checkout_flow">
 flag-framework: <e.g., "LaunchDarkly" | "env-var-fallback" | "none detected">
 requires-instrument: <true|false>
+min-runtime: <e.g., "14 days">                  # the same values as the tables of sections 2 to 4:
+min-sample: <e.g., "1000 users per cohort">     # the readout (/wf intake <slug> readout) reads them here
+guardrails:
+  - { metric: <metric_name>, threshold: <e.g., "drops by more than 2%"> }
+stop-rules:
+  - { rule: early-win | early-loss | max-runtime, condition: <condition>, action: <action> }
 status: ready
 created-at: <real UTC timestamp per _timestamp.md>
 next-command: wf-implement

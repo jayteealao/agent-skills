@@ -75,6 +75,16 @@ provisioning:
   environments:                          # from ship-plan when present
     - { name: "<env>", backend-endpoint-env-var: "<OTEL_EXPORTER_OTLP_ENDPOINT | ...>" }
 
+# Objectives (optional until a journey needs one) — what "working" means, per user journey
+objectives:
+  - journey: "<checkout>"
+    sli: "<share of checkout requests with outcome=ok and duration_ms < 800>"   # from Block A fields
+    target: "<99.5% over 28d>"
+    error-budget-policy: "<what stops when the budget is spent: e.g. no feature rollout, fix first>"
+    alerts:
+      - { name: "<checkout-burn-fast>", when: "<burn rate > 14x over 1h>", page: <true | false> }
+    runbook: "docs/runbooks/<checkout>.md"
+
 # Client/edge (optional)
 client-edge:
   in-scope: <true | false>
@@ -118,6 +128,9 @@ language throughout.>
 
 ## Provisioning & environments
 <the ceiling build must respect; the credential invariant; env → endpoint mapping (from ship-plan).>
+
+## Objectives
+<per journey: the SLI in plain words, its target, the error-budget policy, each alert and who it pages, and the runbook. A ship's rollout hold reads the burn rate; an incident's follow-ups land here.>
 
 ## Additional contracts
 <one subsection per additional-contracts[] entry.>

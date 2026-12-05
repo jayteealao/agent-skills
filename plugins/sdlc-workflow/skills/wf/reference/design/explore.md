@@ -2,7 +2,7 @@
 
 The free path of design: `/wf design explore [slug] [instructions]`. An explore run sketches ideas on the design surface of the repo, and it settles nothing. The person approves a design only at the design stage ([stage.md](stage.md)). In the commands below, `<wf>` is `node "<skill-dir>/scripts/wf.mjs"` and `<root>` is the project root.
 
-An explore run may link to a workflow: a brainstorm, an intake, or a feature. It can run inside `/wf intake brainstorm <slug> design` ([../intake/brainstorm/_design.md](../intake/brainstorm/_design.md)). Without a slug, it links to nothing.
+An explore run may link to a workflow: a brainstorm, an intake, or a feature. It can run inside `/wf study brainstorm <slug> design` ([../study/brainstorm/_design.md](../study/brainstorm/_design.md)). Without a slug, it links to nothing.
 
 ## The rule
 

@@ -150,7 +150,11 @@ export const STAGE_SUITES = { implement: SLICE_SUITES, verify: SLICE_SUITES, rev
 //             long run. Without it, the time box of the stage is the limit.
 //   long      the longest single long run (a fit, a proof, a calibration, a coverage pass)
 //             before the agent must offer the faster paths; null is no limit
+//   end       optional: the longest run at the packet end (the review runs the full, heavy and
+//             golden suites); without it, `long` is the limit there
 //   machines  the machines that the person allows for split runs, by name
+// The numbers live here. The standing answer `check-budget` says only what a run over its limit
+// does: go on, or stop and ask.
 export const BUDGET_PRESETS = {
   'fast-loop': { slice: 120, long: 3600 },
   balanced: { slice: 600, long: 3600 },
@@ -181,11 +185,72 @@ export function overLongBudget(profile, seconds) {
 }
 
 /**
+ * The limit of one run before it starts, from the budget that the person chose: `budget.slice` in
+ * a slice stage (implement, verify), `budget.end` (else `long`) at the packet end (review, or a
+ * full or heavy suite outside a stage), else `budget.long`. Returns { seconds, from }, or null when
+ * the person chose no budget or no limit for that place. The time box is no limit here: it sizes an
+ * agent, and a run is never refused by it.
+ */
+export function runLimit(profile, { stage = null, suite = null } = {}) {
+  const b = readBudget(profile);
+  if (!b) return null;
+  const pick = (...keys) => {
+    for (const k of keys) if (Number.isInteger(b[k])) return { seconds: b[k], from: `budget.${k}` };
+    return null;
+  };
+  if (stage === 'implement' || stage === 'verify') return pick('slice');
+  if (stage === 'review' || (!stage && PACKET_SUITES.includes(suite))) return pick('end', 'long');
+  return pick('long');
+}
+
+/**
+ * What a suite run is expected to cost before it starts: { suite, seconds, source, limit, over }.
+ * `source` is measured, estimate, or null when the profile has no time for the suite.
+ */
+export function expectedRun(profile, suite, { stage = null } = {}) {
+  const s = profile?.[suite];
+  const seconds = suiteSeconds(profile, suite);
+  const source = seconds == null ? null : Number.isInteger(s?.measuredSeconds) ? 'measured' : 'estimate';
+  const limit = runLimit(profile, { stage, suite });
+  return { suite, seconds, source, limit, over: Boolean(limit && seconds != null && seconds > limit.seconds) };
+}
+
+/** One line for the expected time of a run, for the agent before the run starts. */
+export function expectedLine(e) {
+  const time = e.seconds == null ? 'expected time not known (no measured or estimated time in the test profile)' : `expected ${e.seconds}s (${e.source === 'measured' ? 'measured' : 'estimated'})`;
+  const limit = e.limit ? `; the limit is ${e.limit.seconds}s (${e.limit.from})` : '';
+  return `${e.suite}: ${time}${limit}${e.over ? ': over the limit' : ''}`;
+}
+
+/**
+ * What a run over its limit does, from the standing answer of `check-budget`: `go-on` when the
+ * person said to go on, else `ask` (no standing answer asks too).
+ */
+export function budgetPolicy(answer) {
+  const a = String(answer ?? '');
+  if (/\b(?:stop|ask|wait|don't|do not|never)\b/i.test(a)) return 'ask';
+  return /\b(?:go on|continue|carry on|proceed|run it|keep going)\b/i.test(a) ? 'go-on' : 'ask';
+}
+
+/**
+ * Whether a run starts, before it starts: a run within its limit, or with no limit, starts; a run
+ * over it starts with a reason, or when the standing answer of `check-budget` says to go on.
+ * Returns { allow, line, message? }: `line` is the expected time, `message` the refusal.
+ */
+export function overrunVerdict(e, { standingAnswer = null, reason = null } = {}) {
+  const line = expectedLine(e);
+  if (!e.over) return { allow: true, line };
+  if (reason) return { allow: true, line: `${line}; it runs for the reason given: ${reason}` };
+  if (budgetPolicy(standingAnswer) === 'go-on') return { allow: true, line: `${line}; it runs by the standing answer of check-budget ("${standingAnswer}")` };
+  return { allow: false, line, message: `${line}. ${standingAnswer ? `The standing answer of check-budget ("${standingAnswer}") stops a run over its limit` : 'No standing answer of check-budget lets a run over its limit go on'}` };
+}
+
+/**
  * Set the budget. A preset gives slice and long; --slice, --long and --machines change one
  * field. A slice or long value that differs from the preset drops the preset label. Keeps the
  * suites and the other settings. Returns the budget.
  */
-export function setBudget(root, { preset = null, slice, long, machines } = {}) {
+export function setBudget(root, { preset = null, slice, long, end, machines } = {}) {
   if (preset != null && !BUDGET_PRESETS[preset]) throw new Error(`the preset must be one of ${Object.keys(BUDGET_PRESETS).join(', ')}`);
   const secs = (v, name) => {
     if (v === undefined) return undefined;
@@ -199,6 +264,8 @@ export function setBudget(root, { preset = null, slice, long, machines } = {}) {
     delete next.setAt;
     const s = secs(slice, 'slice'); if (s !== undefined) next.slice = s;
     const l = secs(long, 'long'); if (l !== undefined) next.long = l;
+    // The packet-end limit is optional: none removes it, and `long` is the limit there again.
+    const e = secs(end, 'end'); if (e !== undefined) { if (e === null) delete next.end; else next.end = e; }
     if (machines !== undefined) next.machines = String(machines).split(',').map((m) => m.trim()).filter(Boolean);
     if (!Array.isArray(next.machines)) next.machines = [];
     // The preset label names its slice and long values. When one of them differs, drop the label.
@@ -214,7 +281,7 @@ export function budgetLine(profile) {
   const b = readBudget(profile);
   if (!b) return null;
   const t = (v) => (Number.isInteger(v) ? `${v}s` : 'no limit');
-  return `budget${b.preset ? ` (${b.preset})` : ''}: slice checks up to ${t(b.slice)}; one long run up to ${t(b.long)}; machines: ${(b.machines ?? []).join(', ') || 'this one'}`;
+  return `budget${b.preset ? ` (${b.preset})` : ''}: slice checks up to ${t(b.slice)}; one long run up to ${t(b.long)}${Number.isInteger(b.end) ? `; a packet-end run up to ${b.end}s` : ''}; machines: ${(b.machines ?? []).join(', ') || 'this one'}`;
 }
 
 /** One line per suite, and the budget, for a brief or a status. */

@@ -393,6 +393,29 @@ export function dropRounds(root, slug) {
 }
 
 /**
+ * At the close of a workflow, move its design draft rounds into its own `history/design-rounds/`,
+ * so nothing a person drew is lost; the design records keep only the approved versions. Returns
+ * the folder they went to, or null when the workflow had no rounds.
+ */
+export function keepRounds(root, slug) {
+  const bad = workflowProblem(root, slug);
+  if (bad) throw refuse(bad.reason, bad.fix);
+  const dir = join(versionsDir(root, slug), 'rounds');
+  if (!existsSync(dir)) return null;
+  const to = join(workflowDir(root, slug), 'history', 'design-rounds');
+  withDesignLock(versionsDir(root, slug), () => {
+    mkdirSync(to, { recursive: true });
+    for (const e of readdirSync(dir)) {
+      const target = existsSync(join(to, e)) ? join(to, `${e}-${Date.now()}`) : join(to, e);
+      try { renameSync(join(dir, e), target); } catch { cpSync(join(dir, e), target, { recursive: true }); }
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
+  commitDesignRecords(root, `design: move the rounds of ${slug} to its history`);
+  return to;
+}
+
+/**
  * The screens whose page differs from their approved version with no round that holds the change:
  * a hand edit. `[{ screen, workflow, version }]`. A screen of several workflows counts against
  * its newest approval.

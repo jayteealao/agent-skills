@@ -15,7 +15,7 @@ created-at: "<iso-8601>"
 updated-at: "<iso-8601>"
 docs-needed: <true|false>
 docs-types: [<reference|how-to|tutorial|explanation|readme>]
-augmentations-needed: [<instrument|experiment|migrate|benchmark|profile|tune>]   # [] when none (Step 6b)
+augmentations-needed: [<instrument|experiment|migrate|benchmark|profile|tune|codemod>]   # [] when none (Step 6b)
 charter-scenario: <authored | "none — <reason>">   # Step 5b; compressed modes omit
 files-in-scope: [<path>]            # from ## Affected Areas; design reads it
 tags: []
@@ -70,6 +70,7 @@ Body sections, in order:
   - **An outcome metric needs a pre-deploy proxy.** A live outcome metric ("rich-preview rate ≥ 75% over the live corpus") pairs with a proxy observation before deploy (a fixture-corpus assertion over the top-N recorded failure pages), so that verification holds something before ship. The live metric becomes the event that clears the residual.
 - `## Documentation Plan` (Diátaxis): for each doc, its Type (tutorial / how-to / reference / explanation / readme-update), Audience (beginner / competent user / maintainer), Must cover, Must NOT cover, and Target location; or "None required — [reason]".
 - `## Augmentation Plan` (required, also when none): per Step 6b.
+- `## Adoption Matrix` (only when Step 6e applies): `| Dependency or tool | Decision | Why | Where it is used |`, one row per library, framework, service or tool that the work chooses or rules out. Decision is `USE` (the work wires it into shipped code), `AVOID` (ruled out, with the reason), `KEEP` (already in the stack, unchanged) or `LATER` (deferred to a named follow-up). Each `USE` and `AVOID` row is a decision of the person, recorded with `decide add --stage shape` and cited by its id in Why. "Where it is used" names the module that will import it; slug-wide review checks each `USE` row against a production import ([review/_stage.md](../review/_stage.md), adoption-matrix reconciliation).
 - `## Freshness Research`: Source / Why it matters / Takeaway for each entry.
 - `## Threat Model` (only when Step 6c applies): the boundaries it crosses in one line, then a STRIDE table, `| Threat | Where | Mitigation | AC |`, with one row for each of Spoofing, Tampering, Repudiation, Information disclosure, Denial of service and Elevation of privilege. A threat that does not apply says why in its Mitigation cell. AC names the acceptance criterion that checks the mitigation, or "none".
 
@@ -85,6 +86,7 @@ Step 6b of [shape.md](../shape.md) chooses among them:
 | `benchmark` (perf baseline and compare) | A hot path, a data-structure change or a rendering loop, or a service route under concurrent traffic (a `load` target): a baseline before implement, a compare after. The regression tripwires are >10% CPU and >25% memory. | `05c-benchmark.md` | what to measure, and the perf budget; verify compares against the tripwires |
 | `profile` (ad-hoc hotspot) | A specific known hotspot: flag the area so that plan can schedule it, or reach for it later with `/wf probe`. | | the hotspot |
 | `tune` (a number to reach) | An acceptance criterion is a measured number that the build must move into a range (a latency, a size, an accuracy): a bounded loop of rounds. | `05d-tune.md` per `augment/tune.md` | the metric, the target range, the harness command and the levers |
+| `codemod` (one transform, many sites) | The work repeats one mechanical change across many files (an API rename, a new call signature, an import path, a framework migration step), and a tool can make it. | `04e-codemod.md` per `augment/codemod.md` | the transform, the tool, the scope and the known exceptions |
 
 ## The doc types
 

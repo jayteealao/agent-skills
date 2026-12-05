@@ -37,6 +37,18 @@ export async function placeIssues(ids, { after, running = [], reviewOpen = false
   )
 }
 
+// The kinds of an issue in the order of investigation (lib/talk.mjs ISSUE_KINDS); no kind comes last.
+const KIND_ORDER = ['regression', 'bug', 'flaky', 'docs']
+const idNum = (id) => Number(String(id || '').replace(/\D/g, '')) || 0
+
+// The order in which open issues are investigated: an issue that blocks a stage first, then by
+// kind, then by id (the order they were posted).
+export function issueOrder(open) {
+  const kindRank = (k) => { const n = KIND_ORDER.indexOf(String(k || '')); return n < 0 ? KIND_ORDER.length : n }
+  return [...(open || [])].sort((a, b) =>
+    (a.blockingStage ? 0 : 1) - (b.blockingStage ? 0 : 1) || kindRank(a.issueKind) - kindRank(b.issueKind) || idNum(a.id) - idNum(b.id))
+}
+
 // The investigations of the issues of one run (id → { done, final, issue, result, placedOnce }),
 // held to two caps: at most `maxParallel` at once, and `maxPerRun` in all (a second investigation,
 // for the facts that the first left out, counts too). `investigate(issue, final)` starts one
@@ -46,13 +58,14 @@ export async function placeIssues(ids, { after, running = [], reviewOpen = false
 export function issueInvestigations({ maxParallel, maxPerRun, investigate, log = () => {}, earlier = [], answered = [] }) {
   const runs = new Map()
   const finished = new Set()
-  const report = { investigated: [], placed: [], held: [], notStarted: [] }
+  const report = { investigated: [], placed: [], held: [], notStarted: [], waits: [] }
   let started = 0
   const active = () => [...runs.values()].filter(r => !r.done).length
   const canStart = () => started < maxPerRun && active() < maxParallel
 
   function start(open) {
-    for (const i of open) {
+    report.waits = []
+    for (const i of issueOrder(open)) {
       if (runs.has(i.id) || i.placed) continue
       // An earlier run investigated it: its record is placed, not written again.
       if (earlier.includes(issueKeyOf(i.id))) {
@@ -64,7 +77,13 @@ export function issueInvestigations({ maxParallel, maxPerRun, investigate, log =
         if (!report.notStarted.includes(i.id)) { report.notStarted.push(i.id); log(`issue ${i.id} is not investigated in this run: ${maxPerRun} were (issues.maxPerRun); the next run takes it`) }
         continue
       }
-      if (active() >= maxParallel) break
+      // One slot past the cap is kept for an investigation that blocks a stage: it never waits
+      // behind the others. The others wait for a free slot.
+      const limit = i.blockingStage ? maxParallel + 1 : maxParallel
+      if (active() >= limit) {
+        report.waits.push({ id: i.id, why: `all ${limit} investigation slots are busy`, ...(i.blockingStage ? { blocks: i.blockingStage } : {}) })
+        continue
+      }
       startOne(i, false)
     }
   }

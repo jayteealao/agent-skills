@@ -20,6 +20,7 @@ ship-meaning: <publish | merge-only | deploy-immutable | deploy-rolling | featur
 ship-environments:
   - name: "<env>"
     auto-promote: <true|false>
+    auto-rollback: <allowed | off>                # off unless the person allows the rollout watch to reverse a stage here
     protection:                                  # optional — GitHub Environment rules; omit for ungated envs
       required-reviewers: ["@<team>", ...]
       wait-timer-minutes: <int>
@@ -70,13 +71,23 @@ rollback-verify-cmd: "<command or empty>"
 prior-artifact-retention: "<count or policy>"
 irreversible-steps: ["<step>", ...]
 db-migrations-reversible: <true | false | n/a>
+rollout-stage-checks:                    # optional, staged/canary: the watch of each stage
+  "<stage>":
+    artifact: "<image, package or build>"
+    environment: "<env of ship-environments>"
+    analysis: { cmd: "<prints {value, observations, observed-at}>", window-minutes: 30, cadence-seconds: 60, freshness-seconds: 300, min-observations: 100, threshold: { above: <n> } }
+    rollback-cmd: "<command or empty: the plan-wide one>"
+    rollback-verify-cmd: "<command or empty: the plan-wide one>"
+    reversible-steps: ["<step>", ...]
 
 # Block F — recovery playbooks
 recovery-playbooks:
   - id: <short-id>
     triggers: ["<regex>", ...]
+    irreversible: <true | false>         # true: intake incident hands it to the person, never runs it
     steps:
       - "<step>"
+incident-severities: ["<highest>", ...]   # optional: the project's severity levels for intake incident
 
 # Block G — stakeholder + announcement contract
 announcement:

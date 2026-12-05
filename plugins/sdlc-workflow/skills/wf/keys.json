@@ -5,6 +5,12 @@
     { "id": "drivers", "title": "Drivers and loops" },
     { "id": "navigation", "title": "Navigation · routers" }
   ],
+  "modeAliases": {
+    "intake": { "investigate": "study investigate", "discover": "study discover", "audit": "study audit", "rca": "study rca", "ideate": "study ideate", "brainstorm": "study brainstorm" }
+  },
+  "outsideRoutes": [
+    { "name": "study-sources", "route": "the study-sources skill", "signals": "How a library, framework or SDK works, or its source (\"study the source of <library>\", \"how does <library> work\", \"read the code of <dependency>\")", "near": ["`study-sources` vs `study`: a question about how a dependency behaves goes to the study-sources skill; a question about this project's own code goes to `study`."] }
+  ],
   "keys": [
     {
       "name": "intake",
@@ -12,30 +18,52 @@
       "stage": true,
       "args": ["[<slug>] [<mode>] [text]"],
       "needs": "text",
-      "does": "Entry dispatcher. A description starts stage 1: the brief, then the shape work in the same run, or the small path when the person chooses it (implement and verify now, one commit on the checked-out branch, one note). A mode ({entryModes}) runs an entry flow. An existing slug plus a mode attaches a compressed slice; a slug plus free scope extends the workflow. A slug plus {maintenanceModes} edits, backfills or closes the workflow or one slice.",
-      "summary": "Entry dispatcher. A description starts stage 1: the brief and the shape (acceptance criteria, documentation plan, augmentations) in one run, or the small path that you choose: implement and verify now, one commit on the checked-out branch, one note; a mode ({entryModes}) runs an entry flow. A slug plus {maintenanceModes} edits, backfills or closes the workflow or one slice. `brainstorm` thinks an idea through with you until you say `done`; `simplify` runs three read-only reviewers; `task` is work whose deliverable is not a code change.",
+      "does": "Entry dispatcher. A description starts stage 1: the brief, then the shape work in the same run, or the small path when the person chooses it (implement and verify now, one commit on the checked-out branch, one note). A mode ({entryModes}) runs an entry flow. An existing slug plus a mode attaches a compressed slice; a slug plus free scope extends the workflow. A slug plus {maintenanceModes} edits, backfills, closes or reads out the workflow or one slice.",
+      "summary": "Entry dispatcher. A description starts stage 1: the brief and the shape (acceptance criteria, documentation plan, augmentations) in one run, or the small path that you choose: implement and verify now, one commit on the checked-out branch, one note; a mode ({entryModes}) runs an entry flow. A slug plus {maintenanceModes} edits, backfills, closes or reads out the workflow or one slice. `simplify` runs three read-only reviewers; `task` is work whose deliverable is not a code change; `incident` runs a live incident from triage to recovery.",
       "writes": "per mode",
       "artifacts": ["00-index.md", "01-intake.md", "02-shape.md"],
       "reference": "reference/intake.md",
+      "firstInput": "reference/intake/_intake-context.md",
       "hosts": { "claude": "full", "codex": "full", "pi": "full" },
       "modes": [
-        { "name": "fix", "kind": "entry", "reference": "reference/intake/fix.md", "artifacts": ["01-fix.md"] },
-        { "name": "rca", "kind": "entry", "reference": "reference/intake/rca.md", "artifacts": ["01-rca.md"] },
-        { "name": "investigate", "kind": "entry", "reference": "reference/intake/investigate.md", "artifacts": ["01-investigate.md"] },
-        { "name": "discover", "kind": "entry", "reference": "reference/intake/discover.md", "artifacts": ["01-discover.md"] },
-        { "name": "audit", "kind": "entry", "reference": "reference/intake/audit.md", "artifacts": ["01-audit.md"] },
-        { "name": "hotfix", "kind": "entry", "reference": "reference/intake/hotfix.md", "artifacts": ["01-hotfix.md"] },
-        { "name": "refactor", "kind": "entry", "reference": "reference/intake/refactor.md", "artifacts": ["01-refactor.md"] },
-        { "name": "update-deps", "kind": "entry", "reference": "reference/intake/update-deps.md", "artifacts": ["01-update-deps.md"] },
-        { "name": "ideate", "kind": "entry", "reference": "reference/intake/ideate.md", "artifacts": ["01-ideate.md"] },
-        { "name": "brainstorm", "kind": "entry", "reference": "reference/intake/brainstorm.md", "artifacts": ["01-brainstorm.md"] },
+        { "name": "fix", "kind": "entry", "reference": "reference/intake/fix.md", "artifacts": ["01-fix.md"], "signals": "A named, local defect with an obvious correction (\"the label says 'Lable'\", \"total is off by one\", \"wrong colour on the button\")", "near": ["`fix` vs `rca`: propose `fix` only when the correction is self-evident and local; `rca` when the cause is unknown.","`fix` vs `hotfix`: `hotfix` only for an active production incident.","`fix` vs `refactor`: `fix` changes behaviour; `refactor` keeps it."] },
+        { "name": "hotfix", "kind": "entry", "reference": "reference/intake/hotfix.md", "artifacts": ["01-hotfix.md"], "signals": "An active production emergency (\"outage\", \"prod down\", \"users can't … right now\", \"urgent\")" },
+        { "name": "refactor", "kind": "entry", "reference": "reference/intake/refactor.md", "artifacts": ["01-refactor.md"], "signals": "A cleanup or a restructure that keeps the behaviour (\"this is messy\", \"tech debt in X\", \"extract/split/deduplicate\", \"clean up the structure of\")", "near": ["`refactor` vs `investigate`/`ideate`: `refactor` is a decision to restructure known code; the others are still open questions. \"Messy, and I'm not sure how\" spans two, so it goes to the default."] },
+        { "name": "update-deps", "kind": "entry", "reference": "reference/intake/update-deps.md", "artifacts": ["01-update-deps.md"], "signals": "Dependency maintenance (\"update/bump/upgrade the dependencies/packages\", \"deps are outdated\", \"security advisories in deps\")" },
         { "name": "adopt", "kind": "entry", "reference": "reference/intake/adopt.md", "artifacts": ["01-adopt.md"] },
         { "name": "optimize", "kind": "entry", "reference": "reference/intake/optimize.md", "artifacts": ["01-optimize.md", "02-optimize-spec.md"] },
         { "name": "simplify", "kind": "entry", "reference": "reference/intake/simplify.md", "artifacts": ["01-simplify.md"] },
         { "name": "task", "kind": "entry", "reference": "reference/intake/task.md", "artifacts": ["01-task.md"] },
+        { "name": "incident", "kind": "entry", "reference": "reference/intake/incident.md", "artifacts": ["01-incident.md"], "signals": "A live incident to run: triage, mitigation and recovery before the fix (\"we have an incident\", \"an alert fired\", \"I got paged\", \"errors are spiking in production\", an alert file or link)", "near": ["`incident` vs `hotfix`: `incident` runs the response (triage, a reversible mitigation, recovery) and forks the code fix; `hotfix` is that code fix, when the cause is known and nothing needs mitigating first.", "`incident` vs `rca`: `rca` finds the cause of a problem that is not live; an incident that is live comes first."] },
         { "name": "amend", "kind": "maintenance", "reference": "reference/intake/amend.md", "artifacts": [] },
-        { "name": "modernize", "kind": "maintenance", "reference": "reference/intake/modernize.md", "artifacts": [] },
-        { "name": "close", "kind": "maintenance", "reference": "reference/intake/close.md", "artifacts": [] }
+        { "name": "modernize", "kind": "maintenance", "reference": "reference/intake/modernize.md", "artifacts": [], "near": ["\"Modernise / upgrade this legacy code\" is `study map` (to understand it first) or `intake refactor` (to restructure it), not `modernize`: `modernize` backfills the records of a workflow."] },
+        { "name": "close", "kind": "maintenance", "reference": "reference/intake/close.md", "artifacts": [] },
+        { "name": "readout", "kind": "maintenance", "reference": "reference/intake/readout.md", "artifacts": [], "signals": "The result of an experiment whose readout is due (\"read out the experiment\", \"did the test win\", \"the experiment results are in\")", "near": ["`readout` vs `study discover`: `readout` judges an experiment that the workflow ran, by its own recorded rules; `discover` tests a claim against the code."] }
+      ]
+    },
+    {
+      "name": "study",
+      "group": "stages",
+      "args": ["[<slug>] [<mode>] [text]"],
+      "needs": "text",
+      "firstInput": "reference/intake/_intake-context.md",
+      "does": "Analysis that commits to no build: {studyModes}. A mode with a question or a target runs it; plain text lets study pick the mode. An existing slug before a mode attaches the analysis as a compressed slice, and a slug plus the mode's own words continues it (for example `<slug> brainstorm design`).",
+      "summary": "Analysis that commits to no build: {studyModes}. `brainstorm` thinks an idea through with you until you say `done`; `ideate` scans for improvements; `audit` hunts defects in a named part of the code.",
+      "writes": "per mode",
+      "artifacts": [],
+      "reference": "reference/study.md",
+      "hosts": { "claude": "full", "codex": "full", "pi": "full" },
+      "modes": [
+        { "name": "investigate", "kind": "entry", "reference": "reference/study/investigate.md", "artifacts": ["01-investigate.md"], "signals": "An open question of design or approach (\"how should I …\", \"what are the options for …\", \"approaches to …\")", "near": ["`ideate` vs `investigate`: `ideate` ranks improvement candidates with no target decision; `investigate` sketches approaches to a stated problem.","`audit` vs `investigate`: `investigate` assumes that the problem is real and sketches approaches; `audit` decides whether problems exist at all."] },
+        { "name": "discover", "kind": "entry", "reference": "reference/study/discover.md", "artifacts": ["01-discover.md"], "signals": "A yes/no question about the truth of the system (\"is it true that …\", \"does X actually …\", \"why does …\")", "near": ["`discover` vs `rca` / `investigate`: `discover` tests a stated theory; `rca` starts from a symptom; `investigate` starts from a stated problem.","`audit` vs `discover`: `discover` judges a stated hypothesis (yes or no); `audit` has none, and lists the defects that the lenses find."] },
+        { "name": "audit", "kind": "entry", "reference": "reference/study/audit.md", "artifacts": ["01-audit.md"], "signals": "A defect hunt across a named subsystem with no specific symptom (\"review/scrutinize/audit X for bugs, wrong assumptions, mistakes\", \"check the paint-ordering code for errors\")" },
+        { "name": "rca", "kind": "entry", "reference": "reference/study/rca.md", "artifacts": ["01-rca.md"], "signals": "A failure or a regression in the past tense, with an unknown cause (\"X broke / stopped working / is blank/500/NaN after …\")", "near": ["`audit` vs `rca`: `rca` when the description gives a specific symptom; `audit` when it names a subsystem to scrutinize and the defects are unknown."] },
+        { "name": "ideate", "kind": "entry", "reference": "reference/study/ideate.md", "artifacts": ["01-ideate.md"], "signals": "An open scan for improvements with no specific defect (\"ideas for X\", \"what could we improve in …\", \"find things worth doing in …\"), or a page, a changelog or an issue list to mine for improvements", "near": ["`brainstorm` vs `ideate`: who generates the ideas, the person (`brainstorm`) or a scan of the codebase (`ideate`). \"Brainstorm ways to X\", with no thought of the person's own, is `ideate`."] },
+        { "name": "brainstorm", "kind": "entry", "reference": "reference/study/brainstorm.md", "artifacts": ["01-brainstorm.md"], "signals": "The person's own thought, to examine (\"help me think through …\", \"talk me through …\", \"rubber duck\", \"brainstorm with me\")", "near": ["`brainstorm` vs `investigate`: `investigate` has a stated problem; `brainstorm` has none yet."] },
+        { "name": "map", "kind": "entry", "reference": "reference/study/map.md", "artifacts": ["01-map.md"], "signals": "A part of the code to understand before anyone changes it (\"map the X module\", \"how is this codebase laid out\", \"walk me through the legacy X\", \"what calls what in …\")", "near": ["`map` vs `refactor`: legacy code that nobody knows yet starts with `study map`; once the target and the behaviour to keep are known, it is `intake refactor`.","`map` vs `discover`: `discover` tests one claim; `map` charts an area and makes no claim."] },
+        { "name": "evaluate", "kind": "entry", "reference": "reference/study/evaluate.md", "artifacts": ["01-evaluate.md"], "signals": "A build-or-buy choice, or a choice between outside libraries, services or products (\"build or buy X\", \"which library should we use for …\", \"compare vendors for …\", \"X vs Y for …\")", "near": ["`evaluate` vs `investigate`: `evaluate` weighs outside options and building on criteria that you weight; `investigate` sketches ways to build it in this code."] },
+        { "name": "research", "kind": "entry", "reference": "reference/study/research.md", "artifacts": ["01-research.md"], "signals": "A question to answer from sources, ending in an answer or a decision (\"research …\", \"what is the current practice for …\", \"collect the evidence on …\", \"what do we know about …\")", "near": ["`research` vs `discover`: `discover` tests one claim against this code; `research` answers a question from every source, the code included.","`research` vs `study-sources`: how one dependency works goes to the study-sources skill; `research` weighs several sources."] },
+        { "name": "reverse", "kind": "entry", "experimental": true, "reference": "reference/study/reverse.md", "artifacts": ["01-reverse.md"], "signals": "A shipped artifact whose behaviour must be recovered without its source (\"reverse engineer …\", \"how does this binary/app/endpoint do X\", \"write a spec of what this tool does\")", "near": ["`reverse` vs `map`: `map` reads source in this repo; `reverse` observes a built artifact from outside."] }
       ]
     },
     {
@@ -68,9 +96,9 @@
       "name": "slice",
       "group": "stages",
       "stage": true,
-      "args": ["<slug> [text]"],
+      "args": ["<slug> <slice> split|drop|move [text]", "<slug> [text]"],
       "needs": "slug",
-      "does": "Decompose the shape into shippable slices.",
+      "does": "Decompose the shape into shippable slices. `split`, `drop` and `move` change one slice of the roster, a started one too.",
       "summary": "Decomposes the shape into shippable slices.",
       "writes": "`03-slice.md`, `03-slice-<slug>.md`",
       "artifacts": ["03-slice.md", "03-slice-<slice>.md"],
@@ -264,10 +292,10 @@
     {
       "name": "status",
       "group": "navigation",
-      "args": ["[<slug>|pr#N|<branch>] [deep]", "advise [<branch>|pr#N|fast]", "recap <slug>|pr#N|<branch> [<slice>|plan|shape|slice|review|findings]"],
+      "args": ["[<slug>|pr#N|<branch>] [deep]", "advise [<branch>|pr#N|fast]", "metrics [text]", "recap <slug>|pr#N|<branch> [<slice>|plan|shape|slice|review|findings|trace]"],
       "needs": "none",
-      "does": "Dashboard; per-slug detail with the next command; `INDEX.md` reconciliation; `deep` drift check; `advise` cross-slug sequencing, and on the person's yes a fleet of independent workflows run at the same time, each in its own worktree. `recap` tells a workflow's or a branch's story, or explains one artifact.",
-      "summary": "Dashboard; per-slug detail with the next command; `deep` drift check; `advise` sequencing. `status recap` is the plain-language catch-up for a slug or a branch.",
+      "does": "Dashboard; per-slug detail with the next command; `INDEX.md` reconciliation; `deep` drift check; `advise` cross-slug sequencing, and on the person's yes a fleet of independent workflows run at the same time, each in its own worktree. `metrics` shows the delivery metrics over a period in words, each with its source. `recap` tells a workflow's or a branch's story, or explains one artifact; `recap <slug> trace` lists each acceptance criterion with its evidence and whether that evidence is current.",
+      "summary": "Dashboard; per-slug detail with the next command; `deep` drift check; `advise` sequencing; `metrics` over a period in words. `status recap` is the plain-language catch-up for a slug or a branch; `recap <slug> trace` shows the evidence of each criterion.",
       "writes": "none; `recap` writes `90-recap.md`",
       "artifacts": ["90-recap.md"],
       "reference": "reference/status.md",
@@ -279,17 +307,20 @@
     {
       "name": "project",
       "group": "navigation",
-      "args": ["ship-plan init|build|edit|audit [text]", "observability init|build|audit [text]"],
-      "needs": "sub-key",
-      "does": "The project-level contracts: author, build, edit, or audit `.ai/ship-plan.md` and `.ai/observability.md`.",
-      "summary": "The project-level contracts: `project ship-plan` (`init`, `build`, `edit`, `audit` for `.ai/ship-plan.md`) and `project observability` (`init`, `build`, `audit` for `.ai/observability.md`).",
-      "writes": "`.ai/ship-plan.md`, `.ai/observability.md`, and their audit files",
-      "artifacts": ["ship-plan.md", "observability.md"],
-      "reference": "reference/ship-plan.md",
+      "args": ["[text]", "ship-plan init|build|edit|audit [text]", "observability init|build|edit|audit [text]", "architecture init|edit|audit [text]", "health init|edit|run|audit [text]", "standing [text]"],
+      "needs": "none",
+      "does": "The project-level contracts: author, build, edit, or audit `.ai/ship-plan.md`, `.ai/observability.md`, `.ai/architecture.md` and `.ai/health.md`. Alone, it shows each contract and the due obligations, and offers the next action. `standing` lists the standing answers and clears one.",
+      "summary": "The project-level contracts: `project ship-plan`, `project observability`, `project architecture` and `project health` (`init`, `edit`, `audit`; `build` for the first two, `run` for health). Alone, it shows each contract and offers the next action; `project standing` lists the standing answers.",
+      "writes": "`.ai/ship-plan.md`, `.ai/observability.md`, `.ai/architecture.md`, `.ai/health.md`, and their audit files",
+      "artifacts": ["ship-plan.md", "observability.md", "architecture.md", "health.md"],
+      "reference": "reference/project.md",
       "hosts": { "claude": "full", "codex": "full", "pi": "full" },
       "subkeys": [
         { "name": "ship-plan", "reference": "reference/ship-plan.md", "hosts": { "claude": "full", "codex": "full", "pi": "full" } },
-        { "name": "observability", "reference": "reference/observability.md", "hosts": { "claude": "full", "codex": "full", "pi": "full" } }
+        { "name": "observability", "reference": "reference/observability.md", "hosts": { "claude": "full", "codex": "full", "pi": "full" } },
+        { "name": "architecture", "reference": "reference/architecture.md", "hosts": { "claude": "full", "codex": "full", "pi": "full" } },
+        { "name": "health", "reference": "reference/health.md", "hosts": { "claude": "full", "codex": "full", "pi": "full" } },
+        { "name": "standing", "reference": "reference/project/standing.md", "hosts": { "claude": "full", "codex": "full", "pi": "full" } }
       ]
     },
     {

@@ -30,6 +30,18 @@ test('an inbox, a comment and an approval are add-only and belong to no unit', (
   assert.equal(unit('soccer/match-day/inbox/old/x.md'), 'soccer/match-day');
 });
 
+test('each file of the project records (_project) is a unit of its own, synced like _design', () => {
+  for (const n of ['obligations.yaml', 'flaky.yaml', 'health-ledger.jsonl']) {
+    const u = unitOf(`soccer/_project/${n}`);
+    assert.equal(u.kind, 'project-records', n);
+    assert.equal(u.unit, `soccer/_project/${n}`, n);
+    assert.equal(u.addOnly, false, n);
+  }
+  // Only files at the top of _project; another _ folder stays unknown.
+  assert.equal(unitOf('soccer/_project/deep/x.yaml'), null);
+  assert.equal(unitOf('soccer/_other/x.yaml'), null);
+});
+
 test('a screen, a project file and a machine are units of their own', () => {
   assert.equal(unit('soccer/_design/items/home/checks.json'), 'soccer/_design/items/home');
   assert.equal(unit('soccer/_design/checks.json'), 'soccer/_design/checks.json');

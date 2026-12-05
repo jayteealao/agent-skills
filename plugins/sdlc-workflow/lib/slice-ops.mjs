@@ -384,8 +384,17 @@ function repointRecords(dir, roster, map) {
 export function splitSlice(dir, slice, input, { decisions = [] } = {}) {
   personGuard(decisions, input.decision);
   const { roster, entry } = entryOf(dir, slice);
-  // A stopped slice is cut too: the part named after it keeps what is built, the new parts start fresh.
-  notStarted(dir, slice, entry, 'slice split', { stoppedOk: true });
+  // keep: 'built' cuts a started or verifying slice: the part named after it keeps the criteria
+  // that verify passed, with its plan, implement record, commits and status, and goes on to review
+  // and ship; the other parts take the unbuilt criteria as new defined slices.
+  const keepBuilt = input.keep === 'built';
+  if (input.keep != null && !keepBuilt) throw new Error(`slice split: --keep takes built, not ${input.keep}`);
+  if (keepBuilt) {
+    if (RETIRED.has(String(entry.status)) || FINISHED.has(String(entry.status))) throw new Error(`slice split: ${slice} is ${entry.status}`);
+  } else {
+    // A stopped slice is cut too: the part named after it keeps what is built, the new parts start fresh.
+    notStarted(dir, slice, entry, 'slice split', { stoppedOk: true });
+  }
   const rec = readDoc(dir, sliceRecord(slice));
   if (!rec?.frontmatter) throw new Error(`slice split: ${slice} has no slice record`);
   const specs = (Array.isArray(input.parts) ? input.parts : []).map((p) => ({ slice: String(p.slice ?? '').trim(), acs: listOf(p.acs) }));
@@ -422,7 +431,10 @@ export function splitSlice(dir, slice, input, { decisions = [] } = {}) {
   const depsOf = (k) => (k === 0 ? deps : [partNames[k - 1]]);
   specs.forEach((p, k) => {
     const e = estOf(p);
-    const fm = {
+    // The built part keeps its status, its plan and its next step: its scope did not grow, so its plan is not written again.
+    const fm = keepBuilt && k === 0 ? {
+      ...rec.frontmatter, 'depends-on': depsOf(k), 'updated-at': at, 'split-into': partNames.slice(1), 'kept-built': at,
+    } : {
       ...rec.frontmatter, 'slice-slug': p.slice, status: 'defined', 'depends-on': depsOf(k), 'updated-at': at, 'scope-at': at,
       ...(e ? { 'estimated-steps': e, complexity: complexityOf(e) } : {}),
       ...(k === 0 ? { 'split-into': partNames.slice(1) } : { 'split-from': slice, 'created-at': at }),
@@ -446,7 +458,7 @@ export function splitSlice(dir, slice, input, { decisions = [] } = {}) {
     specs.forEach((p, k) => {
       const e = estOf(p);
       const base = k === 0 ? s : { slug: p.slice, status: 'defined', 'split-from': slice };
-      rows.push({ ...base, 'depends-on': depsOf(k), ...(e ? { 'estimated-steps': e, complexity: complexityOf(e) } : {}) });
+      rows.push({ ...base, 'depends-on': depsOf(k), ...(e && !(keepBuilt && k === 0) ? { 'estimated-steps': e, complexity: complexityOf(e) } : {}) });
     });
   }
   setFields(dir, ROSTER, { slices: rows });
@@ -463,7 +475,7 @@ export function splitSlice(dir, slice, input, { decisions = [] } = {}) {
     return (hits.length ? hits : specs).map((p) => p.slice);
   }, `slice split: ${slice} into ${partNames.join(', ')}`);
   syncRosterCopies(dir);
-  return { slice, parts: specs.map((p) => ({ slice: p.slice, acs: acsOf(p).length, ...(estOf(p) ? { estimatedSteps: estOf(p) } : {}) })), decisions: rescoped };
+  return { slice, ...(keepBuilt ? { keptBuilt: true } : {}), parts: specs.map((p) => ({ slice: p.slice, acs: acsOf(p).length, ...(estOf(p) ? { estimatedSteps: estOf(p) } : {}) })), decisions: rescoped };
 }
 
 /**

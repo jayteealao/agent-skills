@@ -282,6 +282,9 @@ function decideInput(a, { by = null, stage = null, kind = null, cls = null } = {
     scope: { packet: a.packet, slice: a.slice && a.slice !== 'slug-wide' ? a.slice : undefined, files: a.files },
     stage: a.stage ?? stage, source: a.source, rewrote: Array.isArray(a.rewrote) ? a.rewrote : [],
     class: a.class, replaces: Array.isArray(a.replaces) ? a.replaces : [],
+    // The witness id `A-<n>` that the question hook gave back: it names the logged answer that
+    // proves an entry by the person (lib/answer-witness.mjs). The store does not keep it.
+    ...(typeof a.witness === 'string' && a.witness.trim() ? { witness: a.witness.trim() } : {}),
   };
 }
 

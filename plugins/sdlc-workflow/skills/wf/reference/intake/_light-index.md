@@ -1,6 +1,6 @@
 # Light workflow index (shared template)
 
-The single source for the light `00-index.md` (`type: workflow-index`) that the analysis modes write (`brainstorm`, `ideate`, `investigate`, `rca`, `discover`, and `simplify`), and for the decision closure of `investigate`, `rca` and `ideate` (section "Closure"). A mode reference cites this file and does not restate the template. The mode reference keeps only its extra keys and its own step text.
+The single source for the light `00-index.md` (`type: workflow-index`) that the analysis modes write (`brainstorm`, `ideate`, `investigate`, `rca`, `discover`, `map`, `evaluate`, `research`, `reverse`, and `simplify`), and for the decision closure of `investigate`, `evaluate`, `rca` and `ideate` (section "Closure"). A mode reference cites this file and does not restate the template. The mode reference keeps only its extra keys and its own step text.
 
 ## The template
 
@@ -30,12 +30,16 @@ updated-at: "<ISO 8601>"
 
 | Mode | `<title>` | `<current-stage>` | `<status>` | `<next-command>` | `<next-invocation>` | `<progress>` | Extra keys (in the mode reference) |
 |---|---|---|---|---|---|---|---|
-| `brainstorm` | `Brainstorm: <topic> <YYYY-MM-DD>` | `brainstorm` | `ready` | `intake` | `/wf intake brainstorm <slug>` | `in-progress` | none |
-| `ideate` | `Ideate: <focus-area or codebase-wide> <YYYY-MM-DD>` | `routing` | `ready` | `user-picks` | `/wf intake ideate <slug>` | `complete` | none |
-| `investigate` | `Investigate: <one-line problem>` | `routing` | `ready` | `user-picks` | `user-picks — record via /wf intake investigate <slug> <option>; see 01-investigate.md ## Routing` | `complete` | branch, option counts and labels, `augmentations` |
+| `brainstorm` | `Brainstorm: <topic> <YYYY-MM-DD>` | `brainstorm` | `ready` | `intake` | `/wf study brainstorm <slug>` | `in-progress` | none |
+| `ideate` | `Ideate: <focus-area or codebase-wide> <YYYY-MM-DD>` | `routing` | `ready` | `user-picks` | `/wf study ideate <slug>` | `complete` | none |
+| `investigate` | `Investigate: <one-line problem>` | `routing` | `ready` | `user-picks` | `user-picks — record via /wf study investigate <slug> <option>; see 01-investigate.md ## Routing` | `complete` | branch, option counts and labels, `augmentations` |
 | `rca` | `RCA: <one-line symptom>` | `fix-routing` | `ready` | the route of `## Recommended next command`, for example `wf-plan`; `user-picks` until a route is recorded | the invocation of that route | `complete` | branch, `recommended-routes`, `stack`, `ux-impact`, two more `progress` entries |
 | `discover` | `Discover: <one-line hypothesis>` | `routing` | `closed` | `none` | `none — verdict recorded; see recommended-routes` | `complete` | closure, branch, `recommended-routes`, verdict, `augmentations` |
 | `simplify` | `Simplify: <scope> <YYYY-MM-DD>` | `simplify` | `complete` | the command of the default route in `01-simplify.md` `recommended-routes` | the invocation of that route | `complete` | none |
+| `map` | `Map: <scope>` | `routing` | `closed` | `none` | `none — map recorded; see recommended-routes` | `complete` | closure, branch, `source-head`, `recommended-routes` |
+| `evaluate` | `Evaluate: <one-line need>` | `routing` | `ready` | `user-picks` | `user-picks — record via /wf study evaluate <slug> <option>; see 01-evaluate.md ## Routing` | `complete` | as `investigate` |
+| `research` | `Research: <one-line question>` | `routing` | `closed` | `none` | the route of `## Routing` in `01-research.md`, or `none — answer recorded` | `complete` | closure, branch, `recommended-routes` |
+| `reverse` | `Reverse: <target>` | `routing` | `closed` | `none` | `/wf intake "<behaviour>" from <slug>` | `complete` | closure, branch |
 
 ## Rules for every light index
 
@@ -62,3 +66,4 @@ updated-at: "<ISO 8601>"
 | `investigate` | `chosen-option: <id> — <label>` | the tripwires that were live at pick time (from `## Tripwire warnings`, or "none") | `option-picked` | yes | `none — decision recorded` |
 | `rca` | `chosen-route: <route>` | the tripwires that were live at route time (from `## Tripwire warnings`, or "none") | `route-recorded` (`fix` and `hotfix` only) | yes | `none — route recorded` |
 | `ideate` | `selected: [<idea-id>, …]` | the sibling ideas that the picked ideas beat, with the one-line reason that each lost | `list-written` | no | `/wf campaign <slug>` |
+| `evaluate` | `chosen-option: <id> — <label>` | the weighted score of the pick and of the best other option | `option-picked` | yes | `none — decision recorded` |

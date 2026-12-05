@@ -8,13 +8,16 @@ import { BUILD_FORMS } from './packets.mjs';
 import { TERMINAL_WORKFLOW_STATUSES } from './workflow-index.mjs';
 
 /** The entry modes and the maintenance words of intake. */
-export const ENTRY_MODES = ['fix', 'rca', 'investigate', 'discover', 'audit', 'hotfix', 'refactor', 'update-deps', 'ideate', 'brainstorm', 'adopt', 'optimize', 'simplify', 'task'];
-export const MAINTENANCE_WORDS = ['amend', 'modernize', 'close'];
+export const ENTRY_MODES = ['fix', 'hotfix', 'refactor', 'update-deps', 'adopt', 'optimize', 'simplify', 'task', 'incident'];
+/** The modes of study: analysis that commits to no build. */
+export const STUDY_MODES = ['investigate', 'discover', 'audit', 'rca', 'ideate', 'brainstorm', 'map', 'evaluate', 'research', 'reverse'];
+export const MAINTENANCE_WORDS = ['amend', 'modernize', 'close', 'readout'];
 export const MODE_WORDS = [...ENTRY_MODES, ...MAINTENANCE_WORDS];
-/** The forms of a work packet that a standalone mode of intake runs from. */
+/** The forms of a work packet that a standalone mode runs from; the study forms run under study. */
 export const PACKET_MODES = ['investigate', 'discover', 'rca', 'task'];
 
-const ref = (name) => `reference/intake/${name}.md`;
+/** The reference of a mode word: a study mode lives under study/, every other under intake/. */
+const ref = (name) => (STUDY_MODES.includes(name) ? `reference/study/${name}.md` : `reference/intake/${name}.md`);
 
 /**
  * @param {string[]} tokens the tokens after `intake` (an unsafe token is `@`)
@@ -72,7 +75,7 @@ export function intakeBranch(tokens, disk) {
   }
 
   // A maintenance word with no slug.
-  if (t0 === 'amend' || t0 === 'modernize') {
+  if (t0 === 'amend' || t0 === 'modernize' || t0 === 'readout') {
     return { branch: 'stop', reference: null, stop: `${t0} acts on an existing workflow. Run /wf intake <slug> ${t0}; /wf status lists your workflows.` };
   }
   if (t0 === 'close') {
@@ -96,4 +99,29 @@ export function branchLine(b) {
   const lines = [parts.join(' · ')];
   if (b.stop) lines.push(`stop: ${b.stop}`);
   return lines.join('\n');
+}
+
+/**
+ * The branch of a study call (skills/wf/reference/study.md, Step 0), in the order of intakeBranch:
+ * a work packet first, then a slug, then a mode word, else the text that study classifies.
+ * @param {string[]} tokens the tokens after `study`
+ */
+export function studyBranch(tokens, disk) {
+  const [t0, t1] = tokens;
+  const STUDY = 'reference/study.md';
+  if (!tokens.length) return { branch: 'empty', reference: STUDY };
+  const packet = t0 && t0 !== '@' ? disk.packetOf?.(t0) : null;
+  if (packet && STUDY_MODES.includes(packet.form)) return { branch: 'packet', reference: ref(packet.form), mode: packet.form, source: packet.source, seed: 1 };
+  if (STUDY_MODES.includes(t0) && PACKET_MODES.includes(t0) && t1 && t1 !== '@') {
+    const p = disk.packetBySlug?.(t1);
+    if (p && p.form === t0) return { branch: 'packet', reference: ref(t0), mode: t0, slug: t1, source: p.source, seed: 2 };
+  }
+  if (t0 !== '@' && disk.hasWorkflow(t0)) {
+    const index = disk.recordOf?.(t0, '00-index.md') ?? {};
+    const closed = TERMINAL_WORKFLOW_STATUSES.has(String(index.status ?? ''));
+    if (STUDY_MODES.includes(t1)) return { branch: 'slug-mode', reference: ref(t1), slug: t0, mode: t1, seed: 2, ...(closed ? { closed: true } : {}) };
+    return { branch: 'classify', reference: STUDY, slug: t0, seed: 1 };
+  }
+  if (STUDY_MODES.includes(t0)) return { branch: 'explicit', reference: ref(t0), mode: t0, seed: 1 };
+  return { branch: 'classify', reference: STUDY, seed: 0 };
 }

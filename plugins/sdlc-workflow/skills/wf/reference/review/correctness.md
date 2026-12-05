@@ -101,3 +101,14 @@ Always-on for an optimize slice (`workflow-type: optimize`). Get `02-optimize-sp
 - Circuit breakers open, have a half-open state, and are per endpoint; bulk work does not queue ahead of critical work.
 - Health: liveness is separate from readiness; probes are cheap; a React error boundary wraps risky subtrees.
 - Check graceful degradation, connection pooling, rate limiting, bulkheads, and health checks; route failures a session-length drive cannot observe per [_surface-defects.md](../_surface-defects.md).
+### data-pipelines
+Selected on pipeline and warehouse paths (`models/*.sql`, `dbt_project.yml`, `dags/`, `assets/`, `great_expectations/`, `soda/`). The runtime evidence comes from the `pipeline` adapter of verify ([../runtime-adapters/pipeline.md](../runtime-adapters/pipeline.md)); judge the code and that evidence, do not run against a shared warehouse.
+- **A run that is not idempotent is HIGH**: a task or model that appends on rerun or backfill (an `INSERT` with no merge key, an incremental model with no `unique_key`), so a retry doubles rows.
+- **A join that fans out is HIGH**: a join on a key that is not unique on one side, before an aggregate, so sums and counts grow; ask for the grain of each model and check it.
+- **Wall-clock time in a scheduled run is HIGH**: `now()`, `current_date` or `datetime.now()` where the run's logical date belongs (`{{ ds }}`, the partition key), so a backfill or a late run computes the wrong window.
+- Incremental logic: the `is_incremental()` filter misses late-arriving rows, or a lookback window too short; a full refresh and an incremental run give different results.
+- Contracts: a renamed or retyped column with no migration for its readers downstream (`dbt ls --select <model>+`); a model contract or schema test removed with the change.
+- Tests: each new model has `unique` and `not_null` on its grain, and the data-quality checks of the project (dbt tests, Great Expectations, Soda) cover the acceptance criteria; a check that only runs on full refresh is a gap.
+- Nulls and types: aggregates over nullable columns, integer division, implicit casts between warehouses, and time zones of timestamps.
+- Scheduling: Airflow `catchup` and `start_date` that trigger an unintended backfill; a sensor or dependency that can wait forever; a Dagster partition that the asset does not declare.
+- Personal data copied into a new table or a wider-access schema is a `security` (focus privacy) lead: name it in the finding.

@@ -9,7 +9,17 @@
 //   gradle    `:<module>:<task> --tests <class>` for the test classes of the files; a module
 //             with a changed file and no matching test class runs its whole task
 //   node      `node --test <the test files that import a changed file, and the changed tests>`
-//   other     the `affected` command of the profile, with SDLC_BASE and SDLC_CHANGED_FILES set
+//   vitest    `vitest related <the changed files> --run`: vitest follows the imports itself
+//   jest      `jest --findRelatedTests <the changed files>`: the same, for jest
+//   pytest    the test files that import a changed module, else the test file named after it,
+//             and the changed test files; a changed conftest.py runs the tests of its folder
+//   go        `go test` on the packages of the changed files; a changed go.mod runs `./...`
+//   other     the `affected` command of the profile, with SDLC_BASE and SDLC_CHANGED_FILES set.
+//             With none, no narrower set is known for the runner: that never means that no
+//             test is affected
+//
+// An `affected` command that reads SDLC_BASE or SDLC_CHANGED_FILES selects its tests itself: it
+// runs as the profile gives it, whatever its runner.
 //
 // Every suite run gets SDLC_BASE, the commit before the first step of the slice, and
 // SDLC_CHANGED_FILES, the files changed from it, one per line (`suiteEnv`).
@@ -30,8 +40,19 @@ export function runnerOf(command) {
   if (/\bcargo\s+(?:\+\S+\s+)?test\b/.test(c)) return 'cargo';
   if (/(?:^|[\s/\\])(?:gradlew(?:\.bat)?|gradle)\b/.test(c)) return 'gradle';
   if (/\bnode\s+(?:\S+\s+)*--test\b/.test(c)) return 'node';
+  if (/\bvitest\b/.test(c)) return 'vitest';
+  if (/\bjest\b/.test(c)) return 'jest';
+  if (/\bpytest\b/.test(c)) return 'pytest';
+  if (/\bgo\s+test\b/.test(c)) return 'go';
   return null;
 }
+
+/** The line of a selection when the runner has no way to select: it never means that no test is affected. */
+export const NO_NARROWER = 'no narrower set is known for this runner';
+
+// The launcher and the runner of a command (`npx vitest`, `pnpm exec jest`, `uv run pytest`), else the fallback.
+const launcher = (command, re, fallback) => re.exec(String(command ?? ''))?.[0]?.trim() ?? fallback;
+const JS_LAUNCH = String.raw`(?:(?:npx|bunx|yarn|pnpm(?:\s+exec)?|npm\s+exec)\s+(?:--\s+)?)?`;
 
 // The tracked files of the repo: the test files and the manifests are found among them.
 function trackedFiles(root) {
@@ -101,6 +122,7 @@ export function affectedTests(root, files, { profile = {} } = {}) {
   const runner = runnerOf(profile?.affected?.command) ?? runnerOf(profile?.fast?.command);
   const whole = (why) => ({ runner, command: profile?.affected?.command ?? null, scope: [], why });
   if (!code.length) return { runner, command: null, scope: [], why: 'no code file changed: no test to run' };
+  if (/\bSDLC_(?:BASE|CHANGED_FILES)\b/.test(profile?.affected?.command ?? '')) return whole('the affected command of the profile selects its tests from SDLC_BASE and SDLC_CHANGED_FILES');
 
   if (runner === 'cargo' || runner === 'nextest') {
     const { crates, unknown } = cargoCrates(root, code);
@@ -154,7 +176,52 @@ export function affectedTests(root, files, { profile = {} } = {}) {
     return { runner, command: `node --test ${list.map(quote).join(' ')}`, scope: list, why: 'the test files that import a changed file, and the changed test files' };
   }
 
-  return whole(profile?.affected?.command ? 'the runner selects nothing itself: the affected command of the profile, with SDLC_BASE and SDLC_CHANGED_FILES set' : 'the profile has no affected command and no runner that selects');
+  if (runner === 'vitest' || runner === 'jest') {
+    // Both runners follow the imports of the files they are given to the tests that reach them.
+    const bin = launcher(base, new RegExp(`${JS_LAUNCH}${runner}\\b`), `npx ${runner}`);
+    const list = code.map(quote).join(' ');
+    return { runner, command: runner === 'vitest' ? `${bin} related ${list} --run` : `${bin} --findRelatedTests ${list}`, scope: code, why: `the tests that ${runner} finds related to the changed files` };
+  }
+
+  if (runner === 'pytest') {
+    const bin = launcher(base, /(?:(?:uv|poetry|pipenv|pdm|hatch)\s+run\s+)?(?:python3?\s+-m\s+)?pytest\b/, 'pytest');
+    const tracked = trackedFiles(root);
+    const isTest = (t) => /(^|\/)(test_[^/]*|[^/]*_test)\.py$/.test(t);
+    const picked = new Set(code.filter((f) => isTest(f) && existsSync(join(root, f))));
+    // A changed conftest.py reaches every test below its folder.
+    for (const f of code.filter((x) => basename(x) === 'conftest.py')) picked.add(dirname(f) === '.' ? '.' : dirname(f));
+    const modules = code.filter((f) => f.endsWith('.py') && !isTest(f) && basename(f) !== 'conftest.py').map((f) => basename(f, '.py')).filter((m) => m && m !== '__init__');
+    const tests = tracked.filter(isTest);
+    for (const m of new Set(modules)) {
+      const esc = m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`^\\s*(?:from\\s+[\\w.]*\\b${esc}\\b[\\w.]*\\s+import\\b|import\\s+[\\w.]*\\b${esc}\\b|from\\s+[\\w.]+\\s+import\\s+[^\\n]*\\b${esc}\\b)`, 'm');
+      const importers = tests.filter((t) => { try { return re.test(readFileSync(join(root, t), 'utf8')); } catch { return false; } });
+      const named = tests.filter((t) => basename(t) === `test_${m}.py` || basename(t) === `${m}_test.py`);
+      for (const t of importers.length ? importers : named) picked.add(t);
+    }
+    if (!picked.size) return { runner, command: null, scope: [], why: 'no test file imports a changed module, and none is named after one: no test to run' };
+    const list = [...picked].sort();
+    return { runner, command: `${bin} ${list.map(quote).join(' ')}`, scope: list, why: 'the test files that import a changed module, else the test file named after it, and the changed test files' };
+  }
+
+  if (runner === 'go') {
+    // go.mod or go.sum changes every package; a file under testdata/ belongs to the package above it.
+    if (code.some((f) => /(^|\/)go\.(mod|sum|work)$/.test(f))) return { runner, command: 'go test ./...', scope: ['./...'], why: 'a module file changed: every package' };
+    const flags = (String(base ?? '').split(/&&|;/)[0].match(/(?<=\s)-(?:race|v|short|cover|failfast|count=\S+|tags=\S+|timeout=\S+)(?=\s|$)/g) ?? []);
+    const pkgs = new Set();
+    for (const f of code) {
+      const dir = f.includes('/testdata/') || f.startsWith('testdata/') ? f.slice(0, f.search(/(^|\/)testdata\//)) : f.endsWith('.go') ? dirname(f) : null;
+      if (dir == null) continue;
+      pkgs.add(dir === '' || dir === '.' ? '.' : `./${dir}`);
+    }
+    if (!pkgs.size) return { runner, command: null, scope: [], why: 'no changed file is in a Go package: no test to run' };
+    const list = [...pkgs].sort();
+    return { runner, command: ['go test', ...flags, ...list.map(quote)].join(' '), scope: list, why: 'the packages of the changed files' };
+  }
+
+  if (profile?.affected?.command) return whole('the runner selects nothing itself: the affected command of the profile, with SDLC_BASE and SDLC_CHANGED_FILES set');
+  // An unknown runner: the tests that the change reaches are not known. It never means that none are.
+  return { runner, command: null, scope: [], why: NO_NARROWER, unknown: true };
 }
 
 // The first step commit of a slice: its first done row with a sha.

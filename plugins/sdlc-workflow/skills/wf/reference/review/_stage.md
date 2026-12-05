@@ -62,6 +62,7 @@ When the second argument is `triage` (for example `/wf review my-feature triage`
 | `experiment` | Read `04c-experiment.md`. Review the experiment infrastructure: is the cohort logic correct, are metrics appropriate, is the rollback path safe? |
 | `benchmark` | Read `05c-benchmark.md`. Cross-reference with `06-verify` compare-mode results. If verify flagged regressions, surface them as review findings. |
 | `migrate` | Read `04d-migrate.md`. Dispatch `api-contracts` with focus `migrations`. A phase, down path or invariant that verify did not run is a finding. |
+| `codemod` | Read `04e-codemod.md`. Review its recipe once; the scouts sample the sites of its `transform-commits` ([_dispatch.md](_dispatch.md), Codemod sites) and read every hand-fix commit whole. |
 
 Use `02b-design.md` and `02c-craft.md` for the design mode of each surface, anti-goals and visual contract. Check that the change honors the `02c-craft.md` anti-goals. When the change touches UI, the Verify and Refuse lists of `design/_craft-floor.md` are the checklist of the design-audit and design-critique dimensions. When `02c-craft.md` names `screens:`, compare each approved screen with its capture in the verify `## Design Comparison` (`design/_surface.md`). When the build goes against an approved screen, fix the build to match the screen at Step 4c; do not redraw the screen and do not ask.
 

@@ -32,7 +32,7 @@ missing** — code, pipeline, backend, and dashboards — under strict no-overwr
 | 1 — **Emit code** | Schema module, sampling fn, request-scoped event builder + emit hook, redaction, tests — per unit, per language | in-repo source (traced insertions) | No (local files) |
 | 2 — **Pipeline config** | OTel Collector config, agent config, or log-shipping config | in-repo files | No (local files) |
 | 3 — **Backend / IaC** | Local `docker-compose` self-hosted stack; or Helm/Terraform; or vendor setup as config + instructions | in-repo files by default | **Applying to a remote is gated** |
-| 4 — **Dashboards-as-code** | Grafana/vendor dashboard JSON materializing Block-G analyses against the schema | in-repo files by default | **Publishing to a live backend is gated** |
+| 4 — **Dashboards-as-code** | Grafana/vendor dashboard JSON materializing Block-G analyses against the schema; with Objectives, the alert rules of each journey (burn-rate rules in the backend's own format) and a `docs/runbooks/<journey>.md` stub for each runbook that does not exist | in-repo files by default | **Publishing to a live backend is gated** |
 
 # Safety rails (HARD rules)
 

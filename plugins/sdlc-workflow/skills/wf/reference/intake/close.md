@@ -49,6 +49,8 @@ The workflow close marks the workflow closed at whatever stage it reached. It wr
 ## Step W0 — Orient
 - Parse the index (`record get "<root>" <slug> index`): `title`, `slug`, `status`, `current-stage`, `stage-number`, `progress`, `branch-strategy`, `branch`, `base-branch`, `pr-url`, `pr-number`, `open-questions`, `workflow-type`.
 - When it is already `status: closed`, warn: "Workflow `<slug>` is already closed (closed-at: `<closed-at>`). Running again overwrites the close record. Proceed? (yes to continue)"
+- A list (it has `work/index.md`) closes only when every packet is done or dropped. When `wf_query { "op": "campaign status", "source": "<slug>" }` shows an open packet, stop: name the open packets, and point to `/wf campaign <slug>` to finish them, or `campaign close <packet-key> dropped` to drop one. `campaign close` closes one packet, never the list.
+- Design draft rounds are moved to `<wf-dir>/history/design-rounds/` at the close, not deleted.
 
 ## Step W1 — Collect reason and note
 When no reason was given, ask for one, with the five options above. For `superseded` or `merged-into`, also ask "What superseded/absorbed it? (PR URL, workflow slug, or description)". Do not write until you have a reason.

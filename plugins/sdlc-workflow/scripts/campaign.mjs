@@ -50,13 +50,18 @@
  * Every command prints one JSON object on stdout. The list has no ledger: its state is
  * the `state` field of each packet file (work/<packet-slug>.md).
  */
-import { readProgress } from '../lib/progress.mjs';
+import { readProgress, driverLive as liveOf, lastJournalLine as journalLastOf } from '../lib/progress.mjs';
+import { preflight as runPreflight } from './stage-yolo-driver.mjs';
 import { isMainModule } from '../lib/proc.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stringify } from '../lib/yaml.mjs';
+import { standingRule } from '../lib/standing.mjs';
+import { staleDays } from '../lib/wf-status.mjs';
+import { retireCheck, retireObligation } from '../lib/retire.mjs';
+import { listPackets as listScopePackets } from '../lib/packet-scope.mjs';
 import { DECISIONS_FILE, HOW_FAR_KEY, HOW_FAR_QUESTION, RUN_DECISIONS_KEY, RUN_DECISIONS_QUESTION, addDecision, answeredBy, appendEntry, decisionsOf, isLive as liveEntry, readDecisions, runDelegatedIn, storeText, writeDecisions } from '../lib/decisions.mjs';
 import { moveSlice } from '../lib/slice-ops.mjs';
 
@@ -80,8 +85,8 @@ import { INDEX_HEADER, INDEX_NAME, META_FILE, hasDoc, readDoc, setFields as setR
 import { closeWorkflow } from '../lib/closing.mjs';
 import { sheetChanges, takeSheets, takeUpText } from '../lib/design-taken.mjs';
 import { PR_SHAPES, baseCheck, defaultRun, planMethodOf, readShipPlan } from '../lib/last-mile.mjs';
-import { STALE_FLOOR_MS, parseJsonLines } from '../lib/live-events.mjs';
-import { mergeRun, readLedger, updateLedger, verdictOf, writeLedger } from '../lib/findings.mjs';
+import { parseJsonLines } from '../lib/live-events.mjs';
+import { FINDINGS_FILE, mergeRun, readLedger, updateLedger, verdictOf, writeLedger } from '../lib/findings.mjs';
 import { lastRunEndAt } from '../lib/stop-request.mjs';
 import { aggregateCost, readCostRows, rebookedEntries } from '../lib/cost-ledger.mjs';
 import { agentFix, failureOf, fixLines, personFix, refuse, withFix } from '../lib/fix.mjs';
@@ -94,6 +99,7 @@ import { buildBeganAt, copyGroups, foldPacket, isGapSteer, isListSteer, listHeal
 import { parse as parseYaml } from '../lib/yaml.mjs';
 import { addRule } from '../lib/project-rules.mjs';
 import { requirePerson } from '../lib/person-proof.mjs';
+import { compareVersions, notAvailableLine, pinWrites, releasesBehind } from '../lib/wf-shim.mjs';
 import { importPacketIssues, packetIssuesFile, readPacketIssues } from '../lib/issue-apply.mjs';
 
 /** The sub-commands of this script: a fix names only these. */
@@ -304,7 +310,11 @@ function writeCmd(arg, f) {
   if (f['dry-run'] || r.unchanged) return { ...r, packets: writeReport(r) };
   const refreshedRecords = r.refreshed.map((key) => refreshPacket(top, src, key, { boardFile, revision: r.revision }));
   const givenSteers = Object.entries(r.given).map(([key, items]) => givePacket(top, src, key, items, { boardFile, revision: r.revision }));
-  return { ...r, refreshedRecords, givenSteers, packets: writeReport(r, { refreshedRecords, givenSteers }) };
+  // The removal of a deprecation or a replacement is an obligation of the project, after its retire-when.
+  const retire = root ? listScopePackets(dir).filter((p) => p.data?.['retire-when']?.condition && !['done', 'dropped'].includes(p.state)).map((p) => {
+    try { return retireObligation(root, src, p.data)?.entry?.id ?? null; } catch { return null; }
+  }).filter(Boolean) : [];
+  return { ...r, refreshedRecords, givenSteers, ...(retire.length ? { obligations: retire } : {}), packets: writeReport(r, { refreshedRecords, givenSteers }) };
 }
 
 /** What a write did to each packet, in one row each: rewritten, refreshed, kept and given steers, cut. */
@@ -554,6 +564,11 @@ function scopeMigrateCmd(root, src, f = {}) {
   for (const { p, steers } of gaps) {
     const dir = wfDir(root, p['packet-slug']);
     const found = steers.map((e) => ({ dimension: 'packet', severity: 'MED', key: e.key ?? e.id, issue: String(e.answer).split(/\n|(?<=\.)\s+Where:/)[0].replace(/^Flaw:\s*/, '').slice(0, 400), evidence: String(e.answer), from: e.id }));
+    // The ledger before the move, under the same stamp as the stores, so a restore by hand is whole.
+    if (existsSync(join(dir, FINDINGS_FILE))) {
+      mkdirSync(join(dir, 'history'), { recursive: true });
+      writeFileAtomic(join(dir, 'history', `findings.before-scope-${stamp}.yaml`), readFileSync(join(dir, FINDINGS_FILE), 'utf8'));
+    }
     const added = updateLedger(dir, (ledger) => {
       const m = mergeRun(ledger, found, { source: 'packet', dimensions: ['packet'], resolvable: [], now });
       const byKey = new Map(found.map((x) => [x.key, x.from]));
@@ -562,13 +577,17 @@ function scopeMigrateCmd(root, src, f = {}) {
       return m.added;
     });
     endIn(dir, steers.map((e) => e.id), 'it is a packet finding now (the slice stage places it)');
-    done.findings.push({ packet: p.key, added: added.length });
+    done.findings.push({ packet: p.key, added: added.length, from: steers.map((e) => e.id), keys: found.map((x) => x.key) });
   }
   // 4. A packet whose build has not begun takes the plugin of the next staging.
   for (const p of repin) {
     setRecordFields(wfDir(root, p['packet-slug']), INDEX_NAME, { 'plugin-version': null });
     done.repinned.push(p.key);
   }
+  // What the migration added outside the stores it backed up: the rules of the list and the moved
+  // findings, under the same stamp, so a restore by hand knows what to take out again.
+  mkdirSync(join(sdir, 'history'), { recursive: true });
+  writeFileAtomic(join(sdir, 'history', `scope-migrate-${stamp}.json`), `${JSON.stringify({ at: now, rules: done.listRules, listSteers: done.listSteers, moved: done.moved, findings: done.findings, ended: done.ended, repinned: done.repinned, backups: [...backedUp].map((d) => relative(root, d).replace(/\\/g, '/')) }, null, 2)}\n`);
   appendRecord(join(workDir(root, src), 'changes.md'), [
     `## Scope migration — ${now}`, '',
     `- ${done.listSteers.length} list steer(s) and ${done.listRules.length} rule(s) of the list replace ${groups.filter((g) => ['rule', 'steer'].includes(g.kind)).reduce((n, g) => n + g.entries.length, 0)} copies.`,
@@ -576,7 +595,7 @@ function scopeMigrateCmd(root, src, f = {}) {
     `- ${done.moved.length} steer(s) of the brainstorm moved into the store of their packet.`,
     `- ${done.findings.reduce((n, x) => n + x.added, 0)} packet finding(s) from steers that held an audit finding, with the person's weight.`,
     `- ${done.repinned.length} packet(s) whose build has not begun left their plugin pin.`,
-    `- Each store it changed was backed up to history/decisions.before-scope-${stamp}.yaml.`, '', '',
+    `- Each store it changed was backed up to history/decisions.before-scope-${stamp}.yaml, each findings ledger to history/findings.before-scope-${stamp}.yaml; the rules and findings it added are in history/scope-migrate-${stamp}.json.`, '', '',
   ].join('\n'));
   return { ok: true, ...report, done };
 }
@@ -763,9 +782,21 @@ function nextStep(root, src, packet) {
   const unbuilt = openSlices(root, slug);
   if (unbuilt === null) return { step: 'slice', reason: `${slug} has no roster (03-slice.md): slice it, then run the driver` };
   if (unbuilt.length) return { step: 'yolo', reason: `the slice(s) ${unbuilt.join(', ')} are not complete: run the driver again` };
-  const fid = decisionFidelity(root, slug, (packet['carried-decisions'] ?? []).map((d) => d.key));
-  if (!fid.table) return { step: 'fidelity', reason: '07-review.md has no ## Decision Fidelity table: run the review again' };
-  if (fid.missing.length) return { step: 'fidelity', reason: `the ## Decision Fidelity table has no row for ${fid.missing.join(', ')}: run the review again`, missing: fid.missing };
+  const carriedKeys = (packet['carried-decisions'] ?? []).map((d) => String(d.key));
+  const fid = decisionFidelity(root, slug, carriedKeys);
+  // A driver pinned to a version that writes no Decision Fidelity rows is not asked for them
+  // again: each carried decision without a row goes to the person as not available for this pin.
+  const pin = recordFm(wfDir(root, slug), INDEX_NAME)?.['plugin-version'] ?? null;
+  if (pin && !pinWrites(pin, 'decision-fidelity') && (!fid.table || fid.missing.length) && hasDoc(wfDir(root, slug), '07-review.md')) {
+    const live = decisionsOf(wfDir(root, slug));
+    const approved = (k) => live.some((e) => !e['superseded-by'] && e.kind === 'approval' && e.key === k && e.answer === 'approved' && e.by === 'person');
+    const unavailable = (fid.table ? fid.missing : carriedKeys).filter((k) => !approved(k))
+      .map((key) => ({ key, verdict: 'not available for this pin', evidence: notAvailableLine('decision-fidelity', pin), fixRuns: FIDELITY_FIX_RUNS }));
+    if (unavailable.length) return { step: 'fidelity', rows: [...unavailable, ...fid.rows.map((r) => ({ ...r, fixRuns: Number(packet['fidelity-fixes']?.[r.key]) || 0 }))], unavailable: ['decision-fidelity'], pin };
+  } else {
+    if (!fid.table) return { step: 'fidelity', reason: '07-review.md has no ## Decision Fidelity table: run the review again' };
+    if (fid.missing.length) return { step: 'fidelity', reason: `the ## Decision Fidelity table has no row for ${fid.missing.join(', ')}: run the review again`, missing: fid.missing };
+  }
   if (fid.rows.length) {
     // A row that is not honored goes to a fix run first, up to FIDELITY_FIX_RUNS times; the
     // person sees only the rows that the fix runs could not bring to honored.
@@ -924,9 +955,9 @@ export function walkQuestions(root, packets, current, waiting, { end = false } =
 function routeOf(src, packet) {
   const slug = packet['packet-slug'];
   switch (packet.form) {
-    case 'investigate': return `/wf intake investigate ${slug}`;
-    case 'discover': return `/wf intake discover ${slug}`;
-    case 'rca': return `/wf intake rca ${slug}`;
+    case 'investigate': return `/wf study investigate ${slug}`;
+    case 'discover': return `/wf study discover ${slug}`;
+    case 'rca': return `/wf study rca ${slug}`;
     case 'task': return `/wf intake task ${slug}`;
     default: return `/wf intake ${workflowRel(src)}/work/${packet.file}`;
   }
@@ -969,9 +1000,29 @@ function statusCmd(root, src, f = {}) {
     .map((p) => {
       const opened = hasDoc(wfDir(root, p['packet-slug']), INDEX_NAME);
       const why = opened ? designBlock(root, p['packet-slug']) : ((p['ux-impact'] ?? 'none') !== 'none' ? 'not opened yet; the design stage runs after open' : null);
-      return why ? { key: p.key, slug: p['packet-slug'], reason: why } : null;
+      // The option of the packet-boundary question that starts its design.
+      return why ? { key: p.key, slug: p['packet-slug'], reason: why, option: `Start design of ${p['packet-slug']}`, command: `/wf design ${p['packet-slug']}` } : null;
     })
     .filter(Boolean);
+  // Open packets whose workflow did not change for STALE_DAYS, with no driver: land (finish it),
+  // close (drop it) or park (skip it) are offered in the boundary question.
+  const stale = packets
+    .filter((p) => BUILD_FORMS.includes(p.form) && ['open', 'built'].includes(p.state) && !p.skipped && !driverLive(root, p['packet-slug']))
+    .map((p) => {
+      const days = staleDays(readDoc(wfDir(root, p['packet-slug']), INDEX_NAME)?.frontmatter?.['updated-at']);
+      return days == null ? null : {
+        key: p.key, slug: p['packet-slug'], days,
+        land: `/wf campaign ${src}`,
+        close: campaignLine(root, 'close', src, p.key, 'dropped'),
+        park: campaignLine(root, 'skip', src, p.key, '--reason', '"<the person\'s words>"'),
+      };
+    })
+    .filter(Boolean);
+  // The remove packet of a deprecation or a replacement: its condition and the consumers its check
+  // finds left. The walk runs the check again just before the removal.
+  const retire = packets
+    .filter((p) => p['retire-when']?.condition && !['done', 'dropped'].includes(p.state))
+    .map((p) => ({ key: p.key, slug: p['packet-slug'], ...retireCheck(root, p['retire-when']) }));
   const { ask, askLater, then } = walkQuestions(root, packets, current, waiting, { end: Boolean(f.end) });
   return {
     ok: true,
@@ -987,6 +1038,8 @@ function statusCmd(root, src, f = {}) {
     askLater,
     then,
     needDesign,
+    ...(stale.length ? { stale } : {}),
+    ...(retire.length ? { retire } : {}),
     ...(attention.length ? { attention } : {}),
     shape,
     ...(unmerged.length ? { unmerged } : {}),
@@ -2345,21 +2398,9 @@ function liveLaterDriver(root, packets, packet) {
   return null;
 }
 
-/** True when the driver journal of a workflow shows a run that has not ended and wrote within the liveness floor. */
-export function driverLive(root, slug) {
-  const file = join(wfDir(root, slug), '.driver-journal.jsonl');
-  let mtimeMs;
-  try { mtimeMs = statSync(file).mtimeMs; } catch { return false; }
-  // The run-end agent writes its own end line after the run-end line: that run has ended.
-  const last = lastJournalLine(root, slug);
-  if (!last || last.event === 'run-end') return false;
-  // The host process of the run decides when the record names one: a dead host is dead at once, and a
-  // live one is live through a long suite that writes no journal line. Silence decides only with no such record.
-  let alive = null;
-  try { const p = progressOf(wfDir(root, slug), slug); alive = p && p.status === 'running' ? p.hostAlive ?? null : null; } catch { /* no record */ }
-  if (alive === false) return false;
-  if (alive === true) return true;
-  return Date.now() - mtimeMs < STALE_FLOOR_MS;
+/** True when the driver journal of a workflow shows a run that has not ended and is alive (lib/progress.mjs). */
+export function driverLive(root, slug, opts) {
+  return liveOf(wfDir(root, slug), slug, opts);
 }
 
 /** The slug of the build packet whose driver runs in this checkout now, or null: the next run of the walk, or a fix run. */
@@ -2601,25 +2642,9 @@ const boardSchemaFix = (root, src, phase) => agentFix(`The migration wrote nothi
 /** A board that is not where the command looked. */
 const noBoardFix = () => agentFix('Pass the folder of the brainstorm that holds the board (its workflow folder), or the board file itself.');
 
-/** The last line of the driver journal of a workflow, or null. */
-/**
- * The last line of the driver journal of a workflow that says where its run stands. The run-end
- * agent writes its own start and end lines around the run-end line, and after it: they are not
- * the state of the run, so they are skipped.
- */
+/** The last line of the driver journal that says where its run stands, or null (lib/progress.mjs). */
 export function lastJournalLine(root, slug) {
-  let lines;
-  try { lines = parseJsonLines(readFileSync(join(wfDir(root, slug), '.driver-journal.jsonl'), 'utf8')).lines; } catch { return null; }
-  const last = lines.findLast((l) => l.event === 'run-end' || l.agent !== 'run-end') ?? null;
-  if (!last || last.event === 'run-end') return last;
-  // A run-end agent that ended complete after it, in a run whose record says done, ended the run
-  // even when its end line is missing (an end command that took the run for one already ended).
-  const end = lines.findLast((l) => l.agent === 'run-end' && l.event === 'agent-end');
-  if (end && end.status === 'complete' && lines.lastIndexOf(end) > lines.lastIndexOf(last)) {
-    const p = readProgress(wfDir(root, slug));
-    if (p?.status === 'done' && (!end.run || p.run === end.run)) return { ...end, event: 'run-end', from: 'run-end agent' };
-  }
-  return last;
+  return journalLastOf(wfDir(root, slug));
 }
 
 /** The fidelity and try-out findings that the walk put in the ledger after the last run of the packet ended. */
@@ -2633,6 +2658,37 @@ function freshFixes(root, slug) {
 /** True when the checkout stands on the branch the walk needs for a packet. */
 function onWalkBranch(root, src, packet) {
   return currentBranch(root) === walkBranchOf(root, src, packet);
+}
+
+/** A pin more than this many releases behind the installed version is offered a move in the how-far question. */
+export const REPIN_BEHIND = 3;
+const REPIN_STEER = 'plugin-version';
+const installedVersion = () => {
+  try { return JSON.parse(readFileSync(join(PLUGIN_ROOT, 'package.json'), 'utf8')).version ?? null; } catch { return null; }
+};
+
+/**
+ * The packets of the list whose pinned plugin version is older than the installed one by more
+ * than REPIN_BEHIND releases, as an option of the how-far question: `{ installed, packets,
+ * question }`, each packet with the command that records the person's answer as the
+ * plugin-version steer (the staging moves it with --repin). Null when no packet qualifies.
+ */
+export function repinOffer(root, packets, installed = installedVersion()) {
+  if (!installed) return null;
+  const rows = [];
+  for (const p of packets) {
+    if (!isBuild(p) || ['done', 'dropped'].includes(p.state)) continue;
+    const slug = p['packet-slug'];
+    const pinned = recordFm(wfDir(root, slug), INDEX_NAME)?.['plugin-version'] ?? null;
+    if (!pinned || compareVersions(installed, pinned) <= 0) continue;
+    const behind = releasesBehind(pinned, installed);
+    if (behind === null || behind <= REPIN_BEHIND) continue;
+    rows.push({
+      key: p.key, slug, pinned, behind: Number.isFinite(behind) ? behind : 'more than one minor version',
+      record: wfLine(root, 'decide add', slug, '--kind steer --by person --key', REPIN_STEER, '--question', shellQuote(`Move ${slug} from ${pinned} to the installed ${installed}?`), '--answer', '"<repin|keep>"'),
+    });
+  }
+  return rows.length ? { installed, packets: rows, question: `Move the packets pinned to an old version to the installed ${installed}? Their next staging runs with --repin.` } : null;
 }
 
 /** The how-far answer as a count of packets: 1 for the next only, Infinity for the whole list, null when not given. */
@@ -2826,18 +2882,22 @@ function nextCmd(root, src, f = {}) {
     const at = nowIso();
     const lastAnswer = packets.map((p) => {
       try { return answeredBy(decisionsOf(wfDir(root, p['packet-slug'])), RUN_DECISIONS_KEY); } catch { return null; }
-    }).filter(Boolean).sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? ''))).at(-1);
+    }).filter(Boolean).sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? ''))).at(-1)
+      // No packet holds a live answer: the standing answer of the project.
+      ?? standingRule(root, RUN_DECISIONS_KEY);
     // The person answered both in an earlier call: the walk goes on with those answers and asks
     // nothing, unless the person asks to change them (--ask-again).
     const recorded = !f['ask-again'] && lastAnswer?.answer && lastHowFar?.answer && howFarOf(lastHowFar.answer) ? { howFar: String(lastHowFar.answer), runDecisions: String(lastAnswer.answer) } : null;
     const mergeAsk = st.shape === 'landed' && !standingMergeAnswer(root, src);
+    const repin = repinOffer(root, packets);
     return out({
       action: 'ask-how-far',
       why: recorded ? 'a new call: the person answered how far and how the runs settle decisions before; go on with those answers' : 'a new call: show the plan, then ask how far to go and how the runs settle the person\'s decisions',
       command: campaignLine(root, 'plan', src), shipReady: wfLine(root, 'ship ready', src), since: at,
-      runDecisions: lastAnswer ? { answer: lastAnswer.answer } : null, howFar: lastHowFar ? { answer: lastHowFar.answer } : null, needDesign: st.needDesign,
+      runDecisions: lastAnswer ? { answer: lastAnswer.answer } : null, howFar: lastHowFar ? { answer: lastHowFar.answer } : null, needDesign: st.needDesign, ...(st.stale ? { stale: st.stale } : {}),
       ...(recorded ? { recorded } : {}),
       ...(mergeAsk ? { mergeOnGreen: { key: MERGE_ON_GREEN_KEY, record: wfLine(root, 'decide add', src, '--kind steer --by person --key', MERGE_ON_GREEN_KEY, '--question', shellQuote('Merge each packet\'s PR when its CI passes, without asking each time?'), '--answer', '"<on|off>"') } } : {}),
+      ...(repin ? { repin } : {}),
       then: {
         next: recorded
           ? campaignLine(root, 'next', src, '--how-far', recorded.howFar, '--since', at, '--run-decisions', shellQuote(recorded.runDecisions), ...(f.trunk ? ['--trunk', f.trunk] : []))
@@ -2901,7 +2961,7 @@ function nextCmd(root, src, f = {}) {
     return out({
       action: 'end', why: end ? 'the call ends' : `${doneThisCall.length} packet(s) reached done in this call, as far as the person asked`,
       ask: [...(fin.ask ?? []), ...proposals], then: { ...fin.then, next: campaignLine(root, 'next', src, '--end') }, doneThisCall,
-      nextPacket: fin.current ? { key: fin.current.key, slug: fin.current.slug, step: fin.current.step } : null, needDesign: fin.needDesign,
+      nextPacket: fin.current ? { key: fin.current.key, slug: fin.current.slug, step: fin.current.step } : null, needDesign: fin.needDesign, ...(fin.stale ? { stale: fin.stale } : {}),
       tell: `Type \`/wf campaign ${src}\``,
     });
   }
@@ -2972,6 +3032,15 @@ function nextCmd(root, src, f = {}) {
     const record = steer && steer !== have
       ? wfLine(root, 'decide add', slug, '--kind steer --by person --key', RUN_DECISIONS_KEY, '--question', shellQuote(RUN_DECISIONS_QUESTION), '--answer', shellQuote(steer))
       : null;
+    // The run pre-flight before a packet launches: a missing prerequisite costs seconds, not a stage.
+    // The walk checks its own branch above; gh only when the walk ends in a pull request (a ship plan names it).
+    const pf = runPreflight(root, { slug, git: false, gh: Boolean(readShipPlan(root)) });
+    if (pf) throw refuse(`the packet ${cur.key} cannot launch: pre-flight: ${pf.item}: ${pf.problem}`, pf.fix);
+    // A removal runs only when its retire-when holds: the check runs again right before the launch.
+    if (cur['retire-when']?.condition) {
+      const rc = retireCheck(root, cur['retire-when']);
+      if (!rc.met) return out({ action: 'retire-stop', ...pk(cur), why: `the retire-when of ${cur.key} does not hold: ${rc.condition}`, retire: rc, tell: rc.known ? `${cur.key} removes the old path, and ${rc.left.length} consumer(s) are left: ${rc.left.slice(0, 5).join(', ')}. Say which you accept by name, or wait.` : `${cur.key} removes the old path when: ${rc.condition}. No check counts the consumers left${rc.error ? ` (${rc.error})` : ''}: say whether the condition holds.` });
+    }
     return out({ action: 'launch-driver', ...pk(cur), ...ahead, why: step.reason ?? `${slug} is sliced: the driver builds it`, ...(record ? { command: record } : {}), args });
   }
   if (step.step === 'checks') {

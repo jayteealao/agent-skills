@@ -1,6 +1,6 @@
 # Carried design thoughts (`design/_carried.md`)
 
-A design brainstorm (`intake/brainstorm/_design.md`) leaves design thoughts on a board: decisions, open ideas, open questions, and sketches. This file says where they are, how the brief uses them, and how the design stage presents them again as its starting direction.
+A design brainstorm (`study/brainstorm/_design.md`) leaves design thoughts on a board: decisions, open ideas, open questions, and sketches. This file says where they are, how the brief uses them, and how the design stage presents them again as its starting direction.
 
 The design stage loads this file only when one of the sources below exists ([stage.md](stage.md) Step 1b). The run then has the mode `carried` ([design.md → ## Requires](../design.md#requires)).
 

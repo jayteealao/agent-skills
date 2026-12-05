@@ -15,7 +15,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { safeParseFrontmatter } from './frontmatter.mjs';
-import { intakeBranch } from './intake-branch.mjs';
+import { intakeBranch, studyBranch } from './intake-branch.mjs';
 import { INDEX_NAME, frontmatterOfDoc, hasDoc, listDocs } from './records.mjs';
 import { workflowsRoot } from './records-root.mjs';
 import { TERMINAL_WORKFLOW_STATUSES } from './workflow-index.mjs';
@@ -106,6 +106,15 @@ export function diskFacts(projectRoot, { git = defaultGit } = {}) {
   return {
     hasWorkflow: (slug) => SAFE_TOKEN.test(slug) && !slug.includes('/') && hasDoc(join(wf, slug), INDEX_NAME),
     hasWorkflowDir: (slug) => SAFE_TOKEN.test(slug) && !slug.includes('/') && existsSync(join(wf, slug)),
+    workflowsOfSlice: (slice) => {
+      if (!SAFE_TOKEN.test(slice) || slice.includes('/')) return [];
+      let dirs = [];
+      try { dirs = readdirSync(wf); } catch { return []; }
+      return dirs.filter((d) => {
+        const data = frontmatterOfDoc(join(wf, d), '03-slice.md');
+        return (Array.isArray(data?.slices) ? data.slices : []).some((x) => (typeof x === 'string' ? x : x?.slug) === slice);
+      });
+    },
     slicesOf: (slug) => {
       const data = frontmatterOfDoc(join(wf, slug), '03-slice.md');
       return (Array.isArray(data?.slices) ? data.slices : []).map((x) => (typeof x === 'string' ? x : x?.slug)).filter(Boolean);
@@ -122,7 +131,7 @@ export function diskFacts(projectRoot, { git = defaultGit } = {}) {
       let dirs = [];
       try { dirs = readdirSync(wf); } catch { return null; }
       for (const d of dirs) {
-        const p = packetFile(join(wf, d, 'work', `.md`));
+        const p = packetFile(join(wf, d, 'work', `${slug}.md`));
         if (p) return p;
       }
       return null;
@@ -173,8 +182,9 @@ function defaultGit(cwd, args) {
   return r.status === 0 ? r.stdout : '';
 }
 
-function slotCheck(reg, disk) {
-  const modes = new Set((reg.keys.find((k) => k.name === 'intake')?.modes ?? []).map((m) => m.name));
+function slotCheck(reg, disk, key = null) {
+  // The <mode> slot takes the modes of the key that is dispatched (intake or study).
+  const modes = new Set(((key ?? reg.keys.find((k) => k.name === 'intake'))?.modes ?? []).map((m) => m.name));
   return (slot, t, state) => {
     if (slot === 'slug') return disk.hasWorkflow(t) ? { ok: true, state: { ...state, slug: t } } : { ok: false, reason: `${t} not on disk` };
     if (slot === 'slice') {
@@ -196,7 +206,96 @@ const ROUTE = 'reference/route.md';
  *   firstInput?: string, subkeys?: Array<{ name: string, reference: string }>, hostNote?: string }}
  * `argsFrom` is the index of the first token that the reference receives as its arguments.
  */
-export function dispatch(reg, tokens, disk, { host = null } = {}) {
+export function dispatch(reg, typed, disk, opts = {}) {
+  const tokens = recall(reg, typed, disk);
+  const changed = tokens.length !== typed.length || tokens.some((t, i) => t !== typed[i]);
+  const r = dispatchAliased(reg, tokens, disk, opts);
+  return changed && !r.tokens ? { ...r, tokens } : r;
+}
+
+/** Edit distance of two short words. */
+function distance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      // Two letters swapped is one slip.
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/** The one name within reach of a typed word, or null: a word of four letters or fewer allows one edit, a longer one two. */
+export function nearMiss(word, names) {
+  const w = String(word ?? '').toLowerCase();
+  if (!w || w === '@') return null;
+  const reach = w.length <= 4 ? 1 : 2;
+  const close = names.map((n) => [n, distance(w, n)]).filter(([, d]) => d <= reach);
+  if (!close.length) return null;
+  const best = Math.min(...close.map(([, d]) => d));
+  const at = close.filter(([, d]) => d === best);
+  return at.length === 1 ? at[0][0] : null;
+}
+
+/**
+ * The tokens as the person meant them: a retyped `/wf` dropped, a key, sub-key or mode in any
+ * case, a sub-key one slip away, and a slice name in the place of its workflow's slug.
+ */
+export function recall(reg, typed, disk) {
+  const t = [...typed];
+  while (t.length > 1 && /^\/?wf$/i.test(t[0])) t.shift();
+  if (!t.length) return t;
+  const lower = (x) => String(x).toLowerCase();
+  const key = reg.keys.find((k) => k.name === lower(t[0]));
+  if (!key) return t;
+  t[0] = key.name;
+  if (t.length < 2 || t[1] === '@' || disk.hasWorkflowDir?.(t[1])) return t;
+  const words = [...(key.subkeys ?? []).map((x) => x.name), ...(key.modes ?? []).map((x) => x.name), ...Object.keys(reg.modeAliases?.[key.name] ?? {})];
+  if (words.includes(lower(t[1]))) { t[1] = lower(t[1]); return t; }
+  if (key.subkeys?.length) {
+    const near = nearMiss(t[1], key.subkeys.map((x) => x.name));
+    if (near) { t[1] = near; return t; }
+  }
+  // A slice name where the slug goes: the one workflow that has a slice of that name.
+  if (key.args.some((f) => /<slug>/.test(f) && /<slice>/.test(f)) && !disk.hasWorkflow(t[1])) {
+    const owners = disk.workflowsOfSlice?.(t[1]) ?? [];
+    if (owners.length === 1) return [t[0], owners[0], ...t.slice(1)];
+  }
+  return t;
+}
+
+function dispatchAliased(reg, tokens, disk, opts = {}) {
+  const alias = modeAlias(reg, tokens, disk);
+  if (alias) {
+    const r = dispatchTokens(reg, alias.tokens, disk, opts);
+    if (r.reference === ROUTE) return r;
+    return { ...r, tokens: alias.tokens, modeAlias: { from: alias.from, to: alias.to, stored: !!opts.silentAlias } };
+  }
+  return dispatchTokens(reg, tokens, disk, opts);
+}
+
+/**
+ * A mode that moved to another key, and the tokens of its new form, or null. The mode stands
+ * after the key (`intake rca …`), or after a workflow slug (`intake <slug> brainstorm design`).
+ */
+export function modeAlias(reg, tokens, disk) {
+  const map = reg.modeAliases?.[tokens[0]];
+  if (!map || tokens.length < 2) return null;
+  const has = (t) => Object.hasOwn(map, t);
+  if (has(tokens[1]) && !disk.hasWorkflowDir?.(tokens[1])) {
+    const to = String(map[tokens[1]]).split(' ');
+    return { from: `${tokens[0]} ${tokens[1]}`, to: to.join(' '), tokens: [...to, ...tokens.slice(2)] };
+  }
+  if (tokens.length > 2 && has(tokens[2]) && disk.hasWorkflow?.(tokens[1])) {
+    const to = String(map[tokens[2]]).split(' ');
+    return { from: `${tokens[0]} ${tokens[2]}`, to: to.join(' '), tokens: [to[0], tokens[1], ...to.slice(1), ...tokens.slice(3)] };
+  }
+  return null;
+}
+
+function dispatchTokens(reg, tokens, disk, { host = null } = {}) {
   if (!tokens.length) return { key: null, reference: ROUTE, argsFrom: 0, reason: 'empty' };
   const key = reg.keys.find((k) => k.name === tokens[0]);
   if (!key) {
@@ -229,7 +328,7 @@ export function dispatch(reg, tokens, disk, { host = null } = {}) {
       const subGap = gapOf(sub);
       if (subGap) return { key: `${key.name} ${sub.name}`, reference: null, argsFrom: 2, reason: `host gap: ${subGap}` };
       const forms = key.args.filter((f) => f.split(' ')[0].split('|').includes(sub.name));
-      const r = fitForms(forms.length ? forms : key.args, tokens.slice(1), slotCheck(reg, disk));
+      const r = fitForms(forms.length ? forms : key.args, tokens.slice(1), slotCheck(reg, disk, key));
       if (!r.ok) return route(r.reason);
       return { key: `${key.name} ${sub.name}`, reference: sub.reference, argsFrom: 2, reason: null, hostNote: noteOf(sub) };
     }
@@ -242,16 +341,17 @@ export function dispatch(reg, tokens, disk, { host = null } = {}) {
     if (mode && mode.kind !== 'maintenance' && !disk.hasWorkflowDir(tokens[1])) {
       return {
         key: `${key.name} ${mode.name}`, reference: mode.reference, argsFrom: 2, reason: null,
-        firstInput: 'reference/intake/_intake-context.md', hostNote: noteOf(mode),
+        ...(key.firstInput ? { firstInput: key.firstInput } : {}), hostNote: noteOf(mode),
       };
     }
   }
 
-  const r = fitForms(key.args, tokens.slice(1), slotCheck(reg, disk));
+  const r = fitForms(key.args, tokens.slice(1), slotCheck(reg, disk, key));
   if (!r.ok) return route(r.reason);
   const alias = key.alias ? { aliasOf: key.alias } : {};
-  // The intake resolves its branch here: intake.md acts on the branch line.
-  const branch = key.name === 'intake' ? { branch: intakeBranch(tokens.slice(1), disk) } : {};
+  // Intake and study resolve their branch here: intake.md and study.md act on the branch line.
+  const branchOf = { intake: intakeBranch, study: studyBranch }[key.name];
+  const branch = branchOf ? { branch: branchOf(tokens.slice(1), disk) } : {};
   return { key: key.name, reference: key.reference, argsFrom: 1, reason: null, hostNote: noteOf(key), ...alias, ...branch };
 }
 
@@ -270,9 +370,10 @@ export function nextStep(reg, slug, disk, opts = {}) {
   const t = inv.replace(/^\/wf\s+/, '').split(/\s+/).filter(Boolean);
   if (t.some((x) => !SAFE_TOKEN.test(x))) return status(`the next step ${inv} has a word to fill in`);
   if (!reg.keys.some((k) => k.name === t[0])) return status(`the next step ${inv} names no key`);
-  const r = dispatch(reg, t, disk, opts);
+  // A stored command keeps its words on disk: a moved mode in it resolves with no warning.
+  const r = dispatch(reg, t, disk, { ...opts, silentAlias: true });
   if (r.reference === ROUTE) return status(`the next step ${inv} does not fit: ${r.reason}`);
-  return { ...r, tokens: t, nextOf: slug, nextReason: null };
+  return { ...r, tokens: r.tokens ?? t, nextOf: slug, nextReason: null };
 }
 
 /** The `wf dispatch:` line of SKILL.md Step 0. */

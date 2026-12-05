@@ -40,6 +40,8 @@
 //             (`"as": "<your"`): the placeholder is one word of the call
 //   imports   every relative static import of lib, scripts, mcp, hooks and the drivers names a
 //             file that git tracks
+//   proofs    every setting whose default the release changes has a row in docs/proofs.md that
+//             names its proof
 //
 //   node scripts/lint-drift.mjs [--json]     exit 1 when it finds any drift
 import { isMainModule } from '../lib/proc.mjs';
@@ -54,6 +56,8 @@ import { cardOf } from '../lib/brief.mjs';
 import { PLUGIN_ROOT, loadRegistry, registryErrors, reservedWords } from '../lib/registry.mjs';
 import { allOps } from '../lib/ops/forms.mjs';
 import { namingProblems } from '../lib/ops/named.mjs';
+import { questionTextsIn, scanQuestion } from '../lib/question-lint.mjs';
+import { STANDING_KEYS } from '../lib/standing.mjs';
 import { generate } from './generate.mjs';
 import { DRIVER_BUILDS, buildDrivers } from './build-drivers.mjs';
 import { BUDGET_PATH, budgetErrors, measureAll, readBudget } from './lint-load.mjs';
@@ -838,6 +842,46 @@ export function lintHolds(root = PLUGIN_ROOT) {
 }
 
 /**
+ * A reference that records an answer to a standing key (`decide add|hold … --key <key>`, or
+ * `--class default:<key>`) applies the precedence of the standing answers: the live entry of the
+ * workflow first, then the project's standing answer. It cites "Standing answers" of
+ * _gate-question.md, runs `standing check`, or reads the `runDecisions` that the staging resolved.
+ */
+export function lintStanding(root = PLUGIN_ROOT) {
+  const out = [];
+  const keys = Object.keys(STANDING_KEYS).join('|');
+  const cites = new RegExp(`decide (?:add|hold)\\b[^\`\\n]*?(?:--key|--class default:)\\s*(${keys})\\b`, 'g');
+  for (const rel of walk(root, 'skills/wf/reference', ['.md'])) {
+    if (rel.endsWith('_gate-question.md')) continue;
+    const text = readFileSync(join(root, rel), 'utf8');
+    if (/Standing answers|standing check|runDecisions/.test(text)) continue;
+    for (const m of text.matchAll(cites)) {
+      out.push({ check: 'standing', file: rel, line: lineOf(text, m.index), message: `the answer to the standing key ${m[1]} skips the precedence: follow "Standing answers" of _gate-question.md (the workflow's live entry, then the project's standing answer)` });
+    }
+  }
+  return out;
+}
+
+/**
+ * The static question texts of the references are plain (lib/question-lint.mjs): an id with no
+ * words beside it is a finding; a workflow word with no gloss is a heuristic, so it is only a
+ * warning on stderr and never fails the lint.
+ */
+export function lintQuestions(root = PLUGIN_ROOT, { warn = (m) => process.stderr.write(`[drift] warning ${m}\n`) } = {}) {
+  const out = [];
+  for (const rel of walk(root, 'skills/wf/reference', ['.md'])) {
+    for (const { text, line } of questionTextsIn(readFileSync(join(root, rel), 'utf8'))) {
+      for (const f of scanQuestion(text)) {
+        const message = `the question "${text}" names \`${f.match}\` with no words beside it: ${f.fix}`;
+        if (f.kind === 'bare-id') out.push({ check: 'questions', file: rel, line, message });
+        else warn(`questions ${rel}:${line} ${message}`);
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * A placeholder of a tool call is one word: a value that opens `<` and ends before its `>` was cut
  * by a word split (`"as": "<your"`), and the call it shows cannot be sent.
  */
@@ -1094,6 +1138,29 @@ export function relativeImports(text) {
   return [...String(text).matchAll(IMPORT_RE)].map((m) => ({ spec: m[1], line: lineOf(text, m.index) }));
 }
 
+// The files that may start a command line with `shell: true`: the module that picks the shell of a
+// command, and the pi bridge, which runs a hook command line the way the host of the hooks does.
+export const SHELL_TRUE_ALLOWED = Object.freeze(['lib/agent-shell.mjs', 'pi/extensions/bridges.ts']);
+const SHELL_DIRS = ['hooks', 'lib', 'mcp', 'pi', 'scripts', 'skills'];
+
+/**
+ * A command line runs in the shell that lib/agent-shell.mjs picks (`shellOf`, or `runShell` of
+ * lib/proc.mjs): a `shell: true` of its own runs it in cmd.exe on Windows, where the POSIX command
+ * lines of the docs fail.
+ */
+export function lintShellTrue(root = PLUGIN_ROOT, allowed = SHELL_TRUE_ALLOWED) {
+  const out = [];
+  for (const rel of SHELL_DIRS.flatMap((d) => walk(root, d, ['.mjs', '.js', '.cjs', '.ts']))) {
+    if (allowed.includes(rel)) continue;
+    const text = readFileSync(join(root, rel), 'utf8');
+    // A name in backticks is prose (a comment or a message), not an option of a call.
+    for (const m of text.matchAll(/(?<!`)\bshell\s*:\s*true\b(?!`)/g)) {
+      out.push({ check: 'shell', file: rel, line: lineOf(text, m.index), message: 'starts a command line with `shell: true`: run it through shellOf (lib/agent-shell.mjs) or runShell (lib/proc.mjs), or pass argv with no shell' });
+    }
+  }
+  return out;
+}
+
 /** The files that git tracks under root, as root-relative posix paths; null when root is not in a git work tree. */
 export function trackedFiles(root) {
   const r = spawnSync('git', ['-C', root, 'ls-files', '-z', '--cached'], { encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 64 * 1024 * 1024 });
@@ -1117,6 +1184,63 @@ export function lintImports(root = PLUGIN_ROOT, tracked = trackedFiles(root)) {
       const why = existsSync(join(root, target)) ? 'a file that git does not track' : 'a file that does not exist';
       out.push({ check: 'imports', file: rel, line, message: `imports \`${spec}\` (${target}), ${why}: commit it or change the import` });
     }
+  }
+  return out;
+}
+
+/** The settings whose default the coming release changes: each has a row in docs/proofs.md. */
+/**
+ * The project contracts that follow the ship-plan's layout use its shared parts by a link, never
+ * by a copy: each file links each part it names. The ship-plan keeps the router steps
+ * (ship-plan.md), the edit-one-block flow (ship-plan/edit.md) and the audit report shape
+ * (ship-plan/audit.md, _audit-ledger.md).
+ */
+export const CONTRACT_SHARED_PARTS = Object.freeze({
+  'skills/wf/reference/architecture.md': ['skills/wf/reference/ship-plan.md', 'skills/wf/reference/ship-plan/edit.md', 'skills/wf/reference/ship-plan/audit.md', 'skills/wf/reference/_audit-ledger.md'],
+  'skills/wf/reference/health.md': ['skills/wf/reference/ship-plan.md', 'skills/wf/reference/ship-plan/edit.md', 'skills/wf/reference/ship-plan/audit.md', 'skills/wf/reference/_audit-ledger.md'],
+  'skills/wf/reference/observability/edit.md': ['skills/wf/reference/ship-plan/edit.md'],
+});
+
+export function lintContractParts(root = PLUGIN_ROOT, parts = CONTRACT_SHARED_PARTS) {
+  const out = [];
+  for (const [rel, wants] of Object.entries(parts)) {
+    let text;
+    try { text = readFileSync(join(root, rel), 'utf8'); } catch {
+      out.push({ check: 'contract-parts', file: rel, line: 1, message: 'is missing: the project contract that follows the ship-plan layout' });
+      continue;
+    }
+    const linked = new Set([...text.matchAll(/\]\(([^)#\s]+)(?:#[^)\s]*)?\)/g)].map((m) => toPosix(relative(root, resolve(root, dirname(rel), m[1])))));
+    for (const want of wants) {
+      if (!linked.has(want)) out.push({ check: 'contract-parts', file: rel, line: 1, message: `does not link ${want}: link the shared part instead of copying it` });
+    }
+  }
+  return out;
+}
+
+export const PROOF_SETTINGS = Object.freeze(['route.confirm', 'drive.detachDefault', 'contracts.offer']);
+export const PROOFS_REL = 'docs/proofs.md';
+
+/**
+ * A changed default is proven before it ships: each setting of PROOF_SETTINGS has a row in
+ * docs/proofs.md (`| \`<setting>\` … | … | … | <proof> | <status> |`), and the row names its proof.
+ */
+export function lintProofs(root = PLUGIN_ROOT, settings = PROOF_SETTINGS) {
+  if (!settings.length) return [];
+  let text = '';
+  try { text = readFileSync(join(root, PROOFS_REL), 'utf8'); } catch {
+    return [{ check: 'proofs', file: PROOFS_REL, line: 1, message: `is missing: write a row for each changed default (${settings.join(', ')})` }];
+  }
+  const rows = new Map();
+  text.split(/\r?\n/).forEach((line, i) => {
+    const cells = line.split('|').map((c) => c.trim());
+    const m = /^`([^`]+)`/.exec(cells[1] ?? '');
+    if (line.trim().startsWith('|') && m && !rows.has(m[1])) rows.set(m[1], { line: i + 1, proof: cells[4] ?? '' });
+  });
+  const out = [];
+  for (const s of settings) {
+    const row = rows.get(s);
+    if (!row) out.push({ check: 'proofs', file: PROOFS_REL, line: 1, message: `has no row for \`${s}\`, a default that this release changes: add one that names its proof` });
+    else if (!row.proof || /^[-—]$/.test(row.proof)) out.push({ check: 'proofs', file: PROOFS_REL, line: row.line, message: `the row of \`${s}\` names no proof: name the scenario or test that proves the new default` });
   }
   return out;
 }
@@ -1153,6 +1277,8 @@ export async function lintDrift(root = PLUGIN_ROOT) {
     ...lintWfDir(root),
     ...lintWholeReads(root),
     ...lintHolds(root),
+    ...lintStanding(root),
+    ...lintQuestions(root),
     ...lintCalls(root),
     ...lintClimbs(root),
     ...lintDriverPointers(root),
@@ -1160,6 +1286,9 @@ export async function lintDrift(root = PLUGIN_ROOT) {
     ...lintNumbering(root),
     ...lintBlockedCommands(root),
     ...lintRunWf(root),
+    ...lintShellTrue(root),
+    ...lintProofs(root),
+    ...lintContractParts(root),
     ...(await lintCopies(root)),
     ...(await lintEnums(root)),
     ...lintLoad(root),

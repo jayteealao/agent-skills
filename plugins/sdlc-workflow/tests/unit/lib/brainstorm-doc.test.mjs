@@ -19,7 +19,7 @@ const wf = path.join(pluginRoot, 'scripts', 'wf.mjs');
 const run = (args) => spawnSync(process.execPath, [wf, ...args], { encoding: 'utf8', env: { ...process.env, SDLC_HOME: path.join(tmpdir(), 'sdlc-board-doc-home') } });
 
 const exampleBoard = () => {
-  const doc = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'reference', 'intake', 'brainstorm', '_artifact.md'), 'utf8');
+  const doc = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'reference', 'study', 'brainstorm', '_artifact.md'), 'utf8');
   return { ...JSON.parse(/```json\n([\s\S]*?)\n```/.exec(doc)[1]), 'updated-at': '2026-10-25T10:00:00Z' };
 };
 
@@ -378,7 +378,7 @@ test('a design board of a feature writes design-notes/brainstorm-design.md; a sl
     ok(run(['board', 'render', f.root, 'ideas', '--board', 'brainstorm-board-design.json']));
     const notes = readFileSync(path.join(f.dir, 'design-notes', 'brainstorm-design.md'), 'utf8');
     assert.match(notes, /^---\n[\s\S]*type: brainstorm[\s\S]*board: brainstorm-board-design\.json[\s\S]*focus: design[\s\S]*---\n# Brainstorm: /);
-    assert.match(notes, /Resume: `\/wf intake ideas brainstorm design`/);
+    assert.match(notes, /Resume: `\/wf study ideas brainstorm design`/);
     assert.equal(readDoc(f.dir, '01-brainstorm.md'), null, 'no lead record is made for a design board');
     // Slug-mode: no slice yet, so no document; the board is still written.
     writeFileSync(path.join(f.dir, 'brainstorm-board-limits.json'), JSON.stringify({ ...exampleBoard(), slug: 'ideas' }, null, 2));

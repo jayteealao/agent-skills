@@ -59,6 +59,13 @@ Hypothesis from `inferred.infra`. Confirm:
 
 These rollback fields are read by the `/wf ship <slug> rollback` phase (`reference/ship/rollback.md`); when they are absent, that phase degrades to a git-level runbook (revert-merge + tag supersede) and says so.
 
+**The watch of each stage** (optional, only when `staged` / `canary`): `rollout-stage-checks`, keyed by the stage name of `rollout-stages[]`. A stage it names is watched by a job for its window (`reference/ship/_rollout.md`, "The automatic path"); a stage it does not name is walked by hand. For each stage confirm:
+- `artifact` and `environment` (an entry of `ship-environments[]`).
+- `analysis`: `cmd` (prints one JSON line, `{"value": <number>, "observations": <count>, "observed-at": "<iso-8601>"}`; take it from the analyses of `.ai/observability.md` when they exist), `window-minutes`, `cadence-seconds` (default 60), `freshness-seconds`, `min-observations`, and `threshold` (`above: <n>` or `below: <n>`: the value that fails the stage).
+- `rollback-cmd` and `rollback-verify-cmd` for the stage (default: the plan-wide ones above), and `reversible-steps[]`: what the reversal undoes. A stage that names none is never rolled back by the watch.
+
+**`auto-rollback`** on an entry of `ship-environments[]`: `allowed` lets the watch run the stage's reversal on its own after a breach on fresh data; absent or `off`, the watch only watches and holds the stage for the person. Ask it per environment, with `off` as the default; it is the one setting that lets wf reverse a release without a question.
+
 ## Block F — Recovery playbooks
 
 Seed from `inferred.recovery-playbook-seeds` *plus* any defaults the chosen `template-hint` provides (e.g., the `kotlin-maven-central` template ships `signing-failure` and `registry-token-401`). For each:
@@ -67,6 +74,8 @@ Seed from `inferred.recovery-playbook-seeds` *plus* any defaults the chosen `tem
 - `steps[]` (numbered, executable)
 
 If no seeds and no template defaults, leave the list empty. The list grows as runs hit failures and `/wf project ship-plan edit` adds new playbooks.
+
+`intake incident` offers these playbooks, with the reversible steps of Block E, as its mitigation menu. Mark a step that cannot be undone with `irreversible: true`: the incident hands it to the person instead of running it. Optionally name `incident-severities[]` (the project's severity levels, highest first); without it an incident uses `low | medium | high | critical`.
 
 ## Block G — Stakeholder + announcement contract
 

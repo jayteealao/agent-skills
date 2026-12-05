@@ -13,7 +13,9 @@
   "exit": 0,
   "out": "wf dispatch: key=implement · args=codemode s3 · reference=reference/implement.md\ncontracts: reference/_host-invocation.md (Every host; Claude Code), reference/_decisions.md, reference/_chat-return.md, reference/_records.md, reference/_requires.md, reference/_workflow-rules.md, reference/_output-boundary.md\nwf-dir: <root>/.ai/workflows/codemode\nskill-dir: <plugin>/skills/wf\n",
   "err": "",
-  "changed": [],
+  "changed": [
+   "run/last-person.json"
+  ],
   "bare": {
    "exit": 0,
    "out": "dispatch <root> [--host claude|codex|pi] [--json] [--] <token>...\n          Step 0 of SKILL.md: the key, the reference and where the key's arguments start.\n          Pass a token that does not match ^[A-Za-z0-9#._/-]+$ as @. A `contracts:` line names\n          the contracts that the call reads before its reference; an intake gets a `branch:`\n          line (and a `stop:` line when it stops). A `close-ask:` line names\n          each open workflow whose branch is merged. A `first-run:` line says that the repo has\n          no .ai/ folder, so the setup runs before the key. It commits and fetches nothing; a\n          `records: ask` or `records: stop` line comes only when the records need the person.\n          Example: wf.mjs dispatch . --host claude -- implement demo api\n",
@@ -35,7 +37,7 @@
    "describe"
   ],
   "exit": 0,
-  "out": "wf.mjs <command> ...: help <command> gives the forms and flags of one; describe --full gives every form\ndispatch: Step 0 of SKILL.md: the key, the reference and where the key's argume…\nhelp: the commands, or the forms and the flags of one command (also <comman…\ndescribe: every command form in a line each (--full: every form with its about…\nskill-dir: the absolute folder of the wf skill, the `<skill-dir>` of every refer…\nrecords <link|status|sync|push|flush|close|retry|dismiss|migrate|claim|take|release|decline|parked|join|images|rewrite>: the records repo: link a project (its records move into the clone, an…\nmsg <post|list|read>: messages between machines and projects: one file each in the workflow…\ndesign <init|next|status|doctor|foundation|component|components|screen|list|explore|tokens|track|check|review-pack|review-done|round|approve|waive|versions|approved|restore|rounds|viewports|areas|refs|comments|capture-path|captures|state|publish|migrate|server>: make .ai/design/: the manifest, tokens.css, the git rule, the repo en…\nmodernize: convert an old workflow: the record files into the YAML layout, and t…\npage <brief|put|check>: the page of a brainstorm: the brief of the page agent, the check and…\ngh <flush|status|backfill>: the GitHub layer: send the queued issue edits and comments in order u…\ndoctor: the checks of a project: a warn: line for each pre-push command that…\nsetup: the first-run setup: the .ai/ tree, the project line, the merge metho…\nclose: close a workflow: the close record and the index fields (--decline: r…\nstatus: every workflow with its group and next command;\ntarget: the first argument of handoff, ship, retro, recap and status: {scope,…\nindex: rebuild .ai/workflows/INDEX.md from the 00-index.md files\ncost: the sums of the slug's cost ledger (cost-<yyyy-mm>.jsonl) per key\nstamp: the frontmatter template of an artifact type, with every required fie…\nboard <add|apply|digest|set|prose|render|adopt|move|regroup|remove>: [--thread t] [--text x] [--why w] [--source s] [--name n] [--area a]…\nreceipt: run the suites of the test profile (the implement suites, or --suites…\nslice <drop|move|add|carry|split|merge>: drop a slice from the roster: the roster, the slice record and the in…\nissue <place>: place the issue <id> of the talk from its investigation 05i-issue-<ke…\nreport <add|list|show|decide|built>: [--area a] [--stage s] [--command c] [--error e] [--json] file a repo…\ndecide <add|list|end|tidy|answered|hold|wait|drop|import>: [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [-…\nrule <add|list|audit|end|candidates|adopt>: add a standing rule of the project (.ai/sdlc-config.json `rules`): ea…\ncarried <import|list|place|drop>: move the old carried list of the project (.scratch/carried-reds.txt,…\ntalk <post|reply|read|close|ping|wait|claim|release|resources|job|jobs|list>: [--refs a,b] [--wants-reply --fallback f] [--key k] [--issue] [--json…\ncontrol <stop|clear|show|redirect>: ask the run of <slug> to stop: after the agent that runs now (current…\nstep <start|done|check|stop|retry|complete|where>: \nprofile <show|set|record|run|covered|affected|timebox|budget|hooks>: the suites of the test profile with their commands and times, and the…\nprogress <set|show|evidence|watch>: [--run id] [--driver d] [--reason r] [--resume cmd] [--walk all|slice…\nwatch <start>: start the yolo watch of the run as a job of the workflow, out of the…\ndefer <check>: run the clearing-probe of each open deferral;\nbrief: the brief of a stage agent: the stage card, the slice and its accepta…\nfindings <add|place|approve|list|set|table|metrics>: [--dimensions a,b] [--files a,b] [--run id] [--json] merge the findin…\npacket <scope|fold>: everything that binds a packet of a list: its shape and fold, its ste…\nrecord <put|get|draft|edit|set|stage-done|list|where|migrate|evidence>: check each draft (.draft/<old name>.md, or every draft) and write it…\nconsent <check|grant|revoke>: whether the model may start /wf for the workflow (its own consent, or…\nbase <check>: fetch the base and compare it with the remote one: fast-forward a bas…\nworktree <add|remove>: make a detached copy of the repo at <commit> in .scratch/worktrees/<s…\nslice-files: the planned files of the slices: with two slices, the files that both…\nship <facts|ready|merge|finish>: the merge rules of the repo: allowed methods, rulesets, protection, m…\ndrive: [--review-findings] [--time-box <minutes>] [--detach] [--no-watch] [-…\ninbox: everything that waits on the person, across every workflow, oldest fi…\nrequires: the inputs of a stage run in one call, from the Requires table of the…\nstanding <suggest|list|check|clear|decline|set>: the standing answers of the project: suggest lists the questions whos…\n",
+  "out": "wf.mjs <command> ...: help <command> gives the forms and flags of one; describe --full gives every form\ndispatch: Step 0 of SKILL.md: the key, the reference and where the key's argume…\nhelp: the commands, or the forms and the flags of one command (also <comman…\ndescribe: every command form in a line each (--full: every form with its about…\nskill-dir: the absolute folder of the wf skill, the `<skill-dir>` of every refer…\nrecords <link|status|sync|push|flush|close|retry|dismiss|migrate|claim|take|release|decline|parked|join|images|rewrite>: the records repo: link a project (its records move into the clone, an…\nmsg <post|list|read>: messages between machines and projects: one file each in the workflow…\ndesign <init|next|status|doctor|foundation|component|components|screen|list|explore|tokens|track|check|review-pack|review-done|round|approve|waive|versions|approved|restore|rounds|viewports|areas|refs|comments|capture-path|captures|state|publish|migrate|server>: make .ai/design/: the manifest, tokens.css, the git rule, the repo en…\nmodernize: convert an old workflow: the record files into the YAML layout, and t…\npage <brief|put|check>: the page of a brainstorm: the brief of the page agent, the check and…\ngh <flush|status|backfill>: the GitHub layer: send the queued issue edits and comments in order u…\ndoctor: the checks of a project: a warn: line for each pre-push command that…\nsetup: the first-run setup: the .ai/ tree, the project line, the merge metho…\nclose: close a workflow: the close record and the index fields (--decline: r…\nstatus: every workflow with its group and next command;\ntarget: the first argument of handoff, ship, retro, recap and status: {scope,…\nindex: rebuild .ai/workflows/INDEX.md from the 00-index.md files\ncost: the sums of the slug's cost ledger (cost-<yyyy-mm>.jsonl) per key\nstamp: the frontmatter template of an artifact type, with every required fie…\nboard <add|apply|digest|set|prose|render|adopt|move|regroup|remove>: [--thread t] [--text x] [--why w] [--source s] [--name n] [--area a]…\nreceipt: run the suites of the test profile (the implement suites, or --suites…\nslice <drop|move|add|carry|split|merge>: drop a slice from the roster: the roster, the slice record and the in…\nissue <place>: place the issue <id> of the talk from its investigation 05i-issue-<ke…\nreport <add|list|show|decide|built>: [--area a] [--stage s] [--command c] [--error e] [--json] file a repo…\ndecide <add|list|end|tidy|answered|hold|wait|drop|import>: [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [-…\nrule <add|list|audit|end|candidates|adopt>: add a standing rule of the project (.ai/sdlc-config.json `rules`): ea…\ncarried <import|list|place|drop>: move the old carried list of the project (.scratch/carried-reds.txt,…\ntalk <post|reply|read|close|ping|wait|claim|release|resources|job|jobs|list>: [--refs a,b] [--wants-reply --fallback f] [--key k] [--issue [--issue…\ncontrol <stop|clear|show|redirect>: ask the run of <slug> to stop: after the agent that runs now (current…\nstep <start|done|check|stop|retry|complete|where>: \nprofile <show|set|record|run|covered|affected|timebox|budget|hooks>: the suites of the test profile with their commands and times, and the…\nprogress <set|show|evidence|watch>: [--run id] [--driver d] [--reason r] [--resume cmd] [--walk all|slice…\nwatch <start>: start the yolo watch of the run as a job of the workflow, out of the…\ndefer <check>: run the clearing-probe of each open deferral;\nbrief: the brief of a stage agent: the stage card, the slice and its accepta…\nfindings <add|place|approve|list|set|table|metrics>: [--dimensions a,b] [--files a,b] [--run id] [--json] merge the findin…\npacket <scope|fold>: everything that binds a packet of a list: its shape and fold, its ste…\nrecord <put|get|draft|edit|set|stage-done|list|where|migrate|evidence>: check each draft (.draft/<old name>.md, or every draft) and write it…\nconsent <check|grant|revoke>: whether the model may start /wf for the workflow (its own consent, or…\nbase <check>: fetch the base and compare it with the remote one: fast-forward a bas…\nworktree <add|remove>: make a detached copy of the repo at <commit> in .scratch/worktrees/<s…\nslice-files: the planned files of the slices: with two slices, the files that both…\nship <facts|ready|merge|finish>: the merge rules of the repo: allowed methods, rulesets, protection, m…\ndrive: [--review-findings] [--time-box <minutes>] [--detach] [--no-watch] [-…\ninbox: everything that waits on the person, across every workflow, oldest fi…\nobligation <add|link|satisfy|extend|trigger|list|cancel>: an obligation after ship that no finding or deferral holds: what is o…\nflaky <quarantine|list>: skip a flaky test until a date, on the person's answer to the CI-red…\nrequires: the inputs of a stage run in one call, from the Requires table of the…\nstanding <suggest|list|check|clear|decline|set>: the standing answers of the project: suggest lists the questions whos…\nsolutions <match>: the learnings of past work that match the words and the paths of the…\ndocs-drift <check>: the tracked docs that name what the diff of base...HEAD deletes, rena…\n",
   "err": "",
   "changed": []
  },
@@ -310,7 +312,7 @@
    "."
   ],
   "exit": 1,
-  "out": "tokens: 0\nthemes: default\ncomponents: 0\nno tokens: write the token tables in DESIGN.md, then run design tokens\n  run: wf.mjs design tokens <root>\nno components: run design component add for each part that the screens need\n  run: wf.mjs design components scan <root>\n",
+  "out": "tokens: 0\nthemes: default\ncomponents: 0\nno tokens: write the token tables in DESIGN.md, then run design tokens\n  run: wf.mjs design tokens <root>\nno components: run design component add for each part that the screens need\n  run: wf.mjs design components scan <root>\nmigration: 1 token tables: to do; 2 layout primitives: run design check; 3 component specs: to do; 4 screens on the library: run design check; 5 pages off the frame: run design check; 6 check: run design check\n",
   "err": "fix.who: agent\nfix.do: Write the token tables of DESIGN.md: a \"| Role | Value | Used for |\" table (a column per theme for themes) under \"## Colors\", \"## Typography\", \"## Layout\" and \"## Shapes\", then write the token sheet.\nfix: wf.mjs design tokens <root>\nfix.then: wf.mjs design foundation <root>\n",
   "changed": [],
   "bare": {
@@ -646,7 +648,7 @@
    "err": ""
   }
  },
- "design   approve <root> <slug> [key...] [--slice s] [--reason r]": {
+ "design   approve <root> <slug> [key...] [--slice s] [--reason r] [--witness A-<n>]": {
   "args": [
    "design",
    "approve",
@@ -659,7 +661,7 @@
   "changed": [],
   "bare": {
    "exit": 0,
-   "out": "design   approve <root> <slug> [key...] [--slice s] [--reason r]\n          record the approval from the answer event: commit, version, pictures, 02c-craft.md\n          Example: wf.mjs design approve . demo\n",
+   "out": "design   approve <root> <slug> [key...] [--slice s] [--reason r] [--witness A-<n>]\n          record the approval from the answer event: commit, version, pictures, 02c-craft.md\n          Example: wf.mjs design approve . demo\n",
    "err": ""
   }
  },
@@ -1063,7 +1065,7 @@
   "changed": [],
   "bare": {
    "exit": 0,
-   "out": "status   <root> [<slug>] [--full] [--json]\n          every workflow with its group and next command; with a slug, its stage files,\n          slices (with the verify result and the convergence), cost and next routes; --json\n          lists the open slices and counts the closed ones (--full: every slice)\n          Example: wf.mjs status . demo\nstatus   <root> <slug> --brief [--json]\n          where the workflow stands, in one block under 2 KB: the stage and the slice, step\n          n of N, the open questions and deferrals, the last driver run, the next command\n          Example: wf.mjs status . demo --brief\n",
+   "out": "status   <root> [<slug>] [--full] [--json]\n          every workflow with its group and next command; with a slug, its stage files,\n          slices (with the verify result and the convergence), cost and next routes; --json\n          lists the open slices and counts the closed ones (--full: every slice)\n          Example: wf.mjs status . demo\nstatus   <root> <slug> --brief [--json]\n          where the workflow stands, in one block under 2 KB: the stage and the slice, step\n          n of N, the open questions and deferrals, the last driver run, the next command\n          Example: wf.mjs status . demo --brief\nstatus   <root> --away now|<time>|off [--json]\n          the away window of the project on this computer: now starts it when the person\n          says they are going away (\"going to bed\", \"away mode\"); a time (7:30, 7am, ISO)\n          starts it with that end; off ends it. Any interaction of the person ends it too.\n          While it is on, only a question that needs the person is pushed\n          Example: wf.mjs status . --away 7am\nstatus   <root> [<slug>] --view <metrics|trace> [--period <words>] [--json]\n          read-only views. metrics: the delivery metrics of the project over a period in words\n          (the last 30 days by default), each with its source or why it is not available.\n          trace (with a slug): each acceptance criterion by slice, test, evidence rung and\n          commit, the state of its evidence (current, stale, failed, missing), and the orphans\n          Example: wf.mjs status . --view metrics --period \"since November\"\n",
    "err": ""
   }
  },
@@ -1080,7 +1082,45 @@
   "changed": [],
   "bare": {
    "exit": 0,
-   "out": "status   <root> [<slug>] [--full] [--json]\n          every workflow with its group and next command; with a slug, its stage files,\n          slices (with the verify result and the convergence), cost and next routes; --json\n          lists the open slices and counts the closed ones (--full: every slice)\n          Example: wf.mjs status . demo\nstatus   <root> <slug> --brief [--json]\n          where the workflow stands, in one block under 2 KB: the stage and the slice, step\n          n of N, the open questions and deferrals, the last driver run, the next command\n          Example: wf.mjs status . demo --brief\n",
+   "out": "status   <root> [<slug>] [--full] [--json]\n          every workflow with its group and next command; with a slug, its stage files,\n          slices (with the verify result and the convergence), cost and next routes; --json\n          lists the open slices and counts the closed ones (--full: every slice)\n          Example: wf.mjs status . demo\nstatus   <root> <slug> --brief [--json]\n          where the workflow stands, in one block under 2 KB: the stage and the slice, step\n          n of N, the open questions and deferrals, the last driver run, the next command\n          Example: wf.mjs status . demo --brief\nstatus   <root> --away now|<time>|off [--json]\n          the away window of the project on this computer: now starts it when the person\n          says they are going away (\"going to bed\", \"away mode\"); a time (7:30, 7am, ISO)\n          starts it with that end; off ends it. Any interaction of the person ends it too.\n          While it is on, only a question that needs the person is pushed\n          Example: wf.mjs status . --away 7am\nstatus   <root> [<slug>] --view <metrics|trace> [--period <words>] [--json]\n          read-only views. metrics: the delivery metrics of the project over a period in words\n          (the last 30 days by default), each with its source or why it is not available.\n          trace (with a slug): each acceptance criterion by slice, test, evidence rung and\n          commit, the state of its evidence (current, stale, failed, missing), and the orphans\n          Example: wf.mjs status . --view metrics --period \"since November\"\n",
+   "err": ""
+  }
+ },
+ "status   <root> --away now|<time>|off [--json]": {
+  "args": [
+   "status",
+   ".",
+   "--away",
+   "7am"
+  ],
+  "exit": 0,
+  "out": "away mode on since <time> until <time>: only a question that needs the person is pushed; any interaction of the person ends it\n",
+  "err": "",
+  "changed": [
+   "run/away.json"
+  ],
+  "bare": {
+   "exit": 0,
+   "out": "status   <root> [<slug>] [--full] [--json]\n          every workflow with its group and next command; with a slug, its stage files,\n          slices (with the verify result and the convergence), cost and next routes; --json\n          lists the open slices and counts the closed ones (--full: every slice)\n          Example: wf.mjs status . demo\nstatus   <root> <slug> --brief [--json]\n          where the workflow stands, in one block under 2 KB: the stage and the slice, step\n          n of N, the open questions and deferrals, the last driver run, the next command\n          Example: wf.mjs status . demo --brief\nstatus   <root> --away now|<time>|off [--json]\n          the away window of the project on this computer: now starts it when the person\n          says they are going away (\"going to bed\", \"away mode\"); a time (7:30, 7am, ISO)\n          starts it with that end; off ends it. Any interaction of the person ends it too.\n          While it is on, only a question that needs the person is pushed\n          Example: wf.mjs status . --away 7am\nstatus   <root> [<slug>] --view <metrics|trace> [--period <words>] [--json]\n          read-only views. metrics: the delivery metrics of the project over a period in words\n          (the last 30 days by default), each with its source or why it is not available.\n          trace (with a slug): each acceptance criterion by slice, test, evidence rung and\n          commit, the state of its evidence (current, stale, failed, missing), and the orphans\n          Example: wf.mjs status . --view metrics --period \"since November\"\n",
+   "err": ""
+  }
+ },
+ "status   <root> [<slug>] --view <metrics|trace> [--period <words>] [--json]": {
+  "args": [
+   "status",
+   ".",
+   "--view",
+   "metrics",
+   "--period",
+   "since November"
+  ],
+  "exit": 0,
+  "out": "Metrics for since November 2026 (<date> to <date>), 1 workflow(s):\n- cycle time: not available: no workflow shipped in the period (source: 00-index.md, 09-ship-run-*.md)\n- stage time: not available: no driver run in the period wrote stage-start and stage-end (source: .driver-journal.jsonl)\n- wait time: not available: no driver run in the period waited on the person (source: .driver-journal.jsonl)\n- fix rounds: not available: no slice was verified in the period (source: slice-checks.jsonl)\n- cost per shipped slice: not available: no workflow shipped in the period (source: cost-<yyyy-mm>.jsonl)\n- deployment frequency: not available: no ship run in the period recorded an environment or a release tag (source: 09-ship-run-*.md)\n- lead time for changes: not available: no deploy in the period (source: 09-ship-run-*.md, git)\n- partial verifies by cause: not available: no verify in the period (source: 06-verify-*.md)\n- change failure rate: not available: no incident or rollback record on disk: it comes from the incident and rollback records (source: incident and rollback records)\n- time to restore: not available: no incident or rollback record on disk: it comes from the incident and rollback records (source: incident and rollback records)\n- escaped defects: not available: no incident or rollback record on disk: it comes from the incident and rollback records (source: incident and rollback records)\n",
+  "err": "",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "status   <root> [<slug>] [--full] [--json]\n          every workflow with its group and next command; with a slug, its stage files,\n          slices (with the verify result and the convergence), cost and next routes; --json\n          lists the open slices and counts the closed ones (--full: every slice)\n          Example: wf.mjs status . demo\nstatus   <root> <slug> --brief [--json]\n          where the workflow stands, in one block under 2 KB: the stage and the slice, step\n          n of N, the open questions and deferrals, the last driver run, the next command\n          Example: wf.mjs status . demo --brief\nstatus   <root> --away now|<time>|off [--json]\n          the away window of the project on this computer: now starts it when the person\n          says they are going away (\"going to bed\", \"away mode\"); a time (7:30, 7am, ISO)\n          starts it with that end; off ends it. Any interaction of the person ends it too.\n          While it is on, only a question that needs the person is pushed\n          Example: wf.mjs status . --away 7am\nstatus   <root> [<slug>] --view <metrics|trace> [--period <words>] [--json]\n          read-only views. metrics: the delivery metrics of the project over a period in words\n          (the last 30 days by default), each with its source or why it is not available.\n          trace (with a slug): each acceptance criterion by slice, test, evidence rung and\n          commit, the state of its evidence (current, stale, failed, missing), and the orphans\n          Example: wf.mjs status . --view metrics --period \"since November\"\n",
    "err": ""
   }
  },
@@ -1455,7 +1495,7 @@
    "err": ""
   }
  },
- "slice    split <root> <slug> <slice> --part \"<slice>:<ac>,<ac>;<new>:<ac>\" --decision <id> [--reason r] [--json]": {
+ "slice    split <root> <slug> <slice> --part \"<slice>:<ac>,<ac>;<new>:<ac>\" --decision <id> [--keep built] [--reason r] [--json]": {
   "args": [
    "slice",
    "split",
@@ -1473,7 +1513,7 @@
   "changed": [],
   "bare": {
    "exit": 0,
-   "out": "slice    split <root> <slug> <slice> --part \"<slice>:<ac>,<ac>;<new>:<ac>\" --decision <id> [--reason r] [--json]\n          cut a slice that has not started into parts: each acceptance criterion (a 1-based\n          position, or an AC-<n> label) goes to one part, and the part named after the slice\n          keeps its slug and its records. The parts run in the order given, the slices that\n          waited for it wait for the last part, the estimate is divided by the share of\n          criteria, and its decisions follow the criteria they name (else every part). The\n          parts are joined by ; (a repeated --part joins the same way)\n          Example: wf.mjs slice split . demo engine --part \"engine:1,2;engine-rules:3,4\" --decision D-12\n",
+   "out": "slice    split <root> <slug> <slice> --part \"<slice>:<ac>,<ac>;<new>:<ac>\" --decision <id> [--keep built] [--reason r] [--json]\n          cut a slice that has not started into parts: each acceptance criterion (a 1-based\n          position, or an AC-<n> label) goes to one part, and the part named after the slice\n          keeps its slug and its records. The parts run in the order given, the slices that\n          waited for it wait for the last part, the estimate is divided by the share of\n          criteria, and its decisions follow the criteria they name (else every part). The\n          parts are joined by ; (a repeated --part joins the same way). --keep built cuts a\n          started or verifying slice: the part named after it keeps the criteria that verify\n          passed, its plan, implement record, commits and status; the other parts are defined\n          Example: wf.mjs slice split . demo engine --part \"engine:1,2;engine-rules:3,4\" --decision D-12\n",
    "err": ""
   }
  },
@@ -1614,7 +1654,7 @@
   ],
   "bare": {
    "exit": 0,
-   "out": "decide   add <root> <slug> --answer a [--key k] [--question q] [--kind k] [--by b] [--class c] [--replaces D-1,D-2]\n             [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [--source s] [--list <brainstorm>] [--not-similar] [--full] [--json]\n          Example: wf.mjs decide add . demo --key db --question \"Which database?\" --answer postgres\ndecide   add <root> <slug> --file <answers.json> [--by b] [--stage s] [--full] [--json]\n          record a decision; a live entry with the same key and scope is superseded, and\n          each record that names it gets superseded-decisions.<old id>: <new id>. A file\n          prints the ids it added, superseded and settled (--full: each entry).\n          --kind: answer (default), steer, approval, try-out, delegate, note, settled.\n          --by: person, policy, delegate, stage (or standing:<id>). --class:\n          implementation-detail or intent-bearing. answer, approval, try-out and delegate\n          need --key; settled needs --class. A build stage (plan, implement, verify, review)\n          writes no steer: a hand-off is a note, its own choice a settled entry. A note\n          names --slice (an open slice: not complete or dropped) or --files; before the\n          workflow has slices it may name neither, and is then for the whole workflow until\n          the slice stage narrows it. --file is a non-empty JSON list of entries, or\n          { answers } / { decisions }, each with the fields of the flags (key, question,\n          answer, kind, by, class, stage, slice, files); --by is the default of the entries with no\n          by, but never person: each entry by the person names by: person itself. --list <brainstorm>:\n          a steer for every packet of that list that is not done. A steer that repeats a live\n          one is refused: --replaces <id> or --not-similar\n          Example: wf.mjs decide add . demo --file .ai/workflows/demo/.draft/answers.json\nvalues: --by person|policy|delegate|stage|standing:<id>; --kind answer|steer|approval|try-out|delegate|note|settled\n",
+   "out": "decide   add <root> <slug> --answer a [--key k] [--question q] [--kind k] [--by b] [--class c] [--replaces D-1,D-2]\n             [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [--source s] [--list <brainstorm>] [--not-similar] [--witness w] [--full] [--json]\n          Example: wf.mjs decide add . demo --key db --question \"Which database?\" --answer postgres\ndecide   add <root> <slug> --file <answers.json> [--by b] [--stage s] [--full] [--json]\n          record a decision; a live entry with the same key and scope is superseded, and\n          each record that names it gets superseded-decisions.<old id>: <new id>. A file\n          prints the ids it added, superseded and settled (--full: each entry).\n          --kind: answer (default), steer, approval, try-out, delegate, note, settled.\n          --by: person, policy, delegate, stage (or standing:<id>). --class:\n          implementation-detail or intent-bearing. answer, approval, try-out and delegate\n          need --key; settled needs --class. A build stage (plan, implement, verify, review)\n          writes no steer: a hand-off is a note, its own choice a settled entry. A note\n          names --slice (an open slice: not complete or dropped) or --files; before the\n          workflow has slices it may name neither, and is then for the whole workflow until\n          the slice stage narrows it. --file is a non-empty JSON list of entries, or\n          { answers } / { decisions }, each with the fields of the flags (key, question,\n          answer, kind, by, class, stage, slice, files); --by is the default of the entries with no\n          by, never person: an entry by the person says so. --list <brainstorm>:\n          a steer for every packet of that list that is not done. A steer that repeats a live\n          one is refused: --replaces <id> or --not-similar\n          Example: wf.mjs decide add . demo --file .ai/workflows/demo/.draft/answers.json\nvalues: --by person|policy|delegate|stage|standing:<id>; --kind answer|steer|approval|try-out|delegate|note|settled\n",
    "err": ""
   }
  },
@@ -1633,7 +1673,7 @@
   "changed": [],
   "bare": {
    "exit": 0,
-   "out": "decide   add <root> <slug> --answer a [--key k] [--question q] [--kind k] [--by b] [--class c] [--replaces D-1,D-2]\n             [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [--source s] [--list <brainstorm>] [--not-similar] [--full] [--json]\n          Example: wf.mjs decide add . demo --key db --question \"Which database?\" --answer postgres\ndecide   add <root> <slug> --file <answers.json> [--by b] [--stage s] [--full] [--json]\n          record a decision; a live entry with the same key and scope is superseded, and\n          each record that names it gets superseded-decisions.<old id>: <new id>. A file\n          prints the ids it added, superseded and settled (--full: each entry).\n          --kind: answer (default), steer, approval, try-out, delegate, note, settled.\n          --by: person, policy, delegate, stage (or standing:<id>). --class:\n          implementation-detail or intent-bearing. answer, approval, try-out and delegate\n          need --key; settled needs --class. A build stage (plan, implement, verify, review)\n          writes no steer: a hand-off is a note, its own choice a settled entry. A note\n          names --slice (an open slice: not complete or dropped) or --files; before the\n          workflow has slices it may name neither, and is then for the whole workflow until\n          the slice stage narrows it. --file is a non-empty JSON list of entries, or\n          { answers } / { decisions }, each with the fields of the flags (key, question,\n          answer, kind, by, class, stage, slice, files); --by is the default of the entries with no\n          by, but never person: each entry by the person names by: person itself. --list <brainstorm>:\n          a steer for every packet of that list that is not done. A steer that repeats a live\n          one is refused: --replaces <id> or --not-similar\n          Example: wf.mjs decide add . demo --file .ai/workflows/demo/.draft/answers.json\nvalues: --by person|policy|delegate|stage|standing:<id>; --kind answer|steer|approval|try-out|delegate|note|settled\n",
+   "out": "decide   add <root> <slug> --answer a [--key k] [--question q] [--kind k] [--by b] [--class c] [--replaces D-1,D-2]\n             [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [--source s] [--list <brainstorm>] [--not-similar] [--witness w] [--full] [--json]\n          Example: wf.mjs decide add . demo --key db --question \"Which database?\" --answer postgres\ndecide   add <root> <slug> --file <answers.json> [--by b] [--stage s] [--full] [--json]\n          record a decision; a live entry with the same key and scope is superseded, and\n          each record that names it gets superseded-decisions.<old id>: <new id>. A file\n          prints the ids it added, superseded and settled (--full: each entry).\n          --kind: answer (default), steer, approval, try-out, delegate, note, settled.\n          --by: person, policy, delegate, stage (or standing:<id>). --class:\n          implementation-detail or intent-bearing. answer, approval, try-out and delegate\n          need --key; settled needs --class. A build stage (plan, implement, verify, review)\n          writes no steer: a hand-off is a note, its own choice a settled entry. A note\n          names --slice (an open slice: not complete or dropped) or --files; before the\n          workflow has slices it may name neither, and is then for the whole workflow until\n          the slice stage narrows it. --file is a non-empty JSON list of entries, or\n          { answers } / { decisions }, each with the fields of the flags (key, question,\n          answer, kind, by, class, stage, slice, files); --by is the default of the entries with no\n          by, never person: an entry by the person says so. --list <brainstorm>:\n          a steer for every packet of that list that is not done. A steer that repeats a live\n          one is refused: --replaces <id> or --not-similar\n          Example: wf.mjs decide add . demo --file .ai/workflows/demo/.draft/answers.json\nvalues: --by person|policy|delegate|stage|standing:<id>; --kind answer|steer|approval|try-out|delegate|note|settled\n",
    "err": ""
   }
  },
@@ -1983,7 +2023,7 @@
   "changed": [],
   "bare": {
    "exit": 0,
-   "out": "talk     post <root> <slug> --as a --to x[,y] --text t [--kind info|request|handover|done]\n             [--refs a,b] [--wants-reply --fallback f] [--key k] [--issue] [--json]\n          post a message to the agents of the run. --as is your name: <stage>:<slice>,\n          driver or session. --to is a slice, <stage>:<slice>, driver, session or all, never\n          person and never a slice that is complete or dropped; a slice that has not\n          started reads it when it starts. --wants-reply needs\n          --fallback, what you do when no reply comes. A message informs or requests; it\n          never binds, and a decision of the person is never asked here. --issue: an issue\n          outside your own acceptance criteria, for the placer of the run (--to defaults to\n          driver; the lead of an orchestrate run is session). Give the reproduction in the\n          text and the files in --refs: a second report with the same refs joins the open thread\n          Example: wf.mjs talk post . demo --as verify:api --to web --kind handover --text \"fix in abc123: the cache key\" --refs abc123\n          Example: wf.mjs talk post . demo --as implement:api --issue --text \"npm test -- cache: stale key after logout\" --refs src/cache.ts\n",
+   "out": "talk     post <root> <slug> --as a --to x[,y] --text t [--kind info|request|handover|done]\n             [--refs a,b] [--wants-reply --fallback f] [--key k] [--issue [--issue-kind k] [--blocking-stage s]] [--json]\n          post a message to the agents of the run. --as is your name: <stage>:<slice>,\n          driver or session. --to is a slice, <stage>:<slice>, driver, session or all, never\n          person and never a slice that is complete or dropped; a slice that has not\n          started reads it when it starts. --wants-reply needs\n          --fallback, what you do when no reply comes. A message informs or requests; it\n          never binds, and a decision of the person is never asked here. --issue: an issue\n          outside your own acceptance criteria, for the placer of the run (--to defaults to\n          driver; the lead of an orchestrate run is session). Give the reproduction in the\n          text and the files in --refs: a second report with the same refs joins the open thread.\n          --issue-kind: regression, bug, flaky or docs (the driver takes them in that order);\n          --blocking-stage: the stage (<stage> or <stage>:<slice>) that cannot go on without it.\n          A post as session with no --to goes to session: the session that watches the run\n          Example: wf.mjs talk post . demo --as verify:api --to web --kind handover --text \"fix in abc123: the cache key\" --refs abc123\n          Example: wf.mjs talk post . demo --as implement:api --issue --text \"npm test -- cache: stale key after logout\" --refs src/cache.ts\n",
    "err": ""
   }
  },
@@ -2423,7 +2463,7 @@
    "src/a.rs,src/b.rs"
   ],
   "exit": 0,
-  "out": "no command: the profile has no affected command and no runner that selects\n",
+  "out": "no command: no narrower set is known for this runner\n",
   "err": "",
   "changed": [],
   "bare": {
@@ -2895,7 +2935,7 @@
    "err": ""
   }
  },
- "consent  check|grant|revoke <root> <slug> [--json]": {
+ "consent  check|grant|revoke <root> <slug> [--witness A-<n>] [--json]": {
   "args": [
    "consent",
    "check",
@@ -2908,7 +2948,7 @@
   "changed": [],
   "bare": {
    "exit": 0,
-   "out": "consent  check|grant|revoke <root> <slug> [--json]\n          whether the model may start /wf for the workflow (its own consent, or its list's);\n          grant records it only from the answer event of the person's yes to the consent\n          question, which the question hook wrote; check exits 1 and prints the question\n          Example: wf.mjs consent check . demo\n",
+   "out": "consent  check|grant|revoke <root> <slug> [--witness A-<n>] [--json]\n          whether the model may start /wf for the workflow (its own consent, or its list's);\n          grant records it only from the answer event of the person's yes to the consent\n          question, which the question hook wrote; check exits 1 and prints the question\n          Example: wf.mjs consent check . demo\n",
    "err": ""
   }
  },
@@ -2997,12 +3037,190 @@
    "--json"
   ],
   "exit": 0,
-  "out": "{\"count\":0,\"now\":0,\"later\":0,\"byWorkflow\":{},\"laterGroups\":[],\"entries\":[],\"sources\":[{\"kinds\":[\"fidelity\",\"try-out\",\"digest\"],\"reads\":\"the campaign walk of each list (campaign.mjs status: ask and askLater)\"},{\"kinds\":[\"goal\"],\"reads\":\"goal.md of each workflow: a parked gate\"},{\"kinds\":[\"run-gate\"],\"reads\":\"progress.json and the driver outcome (a run waiting on the person), and the step record (a step stopped at a gate or a question)\"},{\"kinds\":[\"question\"],\"reads\":\"open-questions of each index: a held question, and a question of a work packet that the walk asks before the slice\"},{\"kinds\":[\"pick\",\"design\",\"ship\",\"awaiting-input\"],\"reads\":\"next-command, next-invocation and status of each index: a step that only the person takes\"},{\"kinds\":[\"optimize\"],\"reads\":\"optimize/state.json and 02-optimize-spec.md: a loop stopped for the person\"},{\"kinds\":[\"finding\"],\"reads\":\"findings.yaml: an open finding that changes an acceptance criterion and has no answer (decision key finding:<id>)\"}],\"notOnDisk\":[\"kept-by-person findings: the status is the final answer of the person, so nothing waits\",\"a deferred finding: it waits for evidence, not for the person\"],\"notes\":[\"left out 6 open question(s) of closed or superseded workflows\"]}\n",
+  "out": "{\"count\":0,\"now\":0,\"later\":0,\"byWorkflow\":{},\"laterGroups\":[],\"entries\":[],\"sources\":[{\"kinds\":[\"fidelity\",\"try-out\",\"digest\"],\"reads\":\"the campaign walk of each list (campaign.mjs status: ask and askLater)\"},{\"kinds\":[\"goal\"],\"reads\":\"goal.md of each workflow: a parked gate\"},{\"kinds\":[\"run-gate\"],\"reads\":\"progress.json and the driver outcome (a run waiting on the person), and the step record (a step stopped at a gate or a question)\"},{\"kinds\":[\"question\"],\"reads\":\"open-questions of each index: a held question, and a question of a work packet that the walk asks before the slice\"},{\"kinds\":[\"pick\",\"design\",\"ship\",\"awaiting-input\"],\"reads\":\"next-command, next-invocation and status of each index: a step that only the person takes\"},{\"kinds\":[\"optimize\"],\"reads\":\"optimize/state.json and 02-optimize-spec.md: a loop stopped for the person\"},{\"kinds\":[\"finding\"],\"reads\":\"findings.yaml: an open finding that changes an acceptance criterion and has no answer (decision key finding:<id>)\"},{\"kinds\":[\"obligation\"],\"reads\":\"_project/obligations.yaml: an obligation after ship, pending or linked, whose date passed or whose event happened\"}],\"notOnDisk\":[\"kept-by-person findings: the status is the final answer of the person, so nothing waits\",\"a deferred finding: it waits for evidence, not for the person\"],\"notes\":[\"left out 6 open question(s) of closed or superseded workflows\"]}\n",
   "err": "",
   "changed": [],
   "bare": {
    "exit": 0,
    "out": "inbox    <root> [--json]\n          everything that waits on the person, across every workflow, oldest first: the slug,\n          the kind, what is asked, since when, and what the person types to answer it. It\n          reads the disk only (lib/inbox.mjs lists the sources) and calls no network\n          Example: wf.mjs inbox . --json\n",
+   "err": ""
+  }
+ },
+ "obligation add <root> --source s --kind k --what w --owner o [--due <date>] [--after <event>] [--json]": {
+  "args": [
+   "obligation",
+   "add",
+   ".",
+   "--source",
+   "demo/04c-experiment",
+   "--kind",
+   "experiment-readout",
+   "--what",
+   "read out the experiment",
+   "--owner",
+   "web team",
+   "--due",
+   "2027-01-15"
+  ],
+  "exit": 0,
+  "out": "added ob-1 [pending] experiment-readout of demo/04c-experiment: read out the experiment (owner web team; due <date>)\n",
+  "err": "",
+  "changed": [
+   "workflows/_project/obligations.yaml"
+  ],
+  "bare": {
+   "exit": 0,
+   "out": "obligation add <root> --source s --kind k --what w --owner o [--due <date>] [--after <event>] [--json]\n          an obligation after ship that no finding or deferral holds: what is owed, by whom,\n          and its due date or the event it waits on. The source is the record that holds it\n          (<slug>/<record>); a second add of the same source and kind adds nothing\n          Example: wf.mjs obligation add . --source demo/04c-experiment --kind experiment-readout --what \"read out the experiment\" --owner \"web team\" --due <date>\n",
+   "err": ""
+  }
+ },
+ "obligation link <root> <id> --workflow <slug> [--json]": {
+  "args": [
+   "obligation",
+   "link",
+   ".",
+   "ob-3",
+   "--workflow",
+   "remove-beta-flag"
+  ],
+  "exit": 1,
+  "out": "",
+  "err": "wf.mjs: obligation: no entry ob-3\nfix.who: agent\nfix.do: Give the fields that the error names, then write the entry again.\n",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "obligation link <root> <id> --workflow <slug> [--json]\n          a workflow works on the obligation; the ship of that workflow satisfies it\n          Example: wf.mjs obligation link . ob-3 --workflow remove-beta-flag\n",
+   "err": ""
+  }
+ },
+ "obligation satisfy <root> [<id>] [--workflow <slug>] [--commit <sha>] [--evidence <record>] [--json]": {
+  "args": [
+   "obligation",
+   "satisfy",
+   ".",
+   "--workflow",
+   "remove-beta-flag",
+   "--commit",
+   "1a2b3c4"
+  ],
+  "exit": 0,
+  "out": "no obligation is linked to remove-beta-flag\n",
+  "err": "",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "obligation satisfy <root> [<id>] [--workflow <slug>] [--commit <sha>] [--evidence <record>] [--json]\n          with an id: that obligation, with its commit or evidence record; with --workflow and\n          --commit (the ship): each obligation linked to the workflow\n          Example: wf.mjs obligation satisfy . --workflow remove-beta-flag --commit <sha>\n",
+   "err": ""
+  }
+ },
+ "obligation extend <root> <id> --due <date> [--json]": {
+  "args": [
+   "obligation",
+   "extend",
+   ".",
+   "ob-2",
+   "--due",
+   "2027-02-01"
+  ],
+  "exit": 1,
+  "out": "",
+  "err": "wf.mjs: obligation: no entry ob-2\nfix.who: agent\nfix.do: Give the fields that the error names, then write the entry again.\n",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "obligation extend <root> <id> --due <date> [--json]\n          a new due date for an open obligation (an experiment extended)\n          Example: wf.mjs obligation extend . ob-2 --due <date>\n",
+   "err": ""
+  }
+ },
+ "obligation trigger <root> --event e [--json]": {
+  "args": [
+   "obligation",
+   "trigger",
+   ".",
+   "--event",
+   "readout done: demo"
+  ],
+  "exit": 0,
+  "out": "no open obligation waits on readout done: demo\n",
+  "err": "",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "obligation trigger <root> --event e [--json]\n          an event happened: each open obligation that waits on it (--after) is due now\n          Example: wf.mjs obligation trigger . --event \"readout done: demo\"\n",
+   "err": ""
+  }
+ },
+ "obligation list <root> [--open] [--json]": {
+  "args": [
+   "obligation",
+   "list",
+   ".",
+   "--open"
+  ],
+  "exit": 0,
+  "out": "ob-1 [pending] experiment-readout of demo/04c-experiment: read out the experiment (owner web team; due <date>)\n",
+  "err": "",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "obligation list <root> [--open] [--json]\n          the obligations of the project with their state, a due one marked (--open: pending\n          and linked only)\n          Example: wf.mjs obligation list . --open\n",
+   "err": ""
+  }
+ },
+ "obligation cancel <root> <id> --reason r [--json]": {
+  "args": [
+   "obligation",
+   "cancel",
+   ".",
+   "ob-3",
+   "--reason",
+   "the flag was removed by hand"
+  ],
+  "exit": 1,
+  "out": "",
+  "err": "wf.mjs: obligation: no entry ob-3\nfix.who: agent\nfix.do: Give the fields that the error names, then write the entry again.\n",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "obligation cancel <root> <id> --reason r [--json]\n          only the person cancels an obligation, with the reason; an agent of a run is refused\n          Example: wf.mjs obligation cancel . ob-3 --reason \"the flag was removed by hand\"\n",
+   "err": ""
+  }
+ },
+ "flaky    quarantine <root> <slug> <test> --decision <key> --until <date> [--suite s] [--json]": {
+  "args": [
+   "flaky",
+   "quarantine",
+   ".",
+   "codemode",
+   "cart total rounds",
+   "--decision",
+   "ci-red:cart",
+   "--until",
+   "2026-12-19"
+  ],
+  "exit": 1,
+  "out": "",
+  "err": "wf.mjs: flaky quarantine: codemode holds no answer of the person under ci-red:cart\nfix.who: agent\nfix.do: Ask the CI-red question with the quarantine option, record the person's answer, then run the command again with its key.\n",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "flaky    quarantine <root> <slug> <test> --decision <key> --until <date> [--suite s] [--json]\n          skip a flaky test until a date, on the person's answer to the CI-red question (the\n          key of that answer in the workflow). At the expiry the test is back in verification\n          Example: wf.mjs flaky quarantine . demo \"cart total rounds\" --decision ci-red:cart --until <date>\n",
+   "err": ""
+  }
+ },
+ "flaky    list <root> [--json]": {
+  "args": [
+   "flaky",
+   "list",
+   "."
+  ],
+  "exit": 0,
+  "out": "0 flaky test(s), 0 in quarantine, 0 back in verification\n",
+  "err": "",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "flaky    list <root> [--json]\n          the flaky tests (failed and passed at one commit, from the suite receipts), the\n          quarantines that hold, and the expired ones, back in verification\n          Example: wf.mjs flaky list .\n",
    "err": ""
   }
  },
@@ -3073,7 +3291,7 @@
    "person"
   ],
   "exit": 0,
-  "out": "set pr-wanted: \"No — keep the commit\" (set <date>); clear it with wf.mjs standing clear . pr-wanted\n",
+  "out": "set pr-wanted: \"No — keep the commit\" (set <date>); clear it with /wf project standing\n",
   "err": "",
   "changed": [
    "sdlc-config.json"
@@ -3081,6 +3299,44 @@
   "bare": {
    "exit": 0,
    "out": "standing set <root> <key> --answer a --question q --by person [--json]\n          set a standing answer, only on the person's yes to the offer: the answer and the\n          question in the person's words\n          Example: wf.mjs standing set . pr-wanted --answer \"No — keep the commit\" --question \"Make it the standing answer?\" --by person\n",
+   "err": ""
+  }
+ },
+ "solutions match <root> [--words \"w\"] [--files a,b] [--json]": {
+  "args": [
+   "solutions",
+   "match",
+   ".",
+   "--words",
+   "token refresh",
+   "--files",
+   "src/auth/session.ts"
+  ],
+  "exit": 0,
+  "out": "No applicable learnings found.\n",
+  "err": "",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "solutions match <root> [--words \"w\"] [--files a,b] [--json]\n          the learnings of past work that match the words and the paths of the work, from\n          .ai/solutions/INDEX.md and the solutions.globalDir corpus, best first, with their tags\n          Example: wf.mjs solutions match . --words \"token refresh\" --files src/auth/session.ts\n",
+   "err": ""
+  }
+ },
+ "docs-drift check <root> [--base ref] [--json]": {
+  "args": [
+   "docs-drift",
+   "check",
+   ".",
+   "--base",
+   "origin/main"
+  ],
+  "exit": 1,
+  "out": "",
+  "err": "wf.mjs: docs-drift: git cannot read the diff of origin/main...HEAD\nfix.who: agent\nfix.do: Run the command again with the arguments that its forms above name.\n",
+  "changed": [],
+  "bare": {
+   "exit": 0,
+   "out": "docs-drift check <root> [--base ref] [--json]\n          the tracked docs that name what the diff of base...HEAD deletes, renames or removes\n          (paths, symbols, flags: definite), and the lines that name a path it edits (mentions)\n          Example: wf.mjs docs-drift check . --base origin/main\n",
    "err": ""
   }
  },
@@ -3178,7 +3434,7 @@
  },
  "13: decide hold . codemode --key q4 --question Keep the old endpoint? --stage implement --json": {
   "exit": 0,
-  "out": "{\"entry\":{\"key\":\"q4\",\"question\":\"Keep the old endpoint?\",\"stage\":\"implement\",\"held-at\":\"<time>\"},\"replaced\":true}\n",
+  "out": "{\"entry\":{\"key\":\"q4\",\"question\":\"Keep the old endpoint?\",\"stage\":\"implement\",\"held-at\":\"<time>\"},\"replaced\":true,\"away\":{\"since\":\"<time>\",\"until\":\"<time>\"},\"push\":true}\n",
   "err": "",
   "changed": [
    "workflows/codemode/state.yaml"
@@ -3362,7 +3618,7 @@
  },
  "38: status . --json": {
   "exit": 0,
-  "out": "{\"workflows\":[{\"slug\":\"codemode\",\"title\":\"Code mode fixture\",\"status\":\"closed\",\"group\":\"completed\",\"stage\":\"verify\",\"selectedSlice\":\"s3\",\"workflowType\":\"standard\",\"updatedAt\":\"<time>\",\"stale\":false,\"openQuestions\":2,\"next\":\"/wf verify codemode s3\",\"progress\":{\"stage\":\"implement\",\"slice\":\"s3\",\"status\":\"done\",\"updatedAt\":\"<time>\",\"startedAt\":\"<time>\",\"state\":\"done\",\"dead\":false,\"quietAlive\":false,\"quietMinutes\":0,\"resume\":\"/wf codemode\"}}]}\n",
+  "out": "{\"sinceAway\":{\"from\":\"<time>\",\"source\":\"dispatch\",\"computer\":\"<host>\",\"away\":{\"since\":\"<time>\",\"until\":\"<time>\",\"by\":\"person\",\"active\":true},\"digest\":[],\"landed\":{\"count\":0,\"subjects\":[]},\"waits\":[\"codemode: 2 question(s)\"],\"stopped\":[]},\"workflows\":[{\"slug\":\"codemode\",\"title\":\"Code mode fixture\",\"status\":\"closed\",\"group\":\"completed\",\"stage\":\"verify\",\"selectedSlice\":\"s3\",\"workflowType\":\"standard\",\"updatedAt\":\"<time>\",\"stale\":false,\"openQuestions\":2,\"next\":\"/wf verify codemode s3\",\"progress\":{\"stage\":\"implement\",\"slice\":\"s3\",\"status\":\"done\",\"updatedAt\":\"<time>\",\"startedAt\":\"<time>\",\"state\":\"done\",\"dead\":false,\"quietAlive\":false,\"quietMinutes\":0,\"resume\":\"/wf codemode\"}}]}\n",
   "err": "",
   "changed": []
  },
@@ -3406,7 +3662,7 @@
  },
  "45: inbox . --json": {
   "exit": 0,
-  "out": "{\"count\":0,\"now\":0,\"later\":0,\"byWorkflow\":{},\"laterGroups\":[],\"entries\":[],\"sources\":[{\"kinds\":[\"fidelity\",\"try-out\",\"digest\"],\"reads\":\"the campaign walk of each list (campaign.mjs status: ask and askLater)\"},{\"kinds\":[\"goal\"],\"reads\":\"goal.md of each workflow: a parked gate\"},{\"kinds\":[\"run-gate\"],\"reads\":\"progress.json and the driver outcome (a run waiting on the person), and the step record (a step stopped at a gate or a question)\"},{\"kinds\":[\"question\"],\"reads\":\"open-questions of each index: a held question, and a question of a work packet that the walk asks before the slice\"},{\"kinds\":[\"pick\",\"design\",\"ship\",\"awaiting-input\"],\"reads\":\"next-command, next-invocation and status of each index: a step that only the person takes\"},{\"kinds\":[\"optimize\"],\"reads\":\"optimize/state.json and 02-optimize-spec.md: a loop stopped for the person\"},{\"kinds\":[\"finding\"],\"reads\":\"findings.yaml: an open finding that changes an acceptance criterion and has no answer (decision key finding:<id>)\"}],\"notOnDisk\":[\"kept-by-person findings: the status is the final answer of the person, so nothing waits\",\"a deferred finding: it waits for evidence, not for the person\"],\"notes\":[\"left out 2 open question(s) of closed or superseded workflows\"]}\n",
+  "out": "{\"count\":0,\"now\":0,\"later\":0,\"byWorkflow\":{},\"laterGroups\":[],\"entries\":[],\"sources\":[{\"kinds\":[\"fidelity\",\"try-out\",\"digest\"],\"reads\":\"the campaign walk of each list (campaign.mjs status: ask and askLater)\"},{\"kinds\":[\"goal\"],\"reads\":\"goal.md of each workflow: a parked gate\"},{\"kinds\":[\"run-gate\"],\"reads\":\"progress.json and the driver outcome (a run waiting on the person), and the step record (a step stopped at a gate or a question)\"},{\"kinds\":[\"question\"],\"reads\":\"open-questions of each index: a held question, and a question of a work packet that the walk asks before the slice\"},{\"kinds\":[\"pick\",\"design\",\"ship\",\"awaiting-input\"],\"reads\":\"next-command, next-invocation and status of each index: a step that only the person takes\"},{\"kinds\":[\"optimize\"],\"reads\":\"optimize/state.json and 02-optimize-spec.md: a loop stopped for the person\"},{\"kinds\":[\"finding\"],\"reads\":\"findings.yaml: an open finding that changes an acceptance criterion and has no answer (decision key finding:<id>)\"},{\"kinds\":[\"obligation\"],\"reads\":\"_project/obligations.yaml: an obligation after ship, pending or linked, whose date passed or whose event happened\"}],\"notOnDisk\":[\"kept-by-person findings: the status is the final answer of the person, so nothing waits\",\"a deferred finding: it waits for evidence, not for the person\"],\"notes\":[\"left out 2 open question(s) of closed or superseded workflows\"]}\n",
   "err": "",
   "changed": []
  },
@@ -3425,7 +3681,7 @@
  "48: nosuch": {
   "exit": 2,
   "out": "",
-  "err": "wf.mjs: no command nosuch\nUsage: wf.mjs <command> ...\nCommands: dispatch, help, describe, skill-dir, records, msg, design, modernize, page, gh, doctor, setup, close, status, target, index, cost, stamp, board, receipt, slice, issue, report, decide, rule, carried, talk, control, step, profile, progress, watch, defer, brief, findings, packet, record, consent, base, worktree, slice-files, ship, drive, inbox, requires, standing\nRun wf.mjs help <command> for its forms and flags.\nAny form takes --args-file <file.json>, or --args - with the JSON on stdin: its fields by name, for a text that the shell would change.\n",
+  "err": "wf.mjs: no command nosuch\nUsage: wf.mjs <command> ...\nCommands: dispatch, help, describe, skill-dir, records, msg, design, modernize, page, gh, doctor, setup, close, status, target, index, cost, stamp, board, receipt, slice, issue, report, decide, rule, carried, talk, control, step, profile, progress, watch, defer, brief, findings, packet, record, consent, base, worktree, slice-files, ship, drive, inbox, obligation, flaky, requires, standing, solutions, docs-drift\nRun wf.mjs help <command> for its forms and flags.\nAny form takes --args-file <file.json>, or --args - with the JSON on stdin: its fields by name, for a text that the shell would change.\n",
   "changed": []
  },
  "49: record nosuch": {

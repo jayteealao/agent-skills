@@ -11,7 +11,8 @@
 //   witness   an answer that the host question tool of this session logged (lib/answers.mjs),
 //             for an answer entry by the person, matched entry by entry (lib/answer-witness.mjs).
 //             A handler that reads the log itself (consent grant, design approve) proves its write
-//             the same way.
+//             the same way. The witness id `A-<n>` that the question hook returns names the
+//             event; the text match of the question stays as the fallback.
 //   terminal  a command that a person typed in a terminal: stdin and stdout are a terminal, and
 //             no agent host is in the environment.
 //
@@ -24,6 +25,7 @@ import { join } from 'node:path';
 
 import { agentFix, refuse } from './fix.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
+import { WITNESS_ID } from './answers.mjs';
 
 export const PROOF_ENV = 'WF_PERSON_PROOF';
 /** The session of the host, as the MCP server gives it to a worker. */
@@ -103,13 +105,16 @@ export function requirePerson(what, { env = process.env, witness = null, stdio =
  * The session whose logged answers prove a write that reads the answer log itself (consent grant,
  * design approve): `{ session }` for findAnswer, with `session: null` (any named session) only for
  * a confirmed wf_person call that has no session. Refuses an agent, and a caller with no session.
+ * With `witness`, the witness id `A-<n>` that the question hook gave for the answer, the result
+ * carries it too, so findAnswer reads that event first and matches the text only as the fallback.
  */
-export function answerSession(what, env = process.env) {
+export function answerSession(what, env = process.env, { witness = null } = {}) {
   const actor = String(env?.WF_ACTOR ?? '').trim();
   if (actor) requirePerson(what, { env });
+  const id = typeof witness === 'string' && WITNESS_ID.test(witness.trim()) ? { witness: witness.trim() } : {};
   const session = sessionOf(env);
-  if (session) return { session };
-  if (hostConfirmed(env)) return { session: null };
+  if (session) return { session, ...id };
+  if (hostConfirmed(env)) return { session: null, ...id };
   throw refuse(`nothing tells the session that asked the person, so no logged answer proves that the person asked to ${what}`, agentFix(PERSON_FIX));
 }
 

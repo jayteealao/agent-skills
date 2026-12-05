@@ -13,6 +13,20 @@ export function refuteGroups(raw) {
     (_, i) => list.slice(i * REFUTE_GROUP_SIZE, (i + 1) * REFUTE_GROUP_SIZE)))
 }
 
+// A codemod (augment/codemod.md) writes many sites from one recipe. The rubric selection samples
+// its sites into the work packet (review/_dispatch.md, "Codemod sites"), and each scout judges the
+// recipe once, so a hundred mechanical sites cost one read of the recipe and a sample of twelve.
+export const CODEMOD_SAMPLE_MAX = 12
+export const CODEMOD_SAMPLE = `When the augmentations of the index name codemod, read 04e-codemod.md and apply ` +
+  `"Codemod sites" of review/_dispatch.md to affectedFiles: keep the recipe file and every file that no transform ` +
+  `commit touched, and of the sites of its transform-commits keep at most ${CODEMOD_SAMPLE_MAX} (each site that a ` +
+  `later commit also changed first, then one per directory). `
+export function codemodScout(refRoot) {
+  return `CODEMOD: when the augmentations of the index name codemod, read 04e-codemod.md and follow CODEMOD of ` +
+    `${refRoot}/review/_dispatch.md Step 3: judge its recipe once, as one finding on the recipe file when it is ` +
+    `wrong, and read only the sampled sites of the work packet.`
+}
+
 // A path of a finding or of the work packet: relative to the project root, with forward slashes.
 export function repoPath(p) {
   const root = String(projectRoot).replace(/\\/g, '/').replace(/\/+$/, '')
@@ -66,6 +80,7 @@ export async function driveReview(sliceArg, idx, extra = {}) {
     `Return affectedFiles: every file that \`${GIT} diff --name-only ${diffRange}\` prints, and each ` +
     `file that calls, imports or tests code that the diff changes (find them with \`rg -n <name> "${projectRoot}"\` ` +
     `on the changed exports and names). Give each path relative to the project root, with forward slashes. ` +
+    CODEMOD_SAMPLE +
     `Return rubrics: one entry per selected rubric as { rubric, file, focus, reason }, where file is the rubric's ` +
     `path relative to ${referenceRoot} (review/<name>.md, or design/audit.md / design/critique.md for the two ` +
     `design dimensions) and focus is the alias section to read, or empty for the whole rubric. Return ` +
@@ -104,7 +119,7 @@ export async function driveReview(sliceArg, idx, extra = {}) {
     `changes an acceptance check of the slice, a confirmed design board or a 02c-craft.md line. Also return checked, ` +
     `notChecked and cleared. Write nothing.`
   const skillDir = String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '').replace(/\/reference$/, '')
-  const method = `\n\n${scoutMethod(skillDir)}\n\n${SCOUT_COVERAGE}\n\n`
+  const method = `\n\n${scoutMethod(skillDir)}\n\n${SCOUT_COVERAGE}\n\n${codemodScout(referenceRoot)}\n\n`
   const goal = ` The goal and the plan: read ${wf(`${REC('get')} 01-intake`)}, the acceptance checks of the slices in ` +
     `scope with ${wf(`${REC('get')} 03-slice`)}, and the plan of each slice in scope with ${wf(`${REC('get')} 04-plan-<slice>`)}.`
   const openLine = (dim) => ` Open findings of your dimension: the entries with status open and dimension '${dim}' that ` +

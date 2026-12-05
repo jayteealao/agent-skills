@@ -303,3 +303,15 @@ test('a brief rewritten after the approval unsettles the design until it is appr
     assert.deepEqual(briefOnes({ ...contract, 'approval-commit': 'b'.repeat(40), 'design-version': 'v2' }), [], 'a new approval answers the new brief');
   } finally { done(); }
 });
+
+test('the close moves the draft rounds into the workflow history: nothing a person drew is lost', () => {
+  const { root, dir, done } = project();
+  try {
+    edit(root, 'basket', 'draft');
+    assert.equal(saveRound(root, 'w1', { now: at(1) }).id, 'v1-r1');
+    const r = closeWorkflow(root, 'w1', { reason: 'merged', now: at(5) });
+    assert.equal(r.closed, true);
+    assert.equal(listVersions(root, 'w1').rounds.length, 0);
+    assert.match(readFileSync(join(dir, 'history', 'design-rounds', 'v1-r1', 'screens', 'basket.html'), 'utf8'), /draft/);
+  } finally { done(); }
+});

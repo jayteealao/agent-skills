@@ -30,10 +30,20 @@ export function promptOf(host, words) {
   return host === 'codex' ? `$wf ${words}` : host === 'pi' ? `/skill:wf ${words}` : `/wf ${words}`;
 }
 
-/** The command line of one host run. The prompt goes last. */
-export function commandOf(host, prompt, { pluginRoot = PLUGIN_ROOT, piDir = path.join(pluginRoot, 'pi'), cwd } = {}) {
-  if (host === 'claude') return ['claude', ['-p', prompt, '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash(node:*)', 'Bash(git:*)']];
-  if (host === 'codex') return ['codex', ['exec', '--skip-git-repo-check', '-s', 'workspace-write', '-C', cwd, prompt]];
+/**
+ * The command line of one host run. The scenario runner adds tools to the allowed list
+ * (`allowedTools`, Claude), asks for JSON events (`json`), loads the plugin from a folder
+ * (`pluginDir`, Claude) and continues the last session of the folder (`resume`).
+ */
+export function commandOf(host, prompt, { pluginRoot = PLUGIN_ROOT, piDir = path.join(pluginRoot, 'pi'), cwd, allowedTools = [], json = false, pluginDir = null, resume = false } = {}) {
+  if (host === 'claude') {
+    return ['claude', ['-p', ...(resume ? ['--continue'] : []), prompt, '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash(node:*)', 'Bash(git:*)', ...allowedTools,
+      ...(json ? ['--output-format', 'stream-json', '--verbose'] : []), ...(pluginDir ? ['--plugin-dir', pluginDir] : [])]];
+  }
+  if (host === 'codex') {
+    const flags = ['--skip-git-repo-check', '-s', 'workspace-write', '-C', cwd, ...(json ? ['--json'] : [])];
+    return ['codex', resume ? ['exec', 'resume', '--last', ...flags, prompt] : ['exec', ...flags, prompt]];
+  }
   return ['pi', ['-p', '--no-session', '--no-extensions', '-e', piDir, prompt]];
 }
 
@@ -54,8 +64,8 @@ export function makeFixture() {
   return dir;
 }
 
-const onPath = (cmd) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [cmd], { encoding: 'utf8' }).status === 0;
-const quote = (a) => (process.platform === 'win32' && /[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
+export const onPath = (cmd) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [cmd], { encoding: 'utf8' }).status === 0;
+export const quote = (a) => (process.platform === 'win32' && /[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
 
 function run(host, prompt, cwd, exec, piDir) {
   const [cmd, args] = commandOf(host, prompt, { cwd, piDir });
@@ -67,7 +77,7 @@ function run(host, prompt, cwd, exec, piDir) {
 
 // On Windows the timeout stops only the cmd.exe shell. The host CLI under it keeps running, and
 // its working folder stays locked. The orphans keep the pid of the shell as their parent id.
-function killOrphans(pid) {
+export function killOrphans(pid) {
   if (!pid) return;
   const ps = `Get-CimInstance Win32_Process -Filter "ParentProcessId=${Number(pid)}" | ForEach-Object { taskkill /T /F /PID $_.ProcessId }`;
   spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true, timeout: 30_000 });

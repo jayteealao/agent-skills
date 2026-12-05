@@ -147,6 +147,9 @@ export const LOCAL_ONLY_ENTRIES = Object.freeze({
   '.ai': 'the render output of an old writer that took the records folder as a project root',
 });
 
+// The top-level `_` folders that the records clone carries.
+export const SYNCED_UNDERSCORE = new Set(['_design', '_project']);
+
 // A temp file (`<file>.<pid>.<random>.tmp`), a lock (`<file>.lock`) and a lock moved aside by a takeover.
 const TRANSIENT_RE = /\.tmp$|\.lock$|\.lock\.takeover$/;
 
@@ -154,14 +157,15 @@ const TRANSIENT_RE = /\.tmp$|\.lock$|\.lock\.takeover$/;
  * True for a path, relative to the local workflows folder, that stays on this machine when the
  * project is linked: an entry of LOCAL_ONLY_ENTRIES at any depth of a workflow folder, a
  * top-level dot entry (`.conflicts/` among them), the answer log, and a top-level `_` entry
- * other than the design records (`_design`).
+ * other than the design records (`_design`) and the project's own records (`_project`: the
+ * obligations, the flaky-test list and the health ledger).
  */
 export function isLocalOnly(rel) {
   const parts = slash(rel).split('/').filter(Boolean);
   if (!parts.length || parts[0].startsWith('.') || parts[0] === 'answers.jsonl') return true;
   // The temp file of a write and the lock of a read-modify-write live only while a write runs.
   if (TRANSIENT_RE.test(parts.at(-1))) return true;
-  if (parts[0].startsWith('_') && parts[0] !== '_design') return true;
+  if (parts[0].startsWith('_') && !SYNCED_UNDERSCORE.has(parts[0])) return true;
   return parts.slice(1).some((p) => Object.hasOwn(LOCAL_ONLY_ENTRIES, p));
 }
 

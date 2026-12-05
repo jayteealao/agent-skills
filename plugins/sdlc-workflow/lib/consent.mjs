@@ -7,7 +7,8 @@
 import { findAnswer, norm, readAnswerEvents } from './answers.mjs';
 import { INDEX_NAME, frontmatterOfDoc, setFields } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
-import { answerSession, requirePerson } from './person-proof.mjs';
+import { answerSession, requirePerson, sessionOf } from './person-proof.mjs';
+import { typedWf } from './presence.mjs';
 
 export const CONSENT_FIELD = 'model-invocation';
 
@@ -52,9 +53,14 @@ const granted = (projectRoot, index, slug) => {
  * Whether the model may start /wf for `slug`: `{ ok, via, consent }`. `via` is the slug whose
  * consent counts: the workflow itself, or its list.
  */
-export function checkConsent(projectRoot, slug) {
+export function checkConsent(projectRoot, slug, { env = process.env, now = Date.now() } = {}) {
   const index = frontmatterOfDoc(workflowDir(projectRoot, slug), INDEX_NAME);
   if (!index) return { ok: false, via: null, consent: null, reason: `no workflow ${slug}` };
+  // The person typed `wf <key> …` without the slash in this session a moment ago (the prompt hook
+  // of Claude Code recorded it): that is their request, as the slash command would be. A host
+  // with no prompt hook records nothing, and keeps the consent question.
+  const session = sessionOf(env);
+  if (session && typedWf(projectRoot, { session, slug, now })) return { ok: true, via: slug, consent: { typed: true, session, at: new Date(now).toISOString() } };
   const own = granted(projectRoot, index, slug);
   if (own) return { ok: true, via: slug, consent: own };
   const list = listOf(index);
@@ -68,9 +74,10 @@ export function checkConsent(projectRoot, slug) {
  * question. Without that event, or with an answer that is not a yes, nothing is written. After a
  * revoke, only an answer given after the revoke counts: an older yes does not grant it again.
  */
-export function grantConsent(projectRoot, slug, { since = null, now = new Date(), env = process.env } = {}) {
-  // The answer counts only when this session's question tool logged it.
-  const bound = answerSession('grant consent', env);
+export function grantConsent(projectRoot, slug, { since = null, now = new Date(), env = process.env, witness = null } = {}) {
+  // The answer counts only when this session's question tool logged it. A witness id `A-<n>`
+  // names that answer event.
+  const bound = answerSession('grant consent', env, { witness });
   const dir = workflowDir(projectRoot, slug);
   const index = frontmatterOfDoc(dir, INDEX_NAME);
   if (!index) return { ok: false, reason: `no workflow ${slug}` };

@@ -48,31 +48,36 @@ const REF_DIR = path.join(PLUGIN_ROOT, 'skills', 'wf', 'reference');
 export const PRODUCERS = [
   // The schema owns the index fields (`wf.mjs stamp index` prints them). The intake cards add the
   // keys of each mode, and the handoff config adds its optional keys (`public-surface`, `review-bots`, ...).
-  { match: /^00-index\.md$/, schemaType: 'index', templates: ['intake/default/_artifact.md', 'handoff/_handoff-config.md', 'intake/rca.md', 'intake/adopt.md', 'intake/brainstorm.md', 'intake/ideate.md', 'intake/investigate.md', 'intake/discover.md', 'intake/_change-mode-tail.md', 'intake/_light-index.md'] },
+  { match: /^00-index\.md$/, schemaType: 'index', templates: ['intake/default/_artifact.md', 'handoff/_handoff-config.md', 'study/rca.md', 'intake/adopt.md', 'study/brainstorm.md', 'study/ideate.md', 'study/investigate.md', 'study/discover.md', 'intake/_change-mode-tail.md', 'intake/_light-index.md'] },
   { match: /^po-answers\.md$/, templates: ['intake/default/_artifact.md'] },
   { match: /^decisions\.yaml$/, templates: ['_decisions.md'] },
   // Intake mode leads (01-<mode>.md).
   { match: /^01-intake\.md$/, templates: ['intake/default/_artifact.md'] },
-  { match: /^01-rca\.md$/, templates: ['intake/rca/_artifact.md', 'intake/rca.md'] },
+  { match: /^01-rca\.md$/, templates: ['study/rca/_artifact.md', 'study/rca.md'] },
   { match: /^01-fix\.md$/, templates: ['intake/fix.md', 'intake/_change-mode-tail.md'] },
   { match: /^01-optimize\.md$|^02-optimize-spec\.md$/, templates: ['intake/optimize.md'] },
   { match: /^01-hotfix\.md$/, templates: ['intake/hotfix.md', 'intake/_change-mode-tail.md'] },
   { match: /^01-refactor\.md$/, templates: ['intake/refactor.md', 'intake/_change-mode-tail.md'] },
   { match: /^01-update-deps\.md$/, templates: ['intake/update-deps.md', 'intake/_change-mode-tail.md'] },
   { match: /^01-adopt\.md$/, templates: ['intake/adopt/_artifacts.md'] },
-  { match: /^01-audit\.md$/, templates: ['intake/audit.md'] },
-  { match: /^01-brainstorm\.md$/, templates: ['intake/brainstorm/_artifact.md'] },
-  { match: /^01-discover\.md$/, templates: ['intake/discover.md', 'intake/discover/_research.md'] },
-  { match: /^01-ideate\.md$/, templates: ['intake/ideate/_artifact.md'] },
-  { match: /^01-investigate\.md$/, templates: ['intake/investigate.md', 'intake/investigate/_artifact.md'] },
+  { match: /^01-audit\.md$/, templates: ['study/audit.md'] },
+  { match: /^01-brainstorm\.md$/, templates: ['study/brainstorm/_artifact.md'] },
+  { match: /^01-discover\.md$/, templates: ['study/discover.md', 'study/discover/_research.md'] },
+  { match: /^01-ideate\.md$/, templates: ['study/ideate/_artifact.md'] },
+  { match: /^01-investigate\.md$/, templates: ['study/investigate.md', 'study/investigate/_artifact.md'] },
+  { match: /^01-map\.md$/, templates: ['study/map.md'] },
+  { match: /^01-evaluate\.md$/, templates: ['study/evaluate.md', 'study/investigate/_artifact.md'] },
+  { match: /^01-research\.md$/, templates: ['study/research.md'] },
+  { match: /^01-reverse\.md$/, templates: ['study/reverse.md'] },
   { match: /^01-task\.md$/, templates: ['intake/task.md'] },
+  { match: /^01-incident\.md$/, templates: ['intake/incident.md'] },
   { match: /^01-small\.md$/, templates: ['intake/small.md'] },
   { match: /^01-simplify\.md$/, templates: ['intake/simplify/_artifact.md'] },
   { match: /^01-prototype\.md$|^prototype-ledger\.json$/, templates: ['prototype.md'] },
   // A `01-*` / `01-<mode>` citation means "the lead of whichever intake mode ran": every lead template.
-  { match: /^01-\*\.md$/, templates: ['intake/default/_artifact.md', 'intake/rca/_artifact.md', 'intake/rca.md', 'intake/fix.md', 'intake/hotfix.md', 'intake/refactor.md', 'intake/update-deps.md', 'intake/_change-mode-tail.md', 'intake/adopt/_artifacts.md', 'intake/task.md', 'intake/small.md'] },
+  { match: /^01-\*\.md$/, templates: ['intake/default/_artifact.md', 'study/rca/_artifact.md', 'study/rca.md', 'intake/fix.md', 'intake/hotfix.md', 'intake/refactor.md', 'intake/update-deps.md', 'intake/_change-mode-tail.md', 'intake/adopt/_artifacts.md', 'intake/task.md', 'intake/small.md'] },
   // Shape: the standard template, then each producer that synthesizes a shape.
-  { match: /^02-shape\.md$/, templates: ['shape.md', 'shape/_artifact.md','intake/rca/_artifact.md', 'intake/fix.md', 'intake/hotfix.md', 'intake/refactor.md', 'intake/update-deps.md', 'intake/_change-mode-tail.md', 'intake/adopt/_artifacts.md'] },
+  { match: /^02-shape\.md$/, templates: ['shape.md', 'shape/_artifact.md','study/rca/_artifact.md', 'intake/fix.md', 'intake/hotfix.md', 'intake/refactor.md', 'intake/update-deps.md', 'intake/_change-mode-tail.md', 'intake/adopt/_artifacts.md'] },
   { match: /^02b-design\.md$/, templates: ['design/brief.md'] },
   // The visual contract: the template, and the extra fields that the design stage adds at Step 6.
   { match: /^02c-craft\.md$/, templates: ['design/contract.md', 'design/stage.md'] },
@@ -86,6 +91,7 @@ export const PRODUCERS = [
   { match: /^04b-instrument\.md$/, templates: ['augment/instrument/_artifact.md'] },
   { match: /^04c-experiment\.md$/, templates: ['augment/experiment/_artifact.md'] },
   { match: /^04d-migrate\.md$/, templates: ['augment/migrate.md'] },
+  { match: /^04e-codemod\.md$/, templates: ['augment/codemod.md'] },
   { match: /^05-implement(-.+)?\.md$/, templates: ['implement/_artifact.md', 'intake/update-deps/_exec-artifacts.md', 'intake/adopt/_artifacts.md', 'intake/task.md'] },
   { match: /^05c-benchmark\.md$/, templates: ['augment/benchmark/_artifact.md'] },
   { match: /^05d-tune\.md$/, templates: ['augment/tune.md'] },
@@ -93,7 +99,7 @@ export const PRODUCERS = [
   // Reviews: the sweep ledger (slug-wide or per slice) and the design reviews.
   { match: /^07-design-audit\.md$/, templates: ['design/audit.md'] },
   { match: /^07-design-critique\.md$/, templates: ['design/critique.md'] },
-  { match: /^07-review(-.+)?\.md$/, templates: ['review/_artifact.md', 'intake/audit.md'] },
+  { match: /^07-review(-.+)?\.md$/, templates: ['review/_artifact.md', 'study/audit.md'] },
   // Handoff, docs, ship, retro, recap, close.
   { match: /^08-handoff\.md$/, templates: ['handoff.md'] },
   { match: /^08b-docs-index\.md$/, templates: ['docs/_artifacts.md'] },
@@ -106,6 +112,8 @@ export const PRODUCERS = [
   // Project-level files.
   { match: /^\/\.ai\/ship-plan\.md$/, templates: ['ship-plan/init/_artifact.md'] },
   { match: /^\/\.ai\/observability\.md$/, templates: ['observability/init/_artifact.md', 'observability/build/_artifact.md'] },
+  { match: /^\/\.ai\/architecture\.md$/, templates: ['architecture.md'] },
+  { match: /^\/\.ai\/health\.md$/, templates: ['health.md'] },
   { match: /^\/\.ai\/profiles\/\*\/01-profile\.md$/, templates: ['augment/profile/_artifact.md'] },
 ];
 

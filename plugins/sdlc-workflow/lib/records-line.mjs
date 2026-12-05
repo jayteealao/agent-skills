@@ -60,13 +60,14 @@ export function recordsLine(root, { target = null, host = null, now = Date.now()
   if (project) {
     const conflict = (state.pushConflict?.files ?? []).filter((f) => target && f.startsWith(`${project}/${target}/`));
     if (conflict.length) return { line: stopLine(`the last push of the records stopped at a conflict in ${conflict.join(', ')}. Run \`wf.mjs records status ${r} --problems\`.`), pulled };
-    const log = recordsLogTail();
+    // The log of this project: the lines of another project are not this one's to see.
+    const log = recordsLogTail().filter((e) => !e.project || e.project === project);
     const push = lastLogged(['push'], log);
     if (push?.error && newer(push.at)) facts.push(`the last push of the records failed at ${push.at}: ${push.error}`);
     const commit = target ? state.failures?.[`${project}/${target}`] : null;
     if (commit?.step === 'commit' && newer(commit.at)) facts.push(`the last records commit of ${target} failed at ${commit.at}: ${commit.error}`);
     // With the compose sync: a sync that failed, a parked unit, or changes that wait over 5 minutes.
-    const sync = syncLine(now);
+    const sync = syncLine(now, { project });
     if (sync) facts.push(sync.replace(/^records:\s*/, ''));
   }
   if (layer) {

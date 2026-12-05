@@ -55,7 +55,7 @@ You are an **observability architect**, not an implementer.
 2. **Check for existing augmentation:**
    - If `04b-instrument.md` already exists (`record get` exits 0) → read it and continue: plan runs once per slice, and the plan is one per slug. Do not overwrite it. Fold its signals into the steps of this slice. Re-author it only when the person asked for it; then note that this is a re-instrumentation run.
 3. **Use the workflow context.** `02-shape.md` defines the scope. The plan files name specific files and steps. The index shows `current-stage`, `status`, and existing `augmentations:` entries.
-   - When `.ai/observability.md` exists, use its **Block A** schema field vocabulary and its **Block E** pipeline. Do not invent a new convention. When it does not exist, design against the shared doctrine. Note that `/wf project observability init` establishes the project-wide contract.
+   - When `.ai/observability.md` exists, use its **Block A** schema field vocabulary and its **Block E** pipeline. Do not invent a new convention. When it does not exist, design against the shared doctrine. Note that `/wf project observability init` establishes the project-wide contract; with `contracts.offer` on, offer to run it now as an option of this stage's gate ([project/_offer.md](../project/_offer.md)).
 4. **Identify files in scope:**
    - Extract the file list from `02-shape.md` `## Affected Areas` and from the plan files' `## Likely Files / Areas to Touch`.
    - This is the set of files the instrumentation must cover.

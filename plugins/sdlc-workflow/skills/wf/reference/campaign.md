@@ -3,7 +3,7 @@ description: Walk the list of one brainstorm or ideate folder, one work packet a
 argument-hint: <source-slug>
 ---
 
-You are running `/wf campaign <source-slug>`, the **walk**. The source is a brainstorm or an ideate workflow. Its `work/index.md` (`type: list`) is the **list**: one file `work/<packet-slug>.md` (`type: packet`) for each work packet, in strict order ([intake/brainstorm/_work.md](intake/brainstorm/_work.md)). Each packet is a normal workflow in `<wf-dir>/../<packet-slug>/`.
+You are running `/wf campaign <source-slug>`, the **walk**. The source is a brainstorm or an ideate workflow. Its `work/index.md` (`type: list`) is the **list**: one file `work/<packet-slug>.md` (`type: packet`) for each work packet, in strict order ([study/brainstorm/_work.md](study/brainstorm/_work.md)). Each packet is a normal workflow in `<wf-dir>/../<packet-slug>/`.
 
 > **Hosts.** `launch-driver` launches the yolo driver through the host's workflow runtime ([yolo.md](yolo.md) Step 1). Every action runs on every host.
 
@@ -51,8 +51,8 @@ The source has an old campaign ledger. At `phase: report`, read [campaign/_migra
 A new call. With `recorded`, the person answered before: say in one line how far the walk goes and how runs settle decisions, and run `then.next`. Ask again only when the person asks to change them (`next --ask-again`). Otherwise:
 1. Run `shipReady` ([_ship-plan-readiness.md](_ship-plan-readiness.md) Step R0). Tell each gap as a person task; it does not stop the walk.
 2. Run `command` (`<cmd> plan`). Show `totals`, each stop of `totals.stops` with its count, the `next` packets with their forms, stops and slices, and `totals.costLine` with its basis (`cost.runs`, `cost.perSlice`, else `cost.note`; `cost.excludedWhy`).
-3. Show each packet of `needDesign` with `/wf design <packet-slug>`. Design between packets in this checkout; work in another worktree does not reach the walk.
-4. Ask in one call of the host question tool ([_gate-question.md](_gate-question.md)): how far (the next packet, a number, the whole list); the run-decisions question of [yolo.md](yolo.md) Step 0.5, `runDecisions.answer` first; the budget question when [_check-budget.md](_check-budget.md) says so; and with `mergeOnGreen`, "Merge each packet's PR when its CI passes, without asking each time?", "No, ask me each time" first. Record a yes with `mergeOnGreen.record`.
+3. Give each packet of `needDesign` its `option` in the how-far question; on that pick, run its `command` instead of the walk. Design between packets in this checkout; work in another worktree does not reach the walk. Each packet of `stale` gets land, close and park options in the same call; run the pick (`park` with the person's words). Show each packet of `retire` with its condition and the consumers `left`; it runs only when `met` (or the person accepts the ones left by name).
+4. Ask in one call of the host question tool ([_gate-question.md](_gate-question.md)): how far (the next packet, a number, the whole list); the run-decisions question of [yolo.md](yolo.md) Step 0.5, `runDecisions.answer` first; the budget question when [_check-budget.md](_check-budget.md) says so; and with `mergeOnGreen`, "Merge each packet's PR when its CI passes, without asking each time?", "No, ask me each time" first. Record a yes with `mergeOnGreen.record`. With `repin`, add its `question` to the same call, and record the answer with the `record` of each of its `packets`.
 
 ### `open`, `land`, `start`
 
@@ -82,6 +82,7 @@ Carried decisions with no outcome check (`missing`). Dispatch the slice subagent
 ### The stops, and `close`
 
 - `design-stop`: a design is not settled. Show `why`, write `tell`, stop ([design/_carried.md](design/_carried.md)).
+- `retire-stop`: the packet removes an old path and its `retire-when` does not hold. Write `tell` and stop. Consumers the person accepts by name go into `accepted` of its `retire-when` on the board, then `write`.
 - `route-stop`: an `investigate`, `discover`, `rca` or `task` packet. Write `tell`, stop. To drop it: `<cmd> close "<root>" <source-slug> <packet-key> dropped`.
 - `close`: a routed packet's workflow is complete. Run `command`.
 - `closed-stop`: a build packet's workflow was closed outside the walk. Show `why`, ask; to drop it, run `command`. The walk never reopens one.
@@ -124,7 +125,7 @@ Ask every entry of `ask` in one call of the host question tool. Each names its p
 Record each answer in the main session:
 - **Approval or try-out.** `wf_person { "op": "decide add", "kind": "approval", "by": "person", "key": "<key>", "answer": "approved" }`, or `"kind": "try-out", "key": "try-out", "answer": "works"` ([_decisions.md](_decisions.md)), with the question and the person's words.
 - **Digest.** Record each reversal with `wf_person { "op": "decide add", "by": "person" }`, same key and `--slice`, then `<cmd> digest "<root>" <source-slug> <packet-key> --answer "<the person's words>"`.
-- **A problem.** A defect never becomes a slice. Write all of the answer's problems to `<wf-dir>/../<packet-slug>/.draft/found.json` as `{ "findings": [ { "key", "dimension": "intent-fidelity" or "try-out", "severity": "HIGH", "file", "issue", "fix" } ] }` (key: the decision key, or `try-out-<n>`), and run `wf_run { "op": "findings add", "slug": "<packet-slug>", "source": "review", "dimensions": "<the dimensions>", "found": "<the JSON>" }` once: a call resolves the open findings of its dimensions that it does not list. `next` gives `fix-run`. New scope from a brainstorm can go to `/wf intake brainstorm <source-slug> add <text>`.
+- **A problem.** A defect never becomes a slice. Write all of the answer's problems to `<wf-dir>/../<packet-slug>/.draft/found.json` as `{ "findings": [ { "key", "dimension": "intent-fidelity" or "try-out", "severity": "HIGH", "file", "issue", "fix" } ] }` (key: the decision key, or `try-out-<n>`), and run `wf_run { "op": "findings add", "slug": "<packet-slug>", "source": "review", "dimensions": "<the dimensions>", "found": "<the JSON>" }` once: a call resolves the open findings of its dimensions that it does not list. `next` gives `fix-run`. New scope from a brainstorm can go to `/wf study brainstorm <source-slug> add <text>`.
 
 ### `done`
 
@@ -142,7 +143,7 @@ A packet built on an unmerged one starts from its branch, so its PR shows only i
 
 ### `end`, `hand-off`
 
-- `end`: ask what `ask` lists; when an answer needs a fix, run `then.next` first. Report `doneThisCall`, `nextPacket` with its step, the skipped packets and `needDesign`. End with `tell` ([_chat-return.md](_chat-return.md)).
+- `end`: ask what `ask` lists; when an answer needs a fix, run `then.next` first. Report `doneThisCall`, `nextPacket` with its step and the skipped packets; offer `needDesign` and `stale` as in `ask-how-far`. End with `tell` ([_chat-return.md](_chat-return.md)).
 - `hand-off`: every packet is done or dropped, and every landed PR merged. Ask what `ask` lists, ship per [Shapes](#shapes), and write `tell`.
 
 ## Proposed packets

@@ -70,6 +70,71 @@ export function compareVersions(a, b) {
 }
 
 /**
+ * What a pinned plugin version writes: each field with the first version that writes it. A run
+ * pinned to an older version never writes the field, so a reader asks it only of versions at or
+ * after `since`. Every field is additive: a reader tolerates a record without it.
+ */
+export const PIN_CAPABILITIES = Object.freeze({
+  'decision-fidelity': Object.freeze({ since: '10.0.0-next.0', what: 'the ## Decision Fidelity rows of the review' }),
+  'inbox-notices': Object.freeze({ since: '10.0.0-next.20', what: 'the inbox notices' }),
+  'fidelity-events': Object.freeze({ since: '10.0.0-next.52', what: 'the step fidelity events' }),
+  'late-steer-holds': Object.freeze({ since: '10.0.0-next.54', what: 'the holds of late steers' }),
+  'step-reason': Object.freeze({ since: '10.0.0-next.61', what: 'the reason of a step done with no change' }),
+  'progress-session': Object.freeze({ since: '10.0.0-next.61', what: 'the session of a run in progress.json (sessionId)' }),
+});
+
+const readable = (v) => /^\d+\.\d+\.\d+/.test(String(v ?? ''));
+
+/**
+ * Whether a run pinned to `version` writes `field`. An unknown field or a version that cannot
+ * be read is false: it is reported as not available for the pin, never taken as a pass.
+ */
+export function pinWrites(version, field) {
+  const cap = PIN_CAPABILITIES[field];
+  if (!cap || !readable(version)) return false;
+  return compareVersions(version, cap.since) >= 0;
+}
+
+/** The fields that a run pinned to `version` does not write, from `fields` (all by default). */
+export function pinMissing(version, fields = Object.keys(PIN_CAPABILITIES)) {
+  return fields.filter((f) => !pinWrites(version, f));
+}
+
+/** The line that names a field a pin does not write. */
+export function notAvailableLine(field, version) {
+  const cap = PIN_CAPABILITIES[field];
+  const what = cap?.what ?? field;
+  if (!readable(version)) return `${what}: not available for this pin (the pinned version ${version ?? 'is not recorded'} cannot be read)`;
+  return `${what}: not available for this pin (${version}${cap ? `; written from ${cap.since}` : '; no version writes it'})`;
+}
+
+/**
+ * How many releases `pinned` is behind `current`: the difference of the prerelease numbers of
+ * one core (10.0.0-next.55 → 10.0.0-next.60 is 5), or of the patch numbers of one minor version.
+ * Infinity when the two differ in a larger part, 0 when `pinned` is not older, null when a
+ * version cannot be read.
+ */
+export function releasesBehind(pinned, current) {
+  const parse = (v) => {
+    const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec(String(v ?? ''));
+    return m ? { core: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ?? null } : null;
+  };
+  const a = parse(pinned);
+  const b = parse(current);
+  if (!a || !b) return null;
+  if (compareVersions(pinned, current) >= 0) return 0;
+  const sameCore = a.core.every((n, i) => n === b.core[i]);
+  if (sameCore && a.pre && b.pre) {
+    const pa = /^(.*?)(\d+)$/.exec(a.pre);
+    const pb = /^(.*?)(\d+)$/.exec(b.pre);
+    if (pa && pb && pa[1] === pb[1]) return Number(pb[2]) - Number(pa[2]);
+    return Infinity;
+  }
+  if (a.core[0] === b.core[0] && a.core[1] === b.core[1] && !a.pre && !b.pre) return b.core[2] - a.core[2];
+  return Infinity;
+}
+
+/**
  * Write the shim and name the wf.mjs of `pluginRoot` as the current one. Returns
  * `{ shim, cli, changed }`. A failure never fails a session start; the caller ignores it.
  *

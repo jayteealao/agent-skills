@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // scripts/verify-surface.mjs — the surface freeze.
 //
-// `docs/internal/surface-policy.json` pins six counts of the /wf surface. This
+// `docs/internal/surface-policy.json` pins seven counts of the /wf surface. This
 // gate counts each from the tree and fails when a count exceeds its pin:
 //
 //   keys              the keys of skills/wf/keys.json
 //   intakeModes       the intake modes of skills/wf/keys.json
+//   studyModes        the study modes of skills/wf/keys.json
 //   reviewRubrics     skills/wf/reference/review/<rubric>.md (no underscore files)
 //   aggregates        rows of the "| Aggregate | Rubrics |" table in review/_ad-hoc.md
 //   artifactStems     distinct artifact names of the keys and intake modes in
@@ -29,7 +30,7 @@ import { PLUGIN_ROOT, loadRegistry } from '../lib/registry.mjs';
 
 export const POLICY_REL = join('docs', 'internal', 'surface-policy.json');
 export const POLICY_PATH = join(PLUGIN_ROOT, POLICY_REL);
-export const DIMENSIONS = ['keys', 'intakeModes', 'reviewRubrics', 'aggregates', 'artifactStems', 'frontmatterTypes'];
+export const DIMENSIONS = ['keys', 'intakeModes', 'studyModes', 'reviewRubrics', 'aggregates', 'artifactStems', 'frontmatterTypes'];
 
 const read = (root, ...p) => readFileSync(join(root, ...p), 'utf-8');
 
@@ -55,6 +56,11 @@ export function countKeys(root = PLUGIN_ROOT) {
 /** The intake modes of the registry. */
 export function countIntakeModes(root = PLUGIN_ROOT) {
   return (loadRegistry(root).keys.find((k) => k.name === 'intake')?.modes ?? []).map((m) => m.name);
+}
+
+/** The study modes of the registry. */
+export function countStudyModes(root = PLUGIN_ROOT) {
+  return (loadRegistry(root).keys.find((k) => k.name === 'study')?.modes ?? []).map((m) => m.name);
 }
 
 /** Rubric files under review/ (underscore files are shared procedure, not rubrics). */
@@ -100,6 +106,7 @@ export function surfaceMembers(root = PLUGIN_ROOT) {
   return {
     keys: countKeys(root),
     intakeModes: countIntakeModes(root),
+    studyModes: countStudyModes(root),
     reviewRubrics: countReviewRubrics(root),
     aggregates: countAggregates(root),
     artifactStems: countArtifactStems(root),

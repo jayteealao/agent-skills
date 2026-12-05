@@ -40,6 +40,18 @@
             "statusMessage": "Validating managed artifact write"
           }
         ]
+      },
+      {
+        "matcher": "request_user_input|request_user_input_async",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/pre-tool-use.mjs\" --plugin-root \"${PLUGIN_ROOT}\" --plugin-data \"${PLUGIN_DATA}\"",
+            "commandWindows": "node \"${PLUGIN_ROOT}\\hooks\\pre-tool-use.mjs\" --plugin-root \"${PLUGIN_ROOT}\" --plugin-data \"${PLUGIN_DATA}\"",
+            "timeout": 5,
+            "statusMessage": "Checking the question"
+          }
+        ]
       }
     ],
     "PermissionRequest": [
@@ -69,7 +81,7 @@
         ]
       },
       {
-        "matcher": "request_user_input",
+        "matcher": "request_user_input|request_user_input_async",
         "hooks": [
           {
             "type": "command",

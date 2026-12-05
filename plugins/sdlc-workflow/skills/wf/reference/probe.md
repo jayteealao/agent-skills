@@ -197,7 +197,7 @@ Probe slice: 03-slice-probe-<descriptor>.md
 |---|---|
 | `sweep` mode | Lead with the coverage claim, not the finding count. When `enumeration-method: traversal`, say that the denominator is a floor. |
 | A primary correctness class is not observable (Step 0 item 9) | Say so before the coverage claim and the findings. |
-| A slug-less sweep | Replace the probe-slice line with `.ai/surface-sweep-<utc-date>.md`, and recommend `/wf intake fix <description>` or `/wf intake rca <description>`. A slug-less sweep creates no slug of its own. |
+| A slug-less sweep | Replace the probe-slice line with `.ai/surface-sweep-<utc-date>.md`, and recommend `/wf intake fix <description>` or `/wf study rca <description>`. A slug-less sweep creates no slug of its own. |
 | `status: awaiting-environment` | Replace the summary with `wf probe blocked: <slug>`, then `Bootstrap failed at: <adapter>/<step>`, `Remediation: <hint>`, the name of the probe slice, and `Re-run after applying the remediation.` |
 
 # Where probe sits

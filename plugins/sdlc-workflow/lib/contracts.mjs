@@ -44,6 +44,7 @@ export const KEY_NEEDS = {
   campaign: ['spawns', 'commits', 'talk'],
   orchestrate: ['spawns', 'commits'],
   probe: ['spawns'],
+  study: ['spawns'],
   docs: ['outside'],
   loop: ['records'],
   status: ['records'],

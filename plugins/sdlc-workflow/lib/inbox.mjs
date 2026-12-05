@@ -14,6 +14,7 @@ import { safeParseFrontmatter } from './frontmatter.mjs';
 import { nextAction, parseSpec } from './optimize.mjs';
 import { progressOf, readDriverOutcome } from './progress.mjs';
 import { INDEX_NAME, STATE_FILE, readDoc } from './records.mjs';
+import { dueObligations, readObligations } from './project-records.mjs';
 import { workflowsRoot } from './records-root.mjs';
 import { lastSlice, planDocOf, whereOf } from './steps.mjs';
 import { TERMINAL_WORKFLOW_STATUSES } from './workflow-index.mjs';
@@ -24,7 +25,7 @@ const loadCampaign = async () => { campaignRun ??= (await import('../scripts/cam
 const hasList = (dir) => existsSync(join(dir, 'work', 'index.md'));
 
 /** The kinds of an entry, in the order of the sources. */
-export const INBOX_KINDS = ['fidelity', 'try-out', 'digest', 'goal', 'run-gate', 'question', 'pick', 'design', 'ship', 'awaiting-input', 'optimize', 'finding'];
+export const INBOX_KINDS = ['fidelity', 'try-out', 'digest', 'goal', 'run-gate', 'question', 'pick', 'design', 'ship', 'awaiting-input', 'optimize', 'finding', 'obligation'];
 
 /**
  * The sources of the inbox, and what each reads. The result of `inboxOf` repeats them, so a
@@ -38,6 +39,7 @@ export const INBOX_SOURCES = [
   { kinds: ['pick', 'design', 'ship', 'awaiting-input'], reads: 'next-command, next-invocation and status of each index: a step that only the person takes' },
   { kinds: ['optimize'], reads: 'optimize/state.json and 02-optimize-spec.md: a loop stopped for the person' },
   { kinds: ['finding'], reads: 'findings.yaml: an open finding that changes an acceptance criterion and has no answer (decision key finding:<id>)' },
+  { kinds: ['obligation'], reads: '_project/obligations.yaml: an obligation after ship, pending or linked, whose date passed or whose event happened' },
 ];
 
 /** What the inbox does not read, because the state is not on disk. */
@@ -319,6 +321,7 @@ export async function inboxOf(root) {
     if (q.stale) { stale.passed += q.stale; stale.workflows.add(f.slug); }
     entries.push(...one.filter(Boolean), ...q.entries, ...findingEntries(f));
   }
+  try { entries.push(...obligationEntries(root)); } catch (e) { notes.push(`obligations: ${e.message}`); }
   if (stale.closed) notes.push(`left out ${stale.closed} open question(s) of closed or superseded workflows`);
   if (stale.passed) notes.push(`left out ${stale.passed} open question(s) of a stage that the workflow has passed`);
   // Oldest first; an entry with no time comes last, then by workflow and kind.
@@ -332,6 +335,20 @@ export async function inboxOf(root) {
   const later = entries.filter((e) => e.later).length;
   const groups = laterGroups({ entries }).map(({ slug, why, count, kinds, line }) => ({ slug, why, count, kinds, line }));
   return { count: entries.length, now: entries.length - later, later, byWorkflow, laterGroups: groups, entries, sources: INBOX_SOURCES, notOnDisk: INBOX_NOT_ON_DISK, notes };
+}
+
+// ---------------------------------------------------------------- the project's obligations
+
+/** The due obligations, read in place: the source record stays the authority for its own status. */
+function obligationEntries(root, now = Date.now()) {
+  return dueObligations(readObligations(root), now).map((e) => ({
+    slug: String(e.source).split('/')[0] || '_project',
+    kind: 'obligation',
+    id: e.id,
+    ask: clip(`${e.what} (owner: ${e.owner}${e.state === 'linked' ? `; ${e['linked-to']} works on it` : ''}${e.after ? `; after ${e.after}` : ''}).`),
+    since: iso(e['triggered-at']) ?? iso(e.due),
+    answer: e.state === 'linked' ? `/wf ${e['linked-to']}` : '/wf project',
+  }));
 }
 
 /** The later entries, one group per workflow and reason: [{ slug, why, count, kinds }], in the order of their first entry. */

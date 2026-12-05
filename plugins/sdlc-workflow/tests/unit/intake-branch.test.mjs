@@ -64,10 +64,10 @@ test('a mode word with no slug runs the mode; a description runs the default; no
 });
 
 test('a work packet runs its mode standalone, and a build packet goes to the campaign', () => {
-  assert.deepEqual(b('notes/p1.md'), { branch: 'packet', reference: 'reference/intake/investigate.md', mode: 'investigate', source: 'ideas', seed: 1 });
+  assert.deepEqual(b('notes/p1.md'), { branch: 'packet', reference: 'reference/study/investigate.md', mode: 'investigate', source: 'ideas', seed: 1 });
   assert.match(b('notes/build.md').stop, /campaign ideas/);
   assert.equal(b('rca', 'p2').branch, 'packet');
-  assert.equal(b('investigate', 'p2').branch, 'explicit', 'a packet of another form is a description');
+  assert.equal(b('investigate', 'p2').branch, 'default', 'investigate is a study mode: intake reads it as a description (the dispatch moves it to study first)');
 });
 
 test('the dispatch of intake carries the branch, and the line names it', () => {

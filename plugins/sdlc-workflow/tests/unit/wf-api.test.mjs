@@ -32,7 +32,7 @@ function fixture() {
   writeDoc(dir, '03-slice.md', { frontmatter: { schema: 'sdlc/v1', type: 'slice-index', slug: 'demo', status: 'complete', slices: [{ slug: 'api', status: 'defined' }, { slug: 'ui', status: 'defined' }] } });
   const metrics = Object.fromEntries(['checks-run', 'checks-passed', 'acceptance-met', 'acceptance-total', 'interactive-checks-run', 'interactive-checks-passed', 'issues-found'].map((k) => [`metric-${k}`, 0]));
   writeDoc(dir, '06-verify-api.md', { frontmatter: { schema: 'sdlc/v1', type: 'verify', slug: 'demo', 'slice-slug': 'api', status: 'complete', 'stage-number': 6, 'created-at': '2026-10-25T10:00:00Z', 'updated-at': '2026-10-25T10:00:00Z', result: 'pass', convergence: 'converged', ...metrics, 'evidence-dir': '', tags: [], refs: {}, 'next-command': '', 'next-invocation': '' } });
-  const doc = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'reference', 'intake', 'brainstorm', '_artifact.md'), 'utf8');
+  const doc = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'reference', 'study', 'brainstorm', '_artifact.md'), 'utf8');
   const board = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(doc)[1]);
   Object.assign(board, { slug: 'demo', 'updated-at': '2026-10-25T10:00:00Z' });
   writeFileSync(path.join(dir, 'brainstorm-board.json'), JSON.stringify(board, null, 2));

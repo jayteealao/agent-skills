@@ -74,7 +74,9 @@ edge it settled so the sequencing note can cite it as evidence.
    (from A2/A3). Independent slugs (disjoint footprints) are flagged as safe-to-parallelize.
 4. **WIP pass** — the half users forget: flag every stale (>7d) slug that **nothing depends on** as a
    CLOSE-OR-COMMIT decision; and if the active in-flight count is high, name the few to focus and the
-   rest to park. Advise is an anti-sprawl tool, not only a sequencer.
+   rest to park. Advise is an anti-sprawl tool, not only a sequencer. A stale slug that is a packet
+   of a list (its index names `origin-packet: <source>/work/…`) is listed with `/wf campaign <source>`, whose
+   boundary question offers land, close or park; never `/wf intake <slug> close` for it.
 
 ## Step A5 — Honor steering (`steer` entries)
 

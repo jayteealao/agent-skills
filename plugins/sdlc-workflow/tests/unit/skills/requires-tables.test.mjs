@@ -21,19 +21,22 @@ const REF_DIR = path.join(PLUGIN_ROOT, 'skills', 'wf', 'reference');
 
 // The stage references: each owns a stage run and carries a Requires table.
 const STAGE_REFERENCES = [
-  'augment/benchmark.md', 'augment/experiment.md', 'augment/instrument.md', 'augment/migrate.md', 'augment/profile.md', 'augment/tune.md',
+  'augment/benchmark.md', 'augment/codemod.md', 'augment/experiment.md', 'augment/instrument.md', 'augment/migrate.md', 'augment/profile.md', 'augment/tune.md',
+  'study/map.md', 'study/evaluate.md', 'study/research.md', 'study/reverse.md',
   'design.md', 'docs.md', 'handoff.md', 'implement.md', 'intake.md',
-  'intake/adopt.md', 'intake/audit.md', 'intake/brainstorm.md', 'intake/close.md', 'intake/default.md', 'intake/discover.md',
-  'intake/extend.md', 'intake/fix.md', 'intake/hotfix.md', 'intake/ideate.md', 'intake/investigate.md',
-  'intake/optimize.md', 'intake/rca.md', 'intake/refactor.md', 'intake/simplify.md', 'intake/small.md', 'intake/task.md', 'intake/update-deps.md', 'observability.md', 'plan.md', 'probe.md',
+  'intake/adopt.md', 'study/audit.md', 'study/brainstorm.md', 'intake/close.md', 'intake/default.md', 'study/discover.md',
+  'intake/extend.md', 'intake/fix.md', 'intake/hotfix.md', 'intake/incident.md', 'intake/readout.md', 'study/ideate.md', 'study/investigate.md',
+  'intake/optimize.md', 'study/rca.md', 'intake/refactor.md', 'intake/simplify.md', 'intake/small.md', 'intake/task.md', 'intake/update-deps.md', 'observability.md', 'plan.md', 'probe.md',
   'prototype.md', 'recap.md', 'retro.md', 'review.md', 'shape.md', 'ship-plan.md', 'ship.md', 'slice.md',
-  'status.md', 'verify.md',
+  'status.md', 'study.md', 'verify.md', 'architecture.md', 'health.md', 'project.md',
 ];
 
 // Stage references with a table but no `writes` row.
 const NO_WRITES = new Map([
   ['status.md', 'a reader: it writes no stage artifact'],
   ['intake.md', 'the intake dispatcher: the mode reference it loads writes the lead'],
+  ['study.md', 'the study dispatcher: the mode reference it loads writes the lead'],
+  ['project.md', 'the project router: the contract reference it loads writes the contract'],
 ]);
 
 // References without a table. `_*.md` sub-procedures never carry one; these
@@ -52,6 +55,7 @@ const NO_TABLE = [
   [/^ship-plan\/.+\.md$/, 'ship-plan sub-commands and templates, loaded by ship-plan.md'],
   [/^ship\/(announce|rollback)\.md$/, 'ship phases, loaded by ship.md'],
   [/^observability\/[^/]+\.md$/, 'observability sub-commands, loaded by observability.md'],
+  [/^project\/[^/]+\.md$/, 'project sub-keys and the contract offer, loaded by project.md and the stages'],
   [/^augment\/wide-event-observability\.md$/, 'an observability playbook, loaded by augment/instrument.md'],
 ];
 

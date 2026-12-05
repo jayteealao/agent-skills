@@ -46,6 +46,7 @@ post-publish-checks:
   - { kind: <kind>, status: <pass|fail|skip|pending>, observed-at: "<iso>", evidence: "<short>" }   # skip = did not run / not applicable — never recorded as pass
 rollout-stages-done:                # Step 9b, staged or canary only: one entry per stage walked
   - { stage: "<stage>", at: "<iso>", signals: "<short>", answer: <go | hold | roll-back> }
+# rollout-watch: written only by the watch job of a stage (_rollout.md); keep it as it is
 post-release-bump-sha: "<sha or empty>"
 recovery-actions-taken: [<playbook-id>, ...]
 rolled-back: <true | false>

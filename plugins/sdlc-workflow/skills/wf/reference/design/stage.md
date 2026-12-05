@@ -140,6 +140,7 @@ Take the person through the design in rounds, until the person says that nothing
    - Ask it with the question tool of the host, never as a chat message: the script reads the answer event of that tool. When this session has no question tool, run `<wf> record set "<root>" <slug> index status=awaiting-input`, tell the person that the approval needs a session with the question tool and that `/wf design <slug>` resumes at this step, and stop.
    - Use the exact text of the `ask:` line.
    - Give three options, with these exact labels: `Approve`, `Adjust` and `Stop`. The description of `Approve` holds the count of the Check line ("3 causes on 2 screens stay") or "the check passes". Do not copy the check lines into it.
+   - When `design next` prints `board:` lines, the board has something that one screen does not show: a screen nearly the same as one of another workflow in its area or flow, a look that two screens set differently, or a design decision that no round holds yet. Draw a decision that no round holds and save a round first. Show the other lines in the stop message, and add their count to the description of `Approve` ("2 board notes"). They block nothing: the person decides over them.
 4. Act on the answer:
 
    | Answer | Do |
@@ -161,6 +162,8 @@ Take the person through the design in rounds, until the person says that nothing
    - "No new answer event", or an answer that is not the `Approve` label: go back to Step 5, item 3, one time. When the command refuses again, run `<wf> record set "<root>" <slug> index status=awaiting-input`, tell the person the reason in the stop message, and stop.
 4. Commit the design record files that this run changed and that the approval commit does not hold (`DESIGN.md`, `PRODUCT.md`, `.ai/design/current.md`, `.ai/design/direction.md`, `.ai/design/references/`), by path, in one commit of the product repo.
 5. Record a new open design question under `## Open decisions` of `.ai/design/direction.md` only when the person asked to keep it in a round.
+
+**A thread fix after the approval.** The approval binds the commit of the screens, the approved version and the picture of each screen. When a comment thread arrives after the approval, change only the element that its anchor names, then resolve it with `<wf> design comments reply <root> <key> <thread> --text "<what changed>" --resolve`. The command checks that the page changed inside that element and nowhere else, commits the page, takes a new picture of the screen, and moves the approval to the new commit. It prints `approval: … takes the fix`. When it prints `approval: … needs a new approval` (the change reaches outside the element, the thread names no element, or no browser can take the picture), save a round and ask the approval question of Step 5 again.
 
 ## Amend
 

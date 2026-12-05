@@ -33,6 +33,7 @@ When the dispatcher selected slug-mode, follow [_compressed-slice.md](../_compre
 | `design/_lane.md` | procedure | always | UX impact |
 | `design/stage.md` | procedure | mode:design | |
 | `_compressed-slice.md` | procedure | mode:slug | |
+| `intake/incident/_separate-checkout.md` | procedure | always | |
 | `01-hotfix.md` | writes | | |
 | `02-shape.md` | writes | | |
 | `03-slice.md` | writes | | |
@@ -51,12 +52,12 @@ You orchestrate a hotfix. This is not a feature workflow.
    - When the argument matches an existing workflow whose index (`wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> index`)) has `workflow-type: hotfix`, this is **resume mode**. Read that index, and continue from the first unwritten planning artifact. An old slug may carry `hf-*.md` files: write them again as the standard set when you continue.
    - Otherwise this is a **new hotfix**.
 2. **New slug.** Name it per "New slug" of [_intake-context.md](_intake-context.md), with the form `hotfix-<short-description>`.
-3. **Provenance check.** Apply `_intake-provenance.md`: an rca often routes its critical cases here. On an explicit `from <rca-slug>` token, use the rca row of the Consume table, and link back. The root cause seeds `## Root Cause` of `02-shape.md`, `## Verification` seeds the acceptance criteria, and the blast radius seeds the scope. The sub-agents of Step 2 then check them again instead of deriving them again. With no match, go on.
+3. **Provenance check.** Apply `_intake-provenance.md`: an rca often routes its critical cases here. On an explicit `from <rca-slug>` token, use the rca row of the Consume table, and link back. The root cause seeds `## Root Cause` of `02-shape.md`, `## Verification` seeds the acceptance criteria, and the blast radius seeds the scope. The sub-agents of Step 2 then check them again instead of deriving them again. On `from <incident-slug>` (an index with `workflow-type: incident`), the `incident:` facts of its `01-incident.md` seed `## Symptom`, `## Impact` and `## Recent Changes` (its `deployed` release), and its timeline seeds the root-cause search; record `origin-incident: <incident-slug>` here and `incident.fix: <slug>` there with `record set`. With no match, go on.
 4. **Stack fingerprint.** Apply the stack policy in `_change-mode-tail.md`: detect cheaply, write the block with `user-confirmed: false`, and spend no question on it (the caveat path of verify carries it). Then set `ux-impact` per `_change-mode-tail.md` → UX impact and the design stage.
 5. **Branch check:**
    1. Check the current branch: `git branch --show-current`.
    2. Find the production branch (the default branch) offline first: `git symbolic-ref refs/remotes/origin/HEAD`. Use no network: in an incident, the network may be part of the incident. When it is unset, fall back to the `HEAD branch` line of `git remote show origin`, then to whichever of `main` and `master` exists locally.
-   3. A hotfix always branches from the production branch. Run the base check first (`wf_query { "op": "base check", "base": "<production-branch>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" base check "<root>" --base <production-branch>`), [_workflow-rules.md](../_workflow-rules.md)), then `git checkout -b hotfix/<slug> <production-branch>`.
+   3. A hotfix always branches from the production branch. Run the base check first (`wf_query { "op": "base check", "base": "<production-branch>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" base check "<root>" --base <production-branch>`), [_workflow-rules.md](../_workflow-rules.md)). Then look at the checkout and the runs per [incident/_separate-checkout.md](incident/_separate-checkout.md): when neither is busy, `git checkout -b hotfix/<slug> <production-branch>`; when either is, its question offers a separate checkout on the production branch, which leaves the active checkout and its run untouched.
 6. **One slice.** The whole hotfix is one slice. The workflow slug is also the `slice-slug` of that slice: use `<slug>` for `slice-slug`, `selected-slice` and `best-first-slice`. The later stages write un-suffixed files.
 
 # Step 1 — Brief → `01-hotfix.md` (`type: intake`)
@@ -76,7 +77,7 @@ Body:
 - `## Recent Changes` (or "none known").
 
 # Step 2 — Diagnose → `02-shape.md`
-Launch the sub-agents in parallel to find the root cause. Do not go on until both are done.
+Launch the sub-agents in parallel to find the root cause. Do not go on until both are done. Give both the lines of `wf_query { "op": "solutions match", "words": "<the symptom words>", "files": "<the affected paths>" }`, run once, as past learnings.
 
 **Effort tier.** Give every agent the tier **medium** ([_subagents.md](../_subagents.md)). Both agents reason about causes under time pressure: they trace the root cause across recent changes, and they reason about the blast radius. Low effort is not enough for causal tracing. Do not go above medium: an active incident cannot wait.
 
@@ -143,6 +144,7 @@ Plan: <N> steps · Files: <M> (≤3) · Data remediation: <yes|no>
 Gate: <proceeded | adjusted | escalated | auto-proceeded (minimal)>
 Next: /wf implement <slug>  →  /wf verify  →  /wf review <slug> security  →  /wf ship  →  /wf retro
 ```
+When the separate-checkout question stopped a run, add its line: `Resume <run-slug> after the hotfix: <its resume line>`.
 
 # Workflow rules
 Apply the shared workflow rules in [_change-mode-tail.md](_change-mode-tail.md). The rule of hotfix: review defaults to the **security** rubric (auth, tokens, crypto, permissions). `/wf review <slug> security` is always safe to run quickly. Widen it only when the change warrants it.

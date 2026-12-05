@@ -140,7 +140,7 @@ test('the CLI: suggest, set, check, list, decline and clear', () => {
     const check = cli('check', p.root, 'pr-wanted', '--json');
     assert.equal(check.status, 0);
     assert.equal(JSON.parse(check.stdout).rule.answer, 'No — keep the commit');
-    assert.match(cli('list', p.root).stdout, /pr-wanted: "No — keep the commit" \(set \d{4}-\d{2}-\d{2}\); clear it with wf\.mjs standing clear/);
+    assert.match(cli('list', p.root).stdout, /pr-wanted: "No — keep the commit" \(set \d{4}-\d{2}-\d{2}\); clear it with \/wf project standing$/m);
     assert.equal(cli('decline', p.root, 'ship-merge').status, 0);
     assert.match(cli('clear', p.root, 'pr-wanted').stdout, /cleared pr-wanted/);
     assert.equal(cli('check', p.root, 'nope').status, 1);

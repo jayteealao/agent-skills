@@ -1437,9 +1437,26 @@ const ROSTER_NOW = {
           refused: { type: 'array' },
           // The person answered the question held for it: it is placed again now.
           answered: { type: 'boolean' },
+          // Its kind, and the stage that it blocks: the queue takes them first (issues.mjs issueOrder).
+          issueKind: { type: 'string' },
+          blockingStage: { type: 'string' },
         },
       },
     },
+  },
+}
+// FIDELITY_RESULT — the fidelity look of a slice after its implement (stages.mjs fidelityLook).
+const FIDELITY_RESULT = {
+  type: 'object',
+  required: ['onTrack'],
+  properties: {
+    onTrack: { type: 'boolean' },
+    items: {
+      type: 'array',
+      items: { type: 'object', properties: { item: { type: 'string' }, evidence: { type: 'string' }, action: { type: 'string' }, unsure: { type: 'boolean' } } },
+    },
+    // The talk post that told the stage of the drift, when there was one.
+    posted: { type: ['string', 'null'] },
   },
 }
 const INVESTIGATED = {
@@ -1861,7 +1878,7 @@ function standingSettledOf(o) {
     for (const d of (r && r.decisions) || []) {
       const key = d && typeof d.standingKey === 'string' ? d.standingKey.trim() : ''
       if (!key) continue
-      out.push({ slice: r.slice || null, stage: r.stage || null, key, decision: d.decision || '', revoke: `${WF_CMD} standing decline "${projectRoot}" ${key}` })
+      out.push({ slice: r.slice || null, stage: r.stage || null, key, decision: d.decision || '', revoke: `/wf project standing, then ask about ${key} again` })
     }
   }
   return out
@@ -3134,6 +3151,34 @@ async function planFreshness(sliceArg, since = null) {
   return s ? { fresh: false, reason: s.reason || 'the code changed under the plan' } : { fresh: true }
 }
 
+// fidelityLook() — the fidelity look of a slice whose implement just ended: a fresh reader at the
+// review tier reads the evidence of the slice (lib/fidelity.mjs, `progress evidence`) against its
+// plan, steers, rules and goals, while its verify can still act on what it finds. Drift goes to
+// the slice in the talk, as the driver; the verdict goes to the commentary. It changes no file.
+async function fidelityLook(sliceArg) {
+  const watch = `node "${SKILL_DIR}/scripts/yolo-watch.mjs"`
+  return await spawnAgent(
+    `FIDELITY LOOK for slice '${sliceArg}' of slug '${slug}', after its implement. READ-ONLY on the code: edit no file, ` +
+    `make no commit. The project root ${projectRoot} is ABSOLUTE; run git as \`${GIT} …\`.\n\n` +
+    `1. Read the evidence of the slice whole: ${wf(`${WF_CMD} progress evidence "${projectRoot}" ${slug} ${sliceArg}`)}. ` +
+    `It judges nothing. Read the earlier fidelity verdicts of the slice in ${WF_DIR}/commentary.md (lines of event fidelity), ` +
+    `so you do not raise a settled item again.\n` +
+    `2. Answer from the evidence, the diff and the commits it names (\`${GIT} diff\`, \`${GIT} show\`), never from the stage's own report: ` +
+    `Steps: is each step that the record calls done done in the code; a step recorded with no change whose plan asks for a test, ` +
+    `a read, a doc or code first; work in a commit that no step names. Scope: does each scope item and criterion have code or a ` +
+    `test behind it (a planned file nobody changed is a lead, not a verdict). Steers and rules: apply each rule's check: to the diff. ` +
+    `Tests: a test weakened, deleted or ignored to pass. Evidence: a run that a check asks for and that did not finish. ` +
+    `Goals: the long-term goals that the steers and rules name.\n` +
+    `3. On drift, tell the slice once, so its verify fixes it or replies with its reason: ` +
+    `${wf(`${WF_CMD} talk post "${projectRoot}" ${slug} --as driver --to ${sliceArg} --key fidelity-${sliceArg} --text "<the items, one line each: what, the evidence, what to do>"`)}.\n` +
+    `4. Append your verdict to the commentary: \`${watch} note "${projectRoot}" ${slug} --event fidelity\` with the verdict on stdin ` +
+    `(on track in one line, or drift with each item on one line).\n\n` +
+    `Return { onTrack, items: [{ item, evidence, action, unsure }], posted: <the talk id or null> }: at most 8 items, the most serious first.` +
+    heartbeatClause(`fidelity:${sliceArg}`, 'Drive', 'fidelity', sliceArg),
+    { schema: FIDELITY_RESULT, label: `fidelity:${sliceArg}`, phase: 'Drive', ...SONNET }
+  )
+}
+
 // rosterNow() — the roster as it is now, between two slices. A person or a campaign can
 // change the order (campaign slice-order), retire a slice, or add one while a slice runs, and
 // orient read the roster only once, at the start. This script reads no file itself, so a
@@ -3146,7 +3191,7 @@ async function rosterNow(afterSlice) {
     `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt } with the values ` +
     `copied as they are. Do not reorder, add or leave out an entry. When the command fails, return { slices: [] }.\n` +
     `2. Run ${wf(`${WF_CMD} talk read "${projectRoot}" ${slug} --as driver --issues --open --json`)} once. Return its ` +
-    `issues[] as issues, each as { id, by, text, refs, placed, refused, answered } copied as they are (answered only when the output has it; [] when it fails).\n` +
+    `issues[] as issues, each as { id, by, text, refs, placed, refused, answered, issueKind, blockingStage } copied as they are (answered, issueKind and blockingStage only when the output has them; [] when it fails).\n` +
     `Read no other file.` +
     heartbeatClause(`roster:${afterSlice}`, 'Drive', 'roster', afterSlice),
     { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...SONNET }
@@ -3367,6 +3412,20 @@ function refuteGroups(raw) {
     (_, i) => list.slice(i * REFUTE_GROUP_SIZE, (i + 1) * REFUTE_GROUP_SIZE)))
 }
 
+// A codemod (augment/codemod.md) writes many sites from one recipe. The rubric selection samples
+// its sites into the work packet (review/_dispatch.md, "Codemod sites"), and each scout judges the
+// recipe once, so a hundred mechanical sites cost one read of the recipe and a sample of twelve.
+const CODEMOD_SAMPLE_MAX = 12
+const CODEMOD_SAMPLE = `When the augmentations of the index name codemod, read 04e-codemod.md and apply ` +
+  `"Codemod sites" of review/_dispatch.md to affectedFiles: keep the recipe file and every file that no transform ` +
+  `commit touched, and of the sites of its transform-commits keep at most ${CODEMOD_SAMPLE_MAX} (each site that a ` +
+  `later commit also changed first, then one per directory). `
+function codemodScout(refRoot) {
+  return `CODEMOD: when the augmentations of the index name codemod, read 04e-codemod.md and follow CODEMOD of ` +
+    `${refRoot}/review/_dispatch.md Step 3: judge its recipe once, as one finding on the recipe file when it is ` +
+    `wrong, and read only the sampled sites of the work packet.`
+}
+
 // A path of a finding or of the work packet: relative to the project root, with forward slashes.
 function repoPath(p) {
   const root = String(projectRoot).replace(/\\/g, '/').replace(/\/+$/, '')
@@ -3420,6 +3479,7 @@ async function driveReview(sliceArg, idx, extra = {}) {
     `Return affectedFiles: every file that \`${GIT} diff --name-only ${diffRange}\` prints, and each ` +
     `file that calls, imports or tests code that the diff changes (find them with \`rg -n <name> "${projectRoot}"\` ` +
     `on the changed exports and names). Give each path relative to the project root, with forward slashes. ` +
+    CODEMOD_SAMPLE +
     `Return rubrics: one entry per selected rubric as { rubric, file, focus, reason }, where file is the rubric's ` +
     `path relative to ${referenceRoot} (review/<name>.md, or design/audit.md / design/critique.md for the two ` +
     `design dimensions) and focus is the alias section to read, or empty for the whole rubric. Return ` +
@@ -3458,7 +3518,7 @@ async function driveReview(sliceArg, idx, extra = {}) {
     `changes an acceptance check of the slice, a confirmed design board or a 02c-craft.md line. Also return checked, ` +
     `notChecked and cleared. Write nothing.`
   const skillDir = String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '').replace(/\/reference$/, '')
-  const method = `\n\n${scoutMethod(skillDir)}\n\n${SCOUT_COVERAGE}\n\n`
+  const method = `\n\n${scoutMethod(skillDir)}\n\n${SCOUT_COVERAGE}\n\n${codemodScout(referenceRoot)}\n\n`
   const goal = ` The goal and the plan: read ${wf(`${REC('get')} 01-intake`)}, the acceptance checks of the slices in ` +
     `scope with ${wf(`${REC('get')} 03-slice`)}, and the plan of each slice in scope with ${wf(`${REC('get')} 04-plan-<slice>`)}.`
   const openLine = (dim) => ` Open findings of your dimension: the entries with status open and dimension '${dim}' that ` +
@@ -3684,6 +3744,8 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
   let usedAhead = false
   let again = null
   let implHead = null
+  // The fidelity look of the slice, started when its implement ends: it runs beside the verify.
+  let look = null
   const shaOf = (h) => (typeof h === 'string' && /^[0-9a-f]{7,40}$/.test(h.trim()) ? h.trim() : null)
   // Issues carried into the slice record after its plan was written: the plan is written again first.
   if (opts.carriedIssues === true && done.implement !== 'done') {
@@ -3871,6 +3933,8 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
     if (stage === 'implement') {
       CARRIED_BRANCHES.delete(sliceArg)
       implHead = shaOf(res.headEnd)
+      // The driver starts the fidelity look itself, so no watching session has to: one at a time.
+      if (!look && opts.fidelity !== false) look = fidelityLook(sliceArg).catch(() => null)
     }
     if (stage === 'implement' && forced.has('implement')) {
       headAt = shaOf(res.headStart)
@@ -3879,6 +3943,11 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
   }
   // An implement that an earlier run finished ran no agent here: its last step commit stands in.
   if (!implHead && done.implement === 'done' && entry) implHead = shaOf(entry.lastStepSha)
+  if (look) {
+    const v = await look
+    if (v && v.onTrack === false) log(`fidelity:${sliceArg} found drift (${(v.items || []).length} item(s))${v.posted ? `, told the slice in ${v.posted}` : ''}: ${(v.items || []).slice(0, 3).map(i => i.item).join('; ')}`)
+    else if (v && v.onTrack) log(`fidelity:${sliceArg} on track`)
+  }
   // A caller that drives the slice in parts writes the status back itself, after the last part.
   if (opts.noWriteBack) return { stopped: false, slice: sliceArg, ran, headEnd: implHead }
   // The chain cleared every gate: record the slice as complete at DRIVE
@@ -3968,6 +4037,18 @@ async function placeIssues(ids, { after, running = [], reviewOpen = false, final
   )
 }
 
+// The kinds of an issue in the order of investigation (lib/talk.mjs ISSUE_KINDS); no kind comes last.
+const KIND_ORDER = ['regression', 'bug', 'flaky', 'docs']
+const idNum = (id) => Number(String(id || '').replace(/\D/g, '')) || 0
+
+// The order in which open issues are investigated: an issue that blocks a stage first, then by
+// kind, then by id (the order they were posted).
+function issueOrder(open) {
+  const kindRank = (k) => { const n = KIND_ORDER.indexOf(String(k || '')); return n < 0 ? KIND_ORDER.length : n }
+  return [...(open || [])].sort((a, b) =>
+    (a.blockingStage ? 0 : 1) - (b.blockingStage ? 0 : 1) || kindRank(a.issueKind) - kindRank(b.issueKind) || idNum(a.id) - idNum(b.id))
+}
+
 // The investigations of the issues of one run (id → { done, final, issue, result, placedOnce }),
 // held to two caps: at most `maxParallel` at once, and `maxPerRun` in all (a second investigation,
 // for the facts that the first left out, counts too). `investigate(issue, final)` starts one
@@ -3977,13 +4058,14 @@ async function placeIssues(ids, { after, running = [], reviewOpen = false, final
 function issueInvestigations({ maxParallel, maxPerRun, investigate, log = () => {}, earlier = [], answered = [] }) {
   const runs = new Map()
   const finished = new Set()
-  const report = { investigated: [], placed: [], held: [], notStarted: [] }
+  const report = { investigated: [], placed: [], held: [], notStarted: [], waits: [] }
   let started = 0
   const active = () => [...runs.values()].filter(r => !r.done).length
   const canStart = () => started < maxPerRun && active() < maxParallel
 
   function start(open) {
-    for (const i of open) {
+    report.waits = []
+    for (const i of issueOrder(open)) {
       if (runs.has(i.id) || i.placed) continue
       // An earlier run investigated it: its record is placed, not written again.
       if (earlier.includes(issueKeyOf(i.id))) {
@@ -3995,7 +4077,13 @@ function issueInvestigations({ maxParallel, maxPerRun, investigate, log = () => 
         if (!report.notStarted.includes(i.id)) { report.notStarted.push(i.id); log(`issue ${i.id} is not investigated in this run: ${maxPerRun} were (issues.maxPerRun); the next run takes it`) }
         continue
       }
-      if (active() >= maxParallel) break
+      // One slot past the cap is kept for an investigation that blocks a stage: it never waits
+      // behind the others. The others wait for a free slot.
+      const limit = i.blockingStage ? maxParallel + 1 : maxParallel
+      if (active() >= limit) {
+        report.waits.push({ id: i.id, why: `all ${limit} investigation slots are busy`, ...(i.blockingStage ? { blocks: i.blockingStage } : {}) })
+        continue
+      }
       startOne(i, false)
     }
   }
@@ -4694,7 +4782,9 @@ if (idx.workflowType === 'update-deps') {
   // Surface the charter checkpoints on the slug hand-back (both the stop and the endpoint).
   if (charterCheckpoints.length && !outcome.charterCheckpoints) outcome.charterCheckpoints = charterCheckpoints
   // The issues of the talk that this run investigated, placed, or held for the person.
-  if (issueReport.investigated.length || issueReport.placed.length || issueReport.held.length || issueReport.notStarted.length) outcome.issues = issueReport
+  if (issueReport.investigated.length || issueReport.placed.length || issueReport.held.length || issueReport.notStarted.length || (issueReport.waits || []).length) outcome.issues = issueReport
+  // The digest names each issue that still waits for an investigation, and why.
+  if ((issueReport.waits || []).length) log(`issues waiting for an investigation: ${issueReport.waits.map(w => `${w.id}${w.blocks ? ` (blocks ${w.blocks})` : ''}: ${w.why}`).join('; ')}`)
 }
 
 // Collect, then RECONCILE against what was actually recorded. The driver's
@@ -4784,7 +4874,7 @@ if (waiting) {
 const standingSettled = standingSettledOf(outcome)
 if (standingSettled.length) {
   outcome.standingSettled = standingSettled
-  log(`settled by standing rule, not asked: ${standingSettled.map(x => `${x.key} (${x.stage || 'stage'}${x.slice ? ':' + x.slice : ''})`).join('; ')}; ask again with standing decline <key>`)
+  log(`settled by standing rule, not asked: ${standingSettled.map(x => `${x.key} (${x.stage || 'stage'}${x.slice ? ':' + x.slice : ''})`).join('; ')}; to be asked again: /wf project standing`)
 }
 // Delegate mode: the person gets every delegate decision of this run in one list at the end.
 if (DELEGATE) outcome.delegate = { digest: `${WF_CMD} decide list "${projectRoot}" ${slug} --by delegate` }

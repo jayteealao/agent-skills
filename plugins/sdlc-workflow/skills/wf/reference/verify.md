@@ -33,7 +33,7 @@ You are running `/wf verify`, stage 6 of 9. You check one slice against every ac
 
 ## Requires
 
-Mode `user-observable`: the slice has a user-observable AC (the Step 7 partition). Mode `deferral`: `00-index.md` has an open `runtime-evidence-deferrals` entry for any slice, or Step 7 takes the deferral path. Mode `augment`: `02c-craft.md` exists, or `augmentations:` is not empty.
+Mode `user-observable`: the slice has a user-observable AC (the Step 7 partition). Mode `deferral`: `00-index.md` has an open `runtime-evidence-deferrals` entry for any slice, or Step 7 takes the deferral path. Mode `augment`: `02c-craft.md` exists, or `augmentations:` is not empty. Mode `independent`: the workflow is a `refactor`, the slice has the tag `behavior-preserving`, the plan has `## Properties`, or the person asked for mutants.
 
 | Input | Kind | When | Sections |
 |---|---|---|---|
@@ -60,6 +60,7 @@ Mode `user-observable`: the slice has a user-observable AC (the Step 7 partition
 | `verify/_fix-round.md` | procedure | mode:fix | |
 | `verify/_performance.md` | procedure | mode:performance | |
 | `verify/_freshness.md` | procedure | mode:freshness | |
+| `verify/_independent-checks.md` | procedure | mode:independent | |
 | `_fix-loop.md` | procedure | mode:fix | |
 | `_fix-prompt.md` | procedure | mode:fix | |
 | `_source-modes.md` | procedure | mode:no-brief | |
@@ -105,7 +106,7 @@ Do the steps in this order. The routes of Step 9 read the `result` and the `conv
 1. Confirm the selected slice.
 2. Find the verification commands of the repo.
 3. Track the units of the stage in a work-tracking checklist: one item per check (lint, typecheck, tests, build, …), one per acceptance criterion of `03-slice-<slice-slug>.md`, and one for the artifact write. Keep each status true as the results come in.
-4. Run the checks: lint, typecheck, tests, build, smoke tests, manual checks. Use parallel sub-agents when the checks span several concerns ("Parallel verification" below). Record a failed check as `FAILED: <output summary>` on its item. Do not fix it yet: the fix round runs once, in Step 8.
+4. Run the checks: lint, typecheck, tests, build, smoke tests, manual checks. Use parallel sub-agents when the checks span several concerns ("Parallel verification" below). Record a failed check as `FAILED: <output summary>` on its item. Do not fix it yet: the fix round runs once, in Step 8. In mode `independent`, also run the equivalence, mutant and property checks of [verify/_independent-checks.md](verify/_independent-checks.md).
 5. Verify each acceptance criterion of `03-slice-<slice-slug>.md` and `02-shape.md` (in another mode, the source of Step 0.4). Record an unmet criterion as `NOT MET: <reason>` on its item.
 6. When a gap comes from the behaviour of an external dependency or from drift of a standard, run a freshness pass, and record it.
 7. Apply the user-observable AC gate (Step 7 below).

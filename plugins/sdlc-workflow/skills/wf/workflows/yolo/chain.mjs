@@ -40,6 +40,8 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
   let usedAhead = false
   let again = null
   let implHead = null
+  // The fidelity look of the slice, started when its implement ends: it runs beside the verify.
+  let look = null
   const shaOf = (h) => (typeof h === 'string' && /^[0-9a-f]{7,40}$/.test(h.trim()) ? h.trim() : null)
   // Issues carried into the slice record after its plan was written: the plan is written again first.
   if (opts.carriedIssues === true && done.implement !== 'done') {
@@ -227,6 +229,8 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
     if (stage === 'implement') {
       CARRIED_BRANCHES.delete(sliceArg)
       implHead = shaOf(res.headEnd)
+      // The driver starts the fidelity look itself, so no watching session has to: one at a time.
+      if (!look && opts.fidelity !== false) look = fidelityLook(sliceArg).catch(() => null)
     }
     if (stage === 'implement' && forced.has('implement')) {
       headAt = shaOf(res.headStart)
@@ -235,6 +239,11 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
   }
   // An implement that an earlier run finished ran no agent here: its last step commit stands in.
   if (!implHead && done.implement === 'done' && entry) implHead = shaOf(entry.lastStepSha)
+  if (look) {
+    const v = await look
+    if (v && v.onTrack === false) log(`fidelity:${sliceArg} found drift (${(v.items || []).length} item(s))${v.posted ? `, told the slice in ${v.posted}` : ''}: ${(v.items || []).slice(0, 3).map(i => i.item).join('; ')}`)
+    else if (v && v.onTrack) log(`fidelity:${sliceArg} on track`)
+  }
   // A caller that drives the slice in parts writes the status back itself, after the last part.
   if (opts.noWriteBack) return { stopped: false, slice: sliceArg, ran, headEnd: implHead }
   // The chain cleared every gate: record the slice as complete at DRIVE

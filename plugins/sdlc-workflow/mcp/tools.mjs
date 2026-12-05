@@ -139,7 +139,7 @@ function schemaOf(tool) {
     checkout: { type: 'string', description: 'the folder of the git checkout of the work, when it is not the project folder (a worktree)' },
     pageFrom: { type: 'integer', description: 'a later page of a large result, as its next call gives it' },
   };
-  if (tool === 'wf_context') return { type: 'object', properties: { argv: { type: 'array', items: { type: 'string' }, description: 'the words after /wf' }, slug: common.slug, stage: { type: 'string' }, slice: common.slice, op: { type: 'string', enum: opsOf(tool) }, full: { type: 'boolean', description: 'the whole output, not its summary' }, pageFrom: common.pageFrom } };
+  if (tool === 'wf_context') return { type: 'object', properties: { argv: { type: 'array', items: { type: 'string' }, description: 'the words after /wf' }, slug: common.slug, stage: { type: 'string' }, slice: common.slice, op: { type: 'string', enum: opsOf(tool) }, full: { type: 'boolean', description: 'the whole output, not its summary' }, view: { type: 'string', enum: ['metrics', 'trace'], description: 'status: a read-only view (metrics of the project; trace of a slug)' }, period: { type: 'string', description: 'status view metrics: the period in words ("since November"); the last 30 days by default' }, pageFrom: common.pageFrom } };
   if (tool === 'wf_read') return { type: 'object', required: ['items'], properties: { slug: common.slug, items: { type: 'array', items: { type: 'object', required: ['op'], properties: { op: { type: 'string', enum: opsOf(tool) } } } }, pageFrom: common.pageFrom } };
   const ops = opsOf(tool);
   const code = tool === 'wf_query' || tool === 'wf_run';
@@ -224,7 +224,9 @@ function toolCallOf(op, fields = {}) {
 }
 
 const result = (r) => {
-  if (r.ok) return { ok: true, ...(r.exit ? { exit: r.exit } : {}), data: r.data, warnings: r.warnings ?? [], next: r.next ?? [] };
+  // A form may name its own next calls in its JSON (`next: [{ tool, arguments, why }]`).
+  const ownNext = Array.isArray(r.data?.next) && r.data.next.length && r.data.next.every((c) => c?.tool) ? r.data.next : [];
+  if (r.ok) return { ok: true, ...(r.exit ? { exit: r.exit } : {}), data: r.data, warnings: r.warnings ?? [], next: r.next ?? ownNext };
   // The corrected call of a field error, as the tool call; else the fix command of wf.mjs as one.
   const own = r.error?.call?.op ? toolCallOf(r.error.call.op, r.error.call.fields) : null;
   const call = own ?? callOfCommand(r.error?.command);
@@ -308,6 +310,8 @@ export async function callTool(name, args = {}, ctx = {}) {
       const missing = Array.isArray(r.data?.missing) && r.data.missing.length ? { missing: r.data.missing } : {};
       return { ...r, data: text, calls, ...missing };
     }
+    // A view (metrics, trace) is its own read of status; else the brief of the slug, or every workflow.
+    if (args.view) return run('status', { slug: args.slug, view: args.view, ...(args.period ? { period: args.period } : {}) }, read);
     return run('status', { slug: args.slug, brief: Boolean(args.slug) }, read);
   }
   if (name === 'wf_read') {

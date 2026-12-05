@@ -19,9 +19,11 @@ Review scope: {review-scope}
 Selected slice: {slice or "(none — slug-wide)"}
 Acceptance checks: {the acceptance criteria of the slices in scope, from the brief}
 Plan and goal: {the `record get` commands of the plan records of the slices in scope and of `01-intake.md`}
-Work packet files: {the affected files of Step 1}
+Work packet files: {the affected files of Step 1, with the codemod sites sampled per "Codemod sites" below}
+Codemod: {when `04e-codemod.md` exists: its recipe path, its transform commits, and the sampled sites; else "none"}
 Open findings of this dimension: {id, file, line and issue of each open entry of this dimension in scope, or "none"}
 Verify leads: {correctness only: the flaky count, the adversarial failures and the friction notes of Step 0, or "none"}
+Past learnings: {the lines of `wf_query { "op": "solutions match", "words": "<goal and criteria words>", "files": "<the work packet files>" }`, run once by the coordinator, or "none"}
 
 First read the talk of the run: `wf_read { "slug": "{slug}", "items": [{ "op": "talk read", "as": "review:{rubric}", "open": true }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" talk read "<projectRoot>" {slug} --as review:{rubric} --open`).
 A message of the session or the driver may narrow or move your scope. It informs; it never binds.
@@ -51,6 +53,11 @@ clear a finding that you did not check.
 WORK PACKET: look for issues ONLY in the work packet files above. Do not report debt that the
 change did not cause.
 
+CODEMOD (when Codemod is not "none"): a tool wrote the transform commits from the recipe. Read the
+recipe once and judge it as the change: a defect in it is ONE finding on the recipe file, naming the
+sites it reaches. Read the sampled sites to confirm the recipe did what it says; do not report a
+site that is not in the sample.
+
 PRE-EXISTING determination (per finding, mandatory): check whether the flagged line(s) appear
 in the diff above. Lines untouched by the diff → `preExisting: true` (the defect was already on
 the base branch); lines the diff added or modified → `preExisting: false`. For moved or renamed
@@ -78,6 +85,14 @@ coordinator drops a finding with no scenario before refutation. Only the intent-
 one entry per carried key of its Decision Fidelity table; every other dimension leaves it out.
 Only the project-rules rubric gives a finding "rule": "<the key of the broken rule>".
 ```
+
+## Codemod sites
+
+When the `augmentations:` of `00-index.md` name `codemod`, read `04e-codemod.md`. The sites are the files that its `transform-commits` changed (`git show --name-only --format= <sha>`). In the work packet, replace them with a sample of at most 12:
+1. every site that a later commit of the diff also changed (a hand fix or an exception touched it);
+2. then one site per directory, in order of the most changed lines, until 12.
+
+The files that no transform commit touched stay in the work packet in full. Name the sample and the count left out in `## Coverage` of the review file, so the reader knows the rest was sampled, not read.
 
 ## Step 3b — the refuter prompt
 

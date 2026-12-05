@@ -210,7 +210,8 @@ test('startDetached starts the driver and the watch, and writes the record of th
     });
     assert.deepEqual([r.pid, r.watchPid, r.thread, r.run], [1001, 1002, THREAD, RUN]);
     assert.deepEqual(started.map((s) => [s.cmd, s.argv, s.opts.detached, s.opts.cwd]), [[process.execPath, ['wf.mjs', 'drive'], true, root], [process.execPath, ['yolo-watch.mjs', '--driver-pid', '1001'], true, root]]);
-    assert.deepEqual(started[0].opts.env, { PATH: 'p' });
+    // The session marks go; the launching thread stays as the owner of the run, and the child knows the launch claimed it.
+    assert.deepEqual(started[0].opts.env, { PATH: 'p', SDLC_DRIVE_CHILD: '1', SDLC_RUN_THREAD: THREAD });
     assert.deepEqual(readRunInfo(r.runDir), { run: RUN, slug: SLUG, pid: 1001, watchPid: 1002, thread: THREAD, startedAt: '2026-11-10T10:00:00.000Z' });
     assert.equal(newestRun(root, SLUG), RUN);
     assert.equal(newestRun(root, 'other'), null);

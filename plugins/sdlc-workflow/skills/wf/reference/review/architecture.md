@@ -14,7 +14,7 @@ Read every section when the dispatch names no focus. When it names `focus: <alia
 - **What coupling is acceptable?** (Shared types, shared utilities, shared interfaces)
 - **What are the extension points?** (How to add new features without touching existing code)
 - **What are the invariants?** (Rules that must hold across the system)
-- Map the intended architecture first: docs, ADRs, directory layout, and the architectural style.
+- Map the intended architecture first: docs, ADRs, directory layout, and the architectural style. When `.ai/architecture.md` exists, it is the intended architecture: an import that breaks one of its dependency rules is BLOCKER, and a change that breaks one of its invariants names the invariant.
 - State held in several places that drift apart; events with no clear cause and effect.
 - Temporal coupling (A must run before B, never stated); shared mutable state and global singletons.
 - Aggregates enforce their invariants; callers do not reach into an aggregate's internals.

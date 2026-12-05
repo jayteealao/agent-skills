@@ -167,6 +167,20 @@ export function rootOf(posts, id) {
  * @param {(slice: string) => string | null} [o.statusOf] the status of a slice of the roster
  * @returns {{ entry: object, again: boolean }} `again`: the key was posted before, and nothing was written
  */
+/**
+ * The kinds of an issue, in the order the driver investigates them: a regression first, then a
+ * bug, a flaky test, the docs. An issue with no kind, or another, comes last.
+ */
+export const ISSUE_KINDS = Object.freeze(['regression', 'bug', 'flaky', 'docs']);
+
+/** The optional fields of an issue: its kind, and the stage that it blocks (`<stage>` or `<stage>:<slice>`). */
+function issueFields(m) {
+  const kind = String(m.issueKind ?? '').trim().toLowerCase();
+  if (kind && !ISSUE_KINDS.includes(kind)) throw redo(`talk post: --issue-kind must be one of ${ISSUE_KINDS.join(', ')}`, 'Run the command again with one of those kinds, or with no --issue-kind.');
+  const blocking = String(m.blockingStage ?? '').trim();
+  return { ...(kind ? { issueKind: kind } : {}), ...(blocking ? { blockingStage: blocking } : {}) };
+}
+
 export function post(dir, m, { now = Date.now(), statusOf = () => null, pingMs = PING_MS, fallbackMs = FALLBACK_MS } = {}) {
   const by = checkActor(m.by, 'talk post');
   const text = String(m.text ?? '').trim();
@@ -199,6 +213,9 @@ export function post(dir, m, { now = Date.now(), statusOf = () => null, pingMs =
       if (!parent) throw redo(`talk reply: no message ${m.re}`, 'Run talk read to see the ids of the messages for you, then reply to one of them.');
       if (!to.length) to = [parent.by];
     }
+    // A session that posts with no --to writes to the session that watches the run of the
+    // workflow: one session reaches another of the same project with no relay by the person.
+    if (!to.length && by === 'session') to = ['session'];
     if (!to.length) throw redo('talk post: --to is required', 'Run the command again with --to: a slice, <stage>:<slice>, driver, session or all.');
     for (const t of to) {
       if (t === 'person') throw redo('talk post: a question for the person is not a message', 'Hold the question with decide hold and wait for the answer. The person does not read the talk for questions.');
@@ -209,7 +226,7 @@ export function post(dir, m, { now = Date.now(), statusOf = () => null, pingMs =
       }
     }
     return [{
-      ev: 'post', by, to, ...(re ? { re } : {}), kind, text, ...(m.issue && !joined ? { issue: true } : {}),
+      ev: 'post', by, to, ...(re ? { re } : {}), kind, text, ...(m.issue && !joined ? { issue: true, ...issueFields(m) } : {}),
       ...(list(m.refs).length ? { refs: list(m.refs) } : {}),
       ...(m.wantsReply ? { wants: { fallback: String(m.fallback).trim(), pingAt: iso(now + pingMs), fallbackAt: iso(now + fallbackMs) } } : {}),
       ...(m.key ? { key: String(m.key) } : {}), ...(m.run ? { run: String(m.run) } : {}),
@@ -242,6 +259,7 @@ export function issuesOf(events, { open = false } = {}) {
     const placed = replies.filter((r) => PLACERS.has(r.by) && /^placed:/i.test(String(r.text))).at(-1) ?? null;
     out.push({
       id: m.id, at: m.at, by: m.by, to: m.to, text: m.text, refs: m.refs ?? [], closed: m.closed,
+      ...(m.issueKind ? { issueKind: m.issueKind } : {}), ...(m.blockingStage ? { blockingStage: m.blockingStage } : {}),
       reports: 1 + replies.filter((r) => r.by !== 'driver' && r.by !== 'session' && !/^(placed|cannot):/i.test(String(r.text))).length,
       placed: placed ? { id: placed.id, at: placed.at, text: placed.text } : null,
       refused: replies.filter((r) => /^cannot:/i.test(String(r.text)) && (!placed || num(r.id) > num(placed.id))).map((r) => ({ id: r.id, by: r.by, text: r.text })),

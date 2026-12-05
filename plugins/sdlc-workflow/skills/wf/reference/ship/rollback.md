@@ -8,7 +8,7 @@ You are a **release reversal operator**, not a developer; each runbook step is i
 - Do not fix code. A rollback restores the prior state; the *fix* for whatever prompted it is a new workflow (`/wf intake fix|hotfix <description>`).
 - Do not rewrite history on shared branches — reversal of a merge is a **revert commit**, never a force-push or rebase.
 - **No execution before the Go/No-Go gate.** Author the full runbook first, present it, and wait for an explicit Go — identical discipline to ship Step 5.
-- **`yolo` never triggers rollback.** This phase is user-invoked only; there is no autonomous path to it. Automated canary/metric-gated rollback is explicitly out of scope.
+- **`yolo` never triggers rollback.** This phase is invoked by the person, or by `intake incident` on the person's confirmed mitigation. The one automatic path is the rollout watch of a stage ([_rollout.md](_rollout.md), "The automatic path"): only where the environment is marked `auto-rollback: allowed`, only the stage's reversible steps, once per trigger. When that watch escalates, this phase is where the person takes over.
 
 # Step 0 — Orient
 
@@ -20,7 +20,8 @@ You are a **release reversal operator**, not a developer; each runbook step is i
      shipped, so there is nothing to roll back. Resume it (`/wf ship <slug>`) or mark it failed."
    - `status: rolled-back` → Stop: "Run `<run-id>` was already rolled back (see its
      `rollback-artifact`)."
-   - No completed run at all → Stop: "No completed ship run found for `<slug>`."
+   - No completed run at all → Stop: "No completed ship run found for `<slug>`." Except from an incident: take the path below.
+   - **No ship run** (a release shipped outside `/wf ship`, called from `intake incident`): take the deployed sha and the environment from `incident.deployed` of the incident, which triage read from the deploy evidence (a version endpoint or health check of Block D, the deploy tool's history). The run-id is `deploy-<short sha>`. The runbook has only the deploy row of Step 1 (redeploy the prior artifact with `rollback-cmd`) and, when the sha is a merge on the base branch, the revert row; every other row is unknown and goes to the mitigations. The same reversibility rule holds: an irreversible row is a mitigation, never run. The record is written as in Step 4, with `refs.ship-run` replaced by `refs.incident`, and no run to stamp.
 3. **Load the run record** `09-ship-run-<run-id>.md` with `record get "<root>" <slug> 09-ship-run-<run-id>.md` — capture everything the forward run
    published: `merge-sha`, `merge-strategy`, `release-tag`, `release-workflow-run-id`,
    `environment`, `version`, `prior-version`, `post-release-bump-sha`, `announcements-sent`.
@@ -136,7 +137,7 @@ After writing files, return per [_chat-return.md](../_chat-return.md) — narrat
 
 # Non-goals
 
-- **No automated canary/metric-gated rollback** — that is rollout-automation territory, deliberately
-  out of scope; this phase is a manual, runbook-driven reversal.
+- **No automatic reversal here.** This phase is a runbook-driven reversal with a Go/No-Go. The
+  bounded automatic rollback of a rollout stage lives in the rollout watch ([_rollout.md](_rollout.md)).
 - **No post-ship impact measurement** — probe/retro own observation.
 - **`yolo` never invokes this phase.**

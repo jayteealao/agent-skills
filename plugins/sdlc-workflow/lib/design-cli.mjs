@@ -7,9 +7,9 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { findAnswer } from './answers.mjs';
-import { approvalQuestion, approveDesign, lastApprovalAnswer, systemStay, waiveCause, waiveCommand, waiversOf } from './design-approve.mjs';
+import { approvalQuestion, approveDesign, lastApprovalAnswer, resnapThreadFix, systemStay, waiveCause, waiveCommand, waiversOf } from './design-approve.mjs';
 import { browserCandidates, noBrowserReason } from './design-browser.mjs';
-import { checkBrowsers, failureGroups, failureLines, libraryLines, partialLines, runChecks } from './design-check.mjs';
+import { checkBrowsers, cohesionLines, failureGroups, failureLines, libraryLines, partialLines, runChecks } from './design-check.mjs';
 import { framedLines, framedPages } from './design-embed.mjs';
 import { addComponent, changeManifest, componentFile, foundation, linkComponent, listComponents, removeComponent, scanComponents, setNoComponents, specComponent, verifyComponents, word } from './design-components.mjs';
 import { approvedByAnswer, designNeeded, designReopened, namesScreens } from './design-lane.mjs';
@@ -19,11 +19,11 @@ import { dtcgToTables } from './design-dtcg.mjs';
 import { addComment, approvalComponentPictures, approvalPicture, capturePicture, commentEventsDir, commentsBrief, commentsPath, commitDesignRecords, openThreads, readChecks } from './design-records.mjs';
 import { addReference, checkReferences } from './design-references.mjs';
 import { REVIEW_AUTHOR_RE, sameOpenThread } from './design-records.mjs';
-import { reviewDone, reviewPack, reviewState, reviewSummary, waiveReview } from './design-review.mjs';
+import { reviewDone, reviewPack, reviewState, reviewSummary, stampThreadFix, waiveReview } from './design-review.mjs';
 import { installTask, serverPort, serverStatus, startServer, stopServer, tailnetAddresses, taskStatus, uninstallTask } from './design-server.mjs';
-import { canvasState, snapshotHtml } from './design-state.mjs';
+import { canvasState, designDecisions, snapshotHtml } from './design-state.mjs';
 import {
-  COMPONENTS_FILE, KEY_RE, LAYOUT_FILE, MANIFEST_FILE, SCREENS_DIR, STATES, SURFACE_REL, TOKENS_FILE,
+  COMPONENTS_FILE, KEY_RE, LAYOUT_FILE, LAYOUT_SHEET, MANIFEST_FILE, SCREENS_DIR, STATES, SURFACE_REL, TOKENS_FILE,
   addExplore, addScreen, designMdOf, initSurface, listExplore, listScreens, manifestProblems, manifestRefusal, readDesignRepos, readManifest, registerRepo,
   missingDesignFiles, readTokenModel, screenFile, screenRel, screenTemplate, setAreas, undrawnScreen, setViewports, surfaceDir, trackSurface, writeTokens,
 } from './design-surface.mjs';
@@ -63,7 +63,7 @@ export const DESIGN_FORMS = Object.freeze([
   ['review-pack <root> <slug> [--size n]', 'one packet for each batch of screens changed since the last review, for a team of reviewer agents; prints each packet file', 'review-pack . demo'],
   ['review-done <root> <slug> [--packet file...]', 'record the review: the fingerprints of the screens it read and the threads that the reviewers added', 'review-done . demo'],
   ['round <root> <slug> [--reason r]', 'save the pages as a draft, with the decisions since the last draft', 'round . demo'],
-  ['approve <root> <slug> [key...] [--slice s] [--reason r]', 'record the approval from the answer event: commit, version, pictures, 02c-craft.md', 'approve . demo'],
+  ['approve <root> <slug> [key...] [--slice s] [--reason r] [--witness A-<n>]', 'record the approval from the answer event: commit, version, pictures, 02c-craft.md', 'approve . demo'],
   ['waive <root> <slug> [--cause c --reason r] [--review --reason r]', 'accept one cause of a token, component, layout or library failure for a workflow, so the approval goes on over it; with no --cause, list the waivers. With --review, the person waives the review of the screens changed since the last review, and the approval question comes next', 'waive . demo --cause "#aa0000" --reason "The brand red of the partner logo"'],
   ['versions <root> <slug>', 'the approved versions and the rounds of a workflow', 'versions . demo'],
   ['approved <root> <slug>', 'the pages of the newest approved version, each with its approval picture, for the build', 'approved . demo'],
@@ -211,7 +211,22 @@ function designFacts(root, slug) {
     threads: surface && keys.length ? openThreads(root, keys) : [],
     drift: surface && keys.length ? versionDrift(root, keys) : [],
     review: surface ? reviewState(root, slug, screens) : { stamp: null, fingerprints: {}, changed: [] },
+    board: surface && keys.length ? boardFacts(root, screens, checks, newest) : [],
   };
+}
+
+/**
+ * What the approval question also shows about the whole board: the near-duplicates and the
+ * disagreements of the stored check that touch these screens, and each live design decision of a
+ * workflow of these screens that came after the newest round, so no page holds it yet.
+ */
+function boardFacts(root, screens, checks, newest) {
+  const keys = screens.map((s) => s.key);
+  const since = newest?.at ? Date.parse(newest.at) : 0;
+  const workflows = [...new Set(screens.flatMap((s) => s.workflows ?? []))];
+  const open = designDecisions(root, workflows).filter((d) => d.at && Date.parse(d.at) > since)
+    .map((d) => `decision not applied: ${d.workflow}: ${String(d.question ?? d.id ?? '').slice(0, 120)}${d.answer ? ` → ${String(d.answer).slice(0, 160)}` : ''} (after the newest round: draw it, then save a round)`);
+  return [...cohesionLines(checks?.cohesion, keys), ...open];
 }
 
 /**
@@ -260,7 +275,7 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
   // screens that changed since the last review; their threads then go as every comment goes.
   const review = () => step('review', `${f.review.changed.length} screen(s) changed since the last review: ${f.review.changed.join(', ')}; reviewer agents judge what the check cannot`, {
     command: `wf.mjs design review-pack ${R} ${slug}`, screens: f.review.changed,
-    do: `Give each packet that review-pack prints to one reviewer agent, wait for all of them, then run wf.mjs design review-done ${R} ${slug}. After you fix the threads of a review, run design review-done again with no packet: it stamps the fixes, so they start no new review. When the person wants no further review, they waive it: wf.mjs design waive ${R} ${slug} --review --reason "<why>".`,
+    do: `Give each packet that review-pack prints to one reviewer agent, wait for all of them, then run wf.mjs design review-done ${R} ${slug}. Fix each thread of a review, then resolve it with design comments reply --resolve: the resolve stamps the fix, so it starts no new review. When the person wants no further review, they waive it: wf.mjs design waive ${R} ${slug} --review --reason "<why>".`,
   });
   if (f.failures.length || stay.library.length) {
     const library = stay.library.map((i) => ({ screen: null, viewport: null, state: null, selector: null, ...i, move: null }));
@@ -287,13 +302,43 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
     return step('approve', 'the person approved the screens, and the approval is not recorded', { command: `wf.mjs design approve ${R} ${slug}` });
   }
   if (f.contract && !approved && fresh) return step('approve', '02c-craft.md is written, and the approval is not recorded', { command: `wf.mjs design approve ${R} ${slug}` });
-  if (f.restored) return step('ask', `restored: ${versionName(f.restored.restored)} is back on the surface as ${versionName(f.restored.id)}, and a restore is no approval: ask for approval again`, { ask: approvalQuestion(slug), restored: f.restored.restored });
-  return step('ask', `the check passes, no thread is open, and ${versionName(f.newest.id)} holds the pages${reopened ? ' of the reopened design' : ''}`, { ask: approvalQuestion(slug) });
+  // The board-wide notes go into the approval question: the person decides over them.
+  const board = f.board?.length ? { board: f.board, do: `Show the person each board line in the stop message, and name their count in the description of Approve ("${f.board.length} board note(s)"). A decision not applied is drawn and saved as a round before the question.` } : {};
+  if (f.restored) return step('ask', `restored: ${versionName(f.restored.restored)} is back on the surface as ${versionName(f.restored.id)}, and a restore is no approval: ask for approval again`, { ask: approvalQuestion(slug), restored: f.restored.restored, ...board });
+  return step('ask', `the check passes, no thread is open, and ${versionName(f.newest.id)} holds the pages${reopened ? ' of the reopened design' : ''}`, { ask: approvalQuestion(slug), ...board });
 }
 
 /** The lines of a next action: its step and why, then the command, the question or the key. */
 function nextLines(n) {
-  return [`next: ${n.step} — ${n.why}`, ...(n.do ? [`do: ${n.do}`] : []), ...(n.command ? [`run: ${n.command}`] : []), ...(n.ask ? [`ask: ${n.ask}`] : []), ...(n.route ? [`type: ${n.route}`] : [])];
+  return [`next: ${n.step} — ${n.why}`, ...(n.board ?? []).map((l) => `board: ${l}`), ...(n.do ? [`do: ${n.do}`] : []), ...(n.command ? [`run: ${n.command}`] : []), ...(n.ask ? [`ask: ${n.ask}`] : []), ...(n.route ? [`type: ${n.route}`] : [])];
+}
+
+/**
+ * Where a migration of the design system stands (design/system-migrate.md, Steps 1–6), from the
+ * foundation and the stored check, so that a migration that resumes skips the steps that are done.
+ * `[{ step, name, state, note? }]`, `state` one of `done`, `to do` and `run design check` (the
+ * stored check is missing, did not read every screen, or is older than a page or a sheet).
+ */
+export function migrationSteps(root, f = foundation(root)) {
+  const checks = readChecks(root);
+  const screens = listScreens(root);
+  const at = checks?.at ? Date.parse(checks.at) : 0;
+  const files = [...screens.map((s) => screenFile(root, s.key)), ...[TOKENS_FILE, LAYOUT_SHEET, COMPONENTS_FILE].map((n) => join(surfaceDir(root), n))];
+  const fresh = Boolean(checks?.ran !== false && checks) && screens.every((s) => (checks.screens ?? []).includes(s.key)) && !files.some((x) => mtime(x) > at + 1000);
+  const failing = (check) => (checks?.failures ?? []).filter((x) => x.check === check);
+  const library = checks?.library ?? [];
+  const byCheck = (done) => (fresh ? (done ? 'done' : 'to do') : 'run design check');
+  const tokensDone = !f.missing.some((m) => /token/.test(m));
+  const specsDone = !f.unspecified.length && Boolean(f.components || f.none);
+  const framed = fresh ? new Set(failing('frame').map((x) => x.screen)).size : null;
+  return [
+    { step: 1, name: 'token tables', state: tokensDone ? 'done' : 'to do' },
+    { step: 2, name: 'layout primitives', state: existsSync(join(surfaceDir(root), LAYOUT_SHEET)) ? byCheck(!failing('layout').length) : 'to do' },
+    { step: 3, name: 'component specs', state: !specsDone ? 'to do' : fresh ? (library.some((i) => /\/|^no-page:/.test(String(i.cause))) ? 'to do' : 'done') : 'done' },
+    { step: 4, name: 'screens on the library', state: byCheck(!failing('token').length && !failing('component').length) },
+    { step: 5, name: 'pages off the frame', state: byCheck(framed === 0), ...(framed ? { note: `${framed} screen(s) stay in a frame: done when each has its reason` } : {}) },
+    { step: 6, name: 'check', state: byCheck(!library.length && !['token', 'component', 'layout'].some((c) => failing(c).length)) },
+  ];
 }
 
 /** The status of the design of one workflow, with the next action. */
@@ -530,9 +575,12 @@ async function run(pos, opt, out) {
     }
     case 'foundation': {
       const f = foundation(projectRoot);
-      const res = f.ok ? f : { ...f, error: 'the foundation is not ready: a new screen cannot be drawn yet', fix: agentFix(f.next[0].do, f.next[0].command, `wf.mjs design foundation ${R}`) };
+      // The steps of a migration of the design system, so that one that resumes skips what is done.
+      const migration = migrationSteps(projectRoot, f);
+      const res = { ...(f.ok ? f : { ...f, error: 'the foundation is not ready: a new screen cannot be drawn yet', fix: agentFix(f.next[0].do, f.next[0].command, `wf.mjs design foundation ${R}`) }), migration };
       const kinds = Object.entries(f.kinds).map(([k, n]) => `${k} ${n}`).join(', ');
-      return finish(res, [`tokens: ${f.tokens}${kinds ? ` (${kinds})` : ''}`, `themes: ${f.themes.join(', ')}`, `components: ${f.none ? `none (${f.none})` : f.components}`, ...(f.ok ? ['ready'] : f.missing.flatMap((m, i) => [m, `  run: ${f.next[i].command}`]))].join('\n'));
+      return finish(res, [`tokens: ${f.tokens}${kinds ? ` (${kinds})` : ''}`, `themes: ${f.themes.join(', ')}`, `components: ${f.none ? `none (${f.none})` : f.components}`, ...(f.ok ? ['ready'] : f.missing.flatMap((m, i) => [m, `  run: ${f.next[i].command}`])),
+        `migration: ${migration.map((m) => `${m.step} ${m.name}: ${m.state}${m.note ? ` (${m.note})` : ''}`).join('; ')}`].join('\n'));
     }
     case 'component': {
       if (!key || !['add', 'link', 'remove', 'spec'].includes(sub)) throw usage('design component add|link|remove|spec <root> <key> is required', 'component');
@@ -677,7 +725,7 @@ async function run(pos, opt, out) {
     }
     case 'approve': {
       needWorkflow(projectRoot, key, 'approve');
-      const r = await approveDesign(projectRoot, key, { keys: rest.slice(2), slice: opt.slice ?? null, reason: opt.reason ?? null });
+      const r = await approveDesign(projectRoot, key, { keys: rest.slice(2), slice: opt.slice ?? null, reason: opt.reason ?? null, witness: opt.witness ?? null });
       return finish(r, r.ok
         ? [`approved ${r.screens.join(', ')} for ${r.slug} as ${r.version} in ${String(r.commit).slice(0, 8)}${r.committed ? '' : ' (no change since the last commit)'}; ${r.pictures} picture(s); ${r.checkFailures ?? 'no'} check failure(s)`, ...((r.remaining ?? []).length ? [`still to approve: ${r.remaining.join(', ')} (progress.design stays in-progress)`] : []), ...(r.next ? [`next: ${typeof r.next === 'string' ? r.next : r.next.route ?? r.next.command ?? ''}`] : [])].join('\n')
         : [`not approved: ${r.reason}`, ...(r.question ? [`ask: ${r.question}`] : [])].join('\n'));
@@ -770,7 +818,16 @@ async function run(pos, opt, out) {
         if (!k || !thread) throw usage('design comments reply <root> <key> <thread> --text t is required', 'comments reply');
         needScreen(projectRoot, k, 'comments reply');
         const r = addComment(projectRoot, k, { thread, text: opt.text === true ? '' : opt.text ?? '', author: 'agent', resolve: Boolean(opt.resolve) });
-        return finish(r, r.ok === false ? `not saved: ${r.reason}` : `replied on ${k} thread ${thread}${opt.resolve ? ' and resolved it' : ''}`);
+        if (r.ok === false || !opt.resolve) return finish(r, r.ok === false ? `not saved: ${r.reason}` : `replied on ${k} thread ${thread}`);
+        // A resolved fix: a review thread stamps the screen, so the fix starts no new review; after
+        // the approval, a fix inside the element of the thread is a scoped re-snap of the approval.
+        const review = stampThreadFix(projectRoot, k, thread);
+        const resnap = await resnapThreadFix(projectRoot, k, thread);
+        const res = { ...r, review, resnap };
+        return finish(res, [`replied on ${k} thread ${thread} and resolved it`,
+          ...(review.stamped.length ? [`review: ${k} is stamped with the fix in ${review.stamped.join(', ')}`] : []),
+          ...(resnap.resnapped ? [`approval: ${resnap.version} of ${resnap.workflow} takes the fix at ${String(resnap.commit).slice(0, 8)}, with a new picture of ${k}`]
+            : resnap.needsApproval ? [`approval: ${resnap.why}. Save a round (wf.mjs design round ${R} ${resnap.workflow}) and ask the approval question again.`] : [])].join('\n'));
       }
       if (sub === 'add') {
         // An agent opens a thread here; a person comments on the canvas.

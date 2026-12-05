@@ -161,7 +161,7 @@
  *   design   round <root> <slug> [--reason r]
  *             save the pages as a draft, with the decisions since the last draft
  *             Example: wf.mjs design round . demo
- *   design   approve <root> <slug> [key...] [--slice s] [--reason r]
+ *   design   approve <root> <slug> [key...] [--slice s] [--reason r] [--witness A-<n>]
  *             record the approval from the answer event: commit, version, pictures, 02c-craft.md
  *             Example: wf.mjs design approve . demo
  *   design   waive <root> <slug> [--cause c --reason r] [--review --reason r]
@@ -266,6 +266,18 @@
  *             where the workflow stands, in one block under 2 KB: the stage and the slice, step
  *             n of N, the open questions and deferrals, the last driver run, the next command
  *             Example: wf.mjs status . demo --brief
+ *   status   <root> --away now|<time>|off [--json]
+ *             the away window of the project on this computer: now starts it when the person
+ *             says they are going away ("going to bed", "away mode"); a time (7:30, 7am, ISO)
+ *             starts it with that end; off ends it. Any interaction of the person ends it too.
+ *             While it is on, only a question that needs the person is pushed
+ *             Example: wf.mjs status . --away 7am
+ *   status   <root> [<slug>] --view <metrics|trace> [--period <words>] [--json]
+ *             read-only views. metrics: the delivery metrics of the project over a period in words
+ *             (the last 30 days by default), each with its source or why it is not available.
+ *             trace (with a slug): each acceptance criterion by slice, test, evidence rung and
+ *             commit, the state of its evidence (current, stale, failed, missing), and the orphans
+ *             Example: wf.mjs status . --view metrics --period "since November"
  *   target   <root> [<slug>|pr#N|#N|<N>|<branch>] [--json]
  *             the first argument of handoff, ship, retro, recap and status: {scope, slugs, branch}.
  *             A slug wins, then a PR (its head branch by gh pr view), then a branch: its roster
@@ -368,13 +380,15 @@
  *             record lists it under Carried Issues and sets carried-at, so a plan written
  *             before it is refreshed before the implement. Only a rung-3 or rung-4 placement does it
  *             Example: wf.mjs slice carry . demo web --issue T-12 --text "stale cache key" --placement 05i-issue-t12.md
- *   slice    split <root> <slug> <slice> --part "<slice>:<ac>,<ac>;<new>:<ac>" --decision <id> [--reason r] [--json]
+ *   slice    split <root> <slug> <slice> --part "<slice>:<ac>,<ac>;<new>:<ac>" --decision <id> [--keep built] [--reason r] [--json]
  *             cut a slice that has not started into parts: each acceptance criterion (a 1-based
  *             position, or an AC-<n> label) goes to one part, and the part named after the slice
  *             keeps its slug and its records. The parts run in the order given, the slices that
  *             waited for it wait for the last part, the estimate is divided by the share of
  *             criteria, and its decisions follow the criteria they name (else every part). The
- *             parts are joined by ; (a repeated --part joins the same way)
+ *             parts are joined by ; (a repeated --part joins the same way). --keep built cuts a
+ *             started or verifying slice: the part named after it keeps the criteria that verify
+ *             passed, its plan, implement record, commits and status; the other parts are defined
  *             Example: wf.mjs slice split . demo engine --part "engine:1,2;engine-rules:3,4" --decision D-12
  *   slice    merge <root> <slug> <slice> --from <slice>,<slice> --decision <id> [--reason r] [--json]
  *             join slices that have not started into <slice>: their criteria, carried issues,
@@ -414,7 +428,7 @@
  *             the commit that built a group the person chose to build
  *             Example: wf.mjs report built R-20261127-a1b2c3 --commit HEAD
  *   decide   add <root> <slug> --answer a [--key k] [--question q] [--kind k] [--by b] [--class c] [--replaces D-1,D-2]
- *                [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [--source s] [--list <brainstorm>] [--not-similar] [--full] [--json]
+ *                [--packet p] [--slice s] [--files f,g] [--stage s] [--rewrote f,g] [--source s] [--list <brainstorm>] [--not-similar] [--witness w] [--full] [--json]
  *             Example: wf.mjs decide add . demo --key db --question "Which database?" --answer postgres
  *   decide   add <root> <slug> --file <answers.json> [--by b] [--stage s] [--full] [--json]
  *             record a decision; a live entry with the same key and scope is superseded, and
@@ -430,7 +444,7 @@
  *             the slice stage narrows it. --file is a non-empty JSON list of entries, or
  *             { answers } / { decisions }, each with the fields of the flags (key, question,
  *             answer, kind, by, class, stage, slice, files); --by is the default of the entries with no
- *             by, but never person: each entry by the person names by: person itself. --list <brainstorm>:
+ *             by, never person: an entry by the person says so. --list <brainstorm>:
  *             a steer for every packet of that list that is not done. A steer that repeats a live
  *             one is refused: --replaces <id> or --not-similar
  *             Example: wf.mjs decide add . demo --file .ai/workflows/demo/.draft/answers.json
@@ -534,7 +548,7 @@
  *             copy po-answers.md and steer.md into the store; a second run adds nothing
  *             Example: wf.mjs decide import . demo
  *   talk     post <root> <slug> --as a --to x[,y] --text t [--kind info|request|handover|done]
- *                [--refs a,b] [--wants-reply --fallback f] [--key k] [--issue] [--json]
+ *                [--refs a,b] [--wants-reply --fallback f] [--key k] [--issue [--issue-kind k] [--blocking-stage s]] [--json]
  *             post a message to the agents of the run. --as is your name: <stage>:<slice>,
  *             driver or session. --to is a slice, <stage>:<slice>, driver, session or all, never
  *             person and never a slice that is complete or dropped; a slice that has not
@@ -543,7 +557,10 @@
  *             never binds, and a decision of the person is never asked here. --issue: an issue
  *             outside your own acceptance criteria, for the placer of the run (--to defaults to
  *             driver; the lead of an orchestrate run is session). Give the reproduction in the
- *             text and the files in --refs: a second report with the same refs joins the open thread
+ *             text and the files in --refs: a second report with the same refs joins the open thread.
+ *             --issue-kind: regression, bug, flaky or docs (the driver takes them in that order);
+ *             --blocking-stage: the stage (<stage> or <stage>:<slice>) that cannot go on without it.
+ *             A post as session with no --to goes to session: the session that watches the run
  *             Example: wf.mjs talk post . demo --as verify:api --to web --kind handover --text "fix in abc123: the cache key" --refs abc123
  *             Example: wf.mjs talk post . demo --as implement:api --issue --text "npm test -- cache: stale key after logout" --refs src/cache.ts
  *   talk     reply <root> <slug> <id> --as a --text t [--refs a,b] [--wants-reply --fallback f] [--json]
@@ -821,7 +838,7 @@
  *             the size of the evidence; delete the oldest runs over the 200 MB cap (put does
  *             this too), never the newest run (--check: say what it would delete)
  *             Example: wf.mjs record evidence . demo --check
- *   consent  check|grant|revoke <root> <slug> [--json]
+ *   consent  check|grant|revoke <root> <slug> [--witness A-<n>] [--json]
  *             whether the model may start /wf for the workflow (its own consent, or its list's);
  *             grant records it only from the answer event of the person's yes to the consent
  *             question, which the question hook wrote; check exits 1 and prints the question
@@ -865,7 +882,7 @@
  *             Example: wf.mjs ship finish . demo --keep-branch
  *   drive    <root> <slug> [<slice>] [--answered <file.json>] [--delegate] [--resume <run>]
  *            [--review-findings] [--time-box <minutes>] [--detach] [--no-watch] [--json]
- *            [--no-plan-ahead] [--no-verify-behind] [--pair-slices]
+ *            [--no-plan-ahead] [--no-verify-behind] [--pair-slices] [--foreground]
  *             run the yolo driver under Node, each agent as one `codex exec` call; prints the
  *             outcome, and keeps the run's records in .scratch/wf/drive/<run>/. --review-findings:
  *             the slug-wide review fixes only the findings that the campaign walk put in the ledger.
@@ -874,13 +891,47 @@
  *             --detach: start the driver and its watch as their own processes and return at once;
  *             the watch sends the news of the run to the Codex session that ran the command
  *             (--no-watch starts none). The command runs outside the sandbox of Codex: inside
- *             it, it refuses before any agent starts
+ *             it, it refuses before any agent starts. On Codex, drive.detachDefault: true in
+ *             .ai/sdlc-config.json detaches with no --detach; --foreground keeps the run here
  *             Example: wf.mjs drive . demo api --detach
  *   inbox    <root> [--json]
  *             everything that waits on the person, across every workflow, oldest first: the slug,
  *             the kind, what is asked, since when, and what the person types to answer it. It
  *             reads the disk only (lib/inbox.mjs lists the sources) and calls no network
  *             Example: wf.mjs inbox . --json
+ *   obligation add <root> --source s --kind k --what w --owner o [--due <date>] [--after <event>] [--json]
+ *             an obligation after ship that no finding or deferral holds: what is owed, by whom,
+ *             and its due date or the event it waits on. The source is the record that holds it
+ *             (<slug>/<record>); a second add of the same source and kind adds nothing
+ *             Example: wf.mjs obligation add . --source demo/04c-experiment --kind experiment-readout --what "read out the experiment" --owner "web team" --due 2027-01-15
+ *   obligation link <root> <id> --workflow <slug> [--json]
+ *             a workflow works on the obligation; the ship of that workflow satisfies it
+ *             Example: wf.mjs obligation link . ob-3 --workflow remove-beta-flag
+ *   obligation satisfy <root> [<id>] [--workflow <slug>] [--commit <sha>] [--evidence <record>] [--json]
+ *             with an id: that obligation, with its commit or evidence record; with --workflow and
+ *             --commit (the ship): each obligation linked to the workflow
+ *             Example: wf.mjs obligation satisfy . --workflow remove-beta-flag --commit 1a2b3c4
+ *   obligation extend <root> <id> --due <date> [--json]
+ *             a new due date for an open obligation (an experiment extended)
+ *             Example: wf.mjs obligation extend . ob-2 --due 2027-02-01
+ *   obligation trigger <root> --event e [--json]
+ *             an event happened: each open obligation that waits on it (--after) is due now
+ *             Example: wf.mjs obligation trigger . --event "readout done: demo"
+ *   obligation list <root> [--open] [--json]
+ *             the obligations of the project with their state, a due one marked (--open: pending
+ *             and linked only)
+ *             Example: wf.mjs obligation list . --open
+ *   obligation cancel <root> <id> --reason r [--json]
+ *             only the person cancels an obligation, with the reason; an agent of a run is refused
+ *             Example: wf.mjs obligation cancel . ob-3 --reason "the flag was removed by hand"
+ *   flaky    quarantine <root> <slug> <test> --decision <key> --until <date> [--suite s] [--json]
+ *             skip a flaky test until a date, on the person's answer to the CI-red question (the
+ *             key of that answer in the workflow). At the expiry the test is back in verification
+ *             Example: wf.mjs flaky quarantine . demo "cart total rounds" --decision ci-red:cart --until 2026-12-19
+ *   flaky    list <root> [--json]
+ *             the flaky tests (failed and passed at one commit, from the suite receipts), the
+ *             quarantines that hold, and the expired ones, back in verification
+ *             Example: wf.mjs flaky list .
  *   requires <root> <slug> <stage> [--mode m]... [--slice s] [--on-resume] [--max-bytes n] [--json]
  *             the inputs of a stage run in one call, from the Requires table of the stage
  *             reference: each artifact with its content (or its named sections), each procedure
@@ -899,6 +950,14 @@
  *             set a standing answer, only on the person's yes to the offer: the answer and the
  *             question in the person's words
  *             Example: wf.mjs standing set . pr-wanted --answer "No — keep the commit" --question "Make it the standing answer?" --by person
+ *   solutions match <root> [--words "w"] [--files a,b] [--json]
+ *             the learnings of past work that match the words and the paths of the work, from
+ *             .ai/solutions/INDEX.md and the solutions.globalDir corpus, best first, with their tags
+ *             Example: wf.mjs solutions match . --words "token refresh" --files src/auth/session.ts
+ *   docs-drift check <root> [--base ref] [--json]
+ *             the tracked docs that name what the diff of base...HEAD deletes, renames or removes
+ *             (paths, symbols, flags: definite), and the lines that name a path it edits (mentions)
+ *             Example: wf.mjs docs-drift check . --base origin/main
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { fromGitBashPath, undoGitBashPath, unrepairedWarning } from '../lib/msys.mjs';
@@ -919,11 +978,12 @@ import { SKILL_DIR } from '../lib/skill-dir.mjs';
 import { putChecked } from '../lib/record-put.mjs';
 import { skeletonBody, skeletonFor } from '../lib/skeletons.mjs';
 import { driveArgs, driveScript, readRun } from '../lib/drive.mjs';
-import { frameDelta, readLastFrame, runView, runViewLines, sandboxProblem, sessionThread, startDetached, writeLastFrame } from '../lib/drive-detach.mjs';
+import { detachDefaultOf, frameDelta, readLastFrame, runThreadOf, runView, runViewLines, sandboxProblem, sessionThread, startDetached, writeLastFrame } from '../lib/drive-detach.mjs';
 import { STOP_AFTER, appendJournalLine, appendRunEnd, journalPath, stopCheck, stopLands, writeControl } from './yolo-watch.mjs';
 import { WAIT_CALL_MS, heldQuestions, waitForAnswers } from '../lib/decide-wait.mjs';
 import { parseJsonLines, stageOf } from '../lib/live-events.mjs';
 import { checkConsent, grantConsent, revokeConsent } from '../lib/consent.mjs';
+import { endAway, notePerson, readAway, setAway } from '../lib/presence.mjs';
 import { closeCandidates, closeWorkflow } from '../lib/closing.mjs';
 import { needsSetup, setupProject } from '../lib/setup.mjs';
 import { MAX_FAILS, backfill, flushOutbox, issueComments, layerOf, layerStatus, noteMessage, readOutbox } from '../lib/github-layer.mjs';
@@ -951,7 +1011,7 @@ import { branchLine } from '../lib/intake-branch.mjs';
 import { checkDeferrals, deferralLine, shipStops } from '../lib/deferrals.mjs';
 import { OPEN_STATUSES, approveFindings, findingsTable, mergeRun, metricsOf, placeFinding, readLedger, setStatus, unplacedFindings, updateLedger, verdictOf, writeLedger } from '../lib/findings.mjs';
 import { touchedSince } from '../lib/findings-evidence.mjs';
-import { markBusy, progressLine, progressOf, readProgress, writeDriverOutcome, writeProgress } from '../lib/progress.mjs';
+import { driverLive, markBusy, progressLine, progressOf, readProgress, runOwner, writeDriverOutcome, writeProgress } from '../lib/progress.mjs';
 import { pruneEvidence } from '../lib/evidence.mjs';
 import { COPY_LIMIT, copiesInList, foldPacket, foldState, listPackets, listSteersOf, packetOfWorkflow, packetScope, scopeText, similarSteers, tellBuilding } from '../lib/packet-scope.mjs';
 import { DRAFT_DIR, INDEX_HEADER, INDEX_NAME, clearKept, docText, draftPath, draftsOf, frontmatterOfDoc, keptPath, listDocs, markSuperseded, migrateWorkflow, outlineOf, putDraft, readDoc, redirectOf, sectionText, setFields, updateFields } from '../lib/records.mjs';
@@ -989,22 +1049,24 @@ import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf
 import { jobState } from '../lib/jobs.mjs';
 import { redTestGate, verifyGate } from '../lib/stage-gates.mjs';
 import { actorOf, markRead, markSeen, messageLine, post as talkPost, readTalk, unreadFor } from '../lib/talk.mjs';
-import { STAGE_SUITES, SUITES, BUDGET_PRESETS, budgetLine, noCommand, overLongBudget, profileLines, readBudget, readProfile, recordRun, setBudget, setSuite, suiteCommand, timeBox } from '../lib/test-profile.mjs';
+import { STAGE_SUITES, SUITES, BUDGET_PRESETS, budgetLine, expectedRun, noCommand, overLongBudget, overrunVerdict, profileLines, readBudget, readProfile, recordRun, setBudget, setSuite, suiteCommand, timeBox } from '../lib/test-profile.mjs';
 import { hookSuites } from '../lib/repo-hooks.mjs';
 import { SUITE_LOG_DIR, runSuiteLogged } from '../lib/run-files.mjs';
 import { WHOLE_SUITES, closeWholeRuns, coverageLine, coveredAt, dirtyOf, failedTestsOfLog, noteWholeRun, readWholeRuns, runningStage, wholeRunVerdict, wholeRunsOf, writeSuiteReceipt } from '../lib/suite-runs.mjs';
-import { affectedTests, suiteEnv } from '../lib/test-select.mjs';
+import { NO_NARROWER, affectedTests, suiteEnv } from '../lib/test-select.mjs';
+import { fidelityEvidence, untouchedNoChangeLine, untouchedNoChangeSteps } from '../lib/fidelity.mjs';
 import { NO_SUITE, implementSuites, noSuiteReceipt, receiptState, treeChanges } from '../lib/test-receipt.mjs';
 import { loadRegistry, reservedWords } from '../lib/registry.mjs';
 import { TERMINAL_WORKFLOW_STATUSES, scanWorkflowIndexes } from '../lib/workflow-index.mjs';
-import { stageYoloDriver } from './stage-yolo-driver.mjs';
+import { releaseLaunchClaim, stageYoloDriver } from './stage-yolo-driver.mjs';
 import { linkedProject, localWorkflowsRoot, projectConfigPath, recordsHome, runRoot, workflowDir, workflowsRoot } from '../lib/records-root.mjs';
-import { briefText, costSummary, count, statusBrief, statusOf, stepGit } from '../lib/wf-status.mjs';
+import { briefText, costSummary, count, sinceAwayText, statusBrief, statusOf, stepGit } from '../lib/wf-status.mjs';
 import { resolveTarget, targetText } from '../lib/wf-target.mjs';
 import { refuseNoteToDoneSlice, refuseStageAnswerToHeld, checkDecideAll, checkDismissDecision, decideAdd, refuseUncoveredStandingEntry, defOfType, editRecord, holdQuestion, noRecord, pick, recordName, resolveRecord, resolveRef, schemaOf, setRecordPaths, settleQuestion } from '../lib/wf-ops.mjs';
 import { inboxOf, inboxText } from '../lib/inbox.mjs';
 import { REQUIRES_MAX_BYTES, resolveRequires } from '../lib/requires-resolve.mjs';
-import { STANDING_RULE_BY, runStanding, standingCover, standingKeyOf } from '../lib/standing.mjs';
+import { STANDING_RULE_BY, readStanding, runStanding, standingCover, standingKeyOf, standingMigration, standingOffer, standingRule } from '../lib/standing.mjs';
+import { questionWarning } from '../lib/question-lint.mjs';
 import { agentFix, asFix, defectFix, fixLines, personFix, refuse } from '../lib/fix.mjs';
 
 // The status and record bodies live in lib/, so the library calls the same functions.
@@ -1067,15 +1129,18 @@ async function runDrive(pos, opt) {
   const [root, slug, slice] = pos;
   if (!root || !slug) throw usage('drive: <root> <slug> are required');
   const projectRoot = resolve(root);
-  const staged = stageYoloDriver(projectRoot, { slug, takeOver: Boolean(opt['take-over']) });
+  // The driver process of a detached launch stages again: the launch checked and claimed it already.
+  const child = process.env.SDLC_DRIVE_CHILD === '1';
+  const staged = stageYoloDriver(projectRoot, { slug, takeOver: Boolean(opt['take-over']), preflight: !child });
   const answered = opt.answered ? JSON.parse(readFileSync(resolve(opt.answered), 'utf8')) : null;
-  if (answered && !Array.isArray(answered)) throw redo('drive: --answered must name a JSON array of answers', 'Write the answers file as a JSON array of answers, then run drive again.');
+  if (answered && !Array.isArray(answered)) { releaseLaunchClaim(projectRoot, slug); throw redo('drive: --answered must name a JSON array of answers', 'Write the answers file as a JSON array of answers, then run drive again.'); }
   const run = opt.resume || opt.run || `${nowIso().replace(/[-:]/g, '')}-${slug}`;
   const runDir = join(projectRoot, '.scratch', 'wf', 'drive', run);
   // Inside the sandbox of a Codex shell command no agent can start: say so now, not after the first stage fails.
   const sandboxed = process.env.SDLC_CODEX_ENTRY ? null : sandboxProblem();
-  if (sandboxed) throw ask(`drive: ${sandboxed}`, 'The person approves this same command to run outside the sandbox of Codex (the approval prompt of the command, or a session with full access). Then run it again.');
-  if (opt.detach) return detachDrive({ pos, opt, projectRoot, slug, run, runDir, pin: staged.pin });
+  if (sandboxed) { releaseLaunchClaim(projectRoot, slug); throw ask(`drive: ${sandboxed}`, 'The person approves this same command to run outside the sandbox of Codex (the approval prompt of the command, or a session with full access). Then run it again.'); }
+  // On Codex, drive.detachDefault starts the run detached unless the person asked for the foreground.
+  if (opt.detach || (!child && !opt.foreground && detachDefaultOf(projectRoot))) return detachDrive({ pos, opt, projectRoot, slug, run, runDir, pin: staged.pin });
   if (opt.resume && !existsSync(runDir)) throw redo(`drive: no earlier run ${run} in .scratch/wf/drive/`, 'Run drive again with no --resume to start a new run, or with the name of a run folder in .scratch/wf/drive/.');
   // The old carried list of the project moves into wf before the first stage reads its carried reds.
   // A line that names no open slice waits for the person; the drive goes on either way.
@@ -1136,13 +1201,51 @@ function detachDrive({ pos, opt, projectRoot, slug, run, runDir, pin }) {
   return 0;
 }
 
+/**
+ * The offer of a standing answer after an answer of the person to a standing key, or null. It is
+ * said on stderr (a warning of the MCP call), and its calls come back as `next` of the JSON.
+ */
+function standingOfferNote(root, key) {
+  let offer = null;
+  try { offer = standingOffer(root, key); } catch { offer = null; }
+  if (offer) process.stderr.write(`wf.mjs: standing-offer: ${offer.key}: ask the person once: "${offer.offer}" On yes: standing set ${offer.key} --answer "${offer.answer}" --by person; on no: standing decline ${offer.key}\n`);
+  return offer;
+}
+
+/**
+ * The standing answers to migrate on this run, or null: never for an agent (WF_ACTOR) and never
+ * while a driver of the project runs, so no run is interrupted; once marked, never again.
+ */
+function standingMigrateOf(projectRoot) {
+  // The main session calls through the MCP server as `session`; any other actor is an agent of a run.
+  const actor = String(process.env.WF_ACTOR ?? '').trim();
+  if (actor && actor !== 'session') return null;
+  try {
+    if (readStanding(projectRoot).migrated) return null;
+    const base = wfRoot(projectRoot);
+    if (!existsSync(base)) return null;
+    if (readdirSync(base, { withFileTypes: true }).some((e) => e.isDirectory() && !e.name.startsWith('.') && driverLive(join(base, e.name), e.name))) return null;
+    return standingMigration(projectRoot);
+  } catch { return null; }
+}
+
 // ---------------------------------------------------------------- dispatch
+
+/** The route.confirm setting of the project: 'all' (the default) or 'build-only'. */
+function routeConfirmOf(projectRoot) {
+  try { return JSON.parse(readFileSync(join(projectRoot, '.ai', 'sdlc-config.json'), 'utf8'))?.route?.confirm === 'build-only' ? 'build-only' : 'all'; } catch { return 'all'; }
+}
 
 async function runDispatch(pos, opt) {
   const [root, ...tokens] = pos;
   if (!root) throw usage('dispatch: <root> is required');
   const safe = tokens.map((t) => (t === UNSAFE || SAFE_TOKEN.test(t) ? t : UNSAFE));
   const projectRoot = resolve(root);
+  // An interactive /wf (no WF_ACTOR: the person's own command, on every host) is an interaction
+  // of the person: it ends an away window and starts the since-away view (lib/presence.mjs).
+  if (!String(process.env.WF_ACTOR ?? '').trim() && existsSync(join(projectRoot, '.ai'))) {
+    try { notePerson(projectRoot); } catch { /* a note that cannot be written never stops the dispatch */ }
+  }
   // The dispatch commits nothing and fetches nothing: a records commit pushes in the background,
   // and the pull runs at a claim or take-over, at `records sync` and at `msg list`.
   const r = dispatch(loadRegistry(PLUGIN_ROOT), safe, diskFacts(projectRoot), { host: opt.host ?? null });
@@ -1164,6 +1267,7 @@ async function runDispatch(pos, opt) {
   // A PR answer older than the cache time is checked in the background, for the next call.
   const stale = [];
   r.closeAsk = closeCandidates(projectRoot, await scanWorkflowIndexes({ projectRoot }), { offline: true, stale });
+  r.standingMigrate = standingMigrateOf(projectRoot);
   if (stale.length && !readOnly) closeCheckInBackground(projectRoot);
   // A repo with no .ai/ folder runs the setup before the key. Status and the router only read.
   r.firstRun = Boolean(r.key && r.key !== 'status' && needsSetup(projectRoot));
@@ -1181,10 +1285,15 @@ async function runDispatch(pos, opt) {
   lines.push(contractsLine(r.contracts));
   if (r.hostNote) lines.push(`host-note: ${r.hostNote}`);
   if (r.aliasOf) lines.push(`alias-of: ${r.aliasOf}`);
+  // A mode that moved: typed by the person, it warns once; read from a stored command, it says nothing.
+  if (r.modeAlias) lines.push(`alias-of: ${r.modeAlias.to} (${r.modeAlias.stored ? 'stored: say nothing' : `typed: ${r.modeAlias.from} moved`})`);
   if (r.nextOf) lines.push(`next-of: ${r.nextOf} → /wf ${r.tokens.join(' ')}${r.nextReason ? ` (${r.nextReason})` : ''}`);
   for (const s of r.subkeys ?? []) lines.push(`sub-key: ${r.key} ${s.name} → ${s.reference}`);
   for (const c of r.closeAsk) lines.push(`close-ask: ${c.slug} (${c.reason})`);
+  if (r.standingMigrate) lines.push(`standing-migrate: ${r.standingMigrate.keys.map((k) => `${k.key}${k.conflict ? ' (workflows disagree)' : ''}`).join(', ')}: before the key, ask once per "Migration" in "Standing answers" of reference/_gate-question.md (wf_query { "op": "standing list" })`);
   if (r.firstRun) lines.push('first-run: reference/setup.md');
+  // The router asks less when the project set route.confirm to build-only.
+  if (r.reference === 'reference/route.md' && routeConfirmOf(projectRoot) === 'build-only') lines.push('route-confirm: build-only');
   // The one folder of the workflow: each `<wf-dir>/` path of a reference is in it.
   if (r.wfDir) lines.push(`wf-dir: ${r.wfDir}`);
   // The folder of the skill: a sub-agent gets it in its prompt, so it never searches for wf.mjs.
@@ -1207,7 +1316,9 @@ function statusText(s) {
     if (!s.workflows.length) return 'No workflows found. Start one with `/wf intake <description>`.';
     const rows = s.workflows.map((w) => [w.slug, w.group, `${w.status ?? '?'}${w.stale ? ' (stale)' : ''}`, w.stage ?? '-', w.next ?? '-'].join('\t'));
     const runs = s.workflows.filter((w) => w.progress && w.progress.state !== 'done').map((w) => `${w.slug}: ${progressLine(w.progress)}`);
-    return ['slug\tgroup\tstatus\tstage\tnext', ...rows, ...(runs.length ? ['', ...runs] : [])].join('\n');
+    // What changed since the person's last interaction on this computer comes first.
+    const away = sinceAwayText(s.sinceAway);
+    return [...(away ? [away, ''] : []), 'slug\tgroup\tstatus\tstage\tnext', ...rows, ...(runs.length ? ['', ...runs] : [])].join('\n');
   }
   const lines = [`${s.workflow.slug}: ${s.workflow.status} at ${s.workflow.stage ?? '-'}`];
   if (s.workflow.progress) lines.push(`run: ${progressLine(s.workflow.progress)}`);
@@ -1217,6 +1328,8 @@ function statusText(s) {
   for (const e of c?.owed ?? []) lines.push(`  carried red owed by ${e.slice}: ${e.name} (from ${e.from}: ${e.reason})`);
   for (const e of c?.out ?? []) lines.push(`  carried red out of ${e.slice}: ${e.name} to ${e.to} (${e.reason})`);
   for (const e of c?.base ?? []) lines.push(`  red at the base of ${e.slice}: ${e.name}`);
+  // Why the last run stopped: what, why, and the next action.
+  for (const l of s.stopped?.lines ?? []) lines.push(`  ${l}`);
   lines.push(`next: ${s.next.invocation ?? '-'}`);
   return lines.join('\n');
 }
@@ -1491,6 +1604,7 @@ export function runDecide(pos, opt) {
         // Each entry is proven on its own, and the call writes all of them or none.
         checkDecideAll(dir, list, defaults, { root: resolve(root) });
         const rows = list.map((a) => decideAdd(dir, a, { ...defaults, root: resolve(root) }));
+        for (const k of new Set(rows.filter((x) => x.entry?.by === 'person').map((x) => x.entry.key))) standingOfferNote(resolve(root), k);
         // What changed, not the store: the ids added, superseded and settled (--full: each entry).
         if (opt.full) out(opt.json ? rows : rows.flatMap((r) => [decisionLine(r.entry), ...r.superseded.map((id) => `supersedes ${id}`), ...(r.settled ? [`settled ${r.entry.key}`] : [])]).join('\n'));
         else { const sum = addedSummary(rows); out(opt.json ? compact(sum) : addedText(sum)); }
@@ -1502,6 +1616,7 @@ export function runDecide(pos, opt) {
       if (opt.kind === 'steer') refuseRepeatedSteer(dir, slug, opt);
       const r = addDecision(dir, {
         kind: opt.kind, key: opt.key, question: opt.question, answer: opt.answer, by: opt.by,
+        ...(opt.witness ? { witness: String(opt.witness) } : {}),
         scope: opt.list ? { list: slug } : scopeOf(opt), stage: opt.stage, source: opt.source, class: opt.class,
         replaces: opt.replaces ? String(opt.replaces).split(',').map((s) => s.trim()).filter(Boolean) : [],
         rewrote: opt.rewrote ? String(opt.rewrote).split(',').map((s) => s.trim()).filter(Boolean) : [],
@@ -1511,7 +1626,9 @@ export function runDecide(pos, opt) {
       const settled = !['steer', 'note', 'settled'].includes(r.entry.kind) && settleQuestion(dir, r.entry.key);
       // A list steer binds the packets whose build is running from their next stage: tell them now.
       const told = opt.list ? tellBuilding(dir, { text: `A new list steer of ${slug} binds this packet from its next stage: ${r.entry.id}${r.entry.key ? ` [${r.entry.key}]` : ''}: ${String(r.entry.answer).slice(0, 300)}`, key: `list-steer-${r.entry.id}` }) : [];
-      out(opt.json ? (opt.full ? { ...r, marked, settled, told } : compact({ id: r.entry.id, key: r.entry.key, superseded: r.superseded, marked, settled: Boolean(settled), ...(told.length ? { told } : {}) })) : [decisionLine(r.entry), ...r.superseded.map((id) => `supersedes ${id}`), ...marked.map((n) => `marked ${n}`), ...(settled ? [`settled ${r.entry.key}`] : []), ...(told.length ? [`told the running build of ${told.join(', ')}`] : [])].join('\n'));
+      // An answer of the person to a standing key: the offer of a standing answer, when it is due.
+      const offer = r.entry.by === 'person' ? standingOfferNote(resolve(root), r.entry.key) : null;
+      out(opt.json ? { ...(opt.full ? { ...r, marked, settled, told } : compact({ id: r.entry.id, key: r.entry.key, superseded: r.superseded, marked, settled: Boolean(settled), ...(told.length ? { told } : {}) })), ...(offer ? { next: offer.next } : {}) } : [decisionLine(r.entry), ...r.superseded.map((id) => `supersedes ${id}`), ...marked.map((n) => `marked ${n}`), ...(settled ? [`settled ${r.entry.key}`] : []), ...(told.length ? [`told the running build of ${told.join(', ')}`] : [])].join('\n'));
       return 0;
     }
     case 'list': {
@@ -1645,7 +1762,15 @@ export function runDecide(pos, opt) {
         options: opt.options ? String(opt.options).split('|').map((s) => s.trim()).filter(Boolean) : [],
         recommended: opt.recommended,
       });
-      out(opt.json ? r : `${r.replaced ? 'held again' : 'held'} ${r.entry.key}: ${r.entry.question}`);
+      // A plain question: an id with no words, or a workflow word, comes back as a warning.
+      const plain = questionWarning([r.entry.question, ...(r.entry.options ?? [])].filter((t) => typeof t === 'string'));
+      // While the person is away (status --away), a question that a standing answer could settle
+      // waits in the inbox and is not pushed; a question that only the person answers still is.
+      let away = null;
+      try { away = readAway(resolve(root)); } catch { away = null; }
+      const quiet = Boolean(away?.active && standingKey && opt.class !== 'intent');
+      const awayNote = quiet ? `the person is away since ${away.since}${away.until ? ` until ${away.until}` : ''}: this question waits in the inbox and is not pushed; wait for it as usual` : null;
+      out(opt.json ? { ...r, ...(plain ? { warning: plain } : {}), ...(away?.active ? { away: { since: away.since, until: away.until }, push: !quiet } : {}) } : `${r.replaced ? 'held again' : 'held'} ${r.entry.key}: ${r.entry.question}${plain ? `\nwarning: ${plain}` : ''}${awayNote ? `\n${awayNote}` : ''}`);
       return 0;
     }
     case 'wait': {
@@ -1845,19 +1970,36 @@ export function runStep(pos, opt) {
       if (blocking.length) throw notCommitted('the checkout has', blocking, 'HEAD', 'run step check --run again');
       if (changed.length) dirtyNamed = treeChanges(checkout).filter((d) => changed.includes(d.path));
       const before = gitRevParse(checkout, 'HEAD');
-      const logDir = join(runRoot(projectRoot), SUITE_LOG_DIR);
-      mkdirSync(logDir, { recursive: true });
-      const log = join(logDir, `check-${String(opt.name).replace(/[^A-Za-z0-9_.-]+/g, '-').slice(0, 40)}-${Date.now()}.log`);
-      // The command runs in the shell that its docs are written for: Git Bash on Windows (lib/agent-shell.mjs).
-      const sh = shellOf(String(opt.run), { env: { ...process.env, ...suiteEnv(checkout, { slug, slice, dir }) } });
-      const r = spawnSync(sh.file, sh.args, { cwd: checkout, shell: sh.shell, encoding: 'utf8', windowsHide: true, timeout: 8 * 60_000, maxBuffer: 64 * 1024 * 1024, env: sh.env });
-      writeFileAtomic(log, `${r.stdout ?? ''}${r.stderr ?? ''}`);
-      if (r.error?.code === 'ETIMEDOUT' || r.status == null) throw refuse('step check: the command did not end in 8 minutes', agentFix('A longer check is a job: start it with talk job, wait with talk wait --job, then run step check again with --job <its id>.'));
-      // A command that the shell did not find proves nothing: `if rg ...; then fail; fi` exits 0 with no rg.
-      notFound = notFoundLine(r.status, `${r.stdout ?? ''}${r.stderr ?? ''}`);
-      proof = { by: 'run', exit: r.status, log, command: String(opt.run), shell: sh.name, ...(notFound ? { notFound } : {}), ...(dirtyNamed.length ? { dirty: dirtyNamed } : {}) };
-      sha = before;
-      result = r.status === 0 && !notFound ? 'met' : 'not-met';
+      // A check whose command is a suite of the test profile: a passing receipt that covers HEAD
+      // is its proof, and its expected time is known before it runs.
+      const prof = readProfile(projectRoot);
+      const same = (c) => String(c ?? '').replace(/\s+/g, ' ').trim();
+      const suiteName = SUITES.find((s) => prof[s]?.command && same(prof[s].command) === same(opt.run)) ?? null;
+      const cov = suiteName && before ? coveredAt(projectRoot, suiteName, before, { command: prof[suiteName].command }) : null;
+      if (cov?.state === 'covered') {
+        proof = { by: 'receipt', exit: 0, command: String(opt.run), ...(cov.receipt.log ? { log: cov.receipt.log } : {}), ...(cov.receipt.shell ? { shell: cov.receipt.shell } : {}) };
+        sha = before;
+        result = 'met';
+      } else {
+        if (suiteName) {
+          const gate = budgetGate(projectRoot, prof, suiteName, { stage: runningStage(projectRoot) ?? { stage: 'implement' }, reason: opt.reason ? String(opt.reason) : null, files: () => suiteEnv(checkout, { slug, slice, dir }).SDLC_CHANGED_FILES.split('\n').filter(Boolean), what: 'step check' });
+          if (gate.expected.seconds != null && gate.expected.seconds > 8 * 60) throw refuse(`step check: ${gate.line}: longer than the 8 minutes of a check that wf runs here`, agentFix('A longer check is a job: start it with talk job, wait with talk wait --job, then run step check again with --job <its id>.'));
+          process.stderr.write(`${gate.line}\n`);
+        }
+        const logDir = join(runRoot(projectRoot), SUITE_LOG_DIR);
+        mkdirSync(logDir, { recursive: true });
+        const log = join(logDir, `check-${String(opt.name).replace(/[^A-Za-z0-9_.-]+/g, '-').slice(0, 40)}-${Date.now()}.log`);
+        // The command runs in the shell that its docs are written for: Git Bash on Windows (lib/agent-shell.mjs).
+        const sh = shellOf(String(opt.run), { env: { ...process.env, ...suiteEnv(checkout, { slug, slice, dir }) } });
+        const r = spawnSync(sh.file, sh.args, { cwd: checkout, shell: sh.shell, encoding: 'utf8', windowsHide: true, timeout: 8 * 60_000, maxBuffer: 64 * 1024 * 1024, env: sh.env });
+        writeFileAtomic(log, `${r.stdout ?? ''}${r.stderr ?? ''}`);
+        if (r.error?.code === 'ETIMEDOUT' || r.status == null) throw refuse('step check: the command did not end in 8 minutes', agentFix('A longer check is a job: start it with talk job, wait with talk wait --job, then run step check again with --job <its id>.'));
+        // A command that the shell did not find proves nothing: `if rg ...; then fail; fi` exits 0 with no rg.
+        notFound = notFoundLine(r.status, `${r.stdout ?? ''}${r.stderr ?? ''}`);
+        proof = { by: 'run', exit: r.status, log, command: String(opt.run), shell: sh.name, ...(notFound ? { notFound } : {}), ...(dirtyNamed.length ? { dirty: dirtyNamed } : {}) };
+        sha = before;
+        result = r.status === 0 && !notFound ? 'met' : 'not-met';
+      }
     }
     const row = addCheck(dir, { slice, name: opt.name, result, sha, required: !opt.optional, note: opt.note, envFault: opt['env-fault'] ?? null, carriedFrom: opt['carried-from'], proof, base: opt['base-job'] ? endedJob(opt['base-job'], '--base-job') : null,
       ...(carry && result === 'not-met' ? { carryTo: carry.to.slug === slug ? carry.to.slice : `${carry.to.slug}:${carry.to.slice}`, carryReason: opt.reason } : {}) }, {
@@ -1932,8 +2074,12 @@ export function runStep(pos, opt) {
     try { requests = openRequests(readTalk(dir), me); } catch { requests = []; }
     if (requests.length) throw refuse(`step complete: ${requests.map((r) => `${r.id} from ${r.by}`).join(', ')} asked ${me} for work, and ${me} has not answered`, agentFix(`Read it with talk read --as ${me}. Do what it asks, then reply in its thread: "done: <what changed>", or "cannot: <why>". Then run step complete again.`, `wf.mjs talk reply ${word(root)} ${word(slug)} ${requests[0].id} --as ${me} --text "done: <what changed>"`));
     const plan = readPlan(planDocOf(dir, slice)?.body ?? '');
+    // A step done with no change whose planned files no commit touched may be skipped work: a
+    // warning, read before the complete row ends the run of steps that the evidence reads.
+    try { untouchedWarning = untouchedNoChangeLine(untouchedNoChangeSteps(fidelityEvidence(projectRoot, slug, slice, { checkout }))); } catch { untouchedWarning = null; }
     return { slice, event: 'complete', sha: sha(), planHash: plan.hash, ...(skip.length ? { skipped: skip.map((x) => ({ n: x, reason: opt.reason })) } : {}), branch };
   };
+  let untouchedWarning = null;
   const rows = {
     // The revision of the plan that the step starts on: a replan starts a new run of fix rounds.
     start: () => { const rev = planRevOf(); return { slice, event: 'start', step, title: opt.title ?? null, head: head(), branch, ...(rev ? { planRev: rev } : {}) }; },
@@ -1987,6 +2133,7 @@ export function runStep(pos, opt) {
       if (inStep.length) warning = `step ${step} ran ${inStep.length} whole suite run(s) (${[...new Set(inStep.map((r) => r.suite))].join(', ')}): a step only writes (format, lint and type checks); the tests run once after the last step`;
     } catch { warning = null; }
   }
+  if (verb === 'complete' && untouchedWarning) warning = untouchedWarning;
   // Each step is a reading point: the messages for the agent that it has not read, and the
   // steers of the person that came after the stage began.
   const notice = verb === 'start' || verb === 'done' ? unreadNoticeIn(dir, me) : null;
@@ -2009,6 +2156,21 @@ function goldenAllowed(projectRoot, stage) {
   if (stage.stage !== 'implement' || !stage.slice) return false;
   const plan = readPlan(planDocOf(join(wfRoot(projectRoot), stage.slug), stage.slice)?.body ?? '');
   return plan.steps.some((s) => /\bgolden\b/i.test(`${s.title ?? ''} ${(plan.texts.get(s.n) ?? []).join(' ')}`));
+}
+
+// Before a run over its limit: the expected time against the budget, the standing answer of
+// check-budget, and the narrower set of the changed files. Throws the refusal; returns the line of
+// the expected time that the caller prints.
+function budgetGate(projectRoot, profile, suite, { stage = null, reason = null, files = () => [], what }) {
+  const e = expectedRun(profile, suite, { stage: stage?.stage ?? null });
+  const rule = e.over ? standingRule(projectRoot, 'check-budget') : null;
+  const v = overrunVerdict(e, { standingAnswer: rule?.answer ?? null, reason });
+  if (v.allow) return { line: v.line, expected: e };
+  const sel = affectedTests(projectRoot, files(), { profile });
+  const offer = sel.command ? `the narrower set: ${sel.command} (${sel.why})` : sel.unknown ? NO_NARROWER : sel.why;
+  throw refuse(`${what}: ${v.message}. ${offer}`, agentFix(sel.command
+    ? `Run the narrower set instead (${sel.command}), move the whole run to the packet end, or run the command again with --reason "<why the whole run is needed now>".`
+    : 'Move the run to the packet end, take a faster path of _long-runs.md, or run the command again with --reason "<why the whole run is needed now>".'));
 }
 
 export function runProfile(pos, opt) {
@@ -2065,6 +2227,12 @@ export function runProfile(pos, opt) {
       return 0;
     }
     const stage = runningStage(projectRoot);
+    // The expected time is known before the run starts; a run over the limit of the budget waits
+    // for a reason or the standing answer of check-budget.
+    const changedNow = () => (cov.state === 'partly' && cov.changed.length ? cov.changed : suiteEnv(projectRoot, stage ? { slug: stage.slug, slice: stage.slice } : {}).SDLC_CHANGED_FILES.split('\n').filter(Boolean));
+    const gate = budgetGate(projectRoot, profile, a, { stage, reason, files: changedNow, what: 'profile run' });
+    // With --json the expected time is a field of the result; a line before it would break the parse.
+    if (!opt.json) process.stderr.write(`${gate.line}\n`);
     if (stage && WHOLE_SUITES.includes(a)) {
       // The golden files are made again only by a planned step or by the review.
       if (a === 'golden' && !goldenAllowed(projectRoot, stage)) throw refuse(`profile run: the golden suite runs only in review, or in a slice whose plan has a step that regenerates the golden files (now: ${stage.stage}${stage.slice ? ` ${stage.slice}` : ''})`, agentFix('Leave the golden files to the review, or plan a step "regenerate the golden files" in the slice that changes them.'));
@@ -2092,11 +2260,12 @@ export function runProfile(pos, opt) {
       try { const e = recordRun(projectRoot, a, seconds, { passedAt: head }); recorded = { measuredSeconds: e.measuredSeconds, measuredAt: e.measuredAt }; } catch (e) { process.stderr.write(`wf.mjs: the time of the ${a} suite was not recorded: ${e.message}\n`); }
     }
     const budget = readBudget(profile);
+    // The expected time was printed before the run; a long-run warning after it still stands.
     if (overLongBudget(profile, seconds)) {
       process.stderr.write(`WARNING: the ${a} suite took ${seconds}s, over the long-run budget of ${budget.long}s. Before the next run, offer the faster paths of _long-runs.md: run the touched part, a pilot, a sample, a split, or the packet end.\n`);
     }
     out(opt.json
-      ? { suite: a, command: suite.command, seconds, pass, exit: r.status, log: r.log, shell: r.shell, ...(r.notFound ? { notFound: r.notFound } : {}), ...(r.tail ? { tail: r.tail } : {}), ...(head ? { passedAt: head } : {}), ...(failed.length ? { failed } : {}), recorded }
+      ? { suite: a, command: suite.command, seconds, expectedSeconds: gate.expected.seconds, expected: gate.line, pass, exit: r.status, log: r.log, shell: r.shell, ...(r.notFound ? { notFound: r.notFound } : {}), ...(r.tail ? { tail: r.tail } : {}), ...(head ? { passedAt: head } : {}), ...(failed.length ? { failed } : {}), recorded }
       : [`${a}: ${pass ? `pass at ${head ? head.slice(0, 8) : 'an unknown commit'}` : `fail (exit ${r.status ?? r.error?.code})`} in ${seconds}s, recorded`, ...(failed.length ? [`failed: ${failed.join('; ')}`] : []), ...suiteLogLines(r)].join('\n'));
     return pass ? 0 : 1;
   }
@@ -2109,9 +2278,9 @@ export function runProfile(pos, opt) {
   }
   if (verb === 'budget') {
     // The check budget of the repo. With no option, show it; with an option, set it.
-    const change = ['preset', 'slice', 'long', 'machines'].some((k) => opt[k] !== undefined);
+    const change = ['preset', 'slice', 'long', 'end', 'machines'].some((k) => opt[k] !== undefined);
     const b = change
-      ? setBudget(projectRoot, { preset: opt.preset ?? null, slice: opt.slice, long: opt.long, machines: opt.machines })
+      ? setBudget(projectRoot, { preset: opt.preset ?? null, slice: opt.slice, long: opt.long, end: opt.end, machines: opt.machines })
       : readBudget(readProfile(projectRoot));
     const line = budgetLine({ budget: b });
     out(opt.json ? (b ?? { budget: null }) : line ?? 'no budget: ask the budget question of _check-budget.md once for the repo');
@@ -2501,7 +2670,7 @@ function runConsent(pos, opt) {
     out(opt.json ? r : r.ok ? `consent: ${slug} runs under the consent of ${r.via} (${r.consent.at})` : [`no consent for ${slug}`, ...ask].join('\n'));
     return r.ok ? 0 : 1;
   }
-  const r = verb === 'grant' ? grantConsent(projectRoot, slug) : revokeConsent(projectRoot, slug);
+  const r = verb === 'grant' ? grantConsent(projectRoot, slug, { witness: opt.witness ?? null }) : revokeConsent(projectRoot, slug);
   if (opt.json) { out(r); return r.ok ? 0 : 1; }
   if (r.ok) { out(`${verb === 'grant' ? 'granted' : 'revoked'}: ${slug}`); return 0; }
   // The refusal names the exact question, and the commands that follow the person's answer.
@@ -3570,7 +3739,7 @@ async function runMain(cmd, pos, opt) {
         const [root, slug] = pos;
         if (!root || !slug) throw usage('close: <root> <slug> are required');
         const r = closeWorkflow(resolve(root), slug, { reason: opt.reason ?? 'merged', note: opt.note ?? null, decline: Boolean(opt.decline) });
-        if (!r.ok) r.fix = agentFix('List the workflows with status, then run close again with a slug that it names.', `wf.mjs status ${word(root)}`);
+        if (!r.ok) r.fix = r.fix ?? agentFix('List the workflows with status, then run close again with a slug that it names.', `wf.mjs status ${word(root)}`);
         if (!r.ok && !opt.json) printFix(r.fix);
         out(opt.json ? r : !r.ok ? r.reason : r.declined ? `${slug} stays open; the close question is not asked again` : r.closed ? `${slug} is closed` : r.reason);
         return r.ok ? 0 : 1;
@@ -3578,11 +3747,38 @@ async function runMain(cmd, pos, opt) {
       case 'status': {
         const [root, slug] = pos;
         if (!root) throw usage('status: <root> is required');
+        // --away now|<time>|off: the away window of the project on this computer (lib/presence.mjs).
+        if (opt.away !== undefined) {
+          const word = String(opt.away === true ? 'now' : opt.away).trim();
+          const a = /^(off|back|end)$/i.test(word) ? endAway(resolve(root)) : setAway(resolve(root), { until: /^now$/i.test(word) ? null : word, by: process.env.WF_ACTOR ? String(process.env.WF_ACTOR) : 'person' });
+          out(opt.json ? (a ?? { active: false }) : !a ? 'away mode: none was on' : a.active ? `away mode on since ${a.since}${a.until ? ` until ${a.until}` : ''}: only a question that needs the person is pushed; any interaction of the person ends it` : `away mode ended at ${a.endedAt ?? 'now'}`);
+          return 0;
+        }
         if (opt.brief) {
           if (!slug) throw usage('status --brief: <slug> is required');
           const b = await statusBrief(resolve(root), slug);
           out(opt.json ? b : briefText(b));
           return b.error ? 1 : 0;
+        }
+        if (opt.view) {
+          // The read-only views: they write nothing, the registry included.
+          if (opt.view === 'metrics') {
+            const { metricsText, parsePeriod, projectMetrics } = await import('../lib/metrics.mjs');
+            const period = parsePeriod(opt.period ?? '');
+            if (period.error) throw usage(`status --view metrics: ${period.error}`);
+            const m = projectMetrics(resolve(root), period);
+            out(opt.json ? m : metricsText(m));
+            return 0;
+          }
+          if (opt.view === 'trace') {
+            if (!slug) throw usage('status --view trace: <slug> is required');
+            if (!existsSync(join(wfRoot(resolve(root)), slug))) throw noFolder(`status --view trace: no workflow folder ${join(wfRoot(resolve(root)), slug)}`, root);
+            const { traceOf, traceText } = await import('../lib/trace.mjs');
+            const t = traceOf(resolve(root), slug);
+            out(opt.json ? t : traceText(t));
+            return 0;
+          }
+          throw usage('status --view: metrics or trace');
         }
         const s = await statusOf(resolve(root), slug ?? null);
         out(opt.json ? (opt.full ? s : statusSummary(s)) : statusText(s));
@@ -3668,10 +3864,17 @@ async function runMain(cmd, pos, opt) {
           if (change.driver && change.status === 'running') {
             // A driver that is its own process (the Codex launch) names itself; else the agent host is looked up.
             const own = Number(process.env.SDLC_DRIVER_PID);
-            const h = Number.isInteger(own) && own > 0 ? { pid: own } : hostProcess();
+            const driverProcess = Number.isInteger(own) && own > 0;
+            const h = driverProcess ? { pid: own } : hostProcess();
             if (h) Object.assign(change, { hostPid: h.pid, host: hostname() });
+            // The host kind and the session that owns the run; a Codex driver process has no session
+            // variable, so the session that launched it is read from its run.
+            const thread = driverProcess ? (process.env.SDLC_RUN_THREAD || runThreadOf(resolve(root), slug)) : null;
+            Object.assign(change, runOwner(resolve(root), { hostPid: h?.pid ?? null, thread }));
           }
           writeProgress(dir, change);
+          // The driver runs: the launch claim of its staging is done.
+          if (change.driver && change.status === 'running') releaseLaunchClaim(resolve(root), slug);
         }
         if (verb === 'evidence') {
           const slice = pos[3];
@@ -3857,7 +4060,7 @@ async function runMain(cmd, pos, opt) {
                 const at = p.indexOf(':');
                 return at < 1 ? { slice: p, acs: '' } : { slice: p.slice(0, at).trim(), acs: p.slice(at + 1) };
               });
-              r = splitSlice(dir, slice, { parts, decision: opt.decision, reason: opt.reason }, { decisions: decisionsOf(dir) });
+              r = splitSlice(dir, slice, { parts, decision: opt.decision, reason: opt.reason, keep: opt.keep }, { decisions: decisionsOf(dir) });
             } else {
               r = mergeSlices(dir, slice, opt.from, { decision: opt.decision, reason: opt.reason, maxSteps: limitsOf(projectRoot).maxSteps }, { decisions: decisionsOf(dir) });
             }
@@ -3917,10 +4120,37 @@ async function runMain(cmd, pos, opt) {
         out(r);
         return r.stop ? 1 : 0;
       }
+      case 'obligation':
+      case 'flaky': {
+        // The project's records (_project/ of the workflows root): lib/project-records.mjs.
+        const { runFlaky, runObligation } = await import('../lib/project-records.mjs');
+        const [verb, root, ...rest] = pos;
+        const r = await (cmd === 'flaky' ? runFlaky : runObligation)([verb, root ? resolve(root) : root, ...rest], opt);
+        out(opt.json ? r.value : r.text);
+        return r.code;
+      }
       case 'standing': {
         const r = runStanding(pos, opt);
         out(opt.json ? r.value : r.text);
         return r.code;
+      }
+      case 'docs-drift': {
+        const [verb, root] = pos;
+        if (verb !== 'check' || !root) throw usage('docs-drift: check <root> is required');
+        const { docDrift, driftLine } = await import('../lib/doc-drift.mjs');
+        const r = docDrift(resolve(root), { base: opt.base ?? 'origin/HEAD' });
+        if (!r) throw usage(`docs-drift: git cannot read the diff of ${opt.base ?? 'origin/HEAD'}...HEAD`);
+        out(opt.json ? r : [`definite (${r.definite.length}):`, ...r.definite.map(driftLine), `mentions (${r.mentions.length}):`, ...r.mentions.slice(0, 40).map(driftLine)].join('\n'));
+        return 0;
+      }
+      case 'solutions': {
+        const [verb, root] = pos;
+        if (verb !== 'match' || !root) throw usage('solutions: match <root> is required');
+        const { matchSolutions, solutionLine } = await import('../lib/solutions.mjs');
+        const files = opt.files ? String(opt.files).split(',').map((s) => s.trim()).filter(Boolean) : [];
+        const rows = matchSolutions(resolve(root), { words: opt.words ?? '', paths: files });
+        out(opt.json ? rows.map(({ title, file, hook, tags, corpus, hits }) => ({ title, file, hook, tags, corpus, hits })) : rows.map(solutionLine).join('\n') || 'No applicable learnings found.');
+        return 0;
       }
       default:
         process.stderr.write(`${USAGE}\n`);

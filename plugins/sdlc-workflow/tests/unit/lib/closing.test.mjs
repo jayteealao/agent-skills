@@ -114,3 +114,21 @@ test('a failed PR check is cached for the time to live: an offline dispatch does
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('a list closes only after its packets: an open packet refuses the close, done and dropped ones do not', () => {
+  const root = project({ list: 'status: active\nbranch: b\nbase-branch: main' });
+  try {
+    const work = join(root, '.ai', 'workflows', 'list', 'work');
+    mkdirSync(work, { recursive: true });
+    const packet = (key, state) => writeFileSync(join(work, `${key}.md`), `---\ntype: packet\nkey: ${key}\npacket-slug: list-${key}\nstate: ${state}\norder: 1\n---\n`);
+    packet('p1', 'done');
+    packet('p2', 'open');
+    const r = closeWorkflow(root, 'list', { reason: 'merged' });
+    assert.equal(r.ok, false);
+    assert.deepEqual(r.openPackets, ['p2']);
+    assert.equal(r.fix.who, 'person');
+    assert.equal(frontmatterOfDoc(join(root, '.ai', 'workflows', 'list'), '00-index.md').status, 'active');
+    packet('p2', 'dropped');
+    assert.equal(closeWorkflow(root, 'list', { reason: 'merged' }).closed, true);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

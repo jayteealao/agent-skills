@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -252,6 +252,13 @@ test('scope-migrate: copies become one list steer or a rule of the list, gap ste
     const ledger = readLedger(wf(root, 'demo-api'));
     assert.equal(ledger.findings.filter((f) => f.source === 'packet' && f.weight === 'person').length, 1);
     assert.match(readFileSync(path.join(dir, 'work', 'changes.md'), 'utf8'), /## Scope migration/);
+    // The backup is whole: the rules and the moved findings are recorded under the stamp of the stores.
+    const manifest = readdirSync(path.join(wf(root, SRC), 'history')).find((n) => /^scope-migrate-.*\.json$/.test(n));
+    const m = JSON.parse(readFileSync(path.join(wf(root, SRC), 'history', manifest), 'utf8'));
+    assert.deepEqual(m.rules, r.done.listRules);
+    assert.deepEqual(m.findings.map((x) => x.packet), ['api']);
+    const stamp = manifest.replace(/^scope-migrate-(.*)\.json$/, '$1');
+    assert.ok(readdirSync(path.join(wf(root, 'demo-api'), 'history')).includes(`decisions.before-scope-${stamp}.yaml`));
     // Status shows the scope of each packet.
     const st = runCampaign(['status', root, SRC]);
     assert.equal(st.packets.find((p) => p.key === 'api').scope.findingsToPlace, 1);

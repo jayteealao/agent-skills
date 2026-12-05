@@ -92,7 +92,7 @@ Return as structured text: full experiment design covering all 6 elements above,
 
 # Step 2 — Write `04c-experiment.md`
 
-Write the draft `<wf-dir>/.draft/04c-experiment.md` with the frontmatter and the seven body sections in [experiment/_artifact.md](experiment/_artifact.md). Then run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`) ([_records.md](../_records.md)).
+Write the draft `<wf-dir>/.draft/04c-experiment.md` with the frontmatter and the seven body sections in [experiment/_artifact.md](experiment/_artifact.md). The minimum runtime and sample, the guardrails and the stopping rules go into the frontmatter too (`min-runtime`, `min-sample`, `guardrails`, `stop-rules`): the readout reads them there. Then run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`) ([_records.md](../_records.md)).
 
 # Step 3 — Update `00-index.md` augmentations registry
 

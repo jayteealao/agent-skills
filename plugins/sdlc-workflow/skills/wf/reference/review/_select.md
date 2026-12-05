@@ -49,6 +49,10 @@ These run as ordinary dimensions inside the parallel fan-out — reachable ad-ho
 - `api-contracts` (focus migrations)
 - `correctness` (focus data-integrity, if not already focused)
 
+**The feature changes a data pipeline or a warehouse model** (`models/*.sql`, `dbt_project.yml`, `dags/`, `assets/`, `great_expectations/`, `soda/`, or Dagster and Airflow code):
+- `correctness` (focus data-pipelines)
+- `correctness` (focus data-integrity, if not already focused)
+
 **The feature handles user data, authentication, or anything privacy-sensitive** (user profiles, auth flows, personal data fields, payment processing, GDPR/CCPA scope, session management, logging in auth/payment paths):
 - `security` (focus privacy)
 
@@ -88,6 +92,19 @@ These run as ordinary dimensions inside the parallel fan-out — reachable ad-ho
 
 **The feature changes developer-facing tooling** (scripts, Makefile, README, CONTRIBUTING, dev environment config):
 - `infra` (focus dx)
+
+### Raise the effort (named rules)
+
+A rule below that the change meets raises the effort of the review over the tiers of `_stage.md` Step 3: `correctness`, `architecture` and `security` run at **high**, every other selected rubric at **medium**, and each selected rubric reads every section (no `focus:`). Name each rule met in the selection output and in `## Review Scope` of the review record as `effort: raised by <rule>`. The person overrides it in words ("review this light"): record the override with their words (`decide add --key review-effort --by person`), and use the tiers of `_stage.md`.
+
+| Rule | The change |
+|---|---|
+| `auth` | touches authentication, sessions, tokens, permissions or access checks |
+| `money` | computes, stores or moves money, prices, quotas or billing |
+| `data-loss` | deletes or rewrites stored data, a migration, or a backfill |
+| `public-contract` | changes a public API, a wire format, a CLI flag or a schema that others consume |
+| `irreversible` | an intent-bearing decision of [_decision-classes.md](../_decision-classes.md) made in this slice, or an action that cannot be taken back once shipped |
+| `concurrency` | adds or changes locking, shared state across threads or processes, or retries with side effects |
 
 ### Output the Selection (before dispatching)
 

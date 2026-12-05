@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The disk side of /wf intake ideate with sources (reference/intake/ideate/_sources.md):
+// The disk side of /wf study ideate with sources (reference/study/ideate/_sources.md):
 // the argument kinds, the issue read through gh, the reference rows, and the coverage
 // check. Fetched text is data. The script never writes to GitHub.
 //   node "<skill-dir>/scripts/ideate-sources.mjs" <command> <projectRoot> ...

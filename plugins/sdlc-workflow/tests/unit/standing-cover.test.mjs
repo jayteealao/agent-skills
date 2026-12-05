@@ -66,7 +66,7 @@ test('the fourth hold of a question that the person answered the same three time
     const v = JSON.parse(r.stdout);
     assert.equal(v.settled, true);
     assert.equal(v.source, 'repeat');
-    assert.match(v.revoke, /standing decline .* next-step$/);
+    assert.match(v.revoke, /^\/wf project standing, then ask about next-step again$/);
     const [e] = decisionsOf(dir);
     assert.equal(e.by, 'standing rule');
     assert.equal(e.key, 'next-step');

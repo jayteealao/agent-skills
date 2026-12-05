@@ -186,6 +186,11 @@
           "$ref": "#/$defs/suite",
           "description": "The command that makes the golden files again. It runs only in review, once per packet, or in a slice whose plan has a step that regenerates them."
         },
+        "preflight": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional: a command that says the project is ready for an unattended run, for example that the database container is up. The pre-flight runs it before a yolo launch, a campaign packet launch and an orchestrate dispatch, in the shell of an agent's command, with a 5-second limit; a failure or a timeout refuses the launch with its output."
+        },
         "budget": {
           "type": "object",
           "additionalProperties": false,
@@ -204,6 +209,11 @@
               "type": ["integer", "null"],
               "minimum": 0,
               "description": "The longest single long run, in seconds, before the agent must offer the faster paths. Null: no limit."
+            },
+            "end": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Optional: the longest run at the packet end (the full, heavy and golden suites of the review), in seconds. Without it, long is the limit there."
             },
             "machines": {
               "type": "array",
@@ -279,6 +289,9 @@
         "maxPerRun": { "type": "integer", "minimum": 1, "description": "The issues that one run investigates. The next run takes the rest. Default 12." }
       }
     },
+    "route": { "type": "object", "additionalProperties": false, "description": "How the router of /wf asks before it runs a route (skills/wf/reference/route.md, Step 5).", "properties": { "confirm": { "enum": ["all", "build-only"], "default": "all", "description": "all: every route but the intake skip is confirmed. build-only: a read-only route and a study route with one strong match run at once, with a line that names the command and how to stop; routes that build, drivers and outward acts are still confirmed (docs/proofs.md)." } } },
+    "drive": { "type": "object", "additionalProperties": false, "description": "How a driver run is started.", "properties": { "detachDefault": { "type": "boolean", "default": false, "description": "Codex only: a yolo or campaign run starts detached (drive --detach) unless the person asks to watch it in the session. Claude Code keeps the attached driver; pi runs in-process (docs/proofs.md)." } } },
+    "contracts": { "type": "object", "additionalProperties": false, "description": "The project contracts (ship-plan, observability, architecture, health).", "properties": { "offer": { "type": "boolean", "default": false, "description": "true: a stage offers to start or update a project contract inside its own gate when it needs one, instead of telling the person to run the command (docs/proofs.md)." } } },
     "talkPush": { "type": "boolean", "default": true, "description": "Claude Code only: before a shell or wf call of a sub-agent, a hook names the messages of the talk that wait for it (ids and kinds, never the text), once per message. Default true; false turns it off (skills/wf/reference/_talk.md)." },
     "resources": {
       "type": "array",
@@ -322,6 +335,15 @@
             "properties": {
               "at": { "type": "string" }
             }
+          }
+        },
+        "migrated": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The mark that the per-workflow answers of the project were offered as standing answers once: the offer is not made again.",
+          "properties": {
+            "version": { "type": ["string", "null"], "description": "The plugin version that wrote the mark." },
+            "at": { "type": "string" }
           }
         }
       }

@@ -281,8 +281,8 @@ function carriedSections(board, place) {
 
 function continueSection(kind, slug) {
   const out = ['## How to continue', ''];
-  if (kind === 'record') out.push(`- Resume: \`/wf intake brainstorm ${slug}\``);
-  if (kind === 'file') out.push(`- Resume: \`/wf intake ${slug} brainstorm design\``);
+  if (kind === 'record') out.push(`- Resume: \`/wf study brainstorm ${slug}\``);
+  if (kind === 'file') out.push(`- Resume: \`/wf study ${slug} brainstorm design\``);
   out.push('- Control words: `park <thread>` · `pull <thread>` · `drop <thread>` · `board` · `look it up` · `second opinion` · `cohere` · `pause` · `done`');
   if (kind === 'record') out.push(`- Retire when no thread is live: \`/wf intake ${slug} close\``);
   out.push('');
@@ -566,7 +566,7 @@ const LEGACY_FIELDS = ['threads', 'claims', 'assumptions', 'contradictions', 'ca
  */
 export function leadFrontmatter(prior, board, { file, slug, kind, now = nowIso() }) {
   const p = prior ?? {};
-  const resume = kind === 'file' ? `/wf intake ${slug} brainstorm design` : `/wf intake brainstorm ${slug}`;
+  const resume = kind === 'file' ? `/wf study ${slug} brainstorm design` : `/wf study brainstorm ${slug}`;
   const fm = {
     ...p,
     schema: 'sdlc/v1',

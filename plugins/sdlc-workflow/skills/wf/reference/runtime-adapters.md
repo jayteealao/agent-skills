@@ -44,6 +44,7 @@ This table owns detection. Load the file of each selected adapter. Each file giv
 | `service` | a `Dockerfile` exposing an HTTP port; files declaring an HTTP server framework (Express, Fastify, FastAPI, Flask, Gin, Actix-web, Axum, Spring Boot, Rails, or a similar framework); `openapi.yaml` / `openapi.json` / `swagger.yaml`; `docker-compose.yml` with web service definitions | [runtime-adapters/service.md](runtime-adapters/service.md) |
 | `notebook` | `*.ipynb` files; `requirements.txt` / `pyproject.toml` declaring `jupyter`, `notebook`, `nbconvert`, or `papermill`; `environment.yml` for a conda env aimed at data work | [runtime-adapters/notebook.md](runtime-adapters/notebook.md) |
 | `pipeline` | `dbt_project.yml`; a `dags/` folder with Airflow DAG files (`from airflow`); `dagster` in the manifest or a `workspace.yaml`; Great Expectations (`great_expectations/`) or Soda (`soda` checks) config | [runtime-adapters/pipeline.md](runtime-adapters/pipeline.md) |
+| `infra` | Terraform or OpenTofu `*.tf`; `Pulumi.yaml`; a Helm `Chart.yaml`; Kubernetes manifests or `kustomization.yaml`. Read-only dry-run evidence only: plan, render, policy and cost; never apply | [runtime-adapters/infra.md](runtime-adapters/infra.md) |
 
 ## In a run with other agents
 

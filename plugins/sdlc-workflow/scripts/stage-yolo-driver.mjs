@@ -43,8 +43,14 @@
  *   node scripts/stage-yolo-driver.mjs <absolute projectRoot> --slug <slug> --take-over
  *   node scripts/stage-yolo-driver.mjs <absolute projectRoot> --slug <slug> --repin
  *
+ *   node scripts/stage-yolo-driver.mjs <absolute projectRoot> --slug <slug> --release
+ *
  * With `--slug`, the staging refuses while a run of that workflow is recorded as running in a host
  * process that is alive. `--take-over` starts over such a run, after the session saw that no task of it runs.
+ * A yolo staging with `--slug` first runs the pre-flight (test runners, git, records, the project's
+ * `testProfile.preflight`), then takes the launch claim `.ai/run/<slug>/launch.claim`: a fresh claim
+ * of another session refuses ("resumed by another session"). The driver's first `progress set
+ * --status running` removes it; `--release` removes it after a launch that failed.
  * `--driver` stages another Workflow script of skills/wf/workflows/ the same
  * way, beside yolo.js. `--slug` adds `delegate`: true when the live `run-decisions`
  * steer of the workflow takes the recommended option, so the launch passes `delegate: true`.
@@ -63,15 +69,24 @@ import { INDEX_NAME, readDoc, setFields } from '../lib/records.mjs';
 import { compareVersions } from '../lib/wf-shim.mjs';
 
 import { modelsOf } from '../lib/campaign.mjs';
-import { runDelegatedIn } from '../lib/decisions.mjs';
+import { RUN_DECISIONS_KEY, delegatesDecisions, runDelegatedIn } from '../lib/decisions.mjs';
+import { boundAnswer } from '../lib/standing.mjs';
 import { limitsOfConfig } from '../lib/limits.mjs';
 import { progressOf, readProgress } from '../lib/progress.mjs';
-import { workflowDir, workflowsRoot } from '../lib/records-root.mjs';
-import { agentFix, defectFix, fixLines, refuse } from '../lib/fix.mjs';
+import { linkedProject, recordsHome, runDir, workflowDir, workflowsRoot } from '../lib/records-root.mjs';
+import { agentFix, defectFix, fixLines, personFix, refuse } from '../lib/fix.mjs';
 import { opsTable } from '../lib/ops/render.mjs';
 import { cursorNow } from '../lib/run-events.mjs';
 import { ensureRunDir } from '../lib/run-files.mjs';
 import { writeWatchAck } from '../lib/watch-events.mjs';
+import { withFileLock } from '../lib/file-lock.mjs';
+import { sessionOf } from '../lib/person-proof.mjs';
+import { shellOf } from '../lib/agent-shell.mjs';
+import { runShell } from '../lib/proc.mjs';
+import { cloneBlocked, machineBlocked } from '../lib/records-sync.mjs';
+import { readProfile } from '../lib/test-profile.mjs';
+import { safeParseFrontmatter } from '../lib/frontmatter.mjs';
+import { hostname } from 'node:os';
 
 const SELF = fileURLToPath(import.meta.url);
 const stageLine = (root, ...rest) => [`node "${SELF}"`, `"${root}"`, ...rest].join(' ');
@@ -213,6 +228,192 @@ function sha256(buf) {
 
 const pluginVersion = (root = PLUGIN_ROOT) => versionOf(root);
 
+// ---------------------------------------------------------------- the launch claim
+
+/**
+ * One launch of a workflow at a time. The staging prints its JSON and exits before the session
+ * starts the driver, so the claim is a time lease, never a process: a `starting` claim holds for
+ * CLAIM_STALE_MS. The driver's first `progress set --status running` removes it; a failed launch
+ * removes it at once (`--release`). `hostPid` names the owner and never judges the claim alive.
+ */
+export const LAUNCH_CLAIM = 'launch.claim';
+export const CLAIM_STALE_MS = 60_000;
+export const launchClaimPath = (projectRoot, slug) => path.join(runDir(projectRoot, slug), LAUNCH_CLAIM);
+
+/** The session that stages a launch: the launching thread of a detached driver, else the host's session. */
+export const launchOwner = (env = process.env) => env.SDLC_RUN_THREAD || sessionOf(env) || null;
+
+/** The launch claim of a workflow, or null. */
+export function readLaunchClaim(projectRoot, slug) {
+  try { return JSON.parse(readFileSync(launchClaimPath(projectRoot, slug), 'utf8')); } catch { return null; }
+}
+
+/**
+ * Take the launch claim of a workflow with an exclusive create, under the lock of the claim file.
+ * A fresh claim of another session refuses; a claim of the same session (or of one that cannot
+ * be told) is taken again; a claim older than `staleMs` is taken over, and `tookOver` names it.
+ */
+export function takeLaunchClaim(projectRoot, slug, { sessionId = launchOwner(), host = hostname(), hostPid = null, now = Date.now(), staleMs = CLAIM_STALE_MS } = {}) {
+  const file = path.join(ensureRunDir(projectRoot, slug), LAUNCH_CLAIM);
+  const claim = { state: 'starting', host, hostPid, sessionId: sessionId ?? null, at: new Date(now).toISOString() };
+  return withFileLock(file, () => {
+    let tookOver = null;
+    for (let i = 0; i < 3; i += 1) {
+      try {
+        writeFileSync(file, `${JSON.stringify(claim)}\n`, { flag: 'wx' });
+        return { claim, ...(tookOver ? { tookOver } : {}) };
+      } catch (e) { if (e.code !== 'EEXIST') throw e; }
+      let old = null;
+      try { old = JSON.parse(readFileSync(file, 'utf8')); } catch { /* a torn claim is stale */ }
+      const at = Date.parse(old?.at ?? '');
+      const age = Number.isFinite(at) ? now - at : Infinity;
+      const other = Boolean(old?.sessionId && claim.sessionId && old.sessionId !== claim.sessionId);
+      if (old?.state === 'starting' && age < staleMs && other) {
+        throw refuse(
+          `stage-yolo-driver: ${slug} was resumed by another session: its launch claim is ${Math.max(0, Math.round(age / 1000))} s old (session ${old.sessionId})`,
+          agentFix(`Start no second run: the other session launches it. When that launch failed, its claim frees itself ${Math.round(staleMs / 1000)} s after it was made; stage again after that.`, stageLine(projectRoot, '--slug', slug)),
+        );
+      }
+      if (other || age >= staleMs) tookOver = old;
+      rmSync(file, { force: true });
+    }
+    throw refuse(`stage-yolo-driver: the launch claim of ${slug} is busy`, agentFix('Run the staging again in a moment.', stageLine(projectRoot, '--slug', slug)));
+  });
+}
+
+/**
+ * Remove the launch claim of a workflow. With `owner`, only a claim of that session (or of no
+ * known session) is removed. Returns true when a claim was removed.
+ */
+export function releaseLaunchClaim(projectRoot, slug, { owner = undefined } = {}) {
+  const file = launchClaimPath(projectRoot, slug);
+  if (!existsSync(file)) return false;
+  try {
+    return withFileLock(file, () => {
+      const old = (() => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } })();
+      if (owner !== undefined && owner && old?.sessionId && old.sessionId !== owner) return false;
+      rmSync(file, { force: true });
+      return true;
+    });
+  } catch { return false; }
+}
+
+// ---------------------------------------------------------------- the pre-flight
+
+/** The longest the pre-flight takes: a missing prerequisite costs seconds, not a stage. */
+export const PREFLIGHT_MS = 5000;
+/** The suites that a run uses: the slice suites and the packet suites. */
+const RUN_SUITES = ['fast', 'affected', 'full', 'heavy'];
+
+/** The program that a suite command starts: its first word after `VAR=value` settings, or null. */
+export function runnerOf(command) {
+  const words = String(command ?? '').trim().split(/\s+/).filter(Boolean);
+  while (words.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]) || words[0] === 'env')) words.shift();
+  const w = (words[0] ?? '').replace(/^["']|["']$/g, '');
+  return w || null;
+}
+
+const configOf = (projectRoot) => {
+  try { return JSON.parse(readFileSync(path.join(projectRoot, '.ai', 'sdlc-config.json'), 'utf8').replace(/^﻿/, '')); } catch { return {}; }
+};
+
+/** The runners of the suites that are not found, through the shell of an agent's command (lib/agent-shell.mjs). */
+function missingRunners(projectRoot, names, { env, timeoutMs, run }) {
+  const missing = [];
+  const bare = [];
+  for (const n of names) {
+    if (/[\\/]/.test(n)) { if (!existsSync(path.resolve(projectRoot, n))) missing.push(n); } else if (/^[A-Za-z0-9._+-]+$/.test(n)) bare.push(n);
+  }
+  if (!bare.length || timeoutMs <= 0) return missing;
+  const probe = (sh) => (sh === 'cmd.exe' ? bare.map((n) => `(where /Q ${n} || echo missing: ${n})`).join(' & ') : bare.map((n) => `command -v ${n} >/dev/null 2>&1 || echo "missing: ${n}"`).join('; '));
+  let sh = shellOf('', { env });
+  sh = shellOf(probe(sh.name), { env });
+  const r = run(sh.file, sh.args, { cwd: projectRoot, env: sh.env, shell: sh.shell, encoding: 'utf8', windowsHide: true, timeout: timeoutMs });
+  // A shell that did not answer in time tells nothing: the run is not held back by a slow profile.
+  if (r.error || r.status === null) return missing;
+  for (const m of String(r.stdout ?? '').matchAll(/^missing: (\S+)/gm)) missing.push(m[1]);
+  return missing;
+}
+
+const gitOut = (cwd, args, run, timeout) => {
+  const r = run('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true, timeout });
+  return { ok: r.status === 0, out: String(r.stdout ?? '').trim(), timedOut: r.status === null };
+};
+
+/**
+ * The checks before an unattended run, under PREFLIGHT_MS: each suite runner resolves on the PATH
+ * of an agent's shell; git (with `git`): the base of the workflow is reachable, its branch exists
+ * or can be made from the base, and the checkout holds no change that a move to the branch would
+ * carry; the records can take a write; `gh` is logged in (with `gh`: a run that reaches a PR); and
+ * the project's own `testProfile.preflight` command passes within 5 seconds. Returns null, or the
+ * first failing item: `{ item, problem, fix }`, where `fix` is the fix of lib/fix.mjs.
+ */
+export function preflight(projectRoot, { slug = null, git = true, gh = false, env = process.env, run = spawnSync, shell = runShell, now = Date.now } = {}) {
+  const end = now() + PREFLIGHT_MS;
+  const left = () => Math.max(0, end - now());
+  const cfg = configOf(projectRoot);
+  // The records: a clone in a rebase or another computer's records take no write.
+  if (linkedProject(projectRoot)) {
+    const home = recordsHome();
+    const blocked = cloneBlocked(home);
+    if (blocked) return { item: 'records', problem: blocked, fix: agentFix(`Repair the records clone as the reason says, then run the staging again.`) };
+    const machine = machineBlocked(home);
+    if (machine) return { item: 'records', problem: machine, fix: personFix('Use the records on the computer that writes them, or give this computer its own name (records.machine in ~/.sdlc/config.json); then run the staging again.') };
+  }
+  // The suites: each runner is found where an agent's command looks for it.
+  let profile = {};
+  try { profile = readProfile(projectRoot); } catch { /* a config that does not parse has no suites */ }
+  const runners = [...new Set(RUN_SUITES.map((s) => runnerOf(profile?.[s]?.command)).filter(Boolean))];
+  if (runners.length) {
+    const missing = missingRunners(projectRoot, runners, { env, timeoutMs: Math.min(left(), 3000), run });
+    if (missing.length) {
+      return { item: 'test runner', problem: `the test runner ${missing.join(', ')} of the suites is not found on the PATH of an agent's shell`, fix: personFix(`Install ${missing.join(', ')}, or put it on the PATH of the login shell (the profile that Git Bash reads on Windows), or set the suite command again with wf.mjs profile set; then run the staging again.`) };
+    }
+  }
+  // git: the base and the branch of the workflow.
+  // A folder that is no git checkout has no branch to check: the stages say so when they commit.
+  if (git && left() > 0 && gitOut(projectRoot, ['rev-parse', '--is-inside-work-tree'], run, left()).ok) {
+    let ix = null;
+    try { ix = slug ? safeParseFrontmatter(readFileSync(path.join(workflowDir(projectRoot, slug), INDEX_NAME), 'utf8')).data : null; } catch { /* no index: nothing to check */ }
+    const base = typeof ix?.['base-branch'] === 'string' && ix['base-branch'] ? ix['base-branch'] : null;
+    const branch = typeof ix?.branch === 'string' && ix.branch && ix['branch-strategy'] !== 'none' ? ix.branch : null;
+    const exists = (ref) => gitOut(projectRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], run, left()).ok;
+    const baseOk = !base || exists(base) || exists(`origin/${base}`);
+    if (!baseOk && left() > 0) return { item: 'git', problem: `the base branch ${base} of ${slug} is not reachable in this checkout`, fix: agentFix(`Fetch it (git fetch origin ${base}), or correct base-branch in the index of ${slug}; then run the staging again.`) };
+    if (branch && left() > 0) {
+      const cur = gitOut(projectRoot, ['symbolic-ref', '--short', '-q', 'HEAD'], run, left());
+      if (cur.ok && cur.out !== branch) {
+        if (!exists(branch) && !base) return { item: 'git', problem: `the branch ${branch} of ${slug} does not exist, and its index names no base-branch to make it from`, fix: agentFix(`Make the branch (git branch ${branch} <base>), or set base-branch in the index of ${slug}; then run the staging again.`) };
+        const dirty = gitOut(projectRoot, ['status', '--porcelain'], run, left());
+        const carried = dirty.ok ? dirty.out.split(/\r?\n/).filter(Boolean).map((l) => l.slice(3)).filter((p) => !/^"?\.(ai|scratch)\//.test(p)) : [];
+        if (carried.length) return { item: 'git', problem: `the checkout is on ${cur.out}, not on ${branch}, and holds ${carried.length} changed file${carried.length === 1 ? '' : 's'} (${carried.slice(0, 3).join(', ')}${carried.length > 3 ? ', …' : ''}) that the move to ${branch} would carry`, fix: personFix(`Commit or stash those changes on ${cur.out}, or check out ${branch} yourself; then run the staging again.`) };
+      }
+    }
+  }
+  // gh: a run that reaches a PR needs it logged in.
+  if (gh && left() > 0) {
+    const r = run('gh', ['auth', 'status'], { cwd: projectRoot, encoding: 'utf8', windowsHide: true, timeout: Math.min(left(), 4000) });
+    if (r.error?.code === 'ENOENT') return { item: 'gh', problem: 'the GitHub CLI (gh) is not installed, and the run reaches a pull request', fix: personFix('Install the GitHub CLI and run gh auth login; then run the staging again.') };
+    if (r.status !== null && r.status !== 0) return { item: 'gh', problem: 'the GitHub CLI (gh) is not logged in, and the run reaches a pull request', fix: personFix('Run gh auth login; then run the staging again.') };
+  }
+  // The project's own check (a container that must be up), within 5 seconds.
+  const own = typeof cfg?.testProfile?.preflight === 'string' ? cfg.testProfile.preflight.trim() : '';
+  if (own) {
+    const r = shell(own, { cwd: projectRoot, timeoutMs: PREFLIGHT_MS, shell: 'agent', env });
+    if (r.timedOut || r.status !== 0) {
+      const tail = String(`${r.stdout ?? ''}\n${r.stderr ?? ''}`).trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ');
+      return { item: 'testProfile.preflight', problem: `the project's pre-flight command ${r.timedOut ? 'ran past 5 seconds' : `failed (exit ${r.status})`}: ${own}${tail ? ` — ${tail}` : ''}`, fix: personFix(`Make the pre-flight command pass (testProfile.preflight in .ai/sdlc-config.json names what the run needs, for example a database container that is up); then run the staging again.`) };
+    }
+  }
+  return null;
+}
+
+/** The pre-flight as a refusal: throws with the failing item and its fix, or returns. */
+export function requirePreflight(projectRoot, opts = {}, who = 'stage-yolo-driver') {
+  const p = preflight(projectRoot, opts);
+  if (p) throw refuse(`${who}: pre-flight: ${p.item}: ${p.problem}`, p.fix);
+}
+
 /**
  * Stage the driver into `<projectRoot>/.scratch/wf/yolo.js`.
  *
@@ -242,6 +443,19 @@ export function stageYoloDriver(projectRoot, opts = {}) {
     }
   }
   if (!DRIVERS.includes(name)) throw refuse(`stage-yolo-driver: the driver is one of ${DRIVERS.join(', ')}`, agentFix(`Run it again with --driver ${DRIVERS.join(' or --driver ')}.`, stageLine(projectRoot, '--driver', DRIVERS[0])));
+  // The pre-flight, then the launch claim: one launch of a workflow at a time, after its checks pass.
+  // A staging that fails after the claim frees it at once.
+  if (opts.slug && name === 'yolo' && opts.claim !== false) {
+    if (opts.preflight) requirePreflight(projectRoot, { slug: opts.slug, git: true, gh: Boolean(opts.reachesPr) });
+    const taken = takeLaunchClaim(projectRoot, opts.slug, opts.sessionId !== undefined ? { sessionId: opts.sessionId } : {});
+    if (taken.tookOver) (opts.log ?? ((line) => console.error(line)))(`stage-yolo-driver: took over the launch claim of ${opts.slug} made at ${taken.tookOver.at ?? 'an unknown time'}${taken.tookOver.sessionId ? ` by session ${taken.tookOver.sessionId}` : ''}: that launch did not start within ${Math.round(CLAIM_STALE_MS / 1000)} s.`);
+    try {
+      return { ...stageYoloDriver(projectRoot, { ...opts, preflight: false, claim: false, takeOver: true }), claim: { at: taken.claim.at, ...(taken.tookOver ? { tookOver: taken.tookOver.at ?? null } : {}) } };
+    } catch (e) {
+      releaseLaunchClaim(projectRoot, opts.slug);
+      throw e;
+    }
+  }
   // A packet keeps the plugin version of its first staging (`pin`); any other workflow stages the installed one.
   const currentRoot = opts.pluginRoot ?? PLUGIN_ROOT;
   const currentVersion = opts.version ?? pluginVersion(currentRoot);
@@ -290,7 +504,16 @@ export function stageYoloDriver(projectRoot, opts = {}) {
   // The session runs the scripts of the pinned copy: `skillDir` is its <skill-dir>, `<skillDir>/reference` its referenceRoot.
   if (pin) staged.pin = { version: pin.version, skillDir: pin.skillDir, ...(pin.newer ? { newer: pin.newer } : {}), ...(pin.pinLost ? { pinLost: pin.pinLost } : {}), ...(pin.repinned ? { repinned: pin.repinned } : {}) };
   // The launch asks how the run settles the decisions of the person; the answer sets `delegate`.
-  if (opts.slug) staged.delegate = runDelegatedIn(workflowDir(projectRoot, opts.slug));
+  if (opts.slug) {
+    staged.delegate = runDelegatedIn(workflowDir(projectRoot, opts.slug));
+    // The answer that binds: the live steer of the workflow first, then the project's standing
+    // answer. With one, the launch does not ask the question again.
+    const bound = boundAnswer(projectRoot, workflowDir(projectRoot, opts.slug), RUN_DECISIONS_KEY);
+    if (bound) {
+      staged.runDecisions = bound;
+      if (bound.source === 'standing') staged.delegate = delegatesDecisions(bound.answer);
+    }
+  }
   // The walk of the last run of the slug (progress.json): a relaunch drives the same slices.
   const walk = opts.slug ? readProgress(workflowDir(projectRoot, opts.slug))?.walk : null;
   if (typeof walk === 'string' && walk) staged.walk = walk;
@@ -325,7 +548,13 @@ export function main(argv = process.argv.slice(2)) {
     return 2;
   }
   try {
-    console.log(JSON.stringify(stageYoloDriver(path.resolve(projectRoot), { driver, slug, takeOver: argv.includes('--take-over'), repin: argv.includes('--repin') })));
+    // A failed launch frees its claim at once: the session runs this after a Workflow call that failed.
+    if (argv.includes('--release')) {
+      if (!slug) throw refuse('stage-yolo-driver: --release needs --slug <slug>', agentFix('Run it again with the slug of the launch that failed.', stageLine(projectRoot, '--slug', '<slug>', '--release')));
+      console.log(JSON.stringify({ released: releaseLaunchClaim(path.resolve(projectRoot), slug, { owner: launchOwner() }) }));
+      return 0;
+    }
+    console.log(JSON.stringify(stageYoloDriver(path.resolve(projectRoot), { driver, slug, takeOver: argv.includes('--take-over'), repin: argv.includes('--repin'), preflight: true })));
     return 0;
   } catch (err) {
     console.error(err.message);
