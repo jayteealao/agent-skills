@@ -2346,12 +2346,12 @@ function liveLaterDriver(root, packets, packet) {
 }
 
 /** True when the driver journal of a workflow shows a run that has not ended and wrote within the liveness floor. */
-function driverLive(root, slug) {
+export function driverLive(root, slug) {
   const file = join(wfDir(root, slug), '.driver-journal.jsonl');
-  let text;
   let mtimeMs;
-  try { text = readFileSync(file, 'utf8'); mtimeMs = statSync(file).mtimeMs; } catch { return false; }
-  const last = parseJsonLines(text).lines.at(-1);
+  try { mtimeMs = statSync(file).mtimeMs; } catch { return false; }
+  // The run-end agent writes its own end line after the run-end line: that run has ended.
+  const last = lastJournalLine(root, slug);
   if (!last || last.event === 'run-end') return false;
   // The host process of the run decides when the record names one: a dead host is dead at once, and a
   // live one is live through a long suite that writes no journal line. Silence decides only with no such record.

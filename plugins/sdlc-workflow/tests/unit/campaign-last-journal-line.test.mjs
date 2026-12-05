@@ -6,7 +6,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { lastJournalLine } from '../../scripts/campaign.mjs';
+import { driverLive, lastJournalLine } from '../../scripts/campaign.mjs';
 import { writeProgress } from '../../lib/progress.mjs';
 import { workflowDir } from '../../lib/records-root.mjs';
 
@@ -40,5 +40,17 @@ test('with no end line, a complete run-end agent ends the run only when the run 
     writeProgress(f.dir, { status: 'done' });
     const last = lastJournalLine(f.root, 'demo');
     assert.deepEqual([last.event, last.stoppedAt, last.from], ['run-end', undefined, 'run-end agent']);
+  } finally { f.done(); }
+});
+
+test('a run whose run-end agent wrote its end line after the run-end line is not live', () => {
+  const f = fixture();
+  try {
+    f.put({ event: 'agent-start', agent: 'orient' });
+    assert.equal(driverLive(f.root, 'demo'), true, 'a fresh journal with no end is live');
+    f.put({ event: 'agent-start', agent: 'run-end' });
+    f.put({ event: 'run-end', agent: 'run-end' });
+    f.put({ event: 'agent-end', agent: 'run-end', status: 'complete' });
+    assert.equal(driverLive(f.root, 'demo'), false);
   } finally { f.done(); }
 });
