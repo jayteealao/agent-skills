@@ -19,7 +19,9 @@ const list = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
  * What blocks the end of a verify of a slice.
  *
  * - A `pass` holds only for the code that the checkout is on: `verified-head` names a commit, and
- *   no code changed after it. Each slice check of the plan is met on that code.
+ *   the code of HEAD is the code of that commit (prose aside). The commit need not be an ancestor:
+ *   an amend, a reword or a rebase that keeps the code keeps the pass. Each slice check of the plan
+ *   is met on that code.
  * - A pass agrees with its own acceptance counts (lib/verify-gate.mjs verifyResultProblems).
  * - Each runtime-evidence deferral of the slice carries a probe receipt (probeGaps), as in a
  *   driven verify.
@@ -43,11 +45,16 @@ export function verifyGate(dir, slice, { checkout, planBody = '' }) {
       const tip = head.stdout.trim();
       const at = vh ? git(checkout, ['rev-parse', '--verify', '--quiet', `${vh}^{commit}`]) : null;
       if (!vh) blocking.push('the record says pass and names no verified-head');
-      else if (at.status !== 0 || git(checkout, ['merge-base', '--is-ancestor', at.stdout.trim(), tip]).status !== 0) blocking.push(`verified-head ${vh.slice(0, 8)} is not a commit of this branch`);
+      else if (at.status !== 0) blocking.push(`verified-head ${vh.slice(0, 8)} is not a commit that git finds here`);
       else {
-        const d = git(checkout, ['diff', '--name-only', at.stdout.trim(), tip]);
+        // The trees are compared, not the history: a rewritten commit with the same code still holds.
+        const sha = at.stdout.trim();
+        const d = git(checkout, ['diff', '--name-only', sha, tip]);
         const code = d.status === 0 ? d.stdout.split(/\r?\n/).filter(Boolean).filter((f) => !isProse(f)) : ['(git cannot compare the commits)'];
-        if (code.length) blocking.push(`code changed after verified-head ${vh.slice(0, 8)} (${code.slice(0, 3).join(', ')}${code.length > 3 ? `, and ${code.length - 3} more` : ''})`);
+        const files = `${code.slice(0, 3).join(', ')}${code.length > 3 ? `, and ${code.length - 3} more` : ''}`;
+        if (code.length) blocking.push(git(checkout, ['merge-base', '--is-ancestor', sha, tip]).status === 0
+          ? `code changed after verified-head ${vh.slice(0, 8)} (${files})`
+          : `the code differs from verified-head ${vh.slice(0, 8)}, which this branch does not hold (${files})`);
       }
       if (blocking.length) fixes.push('Run the checks of the slice on the code as it is now, then write verified-head with the HEAD sha.');
     }

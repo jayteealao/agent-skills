@@ -245,9 +245,10 @@ export function sliceCheckState(dir, slice, { checkout, planBody = '' }) {
   const r = git(checkout, ['rev-parse', 'HEAD']);
   const head = r.status === 0 ? r.stdout.trim() : null;
   const changedSince = (sha) => {
-    // A check that ran on a commit that HEAD does not hold (an amended commit, or another branch)
-    // did not run on this code: git cannot compare them, and the check counts as not run.
-    if (git(checkout, ['merge-base', '--is-ancestor', sha, head]).status !== 0) return null;
+    // The trees are compared, not the history: a check that ran on a commit that HEAD does not hold
+    // (an amended or rebased commit) still holds when the code is the same. A commit that git cannot
+    // find here cannot be compared, and the check counts as not run.
+    if (git(checkout, ['rev-parse', '--verify', '--quiet', `${sha}^{commit}`]).status !== 0) return null;
     const d = git(checkout, ['diff', '--name-only', sha, head]);
     return d.status === 0 ? d.stdout.split(/\r?\n/).filter(Boolean) : null;
   };

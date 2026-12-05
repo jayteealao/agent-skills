@@ -127,11 +127,40 @@ test('a verify passes only on the code that its checks ran on', () => {
     f.commit('README.md', 'notes\n', 'docs');
     assert.deepEqual(f.gate().blocking, []);
     f.verify('result: pass\nverified-head: 0123456789abcdef0123456789abcdef01234567');
-    assert.match(f.gate().blocking[0], /is not a commit of this branch/);
+    assert.match(f.gate().blocking[0], /is not a commit that git finds here/);
     // The command refuses the end of the stage.
     const r = f.cli('record', 'stage-done', f.root, 'demo', 'verify', 'api');
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /the verify of api cannot end as it is: verified-head 01234567 is not a commit of this branch/);
+    assert.match(r.stderr, /the verify of api cannot end as it is: verified-head 01234567 is not a commit that git finds here/);
+  } finally { f.done(); }
+});
+
+test('a rewritten commit with the same code keeps the pass; a rebase that brings in code does not', () => {
+  const f = fixture();
+  try {
+    const run0 = () => check(f, '--name', 'tests', '--run', `"${process.execPath}" -e "process.exit(0)"`);
+    const head = () => f.git('rev-parse', 'HEAD').stdout.trim();
+    f.commit('src/b.js', 'export const b = 1;\n', 'work');
+    run0();
+    const verified = head();
+    f.verify(`result: pass\nverified-head: ${verified}`);
+    assert.deepEqual(f.gate().blocking, []);
+    // An amend of the message: a new sha that HEAD's history does not hold, with the same code.
+    f.git('commit', '-q', '--amend', '-m', 'work, reworded');
+    assert.notEqual(head(), verified);
+    assert.notEqual(f.git('merge-base', '--is-ancestor', verified, 'HEAD').status, 0);
+    assert.deepEqual(f.gate().blocking, []);
+    // A rebase onto a base that did not move rewrites the commits and keeps the code.
+    f.git('rebase', '-q', '--force-rebase', f.first);
+    assert.deepEqual(f.gate().blocking, []);
+    // A rebase onto a base with new code: the pass is of other code.
+    f.git('checkout', '-q', '-b', 'base', f.first);
+    f.commit('src/c.js', 'export const c = 1;\n', 'base moved');
+    f.git('checkout', '-q', 'main');
+    f.git('rebase', '-q', 'base');
+    const b = f.gate().blocking;
+    assert.match(b[0], /^the code differs from verified-head [0-9a-f]{8}, which this branch does not hold \(src\/c\.js\)$/);
+    assert.match(b[1], /the check "tests" ran on [0-9a-f]{8}, and code changed after it/);
   } finally { f.done(); }
 });
 
