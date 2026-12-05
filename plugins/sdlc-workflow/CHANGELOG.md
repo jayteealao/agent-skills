@@ -5,6 +5,11 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.61] - 2026-12-05
+
+- feat(sdlc-workflow): study key, runs that survive the session, project contracts and new kinds of work
+- fix(sdlc-workflow): a verify pass holds after a rebase that keeps the code
+
 ## [10.0.0-next.60] - 2026-12-05
 
 - fix(sdlc-workflow): a stage that fills its context hands over to a fresh agent instead of ending the run
