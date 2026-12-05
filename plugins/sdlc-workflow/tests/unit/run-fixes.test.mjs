@@ -151,7 +151,7 @@ test('the notice of a dead run says how many files the checkout holds uncommitte
 
 test('the watch wakes the session for news only; routine events go to the commentary', () => {
   assert.equal(isRoutine({ event: 'stage-start', stage: 'plan' }), true);
-  assert.equal(isRoutine({ event: 'commit' }), true);
+  assert.equal(isRoutine({ event: 'commit' }), false, 'each commit reaches the chat as it lands');
   assert.equal(isRoutine({ event: 'stage-end', stage: 'implement', status: 'complete' }), false, 'the end of a stage is the stage note of the person');
   for (const event of ['question', 'stop', 'run-end', 'stale', 'decision']) assert.equal(isRoutine({ event }), false, event);
   assert.equal(isNews({ event: 'stage-start', stage: 'implement' }), false);

@@ -779,7 +779,7 @@ test('--once exits after the first poll that gives news, and the next watch goes
   } finally { for (const d of [root, lockDir, projectsDir]) rmSync(d, { recursive: true, force: true }); }
 });
 
-test('--once: a commit and no other event keeps the watch polling; the commit goes to commentary.md', async () => {
+test('--once: a commit is news: it ends the watch, is printed, and goes to commentary.md', async () => {
   const root = makeRepo();
   const lockDir = tmpDir('locks');
   const projectsDir = tmpDir('projects');
@@ -793,13 +793,14 @@ test('--once: a commit and no other event keeps the watch polling; the commit go
       }),
     });
     assert.equal(r.code, 0);
-    assert.deepEqual(r.lines.map((l) => l.event), ['watch-timeout'], 'the commit did not end the watch and was not printed: the lifetime ended it');
+    assert.deepEqual(r.lines.map((l) => l.event), ['commit'], 'the commit ended the watch and was printed');
+    assert.equal(r.lines[0].subject, 'feat: a step');
     assert.match(readFileSync(W.commentaryPath(root, SLUG), 'utf8'), /commit `[0-9a-f]+` · feat: a step/);
   } finally { for (const d of [root, lockDir, projectsDir]) rmSync(d, { recursive: true, force: true }); }
 });
 
-test('news: a commit and a stage start are not news; a stage end, a question, a stop and a look-in are', () => {
-  assert.equal(W.isNews({ event: 'commit' }), false);
+test('news: a stage start is not news; a commit, a stage end, a question, a stop and a look-in are', () => {
+  assert.equal(W.isNews({ event: 'commit' }), true, 'each commit reaches the chat');
   assert.equal(W.isNews({ event: 'stage-start' }), false);
   for (const event of ['stage-end', 'decision', 'stop', 'stale', 'protected-change', 'run-end', 'look-in']) assert.equal(W.isNews({ event }), true, event);
   assert.equal(W.isNews({ event: 'look-in', quiet: true }), false, 'a delegated run is not woken by a look-in');

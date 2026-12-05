@@ -18,7 +18,7 @@
  *       --queue: on Codex, send the news to that session with `codex queue`, one message
  *       for each poll that has news. The watch then lives until the run ends (24 hours at
  *       most), because no tool stops it. `wf.mjs drive --detach` starts it this way, with
- *       --all: print every event. Without it, a stage start and a commit go to commentary.md
+ *       --all: print every event. Without it, a stage start goes to commentary.md
  *       only, and wake no session.
  *       --driver-pid <pid>: when that process is gone and the journal has no run end, the
  *       watch gives one inferred run-end and exits.
@@ -122,11 +122,12 @@ const STATE_FILE = '.watch-state.json';
 export const FIDELITY_EVERY = 5;
 const CONTROL_FILE = '.control.json';
 // The events that are not news: they go to commentary.md, and a --once watch keeps polling
-// after them. Every other event (stage-end, decision, question, stop, stale, protected-change,
-// run-end, look-in) ends a --once watch.
-export const NOT_NEWS_EVENTS = Object.freeze(['stage-start', 'commit']);
+// after them. Every other event (commit, stage-end, decision, question, stop, stale,
+// protected-change, run-end, look-in) ends a --once watch. A commit is news: the person sees
+// each one in the chat as it lands.
+export const NOT_NEWS_EVENTS = Object.freeze(['stage-start']);
 /**
- * True for an event that the session does not need to see: a stage start or a commit. The watch
+ * True for an event that the session does not need to see: a stage start. The watch
  * writes it to commentary.md and does not print or queue it. The end of each stage is still news.
  */
 export const isRoutine = (ev) => Boolean(ev) && NOT_NEWS_EVENTS.includes(ev.event);

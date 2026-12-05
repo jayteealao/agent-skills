@@ -142,22 +142,22 @@ test('the watcher calls a silent Codex agent that sits in a command waiting, not
   } finally { drop(root); }
 });
 
-test('the queue sender holds a commit until news comes, sends one message, and keeps its events when the send fails', () => {
+test('the queue sender sends a commit at once, holds no quiet event, and keeps its events when the send fails', () => {
   const root = project();
   try {
     const sent = [];
     let ok = true;
     const q = W.createQueueSender({ thread: THREAD, slugs: [SLUG], root, log: () => {}, send: (thread, text) => { if (ok) sent.push({ thread, text }); return ok ? { ok: true } : { ok: false, reason: 'down' }; } });
-    assert.deepEqual(q.push([{ event: 'commit', slug: SLUG, sha: 'abc' }, { event: 'look-in', slug: SLUG, quiet: true }]), { sent: 0 });
-    assert.equal(q.held(), 1, 'a quiet event is not held');
+    assert.deepEqual(q.push([{ event: 'commit', slug: SLUG, sha: 'abc' }, { event: 'look-in', slug: SLUG, quiet: true }]), { sent: 1 });
+    assert.equal(q.held(), 0, 'a commit is news, and a quiet event is not held');
     ok = false;
     assert.deepEqual(q.push([{ event: 'stage-end', slug: SLUG, stage: 'plan' }]), { sent: 0, reason: 'down' });
-    assert.equal(q.held(), 2);
+    assert.equal(q.held(), 1);
     ok = true;
-    assert.deepEqual(q.push([]), { sent: 2 });
-    assert.equal(sent.length, 1);
+    assert.deepEqual(q.push([]), { sent: 1 });
+    assert.equal(sent.length, 2);
     assert.equal(sent[0].thread, THREAD);
-    assert.deepEqual(sent[0].text.split('\n').slice(2).map((l) => JSON.parse(l).event), ['commit', 'stage-end']);
+    assert.deepEqual(sent.map((m) => m.text.split('\n').slice(2).map((l) => JSON.parse(l).event)), [['commit'], ['stage-end']]);
     assert.equal(q.held(), 0);
   } finally { drop(root); }
 });
