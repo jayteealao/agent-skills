@@ -392,8 +392,10 @@ function notBegun(run, p, what) {
   if (run.ctx.list.buildBegan(p)) throw new Error(`${what}: the build of ${p.key} began, so it keeps its text; add new work as a new packet, or move its open slices with slice-move`);
 }
 
+// Every set of a change set is on a packet: `work:<key>` keeps a thread of the same key out of it.
 function applyBoard(run, change) {
-  boardApply(run.ctx.dir, change, { file: run.ctx.list.boardFile });
+  const set = change.set && Object.fromEntries(Object.entries(change.set).map(([k, v]) => [`work:${k}`, v]));
+  boardApply(run.ctx.dir, set ? { ...change, set } : change, { file: run.ctx.list.boardFile });
   run.listChanged = true;
 }
 

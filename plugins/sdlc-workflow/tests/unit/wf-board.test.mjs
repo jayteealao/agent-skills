@@ -257,3 +257,12 @@ test('close "open" on a large old board is one step and settles every area', () 
   assert.deepEqual(digestOf(board)['not-closed'], []);
   assert.equal(board.items.filter((i) => i.kind === 'idea' && i.scope === 'later').length, 10);
 });
+
+test('a key that a thread and a packet share is set by naming its list', () => {
+  const board = { threads: [{ key: 'flow', name: 'Flow', state: 'live', 'routed-to': 'flow' }], work: [{ key: 'flow', order: 1 }] };
+  assert.throws(() => applyChange(board, { set: { flow: { order: 2 } } }), /flow names entries in threads and work; name the list: threads:flow or work:flow/);
+  const { board: next } = applyChange(board, { set: { 'work:flow': { order: 2 } } });
+  assert.equal(next.work[0].order, 2);
+  assert.equal(next.threads[0].order, undefined);
+  assert.throws(() => applyChange(board, { set: { 'items:flow': { x: 1 } } }), /no entry flow among the items/);
+});

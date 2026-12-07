@@ -292,6 +292,21 @@ function listWorld({ begun = true } = {}) {
 const boardOf = (w) => JSON.parse(readFileSync(path.join(w.dir, 'brainstorm-board.json'), 'utf8'));
 const packetFile = (w, key) => readdirSync(path.join(w.dir, 'work')).filter((f) => f.endsWith('.md') && f !== 'index.md').map((f) => frontmatterOfDoc(path.join(w.dir, 'work'), f) ?? null).find((p) => p?.key === key);
 
+test('a packet move works on a board whose thread shares the key of its packet', () => {
+  const w = listWorld({ begun: false });
+  try {
+    const file = path.join(w.dir, 'brainstorm-board.json');
+    const b = boardOf(w);
+    b.threads.push({ key: 'screen', name: 'Screen', area: 'eng', state: 'live', 'routed-to': 'screen' });
+    writeFileSync(file, JSON.stringify(b, null, 2));
+    proposeSet(w.ctx, { why: 'the screen first', changes: [{ kind: 'packet-move', packet: 'screen', before: 'engine', 'why-here': 'seen first' }] });
+    assert.equal(approveSet(w.ctx, { words: 'yes' }).ok, true);
+    const after = boardOf(w);
+    assert.equal(after.work.find((x) => x.key === 'screen').order, 1);
+    assert.equal(after.threads.find((x) => x.key === 'screen').order, undefined);
+  } finally { w.done(); }
+});
+
 test('a list set edits, moves and splits unbegun packets through the board; the orders are numbered by placePacket', () => {
   const w = listWorld({ begun: false });
   try {

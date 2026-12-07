@@ -129,15 +129,27 @@ export function addEntries(board, kind, entries, { now = nowIso() } = {}) {
   return next;
 }
 
-/** Where an entry of `key` lives: [field, index]. Throws when no entry has it, or two lists do. */
+const KEYED = ['areas', 'threads', 'items', 'work', 'sketches', 'budgets', 'briefs'];
+
+/**
+ * Where an entry of `key` lives: [field, index]. `<list>:<key>` (work:engine, threads:engine)
+ * looks in that list only: a thread and the packet it was routed to may share a key. Throws when
+ * no entry has it, or when two lists do and the key names no list.
+ */
 function locateKey(board, key) {
+  const m = /^([a-z]+):(.+)$/.exec(String(key));
+  const named = m && KEYED.includes(m[1]) ? m : null;
+  const bare = named ? named[2] : key;
   const hits = [];
-  for (const field of ['areas', 'threads', 'items', 'work', 'sketches', 'budgets', 'briefs']) {
-    const n = list(board, field).findIndex((x) => x?.key === key);
+  for (const field of named ? [named[1]] : KEYED) {
+    const n = list(board, field).findIndex((x) => x?.key === bare);
     if (n >= 0) hits.push([field, n]);
   }
-  if (!hits.length) throw bad(`board set: no entry ${key} among the areas, threads, items, work, sketches, budgets and briefs`);
-  if (hits.length > 1) throw bad(`board set: ${key} names entries in ${hits.map((h) => h[0]).join(' and ')}; rename one of them`);
+  if (!hits.length) throw bad(named ? `board set: no entry ${bare} among the ${named[1]}` : `board set: no entry ${key} among the areas, threads, items, work, sketches, budgets and briefs`);
+  if (hits.length > 1) {
+    const lists = hits.map((h) => h[0]);
+    throw bad(`board set: ${key} names entries in ${lists.join(' and ')}; name the list: ${lists.map((l) => `${l}:${key}`).join(' or ')}`);
+  }
   return hits[0];
 }
 
