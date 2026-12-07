@@ -5,6 +5,10 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.63] - 2026-12-07
+
+- fix(sdlc-workflow): a board key can name its list, so a change set edits a packet whose thread shares its key
+
 ## [10.0.0-next.62] - 2026-12-07
 
 - feat(sdlc-workflow): change a running list with change sets, measures and pairing checks
