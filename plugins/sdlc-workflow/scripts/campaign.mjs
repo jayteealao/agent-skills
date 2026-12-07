@@ -46,6 +46,10 @@
  *   scope-report  <root> <source>                   what scope-migrate would do: copied steers, aimed steers, gap steers, pins
  *   scope-migrate <root> <source> [--as-rule ids] [--as-steer ids] [--keep ids]  the person: copied steers to one list steer or rule, aimed steers home, gap steers to findings
  *   place   <root> <source> --text t                where a new decision belongs in the list: a packet, a list steer or rule, a new packet
+ *   change propose <root> <source> <file> --why <w>  propose a change set of the list (slice, measure and packet kinds); it runs on a copy, the diff is kept
+ *   change approve|refuse <root> <source> [--leave c2,c3] --words <w>  the person applies the waiting set, without the changes that --leave names, or refuses it
+ *   change undo <root> <source> <n> [--words <w>]  the person puts an applied set back, when no file it wrote changed since
+ *   change show <root> <source> [<n>]              a change set, or every set of the list and the one that waits
  *
  * Every command prints one JSON object on stdout. The list has no ledger: its state is
  * the `state` field of each packet file (work/<packet-slug>.md).
@@ -62,8 +66,12 @@ import { standingRule } from '../lib/standing.mjs';
 import { staleDays } from '../lib/wf-status.mjs';
 import { retireCheck, retireObligation } from '../lib/retire.mjs';
 import { listPackets as listScopePackets } from '../lib/packet-scope.mjs';
-import { DECISIONS_FILE, HOW_FAR_KEY, HOW_FAR_QUESTION, RUN_DECISIONS_KEY, RUN_DECISIONS_QUESTION, addDecision, answeredBy, appendEntry, decisionsOf, isLive as liveEntry, readDecisions, runDelegatedIn, storeText, writeDecisions } from '../lib/decisions.mjs';
+import { DECISIONS_FILE, HOW_FAR_KEY, HOW_FAR_QUESTION, RUN_DECISIONS_KEY, RUN_DECISIONS_QUESTION, addDecision, answeredBy, appendEntry, copyPacketDecisions, decisionsOf, isLive as liveEntry, readDecisions, runDelegatedIn, storeText, writeDecisions } from '../lib/decisions.mjs';
 import { moveSlice } from '../lib/slice-ops.mjs';
+import { keepFiles, putBack } from '../lib/fs-snapshot.mjs';
+import { appendHistoryNote } from '../lib/history.mjs';
+import { changeCommand, listScope, waitingQuestion } from '../lib/change-set.mjs';
+import { listOwnership, measureLine, pairWarnings, readStore, storeFile } from '../lib/measures.mjs';
 
 import { limitsOf } from '../lib/limits.mjs';
 import { openSlices as openOf, packetSteps, rosterEntries, totalSlices } from '../lib/roster.mjs';
@@ -103,9 +111,9 @@ import { compareVersions, notAvailableLine, pinWrites, releasesBehind } from '..
 import { importPacketIssues, packetIssuesFile, readPacketIssues } from '../lib/issue-apply.mjs';
 
 /** The sub-commands of this script: a fix names only these. */
-export const COMMANDS = Object.freeze(['check', 'write', 'archive', 'status', 'next', 'plan', 'skip', 'unskip', 'ahead', 'digest', 'open', 'split', 'land', 'start', 'built', 'reopen', 'done', 'close', 'accept', 'merge', 'ci-findings', 'fidelity-fix', 'reshape', 'propose', 'confirm', 'move', 'slice-order', 'migrate', 'remove-worktree', 'fold', 'scope-report', 'scope-migrate', 'place']);
+export const COMMANDS = Object.freeze(['check', 'write', 'archive', 'status', 'next', 'plan', 'skip', 'unskip', 'ahead', 'digest', 'open', 'split', 'land', 'start', 'built', 'reopen', 'done', 'close', 'accept', 'merge', 'ci-findings', 'fidelity-fix', 'reshape', 'propose', 'confirm', 'move', 'slice-order', 'migrate', 'remove-worktree', 'fold', 'scope-report', 'scope-migrate', 'place', 'change']);
 
-const USAGE ='Usage: campaign.mjs <check|write|archive> <source-dir|board-file> | <status|next|plan|digest|open|split|land|start|built|reopen|done|close|accept|merge|ci-findings|fidelity-fix|reshape|propose|confirm|skip|unskip|ahead|migrate|remove-worktree> <projectRoot> <source> ... | slice-order <root> <slug> add ...';
+const USAGE ='Usage: campaign.mjs <check|write|archive> <source-dir|board-file> | <status|next|plan|digest|open|split|land|start|built|reopen|done|close|accept|merge|ci-findings|fidelity-fix|reshape|propose|confirm|skip|unskip|ahead|migrate|remove-worktree> <projectRoot> <source> ... | slice-order <root> <slug> add ... | change <propose|approve|refuse|undo|show> <projectRoot> <source> ...';
 // A usage error names its repair like every other failure.
 const USAGE_FIX = fixLines(agentFix('Run the command again with a sub-command and the arguments that the usage line names.')).join('\n');
 
@@ -227,8 +235,7 @@ function maxUnmergedOf(root) {
 }
 
 function appendHistory(dir, text, stage = 'campaign') {
-  mkdirSync(dir, { recursive: true });
-  appendRecord(join(dir, 'index-history.jsonl'), `${JSON.stringify({ at: nowIso(), kind: 'note', text, stage })}\n`);
+  appendHistoryNote(dir, text, stage, { now: nowIso() });
 }
 
 /** Set top-level frontmatter keys of a packet file; returns false when the file has no frontmatter. */
@@ -283,6 +290,9 @@ function checkCmd(arg) {
   const board = readJson(join(dir, boardFile));
   if (!board) return { ok: false, error: `no ${boardFile} in ${dir}`, fix: noBoardFix() };
   const res = checkList(board, { isIgnored: gitIgnoredCheck(root), limits: limitsOf(root) });
+  // The pairing check of the shared measures of the list (lib/measures.mjs): warnings, each with its ready fix.
+  const pairs = pairWarnings(dir);
+  if (pairs.length) { res.warnings = [...(res.warnings ?? []), ...pairs.map((p) => p.text)]; res.pairs = pairs; }
   if (!res.errors.length) return { ok: true, ...res };
   return { ok: false, ...res, error: res.errors[0], fix: boardErrorsFix('check', arg) };
 }
@@ -293,7 +303,7 @@ const boardErrorsFix = (cmd, arg) => agentFix(
   sourceLine('check', resolve(arg)), cmd === 'check' ? null : sourceLine(cmd, resolve(arg)),
 );
 
-function writeCmd(arg, f) {
+function writeCmd(arg, f, { gitRoot = null } = {}) {
   const { dir, boardFile, root } = boardAt(arg);
   if (!existsSync(join(dir, boardFile))) return { ok: false, error: `no ${boardFile} in ${dir}`, fix: noBoardFix() };
   const top = dirname(dir);
@@ -305,7 +315,7 @@ function writeCmd(arg, f) {
   const hasGiven = (data, itemKey) => {
     try { return readDecisions(join(top, slugOf(data))).some((e) => e.source === givenSource(itemKey)); } catch { return false; }
   };
-  const r = writeList(dir, { isIgnored: gitIgnoredCheck(root), dryRun: Boolean(f['dry-run']), boardFile, limits: limitsOf(root), frozen, hasGiven });
+  const r = writeList(dir, { isIgnored: gitIgnoredCheck(gitRoot ?? root), dryRun: Boolean(f['dry-run']), boardFile, limits: limitsOf(root), frozen, hasGiven });
   if (!r.ok) return { ...r, error: r.error ?? r.errors?.[0] ?? 'the list does not pass its check', fix: boardErrorsFix('write', arg) };
   if (f['dry-run'] || r.unchanged) return { ...r, packets: writeReport(r) };
   const refreshedRecords = r.refreshed.map((key) => refreshPacket(top, src, key, { boardFile, revision: r.revision }));
@@ -794,8 +804,19 @@ function nextStep(root, src, packet) {
       .map((key) => ({ key, verdict: 'not available for this pin', evidence: notAvailableLine('decision-fidelity', pin), fixRuns: FIDELITY_FIX_RUNS }));
     if (unavailable.length) return { step: 'fidelity', rows: [...unavailable, ...fid.rows.map((r) => ({ ...r, fixRuns: Number(packet['fidelity-fixes']?.[r.key]) || 0 }))], unavailable: ['decision-fidelity'], pin };
   } else {
-    if (!fid.table) return { step: 'fidelity', reason: '07-review.md has no ## Decision Fidelity table: run the review again' };
-    if (fid.missing.length) return { step: 'fidelity', reason: `the ## Decision Fidelity table has no row for ${fid.missing.join(', ')}: run the review again`, missing: fid.missing };
+    // The carried decisions with no row: all of them when the review has no table. A row that the
+    // person approved as missing is settled.
+    const live = decisionsOf(wfDir(root, slug));
+    const approved = (k) => live.some((e) => !e['superseded-by'] && e.kind === 'approval' && e.key === k && e.answer === 'approved' && e.by === 'person');
+    const reviewed = hasDoc(wfDir(root, slug), '07-review.md');
+    const lacking = (fid.table ? fid.missing : reviewed ? carriedKeys : []).filter((k) => !approved(k));
+    // A driver run for those rows ended and they are still missing: a second launch would end the
+    // same way, so each row goes to the person, as a row that is not honored does.
+    if (lacking.length && fidelityRunSpent(root, slug)) {
+      return { step: 'fidelity', rows: [...lacking.map((key) => ({ key, verdict: 'no row after a run for it', evidence: '—', fixRuns: FIDELITY_FIX_RUNS })), ...fid.rows.map((r) => ({ ...r, fixRuns: Number(packet['fidelity-fixes']?.[r.key]) || 0 }))], spent: lacking };
+    }
+    if (!fid.table && !(reviewed && carriedKeys.length && !lacking.length)) return { step: 'fidelity', reason: '07-review.md has no ## Decision Fidelity table: run the review again', ...(lacking.length ? { missing: lacking } : {}) };
+    if (lacking.length) return { step: 'fidelity', reason: `the ## Decision Fidelity table has no row for ${lacking.join(', ')}: run the review again`, missing: lacking };
   }
   if (fid.rows.length) {
     // A row that is not honored goes to a fix run first, up to FIDELITY_FIX_RUNS times; the
@@ -807,6 +828,30 @@ function nextStep(root, src, packet) {
   }
   if (packet['try-out'] === 'yes' && !tryOutRecorded(root, slug)) return { step: 'try-out' };
   return { step: 'done' };
+}
+
+/** The journal phase of a driver review that writes the missing rows of ## Decision Fidelity (yolo/stages.mjs runStage). */
+export const FIDELITY_PHASE = 'Fidelity';
+
+/**
+ * True when the last driver run of a workflow ended cleanly and was spent on the rows of
+ * ## Decision Fidelity without writing them: it ran the review that writes the missing rows, or it
+ * started after the review was last written and wrote no review. The walk then asks the person
+ * instead of launching the same run again.
+ */
+export function fidelityRunSpent(root, slug) {
+  const dir = wfDir(root, slug);
+  let lines = [];
+  try { lines = parseJsonLines(readFileSync(join(dir, '.driver-journal.jsonl'), 'utf8')).lines.filter(Boolean); } catch { return false; }
+  const run = lines.findLast((l) => l.run)?.run;
+  if (!run) return false;
+  const own = lines.filter((l) => l.run === run);
+  const end = own.findLast((l) => l.event === 'run-end');
+  if (!end || end.stoppedAt) return false;
+  if (own.some((l) => l.event === 'agent-start' && l.phase === FIDELITY_PHASE)) return true;
+  const startedAt = Date.parse(own[0]?.at ?? '');
+  const reviewAt = Date.parse(String(recordFm(dir, '07-review.md')?.['updated-at'] ?? ''));
+  return Number.isFinite(startedAt) && Number.isFinite(reviewAt) && reviewAt < startedAt;
 }
 
 /** How many fix runs a fidelity row gets before it goes to the person, one item at a time. */
@@ -982,8 +1027,12 @@ function statusCmd(root, src, f = {}) {
   // that ask for an action (lib/packet-scope.mjs listHealth).
   const health = new Map(listHealth(dir).map((h) => [h.key, h]));
   const attention = [...health.values()].filter((h) => h.flags.length).map((h) => ({ key: h.key, flags: h.flags }));
+  // The shared measures of the list, and the ones each packet owns while an open slice of it affects them.
+  const owns = new Map(listOwnership(dir).map((o) => [o.key, o.owns]));
+  const measures = readStore(storeFile(dir, { list: true })).map(measureLine);
   const rows = packets.map((p) => ({
     key: p.key, slug: p['packet-slug'], form: p.form, state: p.state, order: p.order, 'try-out': p['try-out'] ?? null,
+    ...(owns.get(p.key)?.length ? { owns: owns.get(p.key) } : {}),
     ...(health.get(p.key) ? { scope: scopeRow(health.get(p.key)) } : {}),
     ...(p.migrated ? { migrated: true } : {}), ...(p.skipped ? { skipped: p.skipped } : {}), ...(p['ahead-of']?.length ? { 'ahead-of': p['ahead-of'] } : {}),
     ...packetLoadOf(root, p, limits),
@@ -1024,12 +1073,16 @@ function statusCmd(root, src, f = {}) {
     .filter((p) => p['retire-when']?.condition && !['done', 'dropped'].includes(p.state))
     .map((p) => ({ key: p.key, slug: p['packet-slug'], ...retireCheck(root, p['retire-when']) }));
   const { ask, askLater, then } = walkQuestions(root, packets, current, waiting, { end: Boolean(f.end) });
+  // A change set that waits for the person is one more question of the walk.
+  const change = waitingQuestion(listChangeScope(root, src));
+  if (change) ask.push(change);
   return {
     ok: true,
     source: src,
     branch,
     onListBranch: currentBranch(root) === branch,
     packets: rows,
+    ...(measures.length ? { measures } : {}),
     current: current ? { key: current.packet.key, slug: current.packet['packet-slug'], state: current.packet.state, ...current.step, ...(current.ahead ? { 'ahead-of': current.ahead } : {}) } : null,
     ...(waiting.length ? { waiting } : {}),
     ...(skipped.length ? { skipped } : {}),
@@ -1044,6 +1097,7 @@ function statusCmd(root, src, f = {}) {
     shape,
     ...(unmerged.length ? { unmerged } : {}),
     ...(proposed.length ? { proposed } : {}),
+    ...(change ? { change } : {}),
     ...(mergeHeld ? { mergeHeld } : {}),
     finished: packets.every((p) => ['done', 'dropped'].includes(p.state)) && !unmerged.length,
   };
@@ -1362,11 +1416,14 @@ function openCmd(root, src, [key], f) {
 /**
  * Split a started packet: the slices named move to a new packet that runs right after it. The new
  * packet goes on the board after `<packet>` (the orders after it move one down), is written and
- * opened as any packet is, and takes each slice with `slice move`, its record and the decisions
- * scoped to it. A slice that stays may not depend on one that moves: the earlier packet would
- * wait for the later one. Refused while a run holds the workflow, or while a moved slice has started.
+ * opened as any packet is, and takes each slice with `slice move`, with what the slice carries:
+ * its records, decisions, checks, reds, findings and talk. A slice that stays may not depend on
+ * one that moves: the earlier packet would wait for the later one. Refused while a run holds the
+ * workflow, or while a moved slice has started.
  */
 function splitCmd(root, src, [key], f) {
+  // The person decides the cut of a packet (campaign.md): an agent proposes it as a change set.
+  personOnly('split a packet');
   const { packet, packets } = packetOf(root, src, key);
   if (packet.state !== 'open') return { ok: false, error: `${packet.key} is ${packet.state}; split cuts an open packet`, fix: agentFix(packet.state === 'written' ? `${packet.key} has not started: change it on the board (board move, board apply), then run campaign write.` : `${packet.key} is ${packet.state}: its slices are built. Add new work as a new packet on the board.`) };
   const slug = packet['packet-slug'];
@@ -1424,25 +1481,17 @@ function splitCmd(root, src, [key], f) {
     if (!opened.ok) return undo(`split: the open of ${into} failed, and the split is undone: ${opened.error}`, opened.fix ? { fix: opened.fix } : {});
     // The slices move with their records; the target needs a roster to take them.
     if (!hasDoc(target, '03-slice.md')) writeDoc(target, '03-slice.md', { frontmatter: { schema: 'sdlc/v1', type: 'slice-index', slug: into, slices: [] } });
+    // Each slice moves with what it carries (lib/slice-ops.mjs moveSlice). A moved slice that waited
+    // for a slice that stays waits for nothing now: the packet order holds it (`crossed`).
     const moved = [];
+    const crossed = [];
+    const decisions = [];
     for (const s of roster.filter((x) => gone.has(x.slug)).map((x) => x.slug)) {
-      moveSlice(dir, target, s, { fromSlug: slug, toSlug: into, reason: `campaign split: ${reason}` });
+      const m = moveSlice(dir, target, s, { fromSlug: slug, toSlug: into, reason: `campaign split: ${reason}`, together: moving, sourceFirst: true, packetWide: false, why: 'campaign split' });
+      if (m.crossed) crossed.push(`${s} after ${m.crossed.join(', ')} of ${slug}`);
+      decisions.push(...m.decisions);
       moved.push(s);
     }
-    // A moved slice that waited for a slice that stays waits for nothing now: the packet order holds it.
-    const tf = readDoc(target, '03-slice.md')?.frontmatter ?? {};
-    const crossed = [];
-    setRecordFields(target, '03-slice.md', { slices: (tf.slices ?? []).map((s) => {
-      const d = (s['depends-on'] ?? []).filter((x) => gone.has(x));
-      const cut = (s['depends-on'] ?? []).filter((x) => !gone.has(x));
-      if (cut.length) crossed.push(`${s.slug} after ${cut.join(', ')} of ${slug}`);
-      return { ...s, 'depends-on': d };
-    }) });
-    for (const s of moved) {
-      const fm = readDoc(target, `03-slice-${s}.md`)?.frontmatter;
-      if (fm) setRecordFields(target, `03-slice-${s}.md`, { 'depends-on': (fm['depends-on'] ?? []).filter((x) => gone.has(x)) });
-    }
-    const decisions = moveScopedDecisions(dir, target, gone, { from: slug, to: into });
     const packetWide = copyPacketDecisions(dir, target, { from: slug, to: into });
     return { ok: true, key: packet.key, into, slug: into, order: order + 1, moved, decisions, packetWide, ...(crossed.length ? { crossed } : {}), ...(opened.carriedIssues ? { carriedIssues: opened.carriedIssues } : {}) };
   } catch (err) {
@@ -1450,78 +1499,6 @@ function splitCmd(root, src, [key], f) {
   }
 }
 
-/** The files directly in each folder of `dirs` (not their sub-folders), with their bytes. */
-function keepFiles(dirs) {
-  const kept = [];
-  for (const d of dirs) {
-    let names = [];
-    try { names = readdirSync(d, { withFileTypes: true }); } catch { names = null; }
-    kept.push({ dir: d, existed: names !== null, files: new Map((names ?? []).filter((n) => n.isFile()).map((n) => [n.name, readFileSync(join(d, n.name))])) });
-  }
-  return kept;
-}
-
-/** Put the folders of `keepFiles` back as they were: each kept file rewritten, each new file removed. */
-function putBack(kept) {
-  for (const { dir, existed, files } of kept) {
-    let now = [];
-    try { now = readdirSync(dir, { withFileTypes: true }).filter((n) => n.isFile()).map((n) => n.name); } catch { now = []; }
-    for (const n of now) if (!files.has(n)) rmSync(join(dir, n), { force: true });
-    if (!existed) continue;
-    for (const [n, bytes] of files) {
-      let same = false;
-      try { same = readFileSync(join(dir, n)).equals(bytes); } catch { same = false; }
-      if (!same) writeFileAtomic(join(dir, n), bytes);
-    }
-  }
-}
-/**
- * The live decisions that bind the whole of `from` (no slice in their scope) bind the part split
- * from it too: each is copied to the store of `toDir` with `copied-from` and a `moves` line, and
- * stays live in the source. An entry whose key the target holds live already is not copied again.
- */
-function copyPacketDecisions(fromDir, toDir, { from, to }) {
-  const now = nowIso();
-  const source = readDecisions(fromDir);
-  const target = readDecisions(toDir);
-  const held = new Set(target.filter((e) => !e['superseded-by'] && e.key).map((e) => e.key));
-  let max = target.reduce((m, e) => Math.max(m, Number(String(e.id).replace(/^D-/, '')) || 0), 0);
-  const ids = [];
-  for (const e of source) {
-    if (e['superseded-by'] || e.scope?.slice || (e.key && held.has(e.key))) continue;
-    max += 1;
-    const id = `D-${String(max).padStart(3, '0')}`;
-    target.push({ ...structuredClone(e), id, 'copied-from': `${from}:${e.id}`, moves: [...(e.moves ?? []), { at: now, from, to, why: 'campaign split: it binds the whole packet' }] });
-    if (e.key) held.add(e.key);
-    ids.push(`${e.id} → ${id}`);
-  }
-  if (ids.length) writeDecisions(toDir, target);
-  return ids;
-}
-
-/**
- * The live decisions scoped to a slice of `slices` go with it to the store of `toDir`: a copy with
- * a new id and a `moves` line, and the entry in the source is ended with the reason.
- */
-function moveScopedDecisions(fromDir, toDir, slices, { from, to }) {
-  const now = nowIso();
-  const source = readDecisions(fromDir);
-  const target = readDecisions(toDir);
-  let max = target.reduce((m, e) => Math.max(m, Number(String(e.id).replace(/^D-/, '')) || 0), 0);
-  const ids = [];
-  for (const e of source) {
-    if (e['superseded-by'] || !slices.has(e.scope?.slice)) continue;
-    max += 1;
-    const id = `D-${String(max).padStart(3, '0')}`;
-    target.push({ ...structuredClone(e), id, 'copied-from': `${from}:${e.id}`, moves: [...(e.moves ?? []), { at: now, from: `${from}/${e.scope.slice}`, to: `${to}/${e.scope.slice}`, why: 'campaign split' }] });
-    e['superseded-by'] = 'ended';
-    e['ended-at'] = now;
-    e['ended-why'] = `moved with the slice ${e.scope.slice} to ${to} (${id})`;
-    ids.push(`${e.id} → ${id}`);
-  }
-  if (ids.length) { writeDecisions(toDir, target); writeDecisions(fromDir, source); }
-  return ids;
-}
 /**
  * The load of a packet for status: its steps against the budget and its open slices, from the
  * roster of its workflow (a slice of unknown size counts as full, and is named in `unknown`), and
@@ -2874,6 +2851,8 @@ function nextCmd(root, src, f = {}) {
     if (asks.length) return out({ action: 'ask', why: `the driver of ${st.then.running} runs: ask the questions that wait now`, ask: asks, then: st.then });
     return out({ action: 'wait', slug: st.then.running, why: `the driver of ${st.then.running} runs: wait for its run to end`, stop: wfLine(root, 'control stop', st.then.running, '--after', 'current') });
   }
+  // A change set waits for the person: the walk asks it before it opens or starts more work.
+  if (st.change && !end) return out({ action: 'ask', why: `change set ${st.change.n} waits for the person: ${st.change.why}`, ask: st.ask, then: st.then });
   // Open each written build packet, in list order.
   const written = end ? null : packets.find((p) => BUILD_FORMS.includes(p.form) && p.state === 'written');
   if (written) return out({ action: 'open', ...pk(written), why: `${written.key} is written: open writes its workflow folder`, command: campaignLine(root, 'open', src, written.key, ...(f.trunk ? ['--trunk', f.trunk] : [])) });
@@ -3022,7 +3001,9 @@ function nextCmd(root, src, f = {}) {
   }
   if (step.step === 'yolo' || (step.step === 'fidelity' && step.reason)) {
     const last = lastJournalLine(root, slug);
-    const args = { slug };
+    // Rows of ## Decision Fidelity that carried decisions lack: the driver writes them in its review.
+    const missing = step.step === 'fidelity' && Array.isArray(step.missing) ? step.missing : [];
+    const args = { slug, ...(missing.length ? { fidelityMissing: missing } : {}) };
     if (last?.event === 'run-end' && last.stoppedAt) {
       return out({ action: 'driver-stop', ...pk(cur), why: `the run of ${slug} stopped at ${last.stoppedAt}`, stoppedAt: last.stoppedAt, reason: last.reason ?? null, args, tell: `The run of ${slug} stopped at ${last.stoppedAt}${last.reason ? `: ${last.reason}` : ''}.` });
     }
@@ -3800,8 +3781,44 @@ function commitWrites(cmd, pos) {
   } catch { return null; }
 }
 
+// ---------------------------------------------------------------- change sets
+
+/**
+ * The change sets of a list (lib/change-set.mjs) with the operations of this script: the
+ * packets, the build test, placePacket, the write of the list, the drop of a packet and the list
+ * check. A change set writes through these, as the single commands do. `gitRoot` is the checkout
+ * whose .gitignore the list check reads: the live project, also for the copy that a proposal runs on.
+ */
+export function listChangeScope(root, src, { gitRoot = root } = {}) {
+  const sdir = sourceDir(root, src);
+  return listScope(root, src, {
+    boardFile: boardFileOf(sdir),
+    packets: () => readList(root, src).packets,
+    buildBegan: (packet) => buildBegan(root, packet),
+    place: (work, packets, key, where) => placePacket(work, packets, key, { ...where, root, src }),
+    write: () => writeCmd(sdir, {}, { gitRoot }),
+    close: (key) => closeCmd(root, src, [key, 'dropped']),
+    check: () => {
+      const { board } = boardOf(root, src);
+      return board ? checkList(board, { isIgnored: gitIgnoredCheck(gitRoot), limits: limitsOf(root) }) : { errors: [`no board in ${sdir}`], warnings: [] };
+    },
+  }, { line: (verb, ...rest) => campaignLine(root, `change ${verb}`, src, ...rest), stop: (slug) => wfLine(root, 'control stop', slug, '--after', 'current'), at: (other) => listChangeScope(other, src, { gitRoot }) });
+}
+
+/** `change propose|approve|refuse|undo|show <root> <source> ...`: the change sets of a list. */
+function changeCmd([verb, rootArg, src, arg], f) {
+  if (!verb || !rootArg || !src) return null;
+  const root = resolve(rootArg);
+  const { index } = readList(root, src);
+  if (index?.type !== 'list') throw refuse(`${src} has no list: run campaign.mjs write first`, noListFix(src));
+  const ctx = listChangeScope(root, src);
+  return changeCommand(ctx, verb, { file: verb === 'propose' ? arg : null, n: ['undo', 'show'].includes(verb) ? arg ?? null : null, why: f.why ?? null, words: f.words ?? null, leave: f.leave ?? null });
+}
+
 function dispatch(cmd, argv) {
   const { pos, f } = flags(argv);
+  // A change set commits itself: one commit for every workflow it wrote.
+  if (cmd === 'change') return changeCmd(pos, f);
   const out = dispatchCmd(cmd, pos, f);
   if (out && pos[0] && !READ_ONLY.has(cmd) && !f['dry-run']) {
     const committed = commitWrites(cmd, pos);
@@ -3870,13 +3887,18 @@ export function run(argv) {
   }
 }
 
-export function main(argv = process.argv.slice(2)) {
+export async function main(argv = process.argv.slice(2)) {
   const out = run(argv);
   if (out === null) { process.stderr.write(`${USAGE}\n${USAGE_FIX}\n`); return 2; }
+  // An applied or undone change set wrote the indexes of workflows (a close among them): INDEX.md follows, as after wf.mjs change.
+  if (out.ok && argv[0] === 'change' && ['approve', 'undo'].includes(argv[1]) && argv[2]) {
+    const { reconcileIndex } = await import('./wf.mjs');
+    await reconcileIndex(resolve(argv[2]));
+  }
   process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
   return out.ok ? 0 : 1;
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = main();
+  process.exitCode = await main();
 }

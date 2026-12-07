@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'no
 import { hostname, tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { appendRunEnd, driverLive, writeProgress } from '../../lib/progress.mjs';
+import { appendRunEnd, driverHolds, driverLive, writeProgress } from '../../lib/progress.mjs';
 
 function fixture() {
   const dir = mkdtempSync(path.join(tmpdir(), 'driver-live-'));
@@ -61,5 +61,28 @@ test('an inferred end is written once and marked', () => {
     assert.equal(appendRunEnd(f.dir, { inferred: true }), null, 'the second end of one run appends nothing');
     assert.equal(readFileSync(path.join(f.dir, '.driver-journal.jsonl'), 'utf8').trim().split('\n').length, 2);
     assert.equal(driverLive(f.dir, 's'), false);
+  } finally { f.done(); }
+});
+
+test('driverHolds: the slice of an open stage is held, a slice the driver has not reached is not, and a verify behind counts', () => {
+  const f = fixture();
+  try {
+    f.put({ event: 'agent-start', agent: 'plan:a' });
+    f.put({ event: 'agent-end', agent: 'plan:a', status: 'complete' });
+    f.put({ event: 'agent-start', agent: 'implement:a' });
+    assert.deepEqual(driverHolds(f.dir, 's'), ['a']);
+    assert.deepEqual(driverHolds(f.dir, 's', ['a', 'b', 'c']), ['a'], 'b and c are not reached: they may change');
+    // The verify of a runs behind while b implements: both are held.
+    f.put({ event: 'agent-end', agent: 'implement:a', status: 'complete' });
+    f.put({ event: 'agent-start', agent: 'verify:a', stage: 'verify', slice: 'a' });
+    f.put({ event: 'agent-start', agent: 'implement:b' });
+    assert.deepEqual(driverHolds(f.dir, 's', ['a', 'b', 'c']).sort(), ['a', 'b']);
+    // Between two stages the driver still works on the slice of its newest stage line.
+    f.put({ event: 'agent-end', agent: 'verify:a', status: 'complete' });
+    f.put({ event: 'agent-end', agent: 'implement:b', status: 'complete' });
+    assert.deepEqual(driverHolds(f.dir, 's', ['a', 'b']), ['b']);
+    // No run: nothing is held.
+    f.put({ event: 'run-end', agent: 'main-session' });
+    assert.deepEqual(driverHolds(f.dir, 's'), []);
   } finally { f.done(); }
 });

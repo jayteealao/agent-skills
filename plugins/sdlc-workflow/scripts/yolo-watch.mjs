@@ -40,6 +40,8 @@
  *       backslashes always parses.
  *   node yolo-watch.mjs line <projectRoot> <slug> --event e --agent a [--phase p] [--stage s] [--slice x] [--seq n] [--run id] ...
  *       The same line with its fields as flags: no JSON argument for a shell to strip the quotes of.
+ *       --if-missing: an agent-end that the driver writes for an agent that returned; it is
+ *       appended only when that agent's start has no end yet.
  *   node yolo-watch.mjs stop-check <projectRoot> <slug>
  *       Print the stop request of the workflow as JSON: whether a stop is asked, and where.
  *   node yolo-watch.mjs help
@@ -1071,8 +1073,30 @@ export function appendJournalLine(file, json, flags = {}, nowMs = Date.now()) {
     rotateCommentary(path.join(path.dirname(file), 'commentary.md'));
   }
   if (line.event === 'agent-end' && !String(line.agent ?? '').trim() && line.stage) fillAgentEnd(file, line);
+  // --if-missing: the end that the driver writes for an agent that returned. It is written only
+  // when the agent's own start has no end yet, so an agent that wrote its end is not ended twice.
+  if (flags['if-missing']) {
+    if (line.event !== 'agent-end' || !endMissing(file, line)) return null;
+    line.by = 'driver';
+  }
   appendRecord(file, `${JSON.stringify(line)}\n`);
   return line;
+}
+
+/** Whether the newest agent-start of the agent, run and seq of an end line has no agent-end after it. */
+export function endMissing(file, line) {
+  let lines = [];
+  try { lines = parseJsonLines(readFileSync(file, 'utf8')).lines; } catch { return false; }
+  const same = (l) => l && String(l.agent ?? '') === String(line.agent ?? '') &&
+    (!line.run || String(l.run ?? '') === String(line.run)) &&
+    (line.seq === undefined || Number(l.seq) === Number(line.seq));
+  let open = false;
+  for (const l of lines) {
+    if (!same(l)) continue;
+    if (l.event === 'agent-start') open = true;
+    else if (l.event === 'agent-end') open = false;
+  }
+  return open;
 }
 
 /**
@@ -1122,6 +1146,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === '--once') flags.once = true;
     else if (a === '--all') flags.all = true;
+    else if (a === '--if-missing') flags['if-missing'] = true;
     // Git Bash puts its install path in front of a value that starts with /wf; lib/msys.mjs undoes it.
     else if (a.startsWith('--')) { flags[a.slice(2)] = undoGitBashPath(argv[i + 1]).value; i++; } else pos.push(a);
   }
@@ -1353,7 +1378,7 @@ export async function main(argv = process.argv.slice(2)) {
     const file = project ? journalPath(path.resolve(a), b) : a ? realPathOf(path.resolve(a)) : null;
     const json = fieldForm ? null : project ? c : b;
     if (!file || json === undefined) {
-      process.stderr.write("usage: yolo-watch.mjs line <projectRoot> <slug> ('<json>' | --event e --agent a [--phase p] [--stage s] [--slice x] [--seq n] [--run id]) [--status s] [--errors n] [--reason r] [--hard-stop-reason r] [--route-back x]\n" + fixText(usageFix()));
+      process.stderr.write("usage: yolo-watch.mjs line <projectRoot> <slug> ('<json>' | --event e --agent a [--phase p] [--stage s] [--slice x] [--seq n] [--run id]) [--status s] [--errors n] [--reason r] [--hard-stop-reason r] [--route-back x] [--if-missing]\n" + fixText(usageFix()));
       return 2;
     }
     try {

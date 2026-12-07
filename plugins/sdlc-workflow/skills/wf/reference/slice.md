@@ -52,7 +52,8 @@ Apply [_workflow-rules.md](_workflow-rules.md). `<wf>` below stands for `node "<
 # Step 0 — Orient (do this before all other steps)
 0. **One slice: `<slug> <slice> split|drop|move [text]`** ("split this slice", "drop the export part"). Skip the rest of this file. Confirm once, naming what is kept and what goes, then record the person's yes (`decide add --by person`) and run the op on its id:
    - `split`: `wf_run { "op": "slice split", "part": "<slice>:<ac>,…;<new>:<ac>,…", "decision": "<id>" }`. For a started or verifying slice add `"keep": "built"`: the criteria that verify passed stay with its plan, implement record and commits; the rest become a new defined slice. Moving one criterion out is a split; never edit a criterion's text.
-   - `drop`: `wf_run { "op": "slice drop", "reason": "<why>", "decision": "<id>" }`. `move`: `wf_run { "op": "slice move", "to": "<slug>", "reason": "<why>" }`.
+   - `drop`: `wf_run { "op": "slice drop", "reason": "<why>", "decision": "<id>" }`. `move`: `wf_run { "op": "slice move", "to": "<slug>", "reason": "<why>" }`, optional `"after"`/`"before": "<slice>"`; its records, decisions, reds, findings and talk go along.
+   - Several of these at once, for the person's one answer: `wf_run { "op": "change propose", "file": "<changes.json>", "why": "<why>" }` (kinds `slice-move`, `slice-split`, `slice-merge`, `slice-affects`, `measure-add`, `measure-edit`, `measure-end`; the JSON shape and the kinds are in [campaign/_changes.md](campaign/_changes.md), Propose). The person applies it with `wf_person { "op": "change approve", "words": "…" }` (`leave` names changes to leave out), refuses it with `change refuse`, or puts it back with `change undo`; `wf_query { "op": "change show" }` shows the sets and the measures.
 1. The first argument is the slug; the dispatcher refuses a call without one. Text after the slug is a focus hint. Record it with `decide add --key slice-focus --stage slice`, and apply it when you choose the slices.
 2. Read the index with `<wf> record get "<root>" <slug> index`: `current-stage`, `status`, `selected-slice`, `open-questions`.
 3. Check the prerequisites:
@@ -161,6 +162,7 @@ slices:
     complexity: <xs|s|m|l|xl>   # record put derives it from estimated-steps: never write it by hand
     estimated-steps: <n>    # step 3; the plan's step count takes its place once planned
     depends-on: []
+    affects: []             # each shared measure it moves (change show lists them): { measure: <id>, role: <a role the measure declares> }; verify holds it in its band
   - slug: <slice-slug>
     status: defined
     complexity: <xs|s|m|l|xl>
@@ -218,6 +220,8 @@ recommended-routes:
 ```
 
 You write every `refs:` link when you create the file. Later stages do not edit the links of this file.
+
+A hook comment for a later packet (a comment in the code that marks where that packet plugs in) names the packet by its key (`packet <key>`), never by its order number, and the slice record lists it in `hooks: [{ packet, file, line }]`.
 
 The `slice-order` command of `campaign.mjs` adds a `depends-on` edge from a plan: `wf_run { "op": "campaign slice-order", "slug": "<slug>", "slice": "<slice>", "after": "<other slice>", "why": "<reason>", "word-add": "add" }` (CLI: `node "<skill-dir>/scripts/campaign.mjs" slice-order "<root>" <slug> add --slice <slice> --after <other slice> --why "<reason>"`). When the two slices share no planned file, the command refuses an edge with no `--why`. Remove an edge here, with the person. A running `/wf yolo` reads the roster again after each slice that ran a stage, so a changed edge or a skipped slice takes effect at its next slice. A slice added to the roster during a run is driven in that run when nothing of it exists yet ([yolo/_roster.md](yolo/_roster.md), "Roster changes during a run"). A slice for an issue that a run found is added with `wf_run { "op": "slice add" }` (CLI: `wf.mjs slice add`) only by `issue place`, or with a decision of the person ([_issue-placement.md](_issue-placement.md)).
 

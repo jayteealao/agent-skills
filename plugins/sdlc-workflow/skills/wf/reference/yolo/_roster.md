@@ -9,7 +9,7 @@ Orientation reads the roster once, at the start of the run. In slug mode, the dr
 | A `depends-on` edge is added or removed (for example with `wf_run { "op": "campaign slice-order" }` (CLI: `campaign.mjs slice-order`)), or the roster order changes | The slices that are left run in the new order. |
 | A slice gets the roster status `skipped` or `dropped` | The driver skips that slice. |
 | A slice leaves the roster (for example with `wf_run { "op": "slice move" }` (CLI: `wf.mjs slice move`)) | The driver skips that slice, as a dropped slice. |
-| A slice is added to the roster, and nothing of it exists yet (`fresh`) | The driver drives it in this run, after the slices it depends on, when its `ux-impact` is `none` or the design of the slug is settled. Else the driver logs it once with the reason, and the next `/wf yolo <slug>` drives it. |
+| A slice joins the roster, and nothing of it exists yet (`fresh`), or a change set or the person added it, unstarted | It runs now, after the slices it waits on, when its `ux-impact` is `none` or the design is settled; else it is logged once with why, and the next `/wf yolo <slug>` drives it. |
 | An issue is carried into a slice that has a plan (`carriedAt` after `planAt`) | The plan of that slice is written again before its implement. |
 | The read fails or returns no slices | The driver keeps the order that it had. |
 

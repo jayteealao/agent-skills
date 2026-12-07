@@ -227,10 +227,10 @@
     {
       "name": "campaign",
       "group": "drivers",
-      "args": ["<slug>"],
+      "args": ["<slug>", "<slug> change [text]"],
       "needs": "slug",
-      "does": "Walk one work packet at a time: slice, yolo, fidelity, try-out.",
-      "summary": "Walks the ordered list of work packets that a brainstorm or an ideate pick wrote, one work packet at a time on one branch: slices and yolo-drives each work packet, reads its decision fidelity, and pauses for a try-out when the work packet can be tried. One PR per list, or stacked PRs per work packet.",
+      "does": "Walk one work packet at a time: slice, yolo, fidelity, try-out. `change` proposes a change of the list while it runs.",
+      "summary": "Walks the ordered list of work packets that a brainstorm or an ideate pick wrote, one work packet at a time on one branch: slices and yolo-drives each work packet, reads its decision fidelity, and pauses for a try-out when the work packet can be tried. One PR per list, or stacked PRs per work packet. `change` audits the list and proposes one set of changes to its packets and slices, which you apply with one answer.",
       "writes": "`work/<packet>.md`",
       "artifacts": ["work/<packet>.md"],
       "reference": "reference/campaign.md",

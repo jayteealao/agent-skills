@@ -62,6 +62,9 @@ export const PERSON_OPS = [
   ['prototype exit', 'end a prototype'],
   ['findings approve', 'record an approval'], ['campaign scope-migrate', 'move a list to the packet scope'],
   ['obligation cancel', 'cancel an obligation'],
+  ['campaign split', 'split a packet'],
+  ['campaign change approve', 'record an approval'], ['campaign change refuse', 'record an approval'], ['campaign change undo', 'undo a change set'],
+  ['change approve', 'record an approval'], ['change refuse', 'record an approval'], ['change undo', 'undo a change set'],
 ];
 
 const SCRIPT = /(?:^|[\\/])(wf|campaign|orchestrate|prototype)\.mjs$/;

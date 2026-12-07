@@ -434,6 +434,52 @@ export function rescopeDecisions(slugDir, from, pick, why, { now = nowIso() } = 
   });
 }
 
+/**
+ * The live decisions that bind the whole of `from` (no slice in their scope) bind a part taken
+ * from it too: each is copied to the store of `toDir` with `copied-from` and a `moves` line, and
+ * stays live in the source. An entry whose key the target holds live already is not copied again.
+ */
+export function copyPacketDecisions(fromDir, toDir, { from, to, why = 'campaign split: it binds the whole packet' }, { now = nowIso() } = {}) {
+  const source = readDecisions(fromDir);
+  const target = readDecisions(toDir);
+  const held = new Set(target.filter((e) => isLive(e) && e.key).map((e) => e.key));
+  let max = maxIdOf(target);
+  const ids = [];
+  for (const e of source) {
+    if (!isLive(e) || e.scope?.slice || (e.key && held.has(e.key))) continue;
+    max += 1;
+    const id = idOf(max);
+    target.push({ ...structuredClone(e), id, 'copied-from': `${from}:${e.id}`, moves: [...(e.moves ?? []), { at: now, from, to, why: String(why) }] });
+    if (e.key) held.add(e.key);
+    ids.push(`${e.id} → ${id}`);
+  }
+  if (ids.length) writeDecisions(toDir, target);
+  return ids;
+}
+
+/**
+ * The live decisions scoped to a slice of `slices` go with it to the store of `toDir`: a copy with
+ * a new id and a `moves` line, and the entry in the source is ended with the reason.
+ */
+export function moveScopedDecisions(fromDir, toDir, slices, { from, to, why = 'campaign split' }, { now = nowIso() } = {}) {
+  const source = readDecisions(fromDir);
+  const target = readDecisions(toDir);
+  let max = maxIdOf(target);
+  const ids = [];
+  for (const e of source) {
+    if (!isLive(e) || !slices.has(e.scope?.slice)) continue;
+    max += 1;
+    const id = idOf(max);
+    target.push({ ...structuredClone(e), id, 'copied-from': `${from}:${e.id}`, moves: [...(e.moves ?? []), { at: now, from: `${from}/${e.scope.slice}`, to: `${to}/${e.scope.slice}`, why: String(why) }] });
+    e['superseded-by'] = ENDED;
+    e['ended-at'] = now;
+    e['ended-why'] = `moved with the slice ${e.scope.slice} to ${to} (${id})`;
+    ids.push(`${e.id} → ${id}`);
+  }
+  if (ids.length) { writeDecisions(toDir, target); writeDecisions(fromDir, source); }
+  return ids;
+}
+
 // A deferred slice still runs a verify: its steers and notes stay (SLICE_CLOSED).
 const DONE_SLICE = [...SLICE_CLOSED];
 

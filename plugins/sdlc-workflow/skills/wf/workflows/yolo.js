@@ -570,6 +570,9 @@ const issueQuestionKey = (key) => `issue-${key}`;
 //   reviewFindings (optional, default false) the walk put defects of a fidelity row or a
 //                 try-out in the findings ledger: the slug-wide review fixes them and scans
 //                 only its own fix commits
+//   fidelityMissing (optional) the keys of the carried decisions that have no row of
+//                 ## Decision Fidelity in 07-review.md: the slug-wide review writes each row,
+//                 even on a HEAD that an earlier review cleared
 // args may arrive as a JSON object or — depending on how the caller encodes the
 // Workflow invocation — as a JSON string. Tolerate both so a stringified payload
 // doesn't silently fail the object check (the Workflow runtime can hand a
@@ -757,9 +760,22 @@ const slotWaiters = []
 const takeSlot = () => (agentsRunning < AGENT_SLOTS ? (agentsRunning++, Promise.resolve()) : new Promise(r => slotWaiters.push(r)))
 // A freed slot goes to the next call that waits, so the count stays the same.
 const freeSlot = () => { const next = slotWaiters.shift(); if (next) next(); else agentsRunning-- }
+// The driver writes the end of each agent that returned through the next agent it starts
+// (AGENT_ENDS of prompts.mjs): the journal does not depend on the agent's own end line.
 const spawnAgent = async (prompt, opts) => {
+  const label = opts && opts.label
+  const start = label ? AGENT_ENDS.starts.get(label) : null
+  if (start) AGENT_ENDS.starts.delete(label)
   await takeSlot()
-  try { return await agent(`${SKILL_DIR_LINE}${HOST === 'claude' && WF_OPS ? `\n${WF_TOOLS_LINE}` : ''}\n\n${prompt}`, opts) } finally { freeSlot() }
+  const catchUp = endsDueClause(AGENT_ENDS.due.splice(0))
+  let res = null
+  try {
+    res = await agent(`${SKILL_DIR_LINE}${HOST === 'claude' && WF_OPS ? `\n${WF_TOOLS_LINE}` : ''}${catchUp}\n\n${prompt}`, opts)
+    return res
+  } finally {
+    freeSlot()
+    if (start) AGENT_ENDS.due.push(driverEndCmd(start, res))
+  }
 }
 // Every git command of a prompt names the project root in quotes: a root may hold a space.
 const GIT = `git -C "${projectRoot}"`
@@ -903,6 +919,11 @@ const CONTRACT = { wfCmd: WF_CMD, projectRoot, slug, referenceRoot, delegate: DE
 // --- module: state ---
 // The faults of wf that stopped a stage of this run (a stage result's wfBug).
 const WF_BUGS = []
+// The stop request that an agent of this run found. The script cannot read the control file, so
+// each agent that checks it (every stage agent, and the roster read between slices) tells the
+// driver (seeStop); from then on the driver starts no further stage: driveChain, the verify
+// behind and the slug-wide review read it before each start.
+const STOP_SEEN = { reason: null }
 
 // driveChain() — run stages sequentially for one slice, skipping any already
 // terminal-clean on disk (free resume), gating each per policy, HARD-STOPping
@@ -1421,6 +1442,8 @@ const ROSTER_NOW = {
           // its plan: the plan is refreshed before the implement.
           carriedAt: { type: ['string', 'null'] },
           planAt: { type: ['string', 'null'] },
+          // A change set or the person added or removed the slice during the run (`change set 3`).
+          changedBy: { type: ['string', 'null'] },
         },
       },
     },
@@ -1443,6 +1466,9 @@ const ROSTER_NOW = {
         },
       },
     },
+    // The stop-request check between two slices: the driver starts no further stage on a stop.
+    stop: { type: 'boolean' },
+    stopReason: { type: 'string' },
   },
 }
 // FIDELITY_RESULT — the fidelity look of a slice after its implement (stages.mjs fidelityLook).
@@ -1982,12 +2008,13 @@ function walkOrder(slices) {
 // `left` are the slices not yet driven, in walk order; `fresh` is a rosterNow() result;
 // `known` holds every slice that orient saw. The fresh depends-on and roster order win.
 // A slice the roster now marks skipped or dropped, or no longer lists, is retired, so the
-// walk skips it. A slice added after orient is driven in this run when nothing of it exists
-// yet (fresh: no stage record, so orient's done rules have nothing to judge), its design gate
-// holds (ux-impact none, or `designSettled`), and every slice it depends on is on the roster;
-// else it is reported and the next run drives it. A slice whose issues were carried in after
-// its plan is listed in `carried`: its plan is written again before its implement. An empty
-// read keeps `left`.
+// walk skips it; one that a change set removed names the set (`changedBy`). A slice added after
+// orient is driven in this run when nothing of it exists yet (fresh: no stage record, so orient's
+// done rules have nothing to judge) or a change set or the person added it not yet started
+// (`changedBy`, roster defined), its design gate holds (ux-impact none, or `designSettled`), and
+// every slice it depends on is on the roster; else it is reported and the next run drives it.
+// A slice whose issues were carried in after its plan is listed in `carried`: its plan is
+// written again before its implement. An empty read keeps `left`.
 function rewalk(left, fresh, known, { designSettled = false } = {}) {
   const rows = ((fresh && fresh.slices) || []).filter(r => r && r.slice)
   if (!rows.length) return { list: left, changes: [], added: [], taken: [], carried: [] }
@@ -2001,7 +2028,7 @@ function rewalk(left, fresh, known, { designSettled = false } = {}) {
       return { ...s, status: 'dropped' }
     }
     const status = r.roster === 'skipped' || r.roster === 'dropped' ? r.roster : s.status
-    if (status !== s.status) changes.push(`'${s.slice}' is now ${status}`)
+    if (status !== s.status) changes.push(`'${s.slice}' is now ${status}${r.changedBy ? ` by ${r.changedBy}` : ''}`)
     const was = s.dependsOn || []
     const dependsOn = Array.isArray(r.dependsOn) ? r.dependsOn.map(String) : was
     if (dependsOn.join('\n') !== was.join('\n')) changes.push(`'${s.slice}' now runs after ${dependsOn.join(', ') || 'nothing'}`)
@@ -2020,11 +2047,14 @@ function rewalk(left, fresh, known, { designSettled = false } = {}) {
     const closed = SLICE_DONE.has(String(r.roster))
     const designOk = r.uxImpact === 'none' || designSettled === true
     const depsOk = deps.every(d => at.has(d))
-    if (r.fresh === true && !closed && designOk && depsOk) {
+    // A slice that a change set (or the person) added and that has not started counts as fresh:
+    // the records it carries from its old workflow are not work of this one yet.
+    const by = r.changedBy && (r.roster || 'defined') === 'defined' ? String(r.changedBy) : null
+    if ((r.fresh === true || by) && !closed && designOk && depsOk) {
       taken.push(r.slice)
-      kept.push({ slice: r.slice, status: r.roster || 'defined', dependsOn: deps, complexity: r.complexity || null, uxImpact: r.uxImpact || null, estimatedSteps: r.estimatedSteps ?? null, reverifyReason: 'new-work', added: true, stages: { plan: 'todo', implement: 'todo', verify: 'todo', review: 'todo' } })
+      kept.push({ slice: r.slice, status: r.roster || 'defined', dependsOn: deps, complexity: r.complexity || null, uxImpact: r.uxImpact || null, estimatedSteps: r.estimatedSteps ?? null, reverifyReason: 'new-work', added: true, ...(by ? { addedBy: by } : {}), stages: { plan: 'todo', implement: 'todo', verify: 'todo', review: 'todo' } })
     } else {
-      added.push({ slice: r.slice, why: closed ? `it is ${r.roster}` : r.fresh !== true ? 'it has stage records that orient did not judge' : !designOk ? (r.uxImpact ? 'its ux-impact is not none and the design is not settled' : 'its ux-impact is not set and the design is not settled') : `it depends on ${deps.filter(d => !at.has(d)).join(', ')}, which the roster does not list` })
+      added.push({ slice: r.slice, why: closed ? `it is ${r.roster}` : r.fresh !== true && !by ? 'it has stage records that orient did not judge' :!designOk ? (r.uxImpact ? 'its ux-impact is not none and the design is not settled' : 'its ux-impact is not set and the design is not settled') : `it depends on ${deps.filter(d => !at.has(d)).join(', ')}, which the roster does not list` })
     }
   }
   if (taken.length) changes.push(`added: ${taken.join(', ')}`)
@@ -2114,11 +2144,18 @@ function stopOut(at, reason, extra) {
   return { ok: false, stopped: true, stoppedAt: at, reason, ...extra }
 }
 
+// seeStop() — an agent of this run found a stop request: the driver starts no further stage.
+function seeStop(reason) {
+  if (!STOP_SEEN.reason) STOP_SEEN.reason = String(reason || 'stop request')
+}
+
 // bothStops() — a walk returns one stop. When a second stop came at the same boundary (a fix branch
 // that is not merged, beside a stage that stopped), its reason joins the first: no stop is lost.
 function bothStops(first, second) {
   if (!first) return second || null
   if (!second) return first
+  // The same stop request, seen at two places, is one stop.
+  if (first.stoppedAt === 'stop-request' && second.stoppedAt === 'stop-request') return first
   return { ...first, reason: `${first.reason} ALSO, at '${second.stoppedAt}': ${second.reason}`, alsoStopped: { at: second.stoppedAt, reason: second.reason, route: second.route || null } }
 }
 
@@ -2128,7 +2165,10 @@ function bothStops(first, second) {
 // walk keeps one, and status 'questions' stops the walk. Returns { res, stop }, where stop is
 // 'stop-request', 'questions' or null.
 async function settle(res, idx, ran) {
-  if (res && res.status === 'stopped') return { res, stop: 'stop-request' }
+  if (res && res.status === 'stopped') {
+    seeStop(res.stopReason)
+    return { res, stop: 'stop-request' }
+  }
   if (res && res.stage !== 'review') res = await classifyDecisions(res, idx)
   if (ran) ran.push(res)
   return { res, stop: res && res.status === 'questions' ? 'questions' : null }
@@ -2474,9 +2514,32 @@ function delegateClause(stage) {
 const lineFlags = (o) => Object.entries(o).map(([k, v]) => `--${k} "${String(v).replace(/"/g, '')}"`).join(' ')
 const lineCmd = (o) => `node "${WATCH}" line "${projectRoot}" ${slug} ${lineFlags(o)}`
 
+// THE ENDS THAT THE DRIVER WRITES. An agent that skips its agent-end line leaves the watch showing
+// it as running for hours. The script cannot write the journal, so when an agent returns, its end
+// goes into the prompt of the next agent that starts, as a command that writes the line only when
+// the agent's own end is missing (`line --if-missing`). `starts` holds the start line of each label
+// whose prompt was built and whose agent has not started; `due` the ends that wait for an agent.
+const AGENT_ENDS = { starts: new Map(), due: [] }
+
+/** The end of an agent that returned, as the command of the next agent: `start` is its start line. */
+function driverEndCmd(start, res) {
+  const status = res && typeof res.status === 'string' && res.status.trim() ? res.status.trim()
+    : !res ? 'no-result' : res.ok === false ? 'failed' : 'complete'
+  return `${lineCmd({ ...start, event: 'agent-end' })} --status "${status.replace(/"/g, '')}" --if-missing`
+}
+
+/** The catch-up block of a prompt: the ends that the driver writes for agents that returned. */
+function endsDueClause(cmds) {
+  if (!cmds || !cmds.length) return ''
+  return `\n\nJOURNAL CATCH-UP. These agents of the run returned. Before anything else in this prompt, a ` +
+    `stop-request check included, run each command once. Each writes the end line only when the agent did not ` +
+    `write its own; its output and its failure change nothing that you do:\n` + cmds.map(c => `  • \`${c}\``).join('\n')
+}
+
 function heartbeatClause(label, phaseName, stageName, sliceArg) {
   const seq = ++AGENT_SEQ
   const start = { run: RUN_ID, seq, event: 'agent-start', agent: label, phase: phaseName, ...(stageName ? { stage: stageName } : {}), ...(sliceArg ? { slice: sliceArg } : {}) }
+  AGENT_ENDS.starts.set(label, start)
   return `\n\nDRIVER HEARTBEAT (do this FIRST and LAST). A background driver that dies leaves no ` +
     `signal; this journal is the only way a human or a later session can tell a live driver from a dead one. ` +
     `Append each line with the command below, never by hand (it appends to ${JOURNAL_PATH} and stamps the time):\n` +
@@ -3018,12 +3081,23 @@ async function runStageOnce(stage, sliceArg, idx, extra = {}) {
       `judge its row of ## Decision Fidelity in 07-review.md again, with file:line evidence, against its row of ` +
       `## Outcome Checks in 03-slice.md when the roster has one. Write honored only when the code does what the ` +
       `decision says, in full. A finding keyed ci-<check> is a CI check that failed on the PR of the packet: read ` +
-      `its log with gh run view --log-failed, and make it pass.`
+      `its log with gh run view --log-failed, and make it pass.` +
+      ((extra.fidelityMissing || []).length
+        ? ` MISSING FIDELITY ROWS. ## Decision Fidelity in 07-review.md has no row for these carried decisions: ` +
+          `${extra.fidelityMissing.join(', ')}. Judge each one by "Decision Fidelity table" of ` +
+          `${referenceRoot}/review/intent-fidelity.md (its text is in carried-decisions of the work packet file that ` +
+          `origin-packet of 00-index.md names): one verdict with file:line evidence, and its row in the table, in the ` +
+          `order of the work packet file. A narrowed or dropped key is a finding decision:<key>: put it in the ledger ` +
+          `with findings add and fix it at Step 4c like the others. With no open finding this is still your work: ` +
+          `write the rows and the review record with them.`
+        : '')
     : ''
   const label = `${stage}${sliceArg ? ':' + sliceArg : ''}`
   const briefCmd = `${WF_CMD} brief "${projectRoot}" ${slug} ${stage}${sliceArg ? ` ${sliceArg}` : ''}`
   return await spawnAgent(
-    `Execute the SDLC '${stage}' stage for slug '${slug}'${sliceClause}, FULLY AUTONOMOUSLY (no human in the loop).\n\n` +
+    `Execute the SDLC '${stage}' stage for slug '${slug}'${sliceClause}, FULLY AUTONOMOUSLY (no human in the loop).` +
+    // The stop-request check is the first thing the agent does, so it comes first in the prompt.
+    `${extra.stopCheck === true ? stopCheck() : ''}\n\n` +
     `${clauseIn('boundary', stage) ? EOB : ''}${workRulesFor(stage)}\n\n` +
     `1. Run ${wf(`${WF_CMD} progress set "${projectRoot}" ${slug} --run ${RUN_ID} --driver yolo --stage ${stage}${sliceArg ? ` --slice ${sliceArg}` : ''} --status running --walk ${WALK}`)}. It records where the run stands.\n` +
     `2. Run ${wf(`${briefCmd}`)} and read its output in full. It is your brief, built by code from the records: the ` +
@@ -3037,7 +3111,6 @@ async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     (clauseIn('settledItems', stage) ? settledItemsClause(sliceArg) : '') +
     (clauseIn('delegateAccept', stage) && DELEGATE && (extra.round || 1) >= 2 ? delegateAcceptClause(sliceArg, undefined, idx.reviewScope) : '') +
     `${roundClause}${probeClause}${reChallenge}${scopeHint}${refreshClause}${aheadClause}${scanClause}${behindClause}${runsClause}${carryClause}` + steer('writer', sliceArg) + handoffClause(stage, sliceArg) + talkClause(stage, sliceArg) +
-    (extra.stopCheck === true ? stopCheck() : '') +
     requiresClause(`${referenceRoot}/${stage}.md`) + `\n\n` +
     `Operating rules:\n` +
     `- GROUNDED PROGRESS (${referenceRoot}/_grounded-progress.md): before reporting progress or terminal state, ` +
@@ -3076,7 +3149,9 @@ async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     `residual (could-not-fix) notes, your recovered-error list, routeBack when the answered ` +
     `question asks for one, and steeringHonored (plus steeringConflict when a steering entry stopped you) when a ` +
     `steer entry exists.` +
-    heartbeatClause(label, 'Drive', stage, sliceArg),
+    // A review that writes the missing rows of ## Decision Fidelity journals in the phase Fidelity: the
+    // campaign walk reads it to know that a run was spent on those rows (campaign.mjs fidelityRunSpent).
+    heartbeatClause(label, (extra.fidelityMissing || []).length ? 'Fidelity' : 'Drive', stage, sliceArg),
     { schema: STAGE_RESULT, label, phase: 'Drive', ...stageModel(stage) }
   )
 }
@@ -3183,19 +3258,24 @@ async function fidelityLook(sliceArg) {
 // change the order (campaign slice-order), retire a slice, or add one while a slice runs, and
 // orient read the roster only once, at the start. This script reads no file itself, so a
 // small agent runs the status command, and rewalk() takes the order from its answer. The same
-// agent reads the open issues of the talk, for the placement of issues (issueBoundary).
+// agent reads the open issues of the talk, for the placement of issues (issueBoundary), and runs the
+// stop-request check, so a stop request holds between two slices whatever the next agent does.
 async function rosterNow(afterSlice) {
-  return await spawnAgent(
+  const fresh = await spawnAgent(
     `ROSTER RE-READ for slug '${slug}', after slice '${afterSlice}'. READ-ONLY — write, edit and commit nothing.\n\n` +
     `1. Run ${wf(`${WF_CMD} status "${projectRoot}" ${slug} --full --json`)} once. Return its slices[] in the order of the ` +
-    `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt } with the values ` +
+    `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt, changedBy } with the values ` +
     `copied as they are. Do not reorder, add or leave out an entry. When the command fails, return { slices: [] }.\n` +
     `2. Run ${wf(`${WF_CMD} talk read "${projectRoot}" ${slug} --as driver --issues --open --json`)} once. Return its ` +
     `issues[] as issues, each as { id, by, text, refs, placed, refused, answered, issueKind, blockingStage } copied as they are (answered, issueKind and blockingStage only when the output has them; [] when it fails).\n` +
+    `3. Run \`node "${WATCH}" stop-check "${projectRoot}" ${slug}\` once. It prints one JSON line: return its "stop" ` +
+    `as stop, and its "reason" as stopReason when stop is true. When the command fails, return stop: false.\n` +
     `Read no other file.` +
     heartbeatClause(`roster:${afterSlice}`, 'Drive', 'roster', afterSlice),
     { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...SONNET }
   )
+  if (fresh && fresh.stop === true) seeStop(fresh.stopReason)
+  return fresh
 }
 
 // `fresh` names the deferrals that a verify of this run recorded with no probe receipt; without
@@ -3446,7 +3526,7 @@ function repoPath(p) {
 // runs a review (a slice chain, the slug-wide review, update-deps) classifies them the same way.
 async function driveReview(sliceArg, idx, extra = {}) {
   if (extra.ledgerOnly) {
-    return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, ledgerOnly: true }), idx)
+    return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, ledgerOnly: true, fidelityMissing: extra.fidelityMissing || [] }), idx)
   }
   if (OPT.reviewFanout === false) {
     return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, answered: extra.answered || null }), idx)
@@ -3777,6 +3857,11 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
       })
       continue
     }
+    // An agent of this run found a stop request: no further stage starts.
+    if (STOP_SEEN.reason) {
+      log(`yolo: ${stage}:${sliceArg} does not start — ${STOP_SEEN.reason}`)
+      return stopOut('stop-request', `${STOP_SEEN.reason} — stopped before ${stage}:${sliceArg}`, { slice: sliceArg, ran, stopRequest: true })
+    }
     const aheadStale = usedAhead && !!opts.planAhead && codeMoved > opts.planAhead.codeMoved
     // Code of this run moved, or a slice an earlier run built is newer than this plan.
     const priorStale = codeMoved === 0 && planOlderThanBuild(entry, PRIOR_BUILD)
@@ -3970,21 +4055,36 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
   return { stopped: false, slice: sliceArg, ran, headEnd: implHead }
 }
 
+// The keys of the carried decisions that have no row of ## Decision Fidelity, as the walk passes
+// them (args.fidelityMissing): each one is a row that the review writes.
+function fidelityMissingOf(opt) {
+  const list = opt && Array.isArray(opt.fidelityMissing) ? opt.fidelityMissing : []
+  return [...new Set(list.map(k => String(k || '').trim()).filter(Boolean))]
+}
+
 // The slug-wide review, the run's target after every slice verified. The review runs once: it
 // fixes every finding itself, one step and one commit at a time, and stops. It asks nothing,
 // sends nothing back, and does not scan its own fix commits again; the person runs /wf review
 // again to review further. Returns the slug outcome.
 async function slugWideReview(idx, results) {
-  // A review of an earlier run cleared this code, and this run built nothing on it.
-  if (idx.slugReview === 'done' && codeMoved === 0) {
+  if (STOP_SEEN.reason) {
+    return stopOut('stop-request', `${STOP_SEEN.reason} — stopped before the slug-wide review`, { mode: 'slug', reviewScope: 'slug-wide', results, route: `/wf yolo ${slug}` })
+  }
+  // The walk asks for review work: findings in the ledger, or rows of ## Decision Fidelity that
+  // carried decisions still lack. Either is work on this HEAD, so the review runs.
+  const missing = fidelityMissingOf(OPT)
+  const cleared = idx.slugReview === 'done' && codeMoved === 0
+  // A review of an earlier run cleared this code, this run built nothing on it, and the walk asks for nothing.
+  if (cleared && OPT.reviewFindings !== true && !missing.length) {
     log(`review ${slug} (slug-wide) skipped — 07-review.md cleared this HEAD in an earlier run, and this run built nothing`)
     return { ok: true, mode: 'slug', reviewScope: 'slug-wide', stopped: false, results, slugWide: { skipped: true }, route: `/wf ship ${slug}` }
   }
   log(`yolo → review ${slug} (slug-wide)`)
-  // The walk put the defects of a fidelity row or a try-out in the ledger: the review fixes
-  // them and does not scan the work packet again.
-  const dispatched = await driveReview(null, idx, OPT.reviewFindings === true
-    ? { ledgerOnly: true }
+  // The walk put the defects of a fidelity row or a try-out in the ledger, or asks for the missing
+  // rows of a cleared review: the review fixes and writes them, and does not scan the work packet
+  // again. Code that moved since the review gets a whole review, which writes every row.
+  const dispatched = await driveReview(null, idx, OPT.reviewFindings === true || (cleared && missing.length)
+    ? { ledgerOnly: true, fidelityMissing: missing }
     : { answered: answeredFor(ANSWERED, 'review', null) })
   const out = (at, reason, extra = {}) => stopOut(at, reason, { mode: 'slug', reviewScope: 'slug-wide', results, ...extra })
   // A null return = the review subagent was skipped or died on a transient error: a re-run retries it.
@@ -4413,6 +4513,13 @@ if (idx.workflowType === 'update-deps') {
     const p = pendingVerify
     pendingVerify = null
     const raw = await p.promise
+    const stopOf = (why) => stopOut('stop-request', `${STOP_SEEN.reason} — ${why}`, { mode: 'slug', reviewScope: idx.reviewScope, results, stoppedSlice: p.slice, route: `/wf yolo ${slug}` })
+    // The verify behind found the stop request first and did no work: it made no copy and no
+    // branch, so nothing is merged, and the next run verifies the slice.
+    if (raw && raw.status === 'stopped') {
+      seeStop(raw.stopReason)
+      return stopOf(`the verify of '${p.slice}' did not run; the next run verifies it`)
+    }
     const m = await mergeSide(p.slice, p.side, p.next || null)
     const merged = !!m && m.ok === true
     if (!merged) {
@@ -4438,6 +4545,9 @@ if (idx.workflowType === 'update-deps') {
     // The merge agent made a merge commit only when the branch held commits: the word of the verify alone does not decide.
     const fixed = (!!raw && !!raw.headEnd && raw.headEnd !== p.sha) || m.merged === true
     const joined = (m.resolved || []).length > 0 || (m.regenerate || []).length > 0
+    // A stop request holds: the fix commits are merged, and no re-check or verify at the tip
+    // starts. A verify that passed with nothing to check again still settles.
+    if (STOP_SEEN.reason && (!passed || fixed || joined)) return stopOf(`the fix branch of the verify of '${p.slice}' is merged; its verify at the tip runs in the next run`)
     if (passed && (fixed || joined)) {
       const rc = (m.regenerate || []).length
         ? { ok: false, reds: [`generated files to make again: ${m.regenerate.join(', ')}`] }
@@ -4600,7 +4710,7 @@ if (idx.workflowType === 'update-deps') {
       const e = next.list.find(x => x.slice === n)
       known.add(n)
       if (e && !idx.slices.some(x => x.slice === n)) idx.slices.push(e)
-      log(`slice '${n}' was added to the roster during this run — driven in this run`)
+      log(`slice '${n}' was added to the roster during this run${e && e.addedBy ? ` by ${e.addedBy}` : ''} — driven in this run`)
     }
     const added = next.added.filter(a => !announced.has(a.slice))
     added.forEach(a => announced.add(a.slice))
@@ -4696,11 +4806,13 @@ if (idx.workflowType === 'update-deps') {
       }
       if (late) return late
       if (split) {
+        // An agent of this run found a stop request: the verify of this slice does not start.
+        if (STOP_SEEN.reason) return stopOut('stop-request', `${STOP_SEEN.reason} — stopped before verify:${s.slice}`, { ...walk, stoppedSlice: s.slice, route: `/wf yolo ${slug}` })
         if (behind && chain.headEnd && nextUp()) {
           log(`yolo → verify ${slug} ${s.slice} (behind, at ${chain.headEnd}, during the next implement)`)
           const side = { name: `verify-${s.slice}`, branch: `verify/${slug}/${s.slice}` }
           const nextSlice = (nextUp() || {}).slice || null
-          pendingVerify = { slice: s.slice, sha: chain.headEnd, chain, side, next: nextSlice, promise: runStage('verify', s.slice, idx, { behind: { sha: chain.headEnd, ...side, next: nextSlice } }).catch(() => null) }
+          pendingVerify = { slice: s.slice, sha: chain.headEnd, chain, side, next: nextSlice, promise: runStage('verify', s.slice, idx, { stopCheck: true, behind: { sha: chain.headEnd, ...side, next: nextSlice } }).catch(() => null) }
         } else {
           // No commit id to verify at, or no slice left to build: the rest of the slice runs here.
           const v = await driveChain(perSliceStages.filter(x => x !== 'plan' && x !== 'implement'), s.slice, idx, {})

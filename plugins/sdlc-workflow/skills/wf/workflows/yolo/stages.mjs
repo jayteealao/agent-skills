@@ -412,12 +412,23 @@ export async function runStageOnce(stage, sliceArg, idx, extra = {}) {
       `judge its row of ## Decision Fidelity in 07-review.md again, with file:line evidence, against its row of ` +
       `## Outcome Checks in 03-slice.md when the roster has one. Write honored only when the code does what the ` +
       `decision says, in full. A finding keyed ci-<check> is a CI check that failed on the PR of the packet: read ` +
-      `its log with gh run view --log-failed, and make it pass.`
+      `its log with gh run view --log-failed, and make it pass.` +
+      ((extra.fidelityMissing || []).length
+        ? ` MISSING FIDELITY ROWS. ## Decision Fidelity in 07-review.md has no row for these carried decisions: ` +
+          `${extra.fidelityMissing.join(', ')}. Judge each one by "Decision Fidelity table" of ` +
+          `${referenceRoot}/review/intent-fidelity.md (its text is in carried-decisions of the work packet file that ` +
+          `origin-packet of 00-index.md names): one verdict with file:line evidence, and its row in the table, in the ` +
+          `order of the work packet file. A narrowed or dropped key is a finding decision:<key>: put it in the ledger ` +
+          `with findings add and fix it at Step 4c like the others. With no open finding this is still your work: ` +
+          `write the rows and the review record with them.`
+        : '')
     : ''
   const label = `${stage}${sliceArg ? ':' + sliceArg : ''}`
   const briefCmd = `${WF_CMD} brief "${projectRoot}" ${slug} ${stage}${sliceArg ? ` ${sliceArg}` : ''}`
   return await spawnAgent(
-    `Execute the SDLC '${stage}' stage for slug '${slug}'${sliceClause}, FULLY AUTONOMOUSLY (no human in the loop).\n\n` +
+    `Execute the SDLC '${stage}' stage for slug '${slug}'${sliceClause}, FULLY AUTONOMOUSLY (no human in the loop).` +
+    // The stop-request check is the first thing the agent does, so it comes first in the prompt.
+    `${extra.stopCheck === true ? stopCheck() : ''}\n\n` +
     `${clauseIn('boundary', stage) ? EOB : ''}${workRulesFor(stage)}\n\n` +
     `1. Run ${wf(`${WF_CMD} progress set "${projectRoot}" ${slug} --run ${RUN_ID} --driver yolo --stage ${stage}${sliceArg ? ` --slice ${sliceArg}` : ''} --status running --walk ${WALK}`)}. It records where the run stands.\n` +
     `2. Run ${wf(`${briefCmd}`)} and read its output in full. It is your brief, built by code from the records: the ` +
@@ -431,7 +442,6 @@ export async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     (clauseIn('settledItems', stage) ? settledItemsClause(sliceArg) : '') +
     (clauseIn('delegateAccept', stage) && DELEGATE && (extra.round || 1) >= 2 ? delegateAcceptClause(sliceArg, undefined, idx.reviewScope) : '') +
     `${roundClause}${probeClause}${reChallenge}${scopeHint}${refreshClause}${aheadClause}${scanClause}${behindClause}${runsClause}${carryClause}` + steer('writer', sliceArg) + handoffClause(stage, sliceArg) + talkClause(stage, sliceArg) +
-    (extra.stopCheck === true ? stopCheck() : '') +
     requiresClause(`${referenceRoot}/${stage}.md`) + `\n\n` +
     `Operating rules:\n` +
     `- GROUNDED PROGRESS (${referenceRoot}/_grounded-progress.md): before reporting progress or terminal state, ` +
@@ -470,7 +480,9 @@ export async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     `residual (could-not-fix) notes, your recovered-error list, routeBack when the answered ` +
     `question asks for one, and steeringHonored (plus steeringConflict when a steering entry stopped you) when a ` +
     `steer entry exists.` +
-    heartbeatClause(label, 'Drive', stage, sliceArg),
+    // A review that writes the missing rows of ## Decision Fidelity journals in the phase Fidelity: the
+    // campaign walk reads it to know that a run was spent on those rows (campaign.mjs fidelityRunSpent).
+    heartbeatClause(label, (extra.fidelityMissing || []).length ? 'Fidelity' : 'Drive', stage, sliceArg),
     { schema: STAGE_RESULT, label, phase: 'Drive', ...stageModel(stage) }
   )
 }
@@ -577,19 +589,24 @@ export async function fidelityLook(sliceArg) {
 // change the order (campaign slice-order), retire a slice, or add one while a slice runs, and
 // orient read the roster only once, at the start. This script reads no file itself, so a
 // small agent runs the status command, and rewalk() takes the order from its answer. The same
-// agent reads the open issues of the talk, for the placement of issues (issueBoundary).
+// agent reads the open issues of the talk, for the placement of issues (issueBoundary), and runs the
+// stop-request check, so a stop request holds between two slices whatever the next agent does.
 export async function rosterNow(afterSlice) {
-  return await spawnAgent(
+  const fresh = await spawnAgent(
     `ROSTER RE-READ for slug '${slug}', after slice '${afterSlice}'. READ-ONLY — write, edit and commit nothing.\n\n` +
     `1. Run ${wf(`${WF_CMD} status "${projectRoot}" ${slug} --full --json`)} once. Return its slices[] in the order of the ` +
-    `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt } with the values ` +
+    `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt, changedBy } with the values ` +
     `copied as they are. Do not reorder, add or leave out an entry. When the command fails, return { slices: [] }.\n` +
     `2. Run ${wf(`${WF_CMD} talk read "${projectRoot}" ${slug} --as driver --issues --open --json`)} once. Return its ` +
     `issues[] as issues, each as { id, by, text, refs, placed, refused, answered, issueKind, blockingStage } copied as they are (answered, issueKind and blockingStage only when the output has them; [] when it fails).\n` +
+    `3. Run \`node "${WATCH}" stop-check "${projectRoot}" ${slug}\` once. It prints one JSON line: return its "stop" ` +
+    `as stop, and its "reason" as stopReason when stop is true. When the command fails, return stop: false.\n` +
     `Read no other file.` +
     heartbeatClause(`roster:${afterSlice}`, 'Drive', 'roster', afterSlice),
     { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...SONNET }
   )
+  if (fresh && fresh.stop === true) seeStop(fresh.stopReason)
+  return fresh
 }
 
 // `fresh` names the deferrals that a verify of this run recorded with no probe receipt; without

@@ -2,11 +2,12 @@
 // that it has not read, the redirects of the session that it has not answered, and the steers of
 // the person that came after its stage began. A running agent cannot be interrupted, so each
 // such result is a reading point (lib/talk.mjs).
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 
 import { cleanScope, liveDecisions, readDecisions } from './decisions.mjs';
 import { runNotices } from './progress.mjs';
+import { readDoc } from './records.mjs';
+import { stageFileOf } from './stage-done.mjs';
 import { readSteps } from './steps.mjs';
 import { messagesOf, readTalk, rootOf, unreadFor } from './talk.mjs';
 
@@ -128,12 +129,17 @@ export function steersHonoured(text) {
   return new Set(lines.slice(at + 1, end).join('\n').match(/\bD-\d+\b/g) ?? []);
 }
 
+/**
+ * The implement record of a slice, in either records layout: `05-implement-<slice>.md`, or
+ * `05-implement.md` when the workflow keeps un-suffixed stage files (`stageFileOf` holds the rule).
+ */
+export const implementNameOf = (dir, slice) => stageFileOf(dir, '05-implement', slice);
+
 /** The late steers of a slice that its implement record does not name. */
 export function unhonouredSteers(dir, slice, since) {
   const late = lateSteers(dir, slice, since);
   if (!late.length) return [];
-  const file = join(dir, `05-implement-${slice}.md`);
-  const named = steersHonoured(existsSync(file) ? readFileSync(file, 'utf8') : '');
+  const named = steersHonoured(readDoc(dir, implementNameOf(dir, slice))?.body ?? '');
   return late.filter((s) => !named.has(s.id));
 }
 

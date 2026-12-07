@@ -11,6 +11,9 @@
 //   progress.design: skipped,      a skipped design: only when the index says ux-impact: none,
 //   design-skip-reason             or with the proof of the person
 //   skipped, ahead-of              the walk of a list: campaign skip / campaign ahead
+//   affects (roster entry and      what a running list measures: once the build of the workflow
+//     slice record)                began, a change set (slice-affects) changes it, or slice add by
+//                                  the person
 //   runtime-evidence-deferrals[]   cleared-by names a receipt (probe:<d>, verify:<d>) or
 //     .cleared-by                  a live decision of the person (D-<n>); ship-override-authorization
 //     .ship-override-authorization is the person's
@@ -18,6 +21,8 @@
 import { decisionsOf, isLive } from './decisions.mjs';
 import { agentFix, refuse } from './fix.mjs';
 import { personProven } from './person-proof.mjs';
+import { normalizeAffects } from './measures.mjs';
+import { buildBeganAt } from './packet-scope.mjs';
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const at = (fm, path) => path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), fm);
@@ -43,6 +48,19 @@ function clearedByExists(dir, value) {
 }
 
 /**
+ * The slices whose effect map (`affects`) a write changes: on the roster (`slices[]`, by slug) or
+ * on a slice record. A slice that the write adds counts when it names measures.
+ */
+function affectsChanged(b, a) {
+  const of = (v) => JSON.stringify(normalizeAffects(v));
+  if (Array.isArray(a.slices)) {
+    const was = new Map((Array.isArray(b.slices) ? b.slices : []).filter((e) => e && typeof e === 'object').map((e) => [String(e.slug ?? e.slice), e]));
+    return a.slices.filter((e) => e && typeof e === 'object' && of(e.affects) !== of(was.get(String(e.slug ?? e.slice))?.affects)).map((e) => String(e.slug ?? e.slice));
+  }
+  return a['slice-slug'] && of(a.affects) !== of(b.affects) ? [String(a['slice-slug'])] : [];
+}
+
+/**
  * The protected fields that a write of a record changes, each `{ field, why, fix }`. `before`
  * and `after` are the frontmatter of the record before and after the write; `dir` is the folder
  * of the workflow. A field of the person passes with the proof of the person.
@@ -57,6 +75,11 @@ export function protectedChanges(before, after, { dir = null, env = process.env 
     if (same(at(b, f.path), at(a, f.path))) continue;
     if (f.person && person()) continue;
     out.push({ field: f.path, why: `${f.path} is written by ${f.owner}`, fix: `Run ${f.owner}${f.person ? ' in the main session through wf_person' : ''}; a record write does not change it.` });
+  }
+  // What a running list measures changes by the person (lib/change-set.mjs), not by a record write.
+  const moved = dir ? affectsChanged(b, a) : [];
+  if (moved.length && buildBeganAt(dir, 'open')) {
+    out.push({ field: 'affects', why: `the effect map (affects) of ${moved.join(', ')} is written by a change set (slice-affects) once the build began`, fix: 'Propose a change set with a slice-affects change (change propose); the person applies it. A record write does not change what the slices measure.' });
   }
   if (!same(b['image-gate'], a['image-gate']) && String(a['image-gate'] ?? '').trim() === 'pass') {
     out.push({ field: 'image-gate', why: 'image-gate: pass is written by design approve, from the pictures of the approval', fix: 'Run design approve; a record write does not set the image gate to pass.' });

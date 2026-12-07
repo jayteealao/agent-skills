@@ -26,6 +26,7 @@ export { inBackground } from './records-sync.mjs';
  * each warning line. Returns `{ commit, conflicts, ownerLost }`.
  */
 export function afterChange(root, slug, { label, answer = null, warn = (line) => process.stderr.write(`wf.mjs: ${line}\n`) } = {}) {
+  if (Array.isArray(slug)) return afterGroupChange(root, slug, { label, warn });
   const result = { commit: null, conflicts: [], ownerLost: null };
   try {
     if (answer) noteAnswer(root, slug, answer);
@@ -41,6 +42,33 @@ export function afterChange(root, slug, { label, answer = null, warn = (line) =>
     if (other) {
       result.ownerLost = other;
       warn(`${ownerLostLine(slug, other)}. Stop the stage: another computer writes this workflow now.`);
+    }
+  } catch (e) { warn(`the records commit failed: ${e.message}`); }
+  try { startFlush(root); } catch (e) { warn(`the GitHub layer did not start the flush: ${e.message}`); }
+  return result;
+}
+
+/**
+ * The step after one change of several workflows (a change set): the GitHub layer queues each
+ * workflow, and one records commit holds every folder. A workflow that the change closed then
+ * takes its close step, which releases its lease; its folder has nothing left to commit.
+ */
+function afterGroupChange(root, slugs, { label, warn }) {
+  const group = [...new Set(slugs.filter(Boolean))];
+  const result = { commit: null, conflicts: [], ownerLost: null, group };
+  if (!group.length) return result;
+  for (const s of group) {
+    try { noteChange(root, s); } catch (e) { warn(`the GitHub layer did not queue the change of ${s}: ${e.message}`); }
+  }
+  try {
+    const c = commitWorkflow(root, group, label ?? `${group.join(', ')}: change`, { warn });
+    result.commit = c?.commit ?? null;
+    const closed = c ? group.filter((s) => TERMINAL_WORKFLOW_STATUSES.has(String(frontmatterOfDoc(workflowDir(root, s), INDEX_NAME)?.status ?? ''))) : [];
+    for (const s of closed) commitWorkflow(root, s, `${s}: closed`, { verb: 'close', warn });
+    const other = c ? group.map((s) => [s, otherOwner(root, s)]).find(([, o]) => o) : null;
+    if (other) {
+      result.ownerLost = other[1];
+      warn(`${ownerLostLine(other[0], other[1])}. Stop the stage: another computer writes this workflow now.`);
     }
   } catch (e) { warn(`the records commit failed: ${e.message}`); }
   try { startFlush(root); } catch (e) { warn(`the GitHub layer did not start the flush: ${e.message}`); }

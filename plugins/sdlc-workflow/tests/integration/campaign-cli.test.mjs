@@ -1627,7 +1627,7 @@ test('a build packet whose workflow was closed outside the walk stops the walk; 
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test('split: a run that ended is ended after its run-end agent writes; an agent may split; a failure keeps nothing', () => {
+test('split: a run that ended is ended after its run-end agent writes; only the person splits; a failure keeps nothing', () => {
   const root = makeRepo();
   const actor = process.env.WF_ACTOR;
   try {
@@ -1660,14 +1660,20 @@ test('split: a run that ended is ended after its run-end agent writes; an agent 
     assert.equal(existsSync(path.join(workflowsRoot(root), 'engine-docs')), false, 'no workflow folder is left');
     assert.deepEqual(frontmatterOfDoc(eng, '03-slice.md').slices.map((s) => s.status), ['complete', 'defined', 'defined'], 'the slice did not move');
     rmSync(path.join(eng, 'decisions.yaml'), { force: true });
-    // An agent of a run (a call through the wf tools) splits, and the decisions of the person go along as copies.
+    // An agent of a run (a call through the wf tools) does not split: it proposes the cut as a change set.
     addDecision(sdir, { kind: 'steer', by: 'person', key: 'quick-steps', question: 'What does a step run?', answer: 'only the quick checks', scope: {} });
     process.env.WF_ACTOR = 'session';
+    const agent = runCampaign(['split', root, SRC, 'engine', '--slices', 'docs', '--into', 'engine-docs']);
+    assert.equal(agent.ok, false);
+    assert.match(agent.error, /split a packet/);
+    delete process.env.WF_ACTOR;
+    // The person splits, and the decisions of the person go along as copies.
     const r = runCampaign(['split', root, SRC, 'engine', '--slices', 'docs', '--into', 'engine-docs']);
     assert.equal(r.ok, true, r.error);
     assert.deepEqual(r.moved, ['docs']);
     const copied = readDecisions(path.join(workflowsRoot(root), 'engine-docs')).find((e) => e.key === 'quick-steps');
     assert.equal(copied?.by, 'person', 'the steer of the person is copied, in the name of the person');
+    process.env.WF_ACTOR = 'session';
     assert.throws(() => addDecision(eng, { kind: 'steer', by: 'person', key: 'new', answer: 'x', scope: {} }), /is an agent of a run/, 'an agent still writes no new entry for the person');
   } finally {
     if (actor === undefined) delete process.env.WF_ACTOR; else process.env.WF_ACTOR = actor;

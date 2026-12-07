@@ -57,16 +57,28 @@ export function outcomeErrors(o) {
   const errors = [];
   const id = str(o?.id);
   if (!ID_RE.test(id)) errors.push(`${id || '(no id)'}: an id is OUT-<AREA>-<n> in capitals, for example OUT-AUTH-001`);
+  errors.push(...shapeErrors(o));
+  if (!str(o?.source)) errors.push(`${id}: source is empty; name the answer, the acceptance criterion or the carried decision that it comes from`);
+  return errors;
+}
+
+/**
+ * The errors of what an outcome says and of its proof, by its kind: the part that an outcome of a
+ * contract and a shared measure of a list or a workflow (lib/measures.mjs) have in common.
+ * `judged`: the judge of a measure is given beside the proof (the band of a shared measure).
+ */
+export function shapeErrors(o, { judged = false } = {}) {
+  const errors = [];
+  const id = str(o?.id);
   if (!str(o?.says)) errors.push(`${id}: says is empty; write one sentence that is true when the outcome is met`);
   if (!KINDS.includes(o?.kind)) errors.push(`${id}: kind is one of ${KINDS.join(', ')}`);
   const p = o?.proof ?? {};
   if (o?.kind === 'behaviour' && (!str(p.surface) || !str(p.evidence))) errors.push(`${id}: a behaviour proof names surface and evidence`);
   if (o?.kind === 'measure' && !isStanding(o) && !str(p.command)) errors.push(`${id}: a measure proof names command`);
-  if (o?.kind === 'measure' && !isStanding(o) && str(p.command) && !measureJudge(p)) errors.push(`${id}: a measure proof names its judge: "expect" (a text that the output holds), "field" with "bar" (such as "<= 1"), or "judge": "exit" when the exit code alone decides`);
+  if (o?.kind === 'measure' && !isStanding(o) && !judged && str(p.command) && !measureJudge(p)) errors.push(`${id}: a measure proof names its judge: "expect" (a text that the output holds), "field" with "bar" (such as "<= 1"), or "judge": "exit" when the exit code alone decides`);
   if (o?.kind === 'measure' && str(p.bar) && !BAR_RE.test(str(p.bar))) errors.push(`${id}: the bar "${p.bar}" is a comparison with a number, such as "<= 1" or ">= 60"`);
   if (o?.kind === 'design' && (!str(p.record) || !list(p.screens).length)) errors.push(`${id}: a design proof names record and screens`);
   if (o?.kind === 'artifact' && (!str(p.deliverable) || !list(p['must-answer']).length || !list(p.sources).length)) errors.push(`${id}: an artifact proof names deliverable, must-answer and sources`);
-  if (!str(o?.source)) errors.push(`${id}: source is empty; name the answer, the acceptance criterion or the carried decision that it comes from`);
   return errors;
 }
 

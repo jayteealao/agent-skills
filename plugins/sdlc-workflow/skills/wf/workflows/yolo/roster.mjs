@@ -85,12 +85,13 @@ export function walkOrder(slices) {
 // `left` are the slices not yet driven, in walk order; `fresh` is a rosterNow() result;
 // `known` holds every slice that orient saw. The fresh depends-on and roster order win.
 // A slice the roster now marks skipped or dropped, or no longer lists, is retired, so the
-// walk skips it. A slice added after orient is driven in this run when nothing of it exists
-// yet (fresh: no stage record, so orient's done rules have nothing to judge), its design gate
-// holds (ux-impact none, or `designSettled`), and every slice it depends on is on the roster;
-// else it is reported and the next run drives it. A slice whose issues were carried in after
-// its plan is listed in `carried`: its plan is written again before its implement. An empty
-// read keeps `left`.
+// walk skips it; one that a change set removed names the set (`changedBy`). A slice added after
+// orient is driven in this run when nothing of it exists yet (fresh: no stage record, so orient's
+// done rules have nothing to judge) or a change set or the person added it not yet started
+// (`changedBy`, roster defined), its design gate holds (ux-impact none, or `designSettled`), and
+// every slice it depends on is on the roster; else it is reported and the next run drives it.
+// A slice whose issues were carried in after its plan is listed in `carried`: its plan is
+// written again before its implement. An empty read keeps `left`.
 export function rewalk(left, fresh, known, { designSettled = false } = {}) {
   const rows = ((fresh && fresh.slices) || []).filter(r => r && r.slice)
   if (!rows.length) return { list: left, changes: [], added: [], taken: [], carried: [] }
@@ -104,7 +105,7 @@ export function rewalk(left, fresh, known, { designSettled = false } = {}) {
       return { ...s, status: 'dropped' }
     }
     const status = r.roster === 'skipped' || r.roster === 'dropped' ? r.roster : s.status
-    if (status !== s.status) changes.push(`'${s.slice}' is now ${status}`)
+    if (status !== s.status) changes.push(`'${s.slice}' is now ${status}${r.changedBy ? ` by ${r.changedBy}` : ''}`)
     const was = s.dependsOn || []
     const dependsOn = Array.isArray(r.dependsOn) ? r.dependsOn.map(String) : was
     if (dependsOn.join('\n') !== was.join('\n')) changes.push(`'${s.slice}' now runs after ${dependsOn.join(', ') || 'nothing'}`)
@@ -123,11 +124,14 @@ export function rewalk(left, fresh, known, { designSettled = false } = {}) {
     const closed = SLICE_DONE.has(String(r.roster))
     const designOk = r.uxImpact === 'none' || designSettled === true
     const depsOk = deps.every(d => at.has(d))
-    if (r.fresh === true && !closed && designOk && depsOk) {
+    // A slice that a change set (or the person) added and that has not started counts as fresh:
+    // the records it carries from its old workflow are not work of this one yet.
+    const by = r.changedBy && (r.roster || 'defined') === 'defined' ? String(r.changedBy) : null
+    if ((r.fresh === true || by) && !closed && designOk && depsOk) {
       taken.push(r.slice)
-      kept.push({ slice: r.slice, status: r.roster || 'defined', dependsOn: deps, complexity: r.complexity || null, uxImpact: r.uxImpact || null, estimatedSteps: r.estimatedSteps ?? null, reverifyReason: 'new-work', added: true, stages: { plan: 'todo', implement: 'todo', verify: 'todo', review: 'todo' } })
+      kept.push({ slice: r.slice, status: r.roster || 'defined', dependsOn: deps, complexity: r.complexity || null, uxImpact: r.uxImpact || null, estimatedSteps: r.estimatedSteps ?? null, reverifyReason: 'new-work', added: true, ...(by ? { addedBy: by } : {}), stages: { plan: 'todo', implement: 'todo', verify: 'todo', review: 'todo' } })
     } else {
-      added.push({ slice: r.slice, why: closed ? `it is ${r.roster}` : r.fresh !== true ? 'it has stage records that orient did not judge' : !designOk ? (r.uxImpact ? 'its ux-impact is not none and the design is not settled' : 'its ux-impact is not set and the design is not settled') : `it depends on ${deps.filter(d => !at.has(d)).join(', ')}, which the roster does not list` })
+      added.push({ slice: r.slice, why: closed ? `it is ${r.roster}` : r.fresh !== true && !by ? 'it has stage records that orient did not judge' :!designOk ? (r.uxImpact ? 'its ux-impact is not none and the design is not settled' : 'its ux-impact is not set and the design is not settled') : `it depends on ${deps.filter(d => !at.has(d)).join(', ')}, which the roster does not list` })
     }
   }
   if (taken.length) changes.push(`added: ${taken.join(', ')}`)

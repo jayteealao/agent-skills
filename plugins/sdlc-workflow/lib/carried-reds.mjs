@@ -16,7 +16,7 @@
 // this one in the roster.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { appendRecord } from './atomic-write.mjs';
+import { appendRecord, writeFileAtomic } from './atomic-write.mjs';
 import { SLICE_CLOSED } from './enums.mjs';
 import { agentFix, refuse } from './fix.mjs';
 
@@ -70,16 +70,21 @@ export function readCarried(dir) {
   return out;
 }
 
-/** Write a red into the workflow of the slice that takes it. Returns the entry. */
-export function addCarried(dir, { name, command = null, from, to, reason, sha = null, log = null }, { now = nowIso() } = {}) {
-  const entry = { at: now, name: String(name), ...(command ? { command: String(command) } : {}), from: { ...from, ...(sha ? { sha } : {}), ...(log ? { log } : {}) }, to: to.slice, reason: String(reason).trim() };
+/**
+ * Write a red into the workflow of the slice that takes it. Returns the entry. `name` is the red
+ * test (`<binary_id> <test>` when the check named it with --red), and `check` the name of the
+ * slice check that found it, when that differs: the later slice clears the red by recording that
+ * check met.
+ */
+export function addCarried(dir, { name, check = null, command = null, from, to, reason, sha = null, log = null }, { now = nowIso() } = {}) {
+  const entry = { at: now, name: String(name), ...(check && String(check) !== String(name) ? { check: String(check) } : {}), ...(command ? { command: String(command) } : {}), from: { ...from, ...(sha ? { sha } : {}), ...(log ? { log } : {}) }, to: to.slice, reason: String(reason).trim() };
   appendRecord(join(dir, CARRIED_FILE), `${JSON.stringify(entry)}\n`);
   return entry;
 }
 
 /**
  * The reds carried into a slice, each with its state: `owed` until the slice records the same
- * check as met on a run after the carry, then `cleared`.
+ * check (`check` of the entry, else its `name`) as met on a run after the carry, then `cleared`.
  *
  * @param {string} dir the folder of the workflow of the slice
  * @param {string} slice
@@ -92,7 +97,7 @@ export function carriedInto(dir, slice, rows) {
   const droppedAfter = (e) => all.some((d) => d.dropped && d.name === e.name && d.to === e.to && String(d.at ?? '') >= String(e.at ?? ''));
   return all.filter((e) => e.to === slice && !e.dropped && !droppedAfter(e)).map((e) => {
     const since = Date.parse(e.at ?? '');
-    const runs = mine.filter((r) => r.name === e.name && (!Number.isFinite(since) || Date.parse(r.at ?? '') >= since));
+    const runs = mine.filter((r) => r.name === (e.check ?? e.name) && (!Number.isFinite(since) || Date.parse(r.at ?? '') >= since));
     const last = runs[runs.length - 1] ?? null;
     return { ...e, state: last && last.result === 'met' ? 'cleared' : 'owed', ...(last ? { last: { result: last.result, sha: last.sha ?? null, at: last.at } } : {}) };
   });
@@ -115,7 +120,7 @@ export function carriedFromBase(rows, slice) {
 /** One line of a red carried into a slice. */
 export function carriedLine(e) {
   const from = `${e.from?.slug ?? '?'}:${e.from?.slice ?? '?'}`;
-  return `${e.name}: ${e.state} — carried from ${from} on ${String(e.at ?? '').slice(0, 10)} (${e.reason})${e.command ? `; run: ${e.command}` : ''}`;
+  return `${e.name}${e.check ? ` (check "${e.check}")` : ''}: ${e.state} — carried from ${from} on ${String(e.at ?? '').slice(0, 10)} (${e.reason})${e.command ? `; run: ${e.command}` : ''}`;
 }
 
 /**
@@ -136,6 +141,16 @@ export function carriedLines(dir, slice, rows) {
 }
 
 /**
+ * The test that a carried name names: `{ binary, test }` for a name of two words
+ * (`<binary_id> <test>`, the form of a nextest list), else null: a check name of more words, or
+ * with the brackets and commas of prose, is no test that a launcher can leave out.
+ */
+export function testOf(name) {
+  const words = String(name ?? '').trim().split(/\s+/).filter(Boolean);
+  return words.length === 2 && !words.some((w) => /[(),]/.test(w)) ? { binary: words[0], test: words[1] } : null;
+}
+
+/**
  * The command that runs one carried red, so the slice that owes it can check it again cheaply.
  * A name of two words is `<binary_id> <test>` (the form of a nextest list); the template is
  * `carried-run` of .ai/sdlc-config.json, with {binary}, {test}, {filter} and {name}; with no
@@ -145,8 +160,7 @@ export function carriedLines(dir, slice, rows) {
  * @param {{ template?: string | null, cargo?: boolean }} [o]
  */
 export function runOf(name, { template = null, cargo = false } = {}) {
-  const words = String(name).trim().split(/\s+/);
-  const [binary, test] = words.length === 2 ? words : [null, null];
+  const { binary, test } = testOf(name) ?? { binary: null, test: null };
   const filter = binary ? `binary_id(=${binary}) & test(=${test})` : null;
   if (template) {
     if (!binary && /\{(binary|test|filter)\}/.test(template)) return null;
@@ -261,4 +275,43 @@ export function dropCarried(dir, { name, to, reason }, { now = nowIso() } = {}) 
   const row = { at: now, name: String(name), to, dropped: String(reason).trim() };
   appendRecord(join(dir, CARRIED_FILE), `${JSON.stringify(row)}\n`);
   return row;
+}
+
+/**
+ * A slice moves to another workflow (slice move): the reds owed to it go with it. Each live red of
+ * the store of `fromDir` carried to `slice` is written into the store of `toDir` with `moved-from`
+ * and a `moves` line, and a drop row takes it out of the source. Returns the names moved.
+ */
+export function moveCarriedInto(fromDir, toDir, slice, { from, to, why }, { now = nowIso() } = {}) {
+  const moved = [];
+  for (const { state: _s, last: _l, ...e } of carriedInto(fromDir, slice, [])) {
+    appendRecord(join(toDir, CARRIED_FILE), `${JSON.stringify({ ...e, 'moved-from': from, moves: [...(e.moves ?? []), { at: now, from: `${from}/${slice}`, to: `${to}/${slice}`, why: String(why) }] })}\n`);
+    dropCarried(fromDir, { name: e.name, to: slice, reason: `moved with the slice ${slice} to ${to}` }, { now });
+    moved.push(e.name);
+  }
+  return moved;
+}
+
+/**
+ * The reds that a moved slice carried to other slices name it by its new workflow: in each store of
+ * `dirs`, an entry whose `from` is `<from>:<slice>` says `<to>:<slice>`. Returns the count changed.
+ */
+export function repointCarriedFrom(dirs, slice, { from, to }) {
+  let n = 0;
+  for (const dir of new Set(dirs)) {
+    const file = join(dir, CARRIED_FILE);
+    if (!existsSync(file)) continue;
+    let changed = false;
+    const lines = readFileSync(file, 'utf8').split('\n').map((line) => {
+      if (!line.trim()) return line;
+      let e;
+      try { e = JSON.parse(line); } catch { return line; }
+      if (e?.from?.slug !== from || e.from.slice !== slice) return line;
+      changed = true;
+      n += 1;
+      return JSON.stringify({ ...e, from: { ...e.from, slug: to } });
+    });
+    if (changed) writeFileAtomic(file, lines.join('\n'));
+  }
+  return n;
 }

@@ -47,11 +47,18 @@ export function stopOut(at, reason, extra) {
   return { ok: false, stopped: true, stoppedAt: at, reason, ...extra }
 }
 
+// seeStop() — an agent of this run found a stop request: the driver starts no further stage.
+export function seeStop(reason) {
+  if (!STOP_SEEN.reason) STOP_SEEN.reason = String(reason || 'stop request')
+}
+
 // bothStops() — a walk returns one stop. When a second stop came at the same boundary (a fix branch
 // that is not merged, beside a stage that stopped), its reason joins the first: no stop is lost.
 export function bothStops(first, second) {
   if (!first) return second || null
   if (!second) return first
+  // The same stop request, seen at two places, is one stop.
+  if (first.stoppedAt === 'stop-request' && second.stoppedAt === 'stop-request') return first
   return { ...first, reason: `${first.reason} ALSO, at '${second.stoppedAt}': ${second.reason}`, alsoStopped: { at: second.stoppedAt, reason: second.reason, route: second.route || null } }
 }
 
@@ -61,7 +68,10 @@ export function bothStops(first, second) {
 // walk keeps one, and status 'questions' stops the walk. Returns { res, stop }, where stop is
 // 'stop-request', 'questions' or null.
 export async function settle(res, idx, ran) {
-  if (res && res.status === 'stopped') return { res, stop: 'stop-request' }
+  if (res && res.status === 'stopped') {
+    seeStop(res.stopReason)
+    return { res, stop: 'stop-request' }
+  }
   if (res && res.stage !== 'review') res = await classifyDecisions(res, idx)
   if (ran) ran.push(res)
   return { res, stop: res && res.status === 'questions' ? 'questions' : null }

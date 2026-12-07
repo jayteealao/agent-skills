@@ -158,6 +158,25 @@ test('a slice whose issues were carried in after its plan gets its plan written 
   assert.ok(plan, r.labels.join(', '));
 });
 
+test('a slice that an approved change set moved in is driven in this run, records and all; one it moved out is retired naming the set', async () => {
+  const r = await run([slice('a', PLANNED), slice('b', PLANNED), slice('c', PLANNED)],
+    () => ({ slices: [row('a'), row('b'), { ...row('c', [], 'dropped'), changedBy: 'change set 2' }, added('m', { fresh: false, dependsOn: ['a'], changedBy: 'change set 2' })] }));
+  assert.equal(r.outcome.ok, true, r.outcome.reason);
+  assert.deepEqual(r.implemented, ['a', 'b', 'm'], 'no restart: the moved slice runs, the removed one does not');
+  assert.ok(r.logs.some((m) => /slice 'm' was added to the roster during this run by change set 2 — driven in this run/.test(m)), r.logs.join('\n'));
+  assert.ok(r.logs.some((m) => /'c' is now dropped by change set 2/.test(m)), r.logs.join('\n'));
+  assert.ok(!r.logs.some((m) => /the next \/wf yolo/.test(m)), 'nothing waits for a next run');
+});
+
+test('a slice the person added is driven in this run; a change-set slice that started, or waits for the design, is not', async () => {
+  const r = await run([slice('a', PLANNED), slice('b', PLANNED)],
+    () => ({ slices: [row('a'), row('b'), added('p', { changedBy: 'the person (D-7)' }), added('s', { fresh: false, roster: 'in-progress', changedBy: 'change set 1' }), added('v', { fresh: false, uxImpact: 'visual', changedBy: 'change set 1' })] }));
+  assert.equal(r.outcome.ok, true, r.outcome.reason);
+  assert.deepEqual(r.implemented, ['a', 'b', 'p']);
+  assert.ok(r.logs.some((m) => /slice 'p' was added .* by the person \(D-7\)/.test(m)), r.logs.join('\n'));
+  assert.ok(r.logs.some((m) => /s \(it has stage records that orient did not judge\)/.test(m) && /v \(its ux-impact is not none/.test(m)), r.logs.join('\n'));
+});
+
 test('rewalk: a slice the roster no longer lists is retired', () => {
   const left = [{ slice: 'b', status: 'defined', dependsOn: [] }, { slice: 'c', status: 'defined', dependsOn: [] }];
   const r = rewalk(left, { slices: [row('a'), row('c')] }, new Set(['a', 'b', 'c']));

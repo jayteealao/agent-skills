@@ -131,6 +131,8 @@ export function sliceRows(dir) {
     row.planAt = fms.plan?.['updated-at'] ?? null;
     Object.assign(row, buildOf(stepRows.filter((r) => r.slice === name), fms.implement));
     if (rec?.['made-for']) row.madeFor = rec['made-for'];
+    // A change set or the person added or removed the slice during a run: a running driver takes it so.
+    if (typeof s === 'object' && s?.['changed-by']) row.changedBy = String(s['changed-by']);
     return row;
   });
 }

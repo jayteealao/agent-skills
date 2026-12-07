@@ -187,6 +187,8 @@ export function syncRosterCopies(dir) {
     if (rec.status !== e.status) fields.status = e.status;
     if (Object.hasOwn(rec, 'depends-on') || depsOf(e).length) { if (!sameJson(depsOf(rec), depsOf(e))) fields['depends-on'] = depsOf(e); }
     if (posInt(e['estimated-steps']) && rec['estimated-steps'] !== posInt(e['estimated-steps'])) fields['estimated-steps'] = posInt(e['estimated-steps']);
+    // The effect map: the shared measures that the slice moves (lib/measures.mjs).
+    if (Object.hasOwn(e, 'affects') && !sameJson(rec.affects ?? [], e.affects ?? [])) fields.affects = Array.isArray(e.affects) ? e.affects : [];
     if (Object.keys(fields).length) { setFields(dir, name, keepTime(rec, fields)); changed.push(name); }
   }
   // The slice counts of the master records of plan, implement and verify.

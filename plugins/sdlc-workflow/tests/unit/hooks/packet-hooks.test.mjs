@@ -87,6 +87,19 @@ for (const rel of [
   });
 }
 
+for (const rel of [`${WF}/changes.json`, `${WF}/measures.json`, `${WF}/work/changes.json`, `${WF}/work/measures.json`, `${WF}/history/change-2/manifest.json`, `${WF}/history/change-2/files/0`]) {
+  test(`pre-write-validate blocks a hand write of the change-set store ${rel}`, () => {
+    const tmp = tempDir();
+    try {
+      const result = runHook(HOOKS.preWriteValidate, { cwd: tmp, tool_input: { file_path: rel, content: '{}' } }, tmp);
+      equal(result.status, 2);
+      match(result.stderr, /A change set writes the shared measures/);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+}
+
 test('a packet needs no NN- name and passes both write hooks', () => {
   const tmp = tempDir();
   const rel = `${WF}/work/build-it.md`;

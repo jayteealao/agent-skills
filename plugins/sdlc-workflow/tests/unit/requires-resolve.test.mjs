@@ -206,3 +206,38 @@ test('slug mode: a record of the writes rows that another stage left open is no 
     assert.ok(!resumed.missing.some((m) => m.input === '01-fix.md'));
   } finally { f.done(); }
 });
+
+test('slug-wide review of an rca workflow reads the unsuffixed records, not the rows of one slice', () => {
+  const f = fixture({ 'workflow-type': 'rca', 'review-scope': 'slug-wide', 'selected-slice': 'fix-order', 'current-stage': 'review' });
+  try {
+    f.put('01-rca.md', { type: 'rca', status: 'complete' });
+    f.put('02-shape.md', { type: 'shape', status: 'complete' });
+    f.put('04-plan.md', { type: 'plan', status: 'complete' });
+    f.put('05-implement.md', { type: 'implement', status: 'complete' });
+    f.put('06-verify.md', { type: 'verify', status: 'complete' });
+    const r = run(f, 'review');
+    assert.equal(r.ok, true);
+    assert.ok(r.modes.some((m) => m.name === 'change' && m.from === 'disk'), 'rca takes the change mode');
+    assert.equal(r.stop, false, JSON.stringify(r.missing));
+    assert.ok(!r.missing.some((m) => /fix-order/.test(m.input)), 'no row of one slice is missing');
+    for (const name of ['01-rca.md', '04-plan.md', '05-implement.md', '06-verify.md']) assert.ok(r.artifacts.some((a) => a.name === name), name);
+    assert.ok(r.skipped.some((s) => s.input === '03-slice-<slice>.md' && /slug-wide/.test(s.reason)));
+    // The on-resume row of the stage's own record still applies.
+    const resumed = run(f, 'review', { resume: true });
+    assert.ok(resumed.missing.some((m) => m.input === '07-review-fix-order.md'));
+  } finally { f.done(); }
+});
+
+test('a per-slice review and a stage with no slug-wide rows keep the rows of one slice', () => {
+  const f = fixture({ 'selected-slice': 'api', 'review-scope': 'per-slice' });
+  try {
+    const r = run(f, 'review');
+    assert.ok(r.missing.some((m) => m.input === '04-plan-api.md' && m.stop));
+  } finally { f.done(); }
+  const g = fixture({ 'selected-slice': 'api' });
+  try {
+    const r = run(g, 'implement');
+    assert.ok(r.modes.some((m) => m.name === 'slug-wide'), 'the default scope is slug-wide');
+    assert.ok(!r.skipped.some((s) => /slug-wide/.test(s.reason ?? '')), 'implement has no slug-wide rows: its slice rows apply');
+  } finally { g.done(); }
+});

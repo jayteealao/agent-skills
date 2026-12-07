@@ -116,9 +116,22 @@ const slotWaiters = []
 const takeSlot = () => (agentsRunning < AGENT_SLOTS ? (agentsRunning++, Promise.resolve()) : new Promise(r => slotWaiters.push(r)))
 // A freed slot goes to the next call that waits, so the count stays the same.
 const freeSlot = () => { const next = slotWaiters.shift(); if (next) next(); else agentsRunning-- }
+// The driver writes the end of each agent that returned through the next agent it starts
+// (AGENT_ENDS of prompts.mjs): the journal does not depend on the agent's own end line.
 const spawnAgent = async (prompt, opts) => {
+  const label = opts && opts.label
+  const start = label ? AGENT_ENDS.starts.get(label) : null
+  if (start) AGENT_ENDS.starts.delete(label)
   await takeSlot()
-  try { return await agent(`${SKILL_DIR_LINE}${HOST === 'claude' && WF_OPS ? `\n${WF_TOOLS_LINE}` : ''}\n\n${prompt}`, opts) } finally { freeSlot() }
+  const catchUp = endsDueClause(AGENT_ENDS.due.splice(0))
+  let res = null
+  try {
+    res = await agent(`${SKILL_DIR_LINE}${HOST === 'claude' && WF_OPS ? `\n${WF_TOOLS_LINE}` : ''}${catchUp}\n\n${prompt}`, opts)
+    return res
+  } finally {
+    freeSlot()
+    if (start) AGENT_ENDS.due.push(driverEndCmd(start, res))
+  }
 }
 // Every git command of a prompt names the project root in quotes: a root may hold a space.
 const GIT = `git -C "${projectRoot}"`

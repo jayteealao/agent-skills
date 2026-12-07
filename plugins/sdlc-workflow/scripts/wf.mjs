@@ -359,12 +359,16 @@
  *             dropped, with the reason; its stage records stay. A slice with commits (its code
  *             stays in the branch) needs --decision, a live decision of the person
  *             Example: wf.mjs slice drop . demo docs --reason "the API docs cover it"
- *   slice    move <root> <slug> <slice> --to <slug> --reason r [--json]
- *             move a slice to the roster of another workflow: the slice record goes with it,
- *             and the source says dropped, with moved-to
+ *   slice    move <root> <slug> <slice> --to <slug> --reason r [--after s | --before s] [--json]
+ *             move a slice to the roster of another workflow, with its stage records, steps,
+ *             checks, scoped decisions (and, between packets, the packet-wide ones as copies),
+ *             the reds owed to it, its open findings and talk; the source says dropped, with
+ *             moved-to. --after s waits for s, --before s makes s wait (s has not started); the
+ *             default is the end. Refused while the driver of the source holds the slice; a started
+ *             slice moves only after its run ended, and keeps its commits in moved-commits
  *             Example: wf.mjs slice move . demo ui --to demo-ui --reason "its own PR"
  *   slice    add <root> <slug> <slice> --scope s (--ac a | --ac-file f) [--title t] [--after x,y] [--before x,y]
- *                [--files f,g] [--complexity c] [--ux-impact u] [--made-for k]
+ *                [--files f,g] [--complexity c] [--ux-impact u] [--made-for k] [--affects m:role,m]
  *                (--placement <05i-issue-k.md> | --by person --decision <id>) [--json]
  *             add a slice to the roster during a run: its slice record and its roster row. Only a
  *             rung-5 placement of issue place, or a decision of the person, adds one; the same
@@ -372,7 +376,8 @@
  *             JSON list of criteria (a wf tool call gives ac as a list). --before
  *             names slices that now wait for it, and none of them may have started. <slice> is
  *             lower-case words joined by -, and the roster stays within the slice and step
- *             limits of the project
+ *             limits of the project. --affects (only with --by person) names the shared measures
+ *             that the slice moves, each with its role when the measure declares roles; a split pair warns
  *             Example: wf.mjs slice add . demo cache-key --scope "the cache key includes the user" --ac "Given logout When login Then no stale page" --after auth --placement 05i-issue-t12.md
  *   slice    carry <root> <slug> <slice> --issue <id> --text t
  *                (--placement <05i-issue-k.md> | --by person --decision <id>) [--json]
@@ -395,6 +400,23 @@
  *             estimates and decisions; each slice of --from is dropped, "merged into <slice>".
  *             Refused when the joined estimate passes the step limit (slices.maxSteps)
  *             Example: wf.mjs slice merge . demo api --from api-docs --decision D-13
+ *   change   propose <root> <slug> <file> --why <w> [--json]
+ *             propose a change set of the slices of a workflow (slice-move, slice-split,
+ *             slice-merge, slice-affects) and of its shared measures (measure-add, measure-edit,
+ *             measure-end; measures.json) from a JSON file: it runs on a temporary copy of the folders
+ *             it touches, every check runs, and the diff is kept in changes.json as the one question
+ *             for the person; the live folders do not change
+ *             Example: wf.mjs change propose . demo changes.json --why "the docs belong to the screen"
+ *   change   approve|refuse <root> <slug> [--leave c2,c3] --words <w> [--json]
+ *             the person applies the waiting set, without the changes that --leave names (one
+ *             commit, the files before kept in history/change-<n>/), or refuses it
+ *             Example: wf.mjs change approve . demo --leave c2 --words "yes, without the merge"
+ *   change   undo <root> <slug> <n> [--words <w>] [--json]
+ *             the person puts an applied set back, when no file that it wrote changed since
+ *             Example: wf.mjs change undo . demo 1 --words "it was wrong"
+ *   change   show <root> <slug> [<n>] [--json]
+ *             a change set, or every set of the workflow, the one that waits and the measures it sees
+ *             Example: wf.mjs change show . demo 1
  *   issue    place <root> <slug> <id> [--apply] [--running a,b] [--review-open] [--final] [--as a] [--json]
  *             place the issue <id> of the talk from its investigation 05i-issue-<key>.md: the
  *             lowest rung of the ladder that holds, written into the record. --apply does it: a
@@ -636,11 +658,12 @@
  *   step     check <root> <slug> <slice> [--name n (--run "<command>" | --job <id> |
  *                --result not-met|not-run [--sha s|HEAD] | --env-fault "<reason>") [--optional]
  *                [--note t] [--carried-from <base commit> --base-job <id> |
- *                --carry-to <slice>|<slug>:<slice> --reason r]] [--json]
+ *                --carry-to <slice>|<slug>:<slice> --reason r [--red "<binary_id> <test>"]]] [--json]
  *             record the result of one slice check of the plan, with the commit that it ran
  *             on. A check is met only by an exit code that wf saw: --run runs the command
  *             here (8 minutes at most), --job takes the exit code and the commit of a job
- *             that ended (talk job). A change that no commit holds refuses when it is in a
+ *             that ended (talk job), and refuses a job that ran in another checkout than the
+ *             one of the call (--checkout, or the folder of the call). A change that no commit holds refuses when it is in a
  *             planned file of the slice; another one is named in the proof with its hash.
  *             --env-fault records a check that could not run for a fault of the environment
  *             (an emulator that did not boot): not-run, and never a fix round. A red that
@@ -653,7 +676,8 @@
  *             base commit of the slice and failed there. --carry-to gives a red to a later open
  *             slice that has its own work in that code (--reason says what): it is no fix
  *             round and no unmet check here, and the verify of that slice does not pass until
- *             it records the same check met
+ *             it records the same check met. --red names the red test of the check, the name
+ *             that carried list --names prints
  *             Example: wf.mjs step check . demo api --name "guard set" --run "npm run guards"
  *   step     stop <root> <slug> <slice> [--reason r] [--kind fail|gate|question]
  *             Example: wf.mjs step stop . demo api --kind gate --reason "the plan names a manual check"
@@ -881,11 +905,12 @@
  *             the same stops as ship merge
  *             Example: wf.mjs ship finish . demo --keep-branch
  *   drive    <root> <slug> [<slice>] [--answered <file.json>] [--delegate] [--resume <run>]
- *            [--review-findings] [--time-box <minutes>] [--detach] [--no-watch] [--json]
+ *            [--review-findings] [--fidelity-missing <k1,k2>] [--time-box <minutes>] [--detach] [--no-watch] [--json]
  *            [--no-plan-ahead] [--no-verify-behind] [--pair-slices] [--foreground]
  *             run the yolo driver under Node, each agent as one `codex exec` call; prints the
  *             outcome, and keeps the run's records in .scratch/wf/drive/<run>/. --review-findings:
  *             the slug-wide review fixes only the findings that the campaign walk put in the ledger.
+ *             --fidelity-missing: the carried decisions with no ## Decision Fidelity row; the review writes them.
  *             --no-plan-ahead, --no-verify-behind and --pair-slices set the overlap of the walk.
  *            
  *             --detach: start the driver and its watch as their own processes and return at once;
@@ -1000,7 +1025,7 @@ import { addScratchWorktree, removeScratchWorktrees, leftoverBranches } from '..
 import { fleetReport, fleetText, orderReport, orderText, pairOf, samePlace, sliceFiles } from '../lib/slice-files.mjs';
 import { addDecision, answeredBy, applyTidy, decisionBrief, decisionLine, decisionShort, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
 import { rosterOf } from '../lib/roster-edit.mjs';
-import { OLD_LIST, runOf, addCarried, carriedInto, carriedLine, carryTarget, checkCarry, dropCarried, knownNames, parseCarriedList, planImport, readCarried, readUnplaced, writeUnplaced } from '../lib/carried-reds.mjs';
+import { OLD_LIST, runOf, testOf, addCarried, carriedInto, carriedLine, carryTarget, checkCarry, dropCarried, knownNames, parseCarriedList, planImport, readCarried, readUnplaced, writeUnplaced } from '../lib/carried-reds.mjs';
 import { SCOPE_RECORDS, bindingScope } from '../lib/scope-hint.mjs';
 import { auditOf, auditRules, auditText, existsIn } from '../lib/rules-audit.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
@@ -1021,6 +1046,7 @@ import { PROGRESS_VALUES, SLICE_STAGES, SMALL_STAGE_FILES, STAGE_FILES, stageDon
 // The stem of the record of each stage that writes one per slice.
 const PREFIX_OF_STAGE = Object.fromEntries(SLICE_STAGES);
 import { addSlice, carrySlice, dropSlice, mergeSlices, moveSlice, splitSlice } from '../lib/slice-ops.mjs';
+import { changeCommand, workflowScope } from '../lib/change-set.mjs';
 import { limitsOf } from '../lib/limits.mjs';
 import { placeAndApply } from '../lib/issue-apply.mjs';
 import { unheldAsks } from '../lib/issue-asks.mjs';
@@ -1038,14 +1064,15 @@ import { placementLine } from '../lib/issue-place.mjs';
 import { DECISIONS as REPORT_DECISIONS, addReport, builtReport, decideReport, groupLine, groups as reportGroups, readAll as readReports, reportsDir } from '../lib/reports.mjs';
 import { callerActor, personOnly } from '../lib/actor.mjs';
 import { BOARD_KINDS, PROSE_KINDS, boardAdd, boardAdopt, boardApply, boardDigest, boardFieldArgs, boardMove, boardProse, boardRegroup, boardRemove, boardRender, boardSet } from '../lib/board-ops.mjs';
-import { appendStep, branchOf, commitIdentity, gitRevParse, lastSlice, planDocOf, planProblems, planRevision, readPlan, readSteps, sliceRefusal, stepCheckout, whereLine, whereOf } from '../lib/steps.mjs';
+import { appendStep, branchOf, checkoutTop, commitIdentity, gitRevParse, lastSlice, planDocOf, planProblems, planRevision, readPlan, readSteps, sameCheckout, sliceRefusal, stepCheckout, whereLine, whereOf } from '../lib/steps.mjs';
 import { hostProcess, isMainModule } from '../lib/proc.mjs';
 import { writeFileAtomic } from '../lib/atomic-write.mjs';
 import { notFoundLine, shellOf } from '../lib/agent-shell.mjs';
 import { withFileLock } from '../lib/file-lock.mjs';
 import { runTalk } from '../lib/talk-cli.mjs';
-import { lateSteerLine, lateSteers, openRedirects, openRequests, stageStartOf, unhonouredSteers, unreadNoticeIn } from '../lib/talk-notice.mjs';
+import { implementNameOf, lateSteerLine, lateSteers, openRedirects, openRequests, stageStartOf, unhonouredSteers, unreadNoticeIn } from '../lib/talk-notice.mjs';
 import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, fixRounds, isProse, readChecks, sliceCheckState } from '../lib/slice-checks.mjs';
+import { judgeMeasure, measureOfCheck, measureOfSliceCheck, packetPairWarnings } from '../lib/measures.mjs';
 import { jobState } from '../lib/jobs.mjs';
 import { redTestGate, verifyGate } from '../lib/stage-gates.mjs';
 import { actorOf, markRead, markSeen, messageLine, post as talkPost, readTalk, unreadFor } from '../lib/talk.mjs';
@@ -1151,7 +1178,7 @@ async function runDrive(pos, opt) {
     } catch (e) { process.stderr.write(`[drive ${run}] carried reds: the import of ${OLD_LIST} failed: ${e.message}\n`); }
   }
   // A work packet runs the reference of its pinned plugin version.
-  const args = driveArgs({ projectRoot, referenceRoot: staged.pin ? join(staged.pin.skillDir, 'reference') : REFERENCE_ROOT, slug, run, staged, slice, answered, delegate: Boolean(opt.delegate), reviewFindings: Boolean(opt['review-findings']), planAhead: !opt['no-plan-ahead'], verifyBehind: !opt['no-verify-behind'], pairSlices: Boolean(opt['pair-slices']) });
+  const args = driveArgs({ projectRoot, referenceRoot: staged.pin ? join(staged.pin.skillDir, 'reference') : REFERENCE_ROOT, slug, run, staged, slice, answered, delegate: Boolean(opt.delegate), reviewFindings: Boolean(opt['review-findings']), fidelityMissing: opt['fidelity-missing'] ? String(opt['fidelity-missing']).split(',').map((k) => k.trim()).filter(Boolean) : null, planAhead: !opt['no-plan-ahead'], verifyBehind: !opt['no-verify-behind'], pairSlices: Boolean(opt['pair-slices']) });
   // The journal gets the end of this run whatever happens, so a watch of the run ends with it.
   // The last step of the driver writes the same line; a second end of one run appends nothing.
   const endRun = (stoppedAt, reason) => { try { appendRunEnd(projectRoot, slug, stoppedAt, Date.now(), { run, reason, agent: 'drive' }); } catch { /* the watch then ends by its own rules */ } };
@@ -1181,7 +1208,7 @@ async function runDrive(pos, opt) {
 function detachDrive({ pos, opt, projectRoot, slug, run, runDir, pin }) {
   if (opt.resume && !existsSync(runDir)) throw redo(`drive: no earlier run ${run} in .scratch/wf/drive/`, 'Run drive again with no --resume to start a new run, or with the name of a run folder in .scratch/wf/drive/.');
   const self = fileURLToPath(import.meta.url);
-  const pass = ['answered', 'time-box'].filter((k) => opt[k] != null).flatMap((k) => [`--${k}`, k === 'answered' ? resolve(String(opt[k])) : String(opt[k])]);
+  const pass = ['answered', 'time-box', 'fidelity-missing'].filter((k) => opt[k] != null).flatMap((k) => [`--${k}`, k === 'answered' ? resolve(String(opt[k])) : String(opt[k])]);
   const bools = ['delegate', 'review-findings', 'take-over'].filter((k) => opt[k]).map((k) => `--${k}`);
   const driveArgv = [self, 'drive', projectRoot, ...pos.slice(1), ...pass, ...bools, ...(opt.resume ? ['--resume', run] : ['--run', run]), '--json'];
   const thread = opt['no-watch'] ? null : (opt.thread ?? sessionThread());
@@ -1850,7 +1877,8 @@ export function runStep(pos, opt) {
   const dir = join(wfRoot(projectRoot), slug);
   if (!existsSync(dir)) throw noFolder(`step: no workflow folder ${dir}`, root);
   // A step commit in a worktree of the project is resolved there; its branch decides, not the checkout.
-  const checkout = stepCheckout(projectRoot);
+  // --checkout names that worktree when the call runs from another folder.
+  const checkout = stepCheckout(projectRoot, opt.checkout ? resolve(String(opt.checkout)) : process.cwd());
   const branch = branchOf(checkout);
   const head = () => gitRevParse(checkout, 'HEAD');
   const sha = () => {
@@ -1930,6 +1958,9 @@ export function runStep(pos, opt) {
       checkCarry({ from: { slug, slice }, to, roster: rosterOf(toDir), reason: opt.reason, result: 'not-met' });
       carry = { to, toDir };
     }
+    // --red names the red test of the check, the name that a launcher reads from carried list --names.
+    if (opt.red != null && !carry) throw refuse('step check: --red names the test of a red that --carry-to gives to a later slice', agentFix('Run the command again with --carry-to <slice> and --reason, or leave --red out.'));
+    if (opt.red != null && !testOf(opt.red)) throw refuse(`step check: --red "${opt.red}" is not "<binary_id> <test>"`, agentFix('Give --red the red test as two words: its binary id and its test name, as a test list prints it.'));
     // A check passes by an exit code that wf saw: of a job of this run (--job), or of a command that wf runs here (--run).
     const endedJob = (id, flag) => {
       const j = jobState(projectRoot, slug, id);
@@ -1949,10 +1980,24 @@ export function runStep(pos, opt) {
     const planned = sliceFiles(dir, slice).files;
     const sliceWork = (changed) => (planned.length ? changed.filter((f) => planned.some((p) => samePlace(p, f))) : changed);
     const notCommitted = (who, blocking, at, then) => refuse(`step check: ${who} code of the slice that is not committed (${blocking.slice(0, 3).join(', ')}${blocking.length > 3 ? `, and ${blocking.length - 3} more` : ''}), and a check is recorded at ${at}`, agentFix(`Commit the work of the slice, then ${then}.${planned.length ? '' : ' The plan names no files of the slice, so every change that is not committed counts as its work.'}`));
+    // A check named measure:<id> is a shared measure that the slice affects: with no --run, --job or
+    // --result its own command runs, and the value it prints is judged against its band.
+    const measure = measureOfSliceCheck(dir, slice, opt.name);
+    if (measureOfCheck(opt.name) != null && !measure) throw refuse(`step check: ${slice} affects no live measure ${measureOfCheck(opt.name)}`, agentFix('Name a measure that the slice affects (step check with no --name lists its checks), or change its effect map with a change set (slice-affects).'));
+    if (measure && !opt.run && !opt.job && !opt.result && opt['env-fault'] == null) opt.run = measure.proof.command;
+    // A measure is proved by its own command only: a run or a job of another command does not judge it.
+    const sameCommand = (c) => String(c ?? '').replace(/\s+/g, ' ').trim();
+    const measureCommandFix = () => agentFix(`Run step check --name ${opt.name} alone: wf runs ${measure.proof.command} and judges its value. A longer run is a job of that command (talk job), then --job <its id>.`);
+    if (measure && opt.run && sameCommand(opt.run) !== sameCommand(measure.proof.command)) throw refuse(`step check: ${opt.name} is proved by its command ${measure.proof.command}, not by ${opt.run}`, measureCommandFix());
     if (opt['env-fault'] != null && (opt.job || opt.run || opt.result)) throw refuse('step check: --env-fault records a check that did not run: give it alone, with no --run, --job or --result', agentFix('Run the command again with --name and --env-fault "<what failed in the environment>" only.'));
     if (opt['env-fault'] != null) result = 'not-run';
     if (opt.job) {
       const j = endedJob(opt.job, '--job');
+      if (measure && sameCommand(j.command) !== sameCommand(measure.proof.command)) throw refuse(`step check: ${opt.name} is proved by its command ${measure.proof.command}; the job ${opt.job} ran ${j.command ?? 'another command'}`, measureCommandFix());
+      // The commit of a job is the HEAD of the folder it ran in: a job of another checkout (the
+      // main one, while the slice lives in a worktree) would stamp a commit that is not the slice's.
+      const jobTop = j.top ?? checkoutTop(j.cwd) ?? j.cwd;
+      if (jobTop && !sameCheckout(jobTop, checkout)) throw refuse(`step check: the job ${opt.job} ran in ${jobTop}, and this check is of the checkout ${checkout}: its commit ${String(j.head).slice(0, 8)} is not the slice's`, agentFix(`Start the check again in the checkout of the slice with talk job --cwd ${word(checkout)}, then run step check again with --job <its id>.`));
       // A job of an older runner kept the paths alone, with no hash.
       const changed = (j.dirty ?? []).map((d) => (typeof d === 'string' ? { path: d, hash: null } : d)).filter((d) => d?.path && !isProse(d.path));
       const blocking = sliceWork(changed.map((d) => d.path));
@@ -2001,6 +2046,14 @@ export function runStep(pos, opt) {
         result = r.status === 0 && !notFound ? 'met' : 'not-met';
       }
     }
+    let band = null;
+    if (measure && proof) {
+      let text = '';
+      try { text = proof.log ? readFileSync(proof.log, 'utf8') : ''; } catch { text = ''; }
+      band = judgeMeasure(measure, { exit: proof.exit, text });
+      proof = { ...proof, ...(band.value != null ? { value: band.value } : {}), ...(measure.band ? { band: measure.band } : {}) };
+      if (result === 'met' && !band.met) result = 'not-met';
+    }
     const row = addCheck(dir, { slice, name: opt.name, result, sha, required: !opt.optional, note: opt.note, envFault: opt['env-fault'] ?? null, carriedFrom: opt['carried-from'], proof, base: opt['base-job'] ? endedJob(opt['base-job'], '--base-job') : null,
       ...(carry && result === 'not-met' ? { carryTo: carry.to.slug === slug ? carry.to.slice : `${carry.to.slug}:${carry.to.slice}`, carryReason: opt.reason } : {}) }, {
       resolve: (name) => gitRevParse(checkout, name),
@@ -2009,21 +2062,25 @@ export function runStep(pos, opt) {
     // The red goes into the workflow of the slice that takes it, with a note that its stages read.
     let carriedOut = null;
     if (carry && row.carried?.to) {
-      carriedOut = addCarried(carry.toDir, { name: row.name, command: proof?.command ?? null, from: { slug, slice }, to: carry.to, reason: opt.reason, sha: row.sha ?? null, log: proof?.log ?? null });
+      const red = opt.red != null ? String(opt.red).trim().replace(/\s+/g, ' ') : row.name;
+      carriedOut = addCarried(carry.toDir, { name: red, check: row.name, command: proof?.command ?? null, from: { slug, slice }, to: carry.to, reason: opt.reason, sha: row.sha ?? null, log: proof?.log ?? null });
       const fixIt = `step check --name "${row.name}"${proof?.command ? ` --run "${proof.command}"` : ''}`;
       addDecision(carry.toDir, {
         kind: 'note', by: 'stage', scope: { slice: carry.to.slice },
-        key: `carried-red:${slug === carry.to.slug ? '' : `${slug}:`}${slice}:${row.name}`.slice(0, 200),
+        key: `carried-red:${slug === carry.to.slug ? '' : `${slug}:`}${slice}:${red}`.slice(0, 200),
         question: `A red that ${slug}:${slice} carried to this slice`,
-        answer: `The check "${row.name}" is red${row.sha ? ` at ${row.sha.slice(0, 8)}` : ''}. This slice takes it because: ${String(opt.reason).trim()}. Fix it here, then record it met with ${fixIt}: the verify of this slice does not pass while it is owed.`,
+        answer: `The check "${row.name}"${red !== row.name ? ` (the test ${red})` : ''} is red${row.sha ? ` at ${row.sha.slice(0, 8)}` : ''}. This slice takes it because: ${String(opt.reason).trim()}. Fix it here, then record it met with ${fixIt}: the verify of this slice does not pass while it is owed.`,
       }, { root: projectRoot });
     }
     // A red after the last fix round that the limit allows: the row is kept, and the result says
     // to route back. The write succeeded, so the call does not fail. A red carried out is no round.
     const routeBack = row.result === 'not-met' && !row.carried?.to ? fourthRound() : null;
     const missing = notFound ? [`not met: the shell (${proof.shell ?? 'unknown'}) did not find a command: ${notFound}. Put the tool on the PATH, or write the check without it, then run step check again.`] : [];
-    const named = dirtyNamed.length ? [`recorded ${dirtyNamed.length} change(s) outside the planned files of the slice that are in no commit: ${dirtyNamed.map((d) => d.path).join(', ')}`] : [];
-    const carriedNote = carry && !carriedOut ? [`${row.result}: nothing is carried (--carry-to takes a red)`] : carriedOut ? [`carried to ${carry.to.slug}:${carry.to.slice}: owed there until that slice records "${row.name}" met`] : [];
+    const named = [...(band?.why ? [`not met: ${measure.id}: ${band.why}`] : []), ...(dirtyNamed.length ? [`recorded ${dirtyNamed.length} change(s) outside the planned files of the slice that are in no commit: ${dirtyNamed.map((d) => d.path).join(', ')}`] : [])];
+    const carriedNote = carry && !carriedOut ? [`${row.result}: nothing is carried (--carry-to takes a red)`] : carriedOut ? [
+      `carried${carriedOut.check ? ` the test ${carriedOut.name}` : ''} to ${carry.to.slug}:${carry.to.slice}: owed there until that slice records "${row.name}" met`,
+      ...(testOf(carriedOut.name) ? [] : [`note: the carried red is named "${carriedOut.name}", which is no "<binary_id> <test>": carried list --names leaves it out. Name the red test with --red when you carry a check.`]),
+    ] : [];
     out(opt.json ? { ...row, ...(carriedOut ? { carriedTo: carriedOut } : {}), ...(routeBack ? { warning: `route back: ${routeBack.message}`, next: routeBack.fix } : {}) } : [checkLine(row), ...carriedNote, ...missing, ...named, ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : []), ...(routeBack ? [`warning: route back: ${routeBack.message}`, `next: ${routeBack.fix}`] : [])].join('\n'));
     return 0;
   }
@@ -2068,7 +2125,11 @@ export function runStep(pos, opt) {
     if (open.length) throw refuse(`step complete: steps ${open.join(', ')} of the plan are open. Do them, or name them with --skip`, agentFix('Do the open steps first, or name them with --skip and a --reason.', again('complete', slice, ` --skip ${[...skip, ...open].join(',')} --reason "<why>"`)));
     // A steer of the person that came after the stage began is honoured, and the record says how.
     const unnamed = unhonouredSteers(dir, slice, stageStartOf(dir, slice));
-    if (unnamed.length) throw refuse(`step complete: the steer${unnamed.length > 1 ? 's' : ''} ${unnamed.map((x) => x.id).join(', ')} came after this stage began, and ## Steers honoured of 05-implement-${slice}.md does not name ${unnamed.length > 1 ? 'them' : 'it'}`, agentFix(`Honour each steer, then add to 05-implement-${slice}.md a section ## Steers honoured with one line per steer: "<id> — how the slice honours it". Then run step complete again.`, again('complete', slice)));
+    if (unnamed.length) {
+      // The implement record is read through the records layer: a yaml layout has no .md file.
+      const rec = implementNameOf(dir, slice).replace(/\.md$/, '');
+      throw refuse(`step complete: the steer${unnamed.length > 1 ? 's' : ''} ${unnamed.map((x) => x.id).join(', ')} came after this stage began, and ## Steers honoured of the implement record ${rec} does not name ${unnamed.length > 1 ? 'them' : 'it'}`, agentFix(`Honour each steer, then give the implement record ${rec} a section ## Steers honoured with one line per steer: "<id> — how the slice honours it" (record edit --section "Steers honoured" when the section is there; else record draft, add the section to the draft, and record put). Then run step complete again.`, `wf.mjs record draft ${word(root)} ${word(slug)} ${rec}`));
+    }
     // A request for the agent (an issue delivered to the slice is one) is answered before the stage ends.
     let requests = [];
     try { requests = openRequests(readTalk(dir), me); } catch { requests = []; }
@@ -2811,8 +2872,16 @@ async function runCarried(pos, opt) {
       for (const s of new Set(readCarried(w.dir).map((e) => e.to).filter(Boolean))) for (const e of carriedInto(w.dir, s, rows)) if (e.state === 'owed') owed.push({ ...e, slug: w.slug });
     }
     const unplaced = readUnplaced(wfRoot(projectRoot));
-    // --names: one name a line, for a launcher that leaves the carried reds out of full runs.
-    if (opt.names) { out([...new Set([...owed.map((e) => e.name), ...unplaced.map((u) => u.name)])].join('\n')); return 0; }
+    // --names: one `<binary_id> <test>` a line, for a launcher that leaves the carried reds out of
+    // full runs. A name that is no test (a check name) would break the launcher's filter: it is
+    // left out, and named on stderr.
+    if (opt.names) {
+      const names = [...new Set([...owed.map((e) => e.name), ...unplaced.map((u) => u.name)])];
+      const notTests = names.filter((x) => !testOf(x));
+      out(names.filter((x) => testOf(x)).join('\n'));
+      if (notTests.length) process.stderr.write(`carried list --names: left out ${notTests.length} name(s) that are no "<binary_id> <test>": ${notTests.map((x) => `"${x}"`).join(', ')}. The person drops or places each one again under its test name (carried drop, carried place).\n`);
+      return 0;
+    }
     out(opt.json ? { owed, unplaced } : [
       `${owed.length} owed by a slice, ${unplaced.length} waiting for the person`,
       ...owed.map((e) => `- ${e.name} → ${e.slug}:${e.to} (${e.reason})`),
@@ -3825,7 +3894,7 @@ async function runMain(cmd, pos, opt) {
         const v = writeControl(projectRoot, slug, action, action === 'stop' ? [after] : opt.force ? ['force'] : []);
         const lands = action !== 'clear' && v?.action === 'stop' ? stopLands(v.after) : null;
         out(opt.json ? { request: v ?? null, ...(lands ? { lands } : {}) } : action === 'clear'
-          ? (v ? `kept the request made after the run ended: ${JSON.stringify(v)} (--force takes it back)` : 'no stop request')
+          ? (v ? `kept the stop request: it was made after the last run ended, so it is for the run that runs now or the next one: ${JSON.stringify(v)} (--force takes it back)` : 'no stop request')
           : v ? `${action === 'stop' ? 'stop requested' : 'stop request'}: after ${v.after} (${v.requestedAt})\n${lands}` : 'no stop request');
         return 0;
       }
@@ -4046,6 +4115,17 @@ async function runMain(cmd, pos, opt) {
         out(opt.json ? r : r.already ? `${id}: placed before${r.waiting ? `, waiting for the answer ${r.waiting}` : ''} — ${r.placement ? placementLine(r.placement) : 'closed'}` : `${id}: ${placementLine(r.placement)}${r.applied ? ' (applied)' : ''}${(r.placement.lower ?? []).map((l) => `\n  rung ${l.rung}: ${l.failed}`).join('')}`);
         return 0;
       }
+      case 'change': {
+        const [verb, root, slug, arg] = pos;
+        if (!['propose', 'approve', 'refuse', 'undo', 'show'].includes(verb) || !root || !slug) throw usage('change: <propose|approve|refuse|undo|show> <root> <slug> are required');
+        const projectRoot = resolve(root);
+        if (!existsSync(join(wfRoot(projectRoot), slug))) throw noFolder(`change: no workflow folder ${join(wfRoot(projectRoot), slug)}`, root);
+        // The change set commits itself: one records commit for every workflow that it wrote.
+        const r = changeCommand(workflowScope(projectRoot, slug), verb, { file: verb === 'propose' ? arg : null, n: ['undo', 'show'].includes(verb) ? arg ?? null : null, why: opt.why ?? null, words: opt.words ?? null, leave: opt.leave ?? null });
+        if (verb === 'approve' || verb === 'undo') await reconcileIndex(projectRoot);
+        out(JSON.stringify(r, null, 2));
+        return 0;
+      }
       case 'slice': {
         const [verb, root, slug, slice] = pos;
         if (!['drop', 'move', 'add', 'carry', 'split', 'merge'].includes(verb) || !root || !slug || !slice) throw usage('slice: <drop|move|add|carry|split|merge> <root> <slug> <slice> are required');
@@ -4079,20 +4159,28 @@ async function runMain(cmd, pos, opt) {
           let r;
           try {
             r = verb === 'add'
-              ? addSlice(dir, { slice, scope: opt.scope, ac: opt['ac-file'] ? JSON.parse(readFileSync(opt['ac-file'], 'utf8')) : opt.ac, title: opt.title, after: opt.after, before: opt.before, files: opt.files, complexity: opt.complexity, uxImpact: opt['ux-impact'], madeFor: opt['made-for'], placement: opt.placement, by: opt.by, decision: opt.decision, limits: limitsOf(projectRoot) }, { decisions: decisionsOf(dir) })
+              ? addSlice(dir, { slice, scope: opt.scope, ac: opt['ac-file'] ? JSON.parse(readFileSync(opt['ac-file'], 'utf8')) : opt.ac, title: opt.title, after: opt.after, before: opt.before, files: opt.files, complexity: opt.complexity, uxImpact: opt['ux-impact'], madeFor: opt['made-for'], affects: opt.affects, placement: opt.placement, by: opt.by, decision: opt.decision, limits: limitsOf(projectRoot) }, { decisions: decisionsOf(dir) })
               : carrySlice(dir, slice, { issue: opt.issue, text: opt.text, placement: opt.placement, by: opt.by, decision: opt.decision, maxSteps: limitsOf(projectRoot).maxSteps }, { decisions: decisionsOf(dir) });
           } catch (e) { throw refuse(`slice ${verb}: ${e.message}`, agentFix(`Place the issue with issue place first; slice ${verb} takes the record that it writes, as --placement.`)); }
           await reconcileIndex(projectRoot);
-          out(opt.json ? r : r.already ? `${slice}: done before by the same placement` : verb === 'add' ? `added ${slice} to ${slug}${r.after.length ? `, after ${r.after.join(', ')}` : ''}` : `carried ${opt.issue} into ${slice}`);
+          // A slice that moves a shared measure may split a pair across the packets of its list: a warning with its ready fix.
+          const pairs = verb === 'add' && r.added && r.affects?.length ? packetPairWarnings(dir) : [];
+          if (pairs.length) r.warnings = pairs;
+          out(opt.json ? r : [r.already ? `${slice}: done before by the same placement` : verb === 'add' ? `added ${slice} to ${slug}${r.after.length ? `, after ${r.after.join(', ')}` : ''}` : `carried ${opt.issue} into ${slice}`,
+            ...pairs.map((w) => `warning: ${w.text}; the fix, for change propose: ${JSON.stringify(w.fix)}`)].join('\n'));
           return 0;
         }
-        const r = verb === 'drop'
-          ? dropSlice(dir, slice, { reason: opt.reason, decision: opt.decision ?? null, decisions: decisionsOf(dir) })
-          : moveSlice(dir, join(wfRoot(projectRoot), String(opt.to ?? '')), slice, { fromSlug: slug, toSlug: opt.to, reason: opt.reason });
+        let r;
+        if (verb === 'drop') r = dropSlice(dir, slice, { reason: opt.reason, decision: opt.decision ?? null, decisions: decisionsOf(dir) });
+        else {
+          try {
+            r = moveSlice(dir, join(wfRoot(projectRoot), String(opt.to ?? '')), slice, { fromSlug: slug, toSlug: opt.to, reason: opt.reason, after: opt.after ?? null, before: opt.before ?? null });
+          } catch (e) { throw refuse(e.message, agentFix('Nothing of the move was kept. Fix the cause that the error names (stop the run, move the slices it waits for too, or pick another place), then run slice move again.')); }
+        }
         // The target of a move commits as its own change; main() commits the source.
         if (verb === 'move') afterChange(projectRoot, opt.to, { label: `${opt.to}: slice move ${slice} from ${slug}` });
         await reconcileIndex(projectRoot);
-        out(opt.json ? r : verb === 'drop' ? `dropped ${slice} from ${slug}` : `moved ${slice} from ${slug} to ${r.to}`);
+        out(opt.json ? r : verb === 'drop' ? `dropped ${slice} from ${slug}` : `moved ${slice} from ${slug} to ${r.to}${r.place ? ` (${Object.entries(r.place)[0].join(' ')})` : ''}: ${r.records.length} record(s), ${r.decisions.length} decision(s) moved, ${r.packetWide.length} copied${r.reds ? `, ${r.reds.length} red(s)` : ''}${r.findings ? `, ${r.findings.length} finding(s)` : ''}${r.talk ? `, ${r.talk.length} message(s)` : ''}${r.crossed ? `; dropped waits: ${r.crossed.join(', ')}` : ''}`);
         return 0;
       }
       case 'brief': {

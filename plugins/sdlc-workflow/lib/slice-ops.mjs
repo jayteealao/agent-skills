@@ -4,13 +4,25 @@
 // roster (03-slice.md), the slice record (03-slice-<slice>.md), the slice list of the index and
 // the selected slice. The caller rebuilds INDEX.md. A dropped slice keeps its records, so its
 // history stays readable; the drivers and the routes skip it.
-import { INDEX_NAME, frontmatterOfDoc, readDoc, setFields, writeDoc } from './records.mjs';
-import { rescopeDecisions } from './decisions.mjs';
+import { dirname, join } from 'node:path';
+
+import { INDEX_NAME, OLD_DIR, frontmatterOfDoc, readDoc, setFields, writeDoc } from './records.mjs';
+import { copyPacketDecisions, moveScopedDecisions, rescopeDecisions } from './decisions.mjs';
 import { bestFirstOf, complexityOf as deriveComplexity } from './derive.mjs';
 import { planStepCount, rosterLimitProblems, syncRosterCopies } from './roster.mjs';
 import { DEFAULT_MAX_STEPS, limitsOr } from './limits.mjs';
-import { readSteps } from './steps.mjs';
+import { STEPS_FILE, readSteps } from './steps.mjs';
 import { COMPLEXITY, SLICE_DONE, UX_IMPACT } from './enums.mjs';
+import { appendRecord } from './atomic-write.mjs';
+import { keepFiles, putBack } from './fs-snapshot.mjs';
+import { closesCycle } from './roster-edit.mjs';
+import { CHECKS_FILE, readChecks } from './slice-checks.mjs';
+import { moveCarriedInto, repointCarriedFrom } from './carried-reds.mjs';
+import { moveFindings } from './findings.mjs';
+import { close as closeTalk, messagesOf, post, readTalk } from './talk.mjs';
+import { driverHolds, lastJournalLine } from './progress.mjs';
+import { listPackets, packetOfWorkflow } from './packet-scope.mjs';
+import { affectsErrors, measuresOf, normalizeAffects } from './measures.mjs';
 
 const ROSTER = '03-slice.md';
 const sliceRecord = (slice) => `03-slice-${slice}.md`;
@@ -70,11 +82,11 @@ function routeRepair(index, slice, roster) {
   return out;
 }
 
-/** One entry of the revision ledger of the roster: `trigger` and why. */
-export function rosterRevision(dir, trigger, because, changed = null) {
+/** One entry of the revision ledger of the roster: `trigger` and why; `changeSet` names the change set that made it. */
+export function rosterRevision(dir, trigger, because, changed = null, changeSet = null) {
   const fm = frontmatterOfDoc(dir, ROSTER) ?? {};
   const revisions = Array.isArray(fm.revisions) ? fm.revisions : [];
-  const entry = { rev: revisions.length + 1, at: nowIso(), trigger, because: String(because), ...(changed ? { changed: String(changed) } : {}) };
+  const entry = { rev: revisions.length + 1, at: nowIso(), trigger, because: String(because), ...(changed ? { changed: String(changed) } : {}), ...(changeSet != null ? { 'change-set': Number(changeSet) } : {}) };
   setFields(dir, ROSTER, { revisions: [...revisions, entry] });
   return entry;
 }
@@ -102,32 +114,188 @@ export function dropSlice(dir, slice, { reason, decision = null, decisions = [] 
   return { slice, status: 'dropped' };
 }
 
+// The stage records that a slice owns. A move copies each one that exists; the source keeps its copy.
+const SLICE_STAGES = ['03-slice', '04-plan', '05-implement', '06-verify'];
+
+/** True when the order of the list runs the packet of `fromDir` before the packet of `toDir`; null when either is no packet of one list. */
+function packetFirst(fromDir, toDir) {
+  const a = packetOfWorkflow(fromDir);
+  const b = packetOfWorkflow(toDir);
+  if (!a || !b || a.source !== b.source) return null;
+  const order = new Map(listPackets(a.sourceDir).map((p) => [p.key, p.order]));
+  const x = order.get(a.key);
+  const y = order.get(b.key);
+  return Number.isFinite(x) && Number.isFinite(y) ? x < y : null;
+}
+
 /**
- * Move a slice to the roster of another workflow. The slice record is copied to the target with
- * `moved-from`, the target roster gets the slice as `defined`, and the source marks the slice
- * dropped with `moved-to`. The stage records of the slice stay in the source.
+ * The guards of a move: a running driver that holds the slice refuses it (driverHolds; `live:
+ * false` leaves that to the caller), and a started slice (a step with a commit, an implement
+ * record, in-progress) moves only after its run has ended. An in-progress slice moves only when
+ * its run of steps ended in a hard stop. Returns the commits of the slice.
  */
-export function moveSlice(fromDir, toDir, slice, { fromSlug, toSlug, reason } = {}) {
+function moveGuard(fromDir, fromSlug, slice, entry, { live = true } = {}) {
+  if (live && driverHolds(fromDir, fromSlug, [slice]).length) throw new Error(`slice move: the driver of ${fromSlug} has ${slice} in progress now; it moves after the run (control stop --after current, then wait for its end)`);
+  const commits = (() => { try { return readSteps(fromDir).filter((r) => r.slice === slice && r.event === 'done' && r.sha).map((r) => r.sha); } catch { return []; } })();
+  const started = commits.length > 0 || FINISHED.has(String(entry.status)) || String(entry.status) === 'in-progress' || Boolean(frontmatterOfDoc(fromDir, `05-implement-${slice}.md`));
+  if (!started) return commits;
+  const last = lastJournalLine(fromDir);
+  if (last && last.event !== 'run-end') throw new Error(`slice move: ${slice} has started and the last run of ${fromSlug} has not ended; it moves only after its run has ended`);
+  if (String(entry.status) === 'in-progress' && !stoppedRun(fromDir, slice)) throw new Error(`slice move: ${slice} is in-progress; a started slice moves only when its run of steps is stopped (a hard stop)`);
+  return commits;
+}
+
+/**
+ * The edges of a moved slice, checked. `together` are the slices that move in the same change (a
+ * split): an edge to one of them stays. An edge to a slice that stays in the source is dropped and
+ * named in `crossed` when that slice is closed or the source packet runs first (`sourceFirst`);
+ * otherwise the move waits for nothing it can see, and is refused. An edge to a slice the source
+ * does not have is refused. A slice that stays and waits for the moved one refuses the move.
+ */
+function movedEdges(fromRoster, entry, slice, { together, sourceFirst, fromSlug }) {
+  const at = new Map(fromRoster.map((s) => [s.slug, s]));
+  const kept = [];
+  const crossed = [];
+  for (const d of dependsOf(entry)) {
+    if (together.has(d)) { kept.push(d); continue; }
+    const dep = at.get(d);
+    if (!dep) throw new Error(`slice move: ${slice} waits for ${d}, which is no slice of ${fromSlug}`);
+    if (SLICE_DONE.has(String(dep.status)) || sourceFirst) { crossed.push(d); continue; }
+    throw new Error(`slice move: ${slice} waits for ${d} of ${fromSlug}, which is open, and ${fromSlug} does not run before the target; move ${d} too, or move ${slice} to a packet after ${fromSlug}`);
+  }
+  const waits = fromRoster.filter((s) => !together.has(s.slug) && !RETIRED.has(String(s.status)) && dependsOf(s).includes(slice));
+  if (waits.length) throw new Error(`slice move: ${waits.map((s) => s.slug).join(', ')} of ${fromSlug} wait${waits.length === 1 ? 's' : ''} for ${slice}; a slice that stays cannot wait for one that moves (move ${waits.map((s) => s.slug).join(', ')} too)`);
+  return { kept, crossed };
+}
+
+/** The open talk messages of the source aimed at `slice`, posted again in the target with their origin; the source closes each. */
+function moveTalk(fromDir, toDir, slice, { from, to }) {
+  const aimed = (t) => t === slice || String(t).endsWith(`:${slice}`);
+  const moved = [];
+  for (const m of messagesOf(readTalk(fromDir)).values()) {
+    if (m.re || m.closed || !(m.to ?? []).some(aimed)) continue;
+    const { entry } = post(toDir, { by: m.by, to: m.to, kind: m.kind, text: `${m.text} (moved from ${from} ${m.id} with the slice ${slice})`, refs: m.refs, issue: m.issue, issueKind: m.issueKind, blockingStage: m.blockingStage, key: `moved:${from}:${m.id}` });
+    closeTalk(fromDir, 'driver', m.id, `moved with the slice ${slice} to ${to} (${entry?.id ?? '?'})`);
+    moved.push(`${m.id} → ${entry?.id ?? '?'}`);
+  }
+  return moved;
+}
+
+/**
+ * Move a slice to the roster of another workflow, with everything it carries:
+ *   - its stage records (03-slice, 04-plan, 05-implement, 06-verify) that exist, with `moved-from`;
+ *   - its rows of steps.jsonl and slice-checks.jsonl, with `moved-from`;
+ *   - the decisions scoped to it (moved; the source entry ends), and, between two packets of a list,
+ *     the decisions that bind the whole source (copied); `decisions: false` / `packetWide` choose;
+ *   - the reds owed to it (carried-reds.jsonl), and the reds it carried out name its new workflow;
+ *   - its open findings, and the open talk messages aimed at it.
+ * The target roster takes it at the end, or `after` a slice (it waits for it) or `before` one (that
+ * slice waits for it, and has not started), and a new edge that closes a cycle refuses the move.
+ * The edges of the slice are checked (movedEdges). A slice with commits records them and its branch
+ * in `moved-commits` of the target record; the branch stays. The move is all or nothing: every
+ * folder it writes is kept first and put back on a failure. The source marks the slice dropped with
+ * `moved-to`. `touched` names the workflow folders it wrote, for the commit.
+ */
+export function moveSlice(fromDir, toDir, slice, { fromSlug, toSlug, reason, after = null, before = null, together = [], sourceFirst = null, decisions: carryDecisions = true, packetWide = null, why = null, changeSet = null, live = true } = {}) {
   if (!reason || !String(reason).trim()) throw new Error('slice move: --reason <why the slice moves> is required');
   if (!toSlug || fromSlug === toSlug) throw new Error('slice move: --to <another workflow> is required');
-  const { entry } = entryOf(fromDir, slice);
+  if (after && before) throw new Error('slice move: give --after or --before, not both');
+  const { roster: fromRoster, entry } = entryOf(fromDir, slice);
   if (entry.status === 'dropped') throw new Error(`${slice} is dropped already`);
   if (!frontmatterOfDoc(toDir, INDEX_NAME)) throw new Error(`slice move: no workflow ${toSlug}`);
-  const target = frontmatterOfDoc(toDir, ROSTER);
-  if (!target) throw new Error(`slice move: ${toSlug} has no ${ROSTER}; run /wf slice ${toSlug} first`);
+  if (!frontmatterOfDoc(toDir, ROSTER)) throw new Error(`slice move: ${toSlug} has no ${ROSTER}; run /wf slice ${toSlug} first`);
   const targetRoster = rosterOf(toDir);
   if (targetRoster.some((s) => s.slug === slice)) throw new Error(`slice move: ${toSlug} has a slice ${slice} already`);
-  const rec = readDoc(fromDir, sliceRecord(slice));
-  if (rec?.frontmatter) {
-    writeDoc(toDir, sliceRecord(slice), { frontmatter: { ...rec.frontmatter, slug: toSlug, status: 'defined', 'moved-from': fromSlug, 'updated-at': nowIso() }, body: rec.body ?? '' });
+  const commits = moveGuard(fromDir, fromSlug, slice, entry, { live });
+  const first = sourceFirst ?? packetFirst(fromDir, toDir);
+  const { kept, crossed } = movedEdges(fromRoster, entry, slice, { together: new Set([slice, ...together]), sourceFirst: first === true, fromSlug });
+  // The place in the target order: `after` adds a wait on that slice, `before` makes that slice wait.
+  const place = after ?? before;
+  const at = place ? targetRoster.findIndex((s) => s.slug === place) : targetRoster.length;
+  if (place && at < 0) throw new Error(`slice move: ${place} is not in the roster of ${toSlug}; its slices are: ${targetRoster.map((s) => s.slug).join(', ') || 'none'}`);
+  if (before) {
+    const e = targetRoster[at];
+    if (FINISHED.has(String(e.status)) || String(e.status) === 'in-progress' || frontmatterOfDoc(toDir, `05-implement-${before}.md`)) throw new Error(`slice move: ${before} has started or is finished, so it cannot wait for ${slice}; leave out --before`);
   }
-  const { status: _old, 'drop-reason': _r, 'moved-to': _m, ...rest } = entry;
-  setFields(toDir, ROSTER, { slices: [...targetRoster, { ...rest, status: 'defined' }] });
-  rosterRevision(toDir, 'new-slice', `slice move: ${slice} came from ${fromSlug}: ${String(reason).trim()}`, slice);
-  syncRosterCopies(toDir);
-  markSlice(fromDir, slice, { status: 'dropped', 'drop-reason': String(reason).trim(), 'moved-to': toSlug });
-  rosterRevision(fromDir, 'scope-change', `slice move: ${slice} went to ${toSlug}: ${String(reason).trim()}`, slice);
-  return { slice, from: fromSlug, to: toSlug };
+  const deps = [...new Set([...kept, ...(after ? [after] : [])])];
+  const graph = [...targetRoster.map((s) => ({ slug: s.slug, dependsOn: dependsOf(s) })), { slug: slice, dependsOn: deps }];
+  if (after && closesCycle(graph, slice, after)) throw new Error(`slice move: ${slice} after ${after} closes a cycle in the roster of ${toSlug}`);
+  if (before && closesCycle(graph, before, slice)) throw new Error(`slice move: ${slice} before ${before} closes a cycle in the roster of ${toSlug}`);
+
+  const text = String(reason).trim();
+  const now = nowIso();
+  const moveWhy = String(why ?? `slice move: ${text}`);
+  const wfRoot = dirname(fromDir);
+  const outward = readChecks(fromDir).filter((r) => r.slice === slice && r.carried?.to && String(r.carried.to).includes(':')).map((r) => join(wfRoot, String(r.carried.to).split(':')[0]));
+  // The retired copies of a rewritten record (.old/) go back too on a failure.
+  const kept0 = keepFiles([fromDir, toDir, ...outward].flatMap((d) => [d, join(d, OLD_DIR)]));
+  try {
+    // The status: a slice with commits keeps it, one that has not started is defined again.
+    const status = commits.length || FINISHED.has(String(entry.status)) || String(entry.status) === 'in-progress' ? String(entry.status) : 'defined';
+    const index = frontmatterOfDoc(fromDir, INDEX_NAME) ?? {};
+    const movedCommits = commits.length ? { from: fromSlug, branch: index.branch ?? null, commits: [...new Set(commits)] } : null;
+    const records = [];
+    for (const prefix of SLICE_STAGES) {
+      const name = `${prefix}-${slice}.md`;
+      const rec = readDoc(fromDir, name);
+      if (!rec?.frontmatter) continue;
+      let fm = { ...rec.frontmatter, slug: toSlug, 'moved-from': fromSlug, 'updated-at': now };
+      let body = rec.body ?? '';
+      if (prefix === '03-slice') {
+        fm = { ...fm, status, 'depends-on': deps, ...(movedCommits ? { 'moved-commits': movedCommits } : {}) };
+        if (/\n## Dependencies on Other Slices\n/.test(`\n${body}`)) body = withSection(body, 'Dependencies on Other Slices', deps.length ? deps.map((s) => `- ${s}`) : ['None']);
+      }
+      writeDoc(toDir, name, { frontmatter: fm, body });
+      records.push(name);
+    }
+    const { status: _old, 'drop-reason': _r, 'moved-to': _m, ...rest } = entry;
+    const { 'changed-by': _c, ...rest0 } = rest;
+    const byLine = changeSet != null ? { 'changed-by': `change set ${changeSet}` } : {};
+    const row = { ...rest0, status, ...(deps.length || 'depends-on' in rest ? { 'depends-on': deps } : {}), ...byLine };
+    const rows = targetRoster.map((s) => (s.slug === before ? { ...s, 'depends-on': [...new Set([...dependsOf(s), slice])] } : s));
+    rows.splice(before ? at : place ? at + 1 : rows.length, 0, row);
+    setFields(toDir, ROSTER, { slices: rows });
+    if (before) {
+      const fm = frontmatterOfDoc(toDir, sliceRecord(before));
+      if (fm) setFields(toDir, sliceRecord(before), { 'depends-on': [...new Set([...dependsOf(fm), slice])] });
+    }
+    const listed = frontmatterOfDoc(toDir, INDEX_NAME)?.['workflow-files'];
+    if (Array.isArray(listed) && records.some((n) => !listed.includes(n))) setFields(toDir, INDEX_NAME, { 'workflow-files': [...listed, ...records.filter((n) => !listed.includes(n))] });
+    // The rows of the slice in the step and check stores go with it; a red it carried inside the source names the source.
+    const names = new Set(rows.map((s) => s.slug));
+    const stepRows = (() => { try { return readSteps(fromDir).filter((r) => r.slice === slice); } catch { return []; } })();
+    if (stepRows.length) appendRecord(join(toDir, STEPS_FILE), stepRows.map((r) => `${JSON.stringify({ ...r, 'moved-from': fromSlug })}\n`).join(''));
+    const checkRows = readChecks(fromDir).filter((r) => r.slice === slice);
+    if (checkRows.length) {
+      const out = (r) => (r.carried?.to && !String(r.carried.to).includes(':') && !names.has(r.carried.to) ? { ...r, carried: { ...r.carried, to: `${fromSlug}:${r.carried.to}` } } : r);
+      appendRecord(join(toDir, CHECKS_FILE), checkRows.map((r) => `${JSON.stringify({ ...out(r), 'moved-from': fromSlug })}\n`).join(''));
+    }
+    const ids = { from: fromSlug, to: toSlug, why: moveWhy };
+    const reds = moveCarriedInto(fromDir, toDir, slice, ids, { now });
+    const repointed = repointCarriedFrom([fromDir, toDir, ...outward], slice, { from: fromSlug, to: toSlug });
+    const findings = moveFindings(fromDir, toDir, slice, ids, { now });
+    const talk = moveTalk(fromDir, toDir, slice, { from: fromSlug, to: toSlug });
+    const moved = carryDecisions ? moveScopedDecisions(fromDir, toDir, new Set([slice]), ids, { now }) : [];
+    const wide = packetWide ?? (carryDecisions && first !== null);
+    const copied = wide ? copyPacketDecisions(fromDir, toDir, { from: fromSlug, to: toSlug, why: `${moveWhy}: it binds the whole packet` }, { now }) : [];
+    rosterRevision(toDir, 'new-slice', `slice move: ${slice} came from ${fromSlug}${place ? ` (${after ? 'after' : 'before'} ${place})` : ''}: ${text}`, slice, changeSet);
+    syncRosterCopies(toDir);
+    markSlice(fromDir, slice, { status: 'dropped', 'drop-reason': text, 'moved-to': toSlug, ...byLine });
+    rosterRevision(fromDir, 'scope-change', `slice move: ${slice} went to ${toSlug}: ${text}`, slice, changeSet);
+    return {
+      slice, from: fromSlug, to: toSlug, status, records, decisions: moved, packetWide: copied,
+      ...(place ? { place: { [after ? 'after' : 'before']: place } } : {}),
+      ...(crossed.length ? { crossed } : {}),
+      ...(stepRows.length ? { steps: stepRows.length } : {}), ...(checkRows.length ? { checks: checkRows.length } : {}),
+      ...(reds.length ? { reds } : {}), ...(repointed ? { redsRepointed: repointed } : {}),
+      ...(findings.length ? { findings } : {}), ...(talk.length ? { talk } : {}),
+      ...(movedCommits ? { commits: movedCommits } : {}),
+      touched: [...new Set([fromDir, toDir, ...outward])],
+    };
+  } catch (err) {
+    putBack(kept0);
+    throw err;
+  }
 }
 
 // ---------------------------------------------------------------- a slice added or carried by a placement
@@ -212,12 +380,18 @@ export function addSlice(dir, input, { decisions = [] } = {}) {
   // the driver reads it as not settled and does not drive the slice past an open design.
   const uxImpact = UX_IMPACT.includes(String(input.uxImpact)) ? String(input.uxImpact) : null;
   const files = listOf(input.files);
+  // The shared measures that the slice moves, each with its role when the measure declares roles.
+  const affects = normalizeAffects(input.affects);
+  // What a running list measures changes by the person: a placement adds a slice, never its effect map.
+  if (placement && affects.length) throw new Error('slice add: --affects needs --by person --decision <id>; a placement adds the slice without it, and a change set (slice-affects) gives it its effect map');
+  const wrong = affectsErrors(affects, measuresOf(dir, { all: true }));
+  if (wrong.length) throw new Error(`--affects: ${wrong.join('; ')}`);
   writeDoc(dir, sliceRecord(slice), {
     frontmatter: {
       schema: 'sdlc/v1', type: 'slice', slug: wfSlug, 'slice-slug': slice, status: 'defined', 'stage-number': 3,
       'created-at': at, 'updated-at': at, complexity, 'depends-on': after, tags: [], ...(uxImpact ? { 'ux-impact': uxImpact } : {}),
       ...(estimate ? { 'estimated-steps': estimate } : {}),
-      ...(input.madeFor ? { 'made-for': String(input.madeFor) } : {}),
+      ...(input.madeFor ? { 'made-for': String(input.madeFor) } : {}), ...(affects.length ? { affects } : {}),
       ...(placement ? { placement } : { decision: String(input.decision) }),
       refs: { index: INDEX_NAME, 'slice-index': ROSTER, plan: `04-plan-${slice}.md`, implement: `05-implement-${slice}.md` },
       'next-command': 'wf-plan', 'next-invocation': `/wf plan ${wfSlug ?? '<slug>'} ${slice}`,
@@ -235,7 +409,7 @@ export function addSlice(dir, input, { decisions = [] } = {}) {
   setFields(dir, ROSTER, {
     slices: [
       ...roster.map((s) => (before.includes(s.slug) ? { ...s, 'depends-on': [...new Set([...(s['depends-on'] ?? []), slice])] } : s)),
-      { slug: slice, status: 'defined', complexity, 'depends-on': after, ...(estimate ? { 'estimated-steps': estimate } : {}), ...(input.madeFor ? { 'made-for': String(input.madeFor) } : {}) },
+      { slug: slice, status: 'defined', complexity, 'depends-on': after, ...(estimate ? { 'estimated-steps': estimate } : {}), ...(input.madeFor ? { 'made-for': String(input.madeFor) } : {}), ...(affects.length ? { affects } : {}), ...(placement ? {} : { 'changed-by': `the person (${input.decision})` }) },
     ],
   });
   rosterRevision(dir, 'new-slice', placement ? `slice add: ${slice}, by the placement ${placement}` : `slice add: ${slice}, by the decision ${input.decision} of the person`, slice);
@@ -246,7 +420,7 @@ export function addSlice(dir, input, { decisions = [] } = {}) {
   const listed = Array.isArray(index['workflow-files']) ? index['workflow-files'] : null;
   if (listed && !listed.includes(sliceRecord(slice))) setFields(dir, INDEX_NAME, { 'workflow-files': [...listed, sliceRecord(slice)] });
   syncRosterCopies(dir);
-  return { slice, added: true, after, before, ...(estimate ? { estimatedSteps: estimate } : {}) };
+  return { slice, added: true, after, before, ...(estimate ? { estimatedSteps: estimate } : {}), ...(affects.length ? { affects } : {}) };
 }
 
 /**

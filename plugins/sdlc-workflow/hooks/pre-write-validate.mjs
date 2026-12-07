@@ -279,6 +279,11 @@ function recordWriteRefusal(filePath, projectRoot) {
   if (info && /^inbox\//.test(info.storageRel)) {
     return `wf-validate: blocked a write to the inbox of workflow '${info.slug}'. Post a message with \`${cli} msg post <root> ${info.slug} --kind <kind> --text "<text>"\`.\n`;
   }
+  // The change sets and the shared measures of a workflow or a list, and the history of each set.
+  if (info && CHANGE_STORE.test(info.storageRel)) {
+    return `wf-validate: blocked a write to ${info.storageRel} in workflow '${info.slug}'. A change set writes the shared measures, the sets and their history; the person applies it.\n` +
+      `fix: write the changes into a JSON file, then run \`${cli} change propose <root> ${info.slug} <file> --why "<why>"\` (a list: \`campaign.mjs change propose <root> <source> <file> --why "<why>"\`).\n`;
+  }
   if (!info || info.storageRel.includes('/')) return null;
   if (RECORD_FILE_RE.test(info.filename)) {
     return `wf-validate: blocked a write to ${info.filename} in workflow '${info.slug}'. Scripts write the record files.\n` +
@@ -296,6 +301,9 @@ function recordWriteRefusal(filePath, projectRoot) {
   }
   return null;
 }
+
+// The stores of the change sets and the shared measures: in the folder of a workflow, or in work/ of a list.
+const CHANGE_STORE = /^(?:work\/)?(?:changes|measures)\.json$|^history\/change-\d+\//;
 
 // The files of a workflow that one command writes, each with that command. An agent never
 // writes them by hand, in the local folder or in the records clone.

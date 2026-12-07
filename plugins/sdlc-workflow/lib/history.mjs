@@ -3,6 +3,7 @@
 // talk-history.jsonl, ...), in the same folder, so a records commit and a sync carry it as they
 // carry the store. A reader with `--all` reads the history and the store together.
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { appendRecord, writeFileAtomic } from './atomic-write.mjs';
 import { withFileLock } from './file-lock.mjs';
@@ -50,4 +51,11 @@ export function rotateJsonLines(file, isOld, { maxBytes = HISTORY_ROTATE_BYTES, 
       return old.length;
     }, { waitMs: 2_000 });
   } catch { return 0; } // a store that another writer holds rotates on a later write
+}
+
+/** The history of a workflow's index: one note line in `index-history.jsonl` of `dir`. */
+export const INDEX_HISTORY_FILE = 'index-history.jsonl';
+
+export function appendHistoryNote(dir, text, stage, { now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') } = {}) {
+  appendRecord(join(dir, INDEX_HISTORY_FILE), `${JSON.stringify({ at: now, kind: 'note', text, stage })}\n`);
 }

@@ -16,6 +16,7 @@ import { designGateRefusal, planSliceOf } from './design-lane.mjs';
 import { missingDesignFiles } from './design-surface.mjs';
 import { protectedChanges } from './protected-fields.mjs';
 import { sizeProblems } from './skeletons.mjs';
+import { packetPairWarnings, workflowAffectsErrors } from './measures.mjs';
 
 const PLAN_DRAFT = /^04-plan(-[^.]+)?\.md$/;
 const VERIFY_DRAFT = /^06-verify(-[^.]+)?\.md$/;
@@ -164,5 +165,13 @@ export function putChecked(dir, path, { root = null } = {}) {
   // The roster is the one stored copy of the slice facts: a put of it, of a slice record or of the
   // plan index brings the read-only copies in step (lib/roster.mjs).
   if (!r.errors.length && ROSTER_COPIES.test(basename(path))) syncRosterCopies(dir);
+  // The roster and a plan: an effect map that names no measure, and a pair of a shared measure split across packets, warn.
+  if (!r.errors.length && dir && (PLAN_DRAFT.test(basename(path)) || basename(path) === '03-slice.md')) {
+    const measured = [
+      ...(basename(path) === '03-slice.md' ? workflowAffectsErrors(dir, 'the roster') : []),
+      ...packetPairWarnings(dir).map((w) => `${w.text}; the fix, for change propose: ${JSON.stringify(w.fix)}`),
+    ];
+    if (measured.length) r.warnings = [...(r.warnings ?? []), ...measured];
+  }
   return r;
 }

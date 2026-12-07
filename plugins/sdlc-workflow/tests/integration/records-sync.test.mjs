@@ -274,3 +274,22 @@ test('a record path longer than 260 characters goes into the commit', () => {
     assert.ok(files.includes(['notes', 'w1', ...deep, 'commentary.md'].join('/')));
   } finally { w.done(); }
 });
+
+test('one change of several workflows is one commit that holds every folder', () => {
+  const w = world();
+  try {
+    const a = w.as(w.machine('alpha'));
+    workflow(a.root, 'w1');
+    workflow(a.root, 'w2');
+    assert.equal(linkProject(a.root, 'notes').ok, true);
+    const home = join(a.home, 'records');
+    const before = gitIn(home, ['rev-list', '--count', 'HEAD']).stdout.trim();
+    setFields(workflowDir(a.root, 'w1'), INDEX_NAME, { 'current-stage': 'implement' });
+    setFields(workflowDir(a.root, 'w2'), INDEX_NAME, { 'current-stage': 'verify' });
+    const c = commitWorkflow(a.root, ['w1', 'w2'], 'notes: change set 1 applied');
+    assert.ok(c.commit);
+    assert.equal(Number(gitIn(home, ['rev-list', '--count', 'HEAD']).stdout.trim()), Number(before) + 1, 'one commit');
+    const files = gitIn(home, ['show', '--name-only', '--format=', 'HEAD']).stdout.split('\n').filter(Boolean);
+    assert.ok(files.some((f) => f.startsWith('notes/w1/')) && files.some((f) => f.startsWith('notes/w2/')), files.join(', '));
+  } finally { w.done(); }
+});

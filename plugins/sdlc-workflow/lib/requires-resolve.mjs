@@ -80,7 +80,9 @@ export function diskModes(dir, { index = {}, slice = null, writes = [] } = {}) {
   if (craft || (Array.isArray(augments) ? augments.length : augments && typeof augments === 'object' ? Object.keys(augments).length : 0)) modes.add('augment');
   if (index['origin-packet']) modes.add('packet');
   if (reviewScopeOf(index, dir) === 'slug-wide') modes.add('slug-wide');
-  if (CHANGE_TYPES.has(String(index['workflow-type'] ?? ''))) modes.add('change');
+  // rca records have no slice suffix either (_source-modes.md), so it reads the change rows.
+  const type = String(index['workflow-type'] ?? '');
+  if (CHANGE_TYPES.has(type) || type === 'rca') modes.add('change');
   return modes;
 }
 
@@ -182,6 +184,9 @@ export function resolveRequires({ projectRoot, referenceDir, slug, stage, modes 
   // on-resume row of such a record does not apply (_compressed-slice.md).
   const slugMode = applied.has('slug');
   const writesInputs = new Set(writes);
+  // A table that has slug-wide rows reads the whole work under that mode: its rows that name one
+  // slice do not apply, except its on-resume rows (review.md, Modes).
+  const wholeWork = applied.has('slug-wide') && rows.some((r) => r.when === 'mode:slug-wide');
   const open = slugMode ? null : written.find(({ n }) => {
     const st = RECORD_NAME.test(n) ? readDoc(dir, n)?.frontmatter?.status : null;
     return st != null && !['complete', 'completed', 'closed', 'done'].includes(String(st));
@@ -205,6 +210,7 @@ export function resolveRequires({ projectRoot, referenceDir, slug, stage, modes 
       continue;
     }
     if (!applies(row.when)) { skipped.push({ input: row.input, when: row.when }); continue; }
+    if (wholeWork && row.when !== 'on-resume' && row.input.includes('<slice>')) { skipped.push({ input: row.input, when: row.when, reason: 'slug-wide mode reads the whole work, not one slice' }); continue; }
     if (slugMode && row.when === 'on-resume' && writesInputs.has(fill(row.input).input)) { skipped.push({ input: row.input, when: row.when, reason: 'slug mode writes a compressed slice, not this record' }); continue; }
     // A required input is mandatory to exist: an `always` row, and an `on-resume` row of a resumed run.
     const required = row.when === 'always' || row.when === 'on-resume';

@@ -2,14 +2,15 @@
 // that hold its next step, and steers of the person that came after its stage began.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { markRead, post, readTalk } from '../../lib/talk.mjs';
-import { lateSteers, openRedirects, openRequests, steersHonoured, unreadNotice } from '../../lib/talk-notice.mjs';
+import { lateSteers, openRedirects, openRequests, steersHonoured, unhonouredSteers, unreadNotice } from '../../lib/talk-notice.mjs';
+import { writeDoc } from '../../lib/records.mjs';
 import { addDecision } from '../../lib/decisions.mjs';
 import { actAsPerson } from '../helpers/person.mjs';
 
@@ -93,6 +94,29 @@ test('a steer after the stage began is listed on step done, and step complete re
     assert.notEqual(refused.status, 0);
     assert.match(refused.stderr, new RegExp(`the steer ${entry.id} came after this stage began`));
     writeFileSync(record, `# Implement: api\n\n## Steers honoured\n- ${entry.id} — the old route stays behind a flag\n\n## Steps\n`);
+    const ok = f.step('complete');
+    assert.equal(ok.status, 0, ok.stderr);
+  } finally { f.done(); }
+});
+
+test('step complete reads ## Steers honoured of an implement record kept in the yaml layout', () => {
+  const f = fixture();
+  try {
+    assert.equal(f.step('start', '1').status, 0);
+    const later = new Date(Date.now() + 60_000).toISOString();
+    const { entry } = addDecision(f.dir, { kind: 'steer', by: 'person', answer: 'keep the old route for one release', scope: { slice: 'api' }, at: later });
+    f.step('done', '1', '--no-change');
+    f.step('start', '2');
+    f.step('done', '2', '--no-change');
+    const fm = { schema: 'sdlc/v1', type: 'implement', slug: 'demo', 'slice-slug': 'api', status: 'complete' };
+    writeDoc(f.dir, '05-implement-api.md', { frontmatter: fm, body: '# Implement: api\n\n## Summary of Changes\n- x\n' });
+    assert.equal(existsSync(path.join(f.dir, '05-implement-api.md')), false, 'the yaml layout writes no .md file');
+    const refused = f.step('complete');
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, new RegExp(`the steer ${entry.id} came after this stage began, and ## Steers honoured of the implement record 05-implement-api does not name it`));
+    assert.match(refused.stderr, /record draft/);
+    writeDoc(f.dir, '05-implement-api.md', { frontmatter: fm, body: `# Implement: api\n\n## Steers honoured\n- ${entry.id} — the old route stays behind a flag\n` });
+    assert.deepEqual(unhonouredSteers(f.dir, 'api', new Date(Date.now() - 60_000).toISOString()), []);
     const ok = f.step('complete');
     assert.equal(ok.status, 0, ok.stderr);
   } finally { f.done(); }

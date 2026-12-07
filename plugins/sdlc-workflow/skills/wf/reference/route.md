@@ -161,7 +161,7 @@ The dispatch reads the forms of these tables from `skills/wf/keys.json` and chec
 |---|---|---|---|
 | `probe` | `<slug> [sweep\|text]` · `sweep [<path>]` | Runtime-truth verification of built work. Target mode compares to AC text. `sweep` enumerates the user surface against AC, charter, and `reference/_surface-defects.md`; as the first token it runs slug-less. Writes no code. | a compressed slice, or `.ai/surface-sweep-<date>.md` |
 | `yolo` | `<slug> [<slice>]` | Autonomous driver. Resolves each gate by written policy. Stops before ship. | none |
-| `campaign` | `<slug>` | Walk one work packet at a time: slice, yolo, fidelity, try-out. | `work/<packet>.md` |
+| `campaign` | `<slug>` · `<slug> change [text]` | Walk one work packet at a time: slice, yolo, fidelity, try-out. `change` proposes a change of the list while it runs. | `work/<packet>.md` |
 | `orchestrate` | `<slug> [text]` · `text` | Take an instruction, an intake or a list from your words to proof, with agents. Stops before the merge. | `orchestrate/contract.yaml`, `orchestrate/evidence.html` |
 | `loop` | `goal <slug> [resume\|status\|clear\|text]` · `optimize <slug>\|text` · `prototype text` · `prototype <slug>\|<branch> [text]` | `goal`: the host goal carries the slug, and the goal check judges it. `optimize`: a metric loop that keeps or reverts. `prototype`: prove an idea by running code, one round per request of the person. | `goal.md`, `optimize/`, `prototype-ledger.json` |
 

@@ -21,7 +21,7 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { sectionOf } from './brief.mjs';
 import { DEFAULT_MAX_STEPS } from './limits.mjs';
@@ -295,6 +295,21 @@ export function stepCheckout(projectRoot, cwd = process.cwd()) {
   if (top.status !== 0) return projectRoot;
   const mine = common(cwd);
   return mine && mine === common(projectRoot) ? top.stdout.trim() : projectRoot;
+}
+
+/** The top folder of the git checkout that holds `dir`, or null outside one. */
+export function checkoutTop(dir) {
+  const r = git(dir, ['rev-parse', '--show-toplevel']);
+  return r.status === 0 ? r.stdout.trim() || null : null;
+}
+
+/** Whether two folders are the same checkout: their top folders match (the case aside on Windows). */
+export function sameCheckout(a, b) {
+  const key = (d) => {
+    const p = resolve(checkoutTop(d) ?? d).replace(/\\/g, '/').replace(/\/+$/, '');
+    return process.platform === 'win32' ? p.toLowerCase() : p;
+  };
+  return key(a) === key(b);
 }
 
 /** The branch that a checkout has, or null when its HEAD is detached. */

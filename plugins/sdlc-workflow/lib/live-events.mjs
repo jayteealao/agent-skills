@@ -220,6 +220,9 @@ export function applyLines(slug, st, lines, { emitFrom = null, artifactOf = () =
     }
     if (!stage) continue;
     if (line.event === 'agent-start') {
+      // A later stage of the same slice starts only after the earlier one returned: an earlier
+      // stage that is still open lost its end line, and is not running.
+      for (const k of laterStageCloses(st.openStages, stage, slice)) delete st.openStages[k];
       st.openStages[line.agent] = line.at || null;
       if (emit) events.push({ event: 'stage-start', slug, run: line.run || st.run, stage, slice, agent: line.agent, at: line.at || null });
       continue;
@@ -251,6 +254,22 @@ export function applyLines(slug, st, lines, { emitFrom = null, artifactOf = () =
     }
   }
   return events;
+}
+
+/** The stages of one slice, in the order that a chain runs them. */
+const CHAIN_STAGES = Object.freeze(['plan', 'implement', 'verify', 'review']);
+
+/**
+ * The open agents that the start of `stage` on `slice` closes: the open agents of an earlier stage
+ * of the same slice. A slug-wide agent (no slice) closes nothing.
+ */
+export function laterStageCloses(openStages, stage, slice) {
+  const rank = CHAIN_STAGES.indexOf(stage);
+  if (!slice || rank <= 0) return [];
+  return Object.keys(openStages || {}).filter((k) => {
+    const at = stageOf({ agent: k });
+    return at.slice === slice && CHAIN_STAGES.indexOf(at.stage) !== -1 && CHAIN_STAGES.indexOf(at.stage) < rank;
+  });
 }
 
 /**

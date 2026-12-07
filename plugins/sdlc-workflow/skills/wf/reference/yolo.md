@@ -92,7 +92,8 @@ Workflow({
     limits:        { … },           // from Step 0.4: the step limit of a slice and the step budget of a packet
     answered:      [ … ],           // a relaunch after questions only — see Questions
     delegate:      true,            // delegate mode only — omit otherwise
-    reviewFindings: true            // the review-findings mode of the campaign walk only (campaign.md, the action `fix-run`) — omit otherwise
+    reviewFindings: true,           // the review-findings mode of the campaign walk only (campaign.md, the action `fix-run`) — omit otherwise
+    fidelityMissing: [ … ]          // the args.fidelityMissing of a campaign launch-driver only — omit otherwise
     // reviewFanout (on): omit unless the person asks
     // planAhead (on), verifyBehind (on): omit unless the person asks
     pairSlices:    true             // only when the person asks — see Overlapping work

@@ -33,6 +33,8 @@ export const yoloModule = (name) => modules[name];
  * Returns the functions, so a test can take the ones it calls.
  */
 export function scope(values = {}) {
-  Object.assign(globalThis, yolo, values);
-  return { ...yolo, ...values };
+  // The run state that a fragment of the script defines, fresh for each scope; `values` may give its own.
+  const state = { STOP_SEEN: { reason: null } };
+  Object.assign(globalThis, yolo, state, values);
+  return { ...yolo, ...state, ...values };
 }

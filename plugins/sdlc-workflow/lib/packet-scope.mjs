@@ -259,15 +259,17 @@ export function buildingPackets(sourceDir) {
  * stage: one message to all of its agents. Returns the slugs told.
  */
 export function tellBuilding(sourceDir, { text, key = null, now = Date.now() } = {}) {
-  const told = [];
-  for (const p of buildingPackets(sourceDir)) {
-    const dir = join(dirname(sourceDir), p.slug);
-    try {
-      const r = post(dir, { by: 'session', to: ['all'], kind: 'info', text, ...(key ? { key } : {}) }, { now });
-      if (!r.again) told.push(p.slug);
-    } catch { /* a packet whose talk cannot be written is told by its next brief */ }
-  }
-  return told;
+  return buildingPackets(sourceDir).filter((p) => tellAgents(join(dirname(sourceDir), p.slug), { text, key, now })).map((p) => p.slug);
+}
+
+/**
+ * One info message to every agent of a workflow (its talk). True when it was posted now; false
+ * when the key was posted before or the talk cannot be written (its next brief tells it then).
+ */
+export function tellAgents(dir, { text, key = null, now = Date.now() } = {}) {
+  try {
+    return !post(dir, { by: 'session', to: ['all'], kind: 'info', text, ...(key ? { key } : {}) }, { now }).again;
+  } catch { return false; }
 }
 
 // ---------------------------------------------------------------- one read of a packet

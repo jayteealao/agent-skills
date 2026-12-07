@@ -73,6 +73,11 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
       })
       continue
     }
+    // An agent of this run found a stop request: no further stage starts.
+    if (STOP_SEEN.reason) {
+      log(`yolo: ${stage}:${sliceArg} does not start — ${STOP_SEEN.reason}`)
+      return stopOut('stop-request', `${STOP_SEEN.reason} — stopped before ${stage}:${sliceArg}`, { slice: sliceArg, ran, stopRequest: true })
+    }
     const aheadStale = usedAhead && !!opts.planAhead && codeMoved > opts.planAhead.codeMoved
     // Code of this run moved, or a slice an earlier run built is newer than this plan.
     const priorStale = codeMoved === 0 && planOlderThanBuild(entry, PRIOR_BUILD)
@@ -266,21 +271,36 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
   return { stopped: false, slice: sliceArg, ran, headEnd: implHead }
 }
 
+// The keys of the carried decisions that have no row of ## Decision Fidelity, as the walk passes
+// them (args.fidelityMissing): each one is a row that the review writes.
+export function fidelityMissingOf(opt) {
+  const list = opt && Array.isArray(opt.fidelityMissing) ? opt.fidelityMissing : []
+  return [...new Set(list.map(k => String(k || '').trim()).filter(Boolean))]
+}
+
 // The slug-wide review, the run's target after every slice verified. The review runs once: it
 // fixes every finding itself, one step and one commit at a time, and stops. It asks nothing,
 // sends nothing back, and does not scan its own fix commits again; the person runs /wf review
 // again to review further. Returns the slug outcome.
 export async function slugWideReview(idx, results) {
-  // A review of an earlier run cleared this code, and this run built nothing on it.
-  if (idx.slugReview === 'done' && codeMoved === 0) {
+  if (STOP_SEEN.reason) {
+    return stopOut('stop-request', `${STOP_SEEN.reason} — stopped before the slug-wide review`, { mode: 'slug', reviewScope: 'slug-wide', results, route: `/wf yolo ${slug}` })
+  }
+  // The walk asks for review work: findings in the ledger, or rows of ## Decision Fidelity that
+  // carried decisions still lack. Either is work on this HEAD, so the review runs.
+  const missing = fidelityMissingOf(OPT)
+  const cleared = idx.slugReview === 'done' && codeMoved === 0
+  // A review of an earlier run cleared this code, this run built nothing on it, and the walk asks for nothing.
+  if (cleared && OPT.reviewFindings !== true && !missing.length) {
     log(`review ${slug} (slug-wide) skipped — 07-review.md cleared this HEAD in an earlier run, and this run built nothing`)
     return { ok: true, mode: 'slug', reviewScope: 'slug-wide', stopped: false, results, slugWide: { skipped: true }, route: `/wf ship ${slug}` }
   }
   log(`yolo → review ${slug} (slug-wide)`)
-  // The walk put the defects of a fidelity row or a try-out in the ledger: the review fixes
-  // them and does not scan the work packet again.
-  const dispatched = await driveReview(null, idx, OPT.reviewFindings === true
-    ? { ledgerOnly: true }
+  // The walk put the defects of a fidelity row or a try-out in the ledger, or asks for the missing
+  // rows of a cleared review: the review fixes and writes them, and does not scan the work packet
+  // again. Code that moved since the review gets a whole review, which writes every row.
+  const dispatched = await driveReview(null, idx, OPT.reviewFindings === true || (cleared && missing.length)
+    ? { ledgerOnly: true, fidelityMissing: missing }
     : { answered: answeredFor(ANSWERED, 'review', null) })
   const out = (at, reason, extra = {}) => stopOut(at, reason, { mode: 'slug', reviewScope: 'slug-wide', results, ...extra })
   // A null return = the review subagent was skipped or died on a transient error: a re-run retries it.

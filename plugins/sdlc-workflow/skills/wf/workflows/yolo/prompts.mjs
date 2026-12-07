@@ -329,9 +329,32 @@ export function delegateClause(stage) {
 export const lineFlags = (o) => Object.entries(o).map(([k, v]) => `--${k} "${String(v).replace(/"/g, '')}"`).join(' ')
 export const lineCmd = (o) => `node "${WATCH}" line "${projectRoot}" ${slug} ${lineFlags(o)}`
 
+// THE ENDS THAT THE DRIVER WRITES. An agent that skips its agent-end line leaves the watch showing
+// it as running for hours. The script cannot write the journal, so when an agent returns, its end
+// goes into the prompt of the next agent that starts, as a command that writes the line only when
+// the agent's own end is missing (`line --if-missing`). `starts` holds the start line of each label
+// whose prompt was built and whose agent has not started; `due` the ends that wait for an agent.
+export const AGENT_ENDS = { starts: new Map(), due: [] }
+
+/** The end of an agent that returned, as the command of the next agent: `start` is its start line. */
+export function driverEndCmd(start, res) {
+  const status = res && typeof res.status === 'string' && res.status.trim() ? res.status.trim()
+    : !res ? 'no-result' : res.ok === false ? 'failed' : 'complete'
+  return `${lineCmd({ ...start, event: 'agent-end' })} --status "${status.replace(/"/g, '')}" --if-missing`
+}
+
+/** The catch-up block of a prompt: the ends that the driver writes for agents that returned. */
+export function endsDueClause(cmds) {
+  if (!cmds || !cmds.length) return ''
+  return `\n\nJOURNAL CATCH-UP. These agents of the run returned. Before anything else in this prompt, a ` +
+    `stop-request check included, run each command once. Each writes the end line only when the agent did not ` +
+    `write its own; its output and its failure change nothing that you do:\n` + cmds.map(c => `  • \`${c}\``).join('\n')
+}
+
 export function heartbeatClause(label, phaseName, stageName, sliceArg) {
   const seq = ++AGENT_SEQ
   const start = { run: RUN_ID, seq, event: 'agent-start', agent: label, phase: phaseName, ...(stageName ? { stage: stageName } : {}), ...(sliceArg ? { slice: sliceArg } : {}) }
+  AGENT_ENDS.starts.set(label, start)
   return `\n\nDRIVER HEARTBEAT (do this FIRST and LAST). A background driver that dies leaves no ` +
     `signal; this journal is the only way a human or a later session can tell a live driver from a dead one. ` +
     `Append each line with the command below, never by hand (it appends to ${JOURNAL_PATH} and stamps the time):\n` +

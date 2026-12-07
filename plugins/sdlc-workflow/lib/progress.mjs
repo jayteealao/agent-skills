@@ -23,7 +23,7 @@ import { undoGitBashPath } from './msys.mjs';
 import { pidAlive } from './proc.mjs';
 import { withFileLock } from './file-lock.mjs';
 import { appendRecord, writeFileAtomic } from './atomic-write.mjs';
-import { parseJsonLines } from './live-events.mjs';
+import { applyLines, freshRunState, openAgents, parseJsonLines, stageOf } from './live-events.mjs';
 import { sessionOf } from './person-proof.mjs';
 import { lastRunEndAt, madeAfterLastRun } from './stop-request.mjs';
 import { safeParseFrontmatter } from './frontmatter.mjs';
@@ -281,6 +281,24 @@ export function driverLive(slugDir, slug, { now = Date.now(), alive = pidAlive, 
     }
   }
   return now - mtimeMs < DEAD_AFTER_MS;
+}
+
+/**
+ * The slices that the running driver of a workflow holds now, of `slices` (every one when null):
+ * the slice of each stage agent open in the journal of its run (a verify that runs behind the next
+ * implement is open too), and the slice of its newest stage line, which the driver works on until
+ * it starts the next. A change to a held slice waits; one to a slice the driver has not reached
+ * does not. Empty when no driver runs.
+ */
+export function driverHolds(slugDir, slug, slices = null, opts = {}) {
+  if (!driverLive(slugDir, slug, opts)) return [];
+  const lines = journalLines(slugDir) ?? [];
+  const st = freshRunState();
+  applyLines(slug, st, lines);
+  const held = new Set(openAgents(st).map((k) => stageOf({ agent: k }).slice).filter(Boolean));
+  const newest = lines.findLast((l) => (!st.run || l.run === st.run) && stageOf(l).stage);
+  if (newest && stageOf(newest).slice) held.add(stageOf(newest).slice);
+  return slices == null ? [...held] : [...new Set(slices)].filter((s) => held.has(s));
 }
 
 /**

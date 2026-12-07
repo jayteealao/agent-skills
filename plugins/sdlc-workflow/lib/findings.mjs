@@ -336,6 +336,60 @@ export function placeFinding(ledger, id, { slice = null, packet = null, drop = f
   return e;
 }
 
+/**
+ * A slice moves to another workflow (slice move): its open findings go with it. Each open finding
+ * of the ledger of `fromDir` scoped to `slice` (its `slice`, or a packet finding placed on it) is
+ * copied to the ledger of `toDir` with a new id, `moved-from` and a `moves` line, and the source
+ * entry is closed as dismissed with `moved-to`. Returns the `old → new` ids.
+ */
+export function moveFindings(fromDir, toDir, slice, { from, to, why }, { now = nowIso() } = {}) {
+  const picked = readLedger(fromDir).findings.filter((f) => OPEN_STATUSES.has(f.status) && (f['placed-slice'] === slice || f.slice === slice));
+  if (!picked.length) return [];
+  const ids = new Map();
+  updateLedger(toDir, (ledger) => {
+    for (const f of picked) {
+      const prefix = String(f.id).replace(/-\d+$/, '');
+      const max = ledger.findings.filter((e) => String(e.id).startsWith(`${prefix}-`)).reduce((m, e) => Math.max(m, Number(String(e.id).slice(prefix.length + 1)) || 0), 0);
+      const id = `${prefix}-${max + 1}`;
+      ledger.findings.push({ ...structuredClone(f), id, 'moved-from': `${from}:${f.id}`, moves: [...(f.moves ?? []), { at: now, from: `${from}/${slice}`, to: `${to}/${slice}`, why: String(why) }] });
+      ids.set(f.id, id);
+    }
+    writeLedger(toDir, ledger);
+  });
+  updateLedger(fromDir, (ledger) => {
+    for (const e of ledger.findings) {
+      if (!ids.has(e.id)) continue;
+      e.status = 'dismissed';
+      e.reason = `moved with the slice ${slice} to ${to} (${ids.get(e.id)})`;
+      e['moved-to'] = `${to}:${ids.get(e.id)}`;
+      e['resolved-at'] = now;
+    }
+    writeLedger(fromDir, ledger);
+  });
+  return [...ids].map(([a, b]) => `${a} → ${b}`);
+}
+
+/**
+ * A packet leaves the list (a change set merges or dissolves it): each finding of the ledger of
+ * `dir` deferred to it (`deferred-to` names one of `names`, its key or its slug) is deferred to
+ * the packet `to` that takes its work, with a `moves` line. Returns the ids re-pointed.
+ */
+export function repointDeferred(dir, names, to, { why }, { now = nowIso() } = {}) {
+  const from = new Set((Array.isArray(names) ? names : [names]).map(String));
+  if (!existsSync(join(dir, FINDINGS_FILE))) return [];
+  return updateLedger(dir, (ledger) => {
+    const ids = [];
+    for (const e of ledger.findings) {
+      if (e.status !== 'deferred' || !from.has(String(e['deferred-to'] ?? ''))) continue;
+      e.moves = [...(e.moves ?? []), { at: now, from: `packet ${e['deferred-to']}`, to: `packet ${to}`, why: String(why) }];
+      e['deferred-to'] = String(to);
+      ids.push(e.id);
+    }
+    if (ids.length) writeLedger(dir, ledger);
+    return ids;
+  });
+}
+
 /** Mark packet findings approved by the person: each one keeps the person's weight. Returns the ids marked. */
 export function approveFindings(ledger, ids, decisionId) {
   const want = ids === 'all' ? null : new Set(ids);

@@ -1,5 +1,10 @@
 // The faults of wf that stopped a stage of this run (a stage result's wfBug).
 const WF_BUGS = []
+// The stop request that an agent of this run found. The script cannot read the control file, so
+// each agent that checks it (every stage agent, and the roster read between slices) tells the
+// driver (seeStop); from then on the driver starts no further stage: driveChain, the verify
+// behind and the slug-wide review read it before each start.
+const STOP_SEEN = { reason: null }
 
 // driveChain() — run stages sequentially for one slice, skipping any already
 // terminal-clean on disk (free resume), gating each per policy, HARD-STOPping

@@ -57,6 +57,9 @@
 //   reviewFindings (optional, default false) the walk put defects of a fidelity row or a
 //                 try-out in the findings ledger: the slug-wide review fixes them and scans
 //                 only its own fix commits
+//   fidelityMissing (optional) the keys of the carried decisions that have no row of
+//                 ## Decision Fidelity in 07-review.md: the slug-wide review writes each row,
+//                 even on a HEAD that an earlier review cleared
 // args may arrive as a JSON object or — depending on how the caller encodes the
 // Workflow invocation — as a JSON string. Tolerate both so a stringified payload
 // doesn't silently fail the object check (the Workflow runtime can hand a

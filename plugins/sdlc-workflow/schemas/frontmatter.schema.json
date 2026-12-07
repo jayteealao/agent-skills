@@ -77,6 +77,11 @@
       "type": "array",
       "items": { "type": "string" }
     },
+    "affects": {
+      "type": "array",
+      "description": "The effect map of a slice: the shared measures (measures.json of the workflow, work/measures.json of its list) that it moves, each with its role when the measure declares roles. The verify of the slice checks each live one against its band.",
+      "items": { "type": "object", "required": ["measure"], "properties": { "measure": { "type": "string" }, "role": { "type": "string" } } }
+    },
     "recommendedRoutes": {"type":"array","description":"Every next-step option; exactly one entry has default: true and its invocation equals next-invocation.","items":{"type":"object","required":["invocation","reason"],"properties":{"invocation":{"type":"string"},"reason":{"type":"string"},"default":{"type":"boolean"}}}},
     "recommendedRoutesAnyForm": {"description":"Index files: the S3 list form, or the old { primary, alternates } object that older workflow-index files carry.","oneOf":[{"$ref":"#/$defs/recommendedRoutes"},{"type":"object","properties":{"primary":{"type":"string"},"alternates":{"$ref":"#/$defs/stringArray"}}}]},
     "revisionLedger": {
@@ -246,6 +251,7 @@
               "moved-to": { "type": "string", "description": "The workflow that took the slice: slice move." },
               "estimated-steps": { "type": "integer", "minimum": 1, "description": "The plan steps that the slice is expected to take, before its plan exists: written by slice, slice add, slice split and slice merge, raised by slice carry. The step limit (slices.maxSteps) bounds it." },
               "made-for": { "type": "string", "description": "The key of the issue that slice add made this slice for." },
+              "changed-by": { "type": "string", "description": "Who added or removed the slice during a run: a change set (change set <n>) or the person (slice add --by person). A running driver takes a slice added so, and names it when it retires one." },
               "split-from": { "type": "string", "description": "The slice that slice split cut this slice out of." },
               "merged-into": { "type": "string", "description": "The slice that slice merge joined this slice into; the slice is dropped." },
               "unit": { "type": "string", "description": "Legacy, from the old wave campaign: the unit that walked the slice. No release writes it now." }
@@ -691,6 +697,8 @@
               "moved-to": { "type": "string", "description": "The workflow that took the slice: slice move." },
               "estimated-steps": { "type": "integer", "minimum": 1, "description": "The plan steps that the slice is expected to take, before its plan exists: written by slice, slice add, slice split and slice merge, raised by slice carry. The step limit (slices.maxSteps) bounds it." },
               "made-for": { "type": "string", "description": "The key of the issue that slice add made this slice for." },
+              "affects": { "$ref": "#/$defs/affects" },
+              "changed-by": { "type": "string", "description": "Who added or removed the slice during a run: a change set (change set <n>) or the person (slice add --by person). A running driver takes a slice added so, and names it when it retires one." },
               "split-from": { "type": "string", "description": "The slice that slice split cut this slice out of." },
               "merged-into": { "type": "string", "description": "The slice that slice merge joined this slice into; the slice is dropped." },
               "unit": { "type": "string", "description": "Legacy, from the old wave campaign: the unit that walked the slice. No release writes it now." }
@@ -720,6 +728,7 @@
         "drop-reason": { "type": "string", "description": "Why the slice left the roster: slice drop or slice move." },
         "moved-to": { "type": "string", "description": "The workflow that took the slice: slice move." },
         "moved-from": { "type": "string", "description": "The workflow that gave the slice: slice move." },
+        "moved-commits": { "type": "object", "description": "The commits of a started slice that slice move took to this workflow: from, branch (it stays) and commits.", "properties": { "from": { "type": "string" }, "branch": { "type": ["string", "null"] }, "commits": { "type": "array", "items": { "type": "string" } } } },
         "carried-issues": { "type": "array", "description": "The issues that a run carried into the slice before its implement: slice carry, from issue place (rungs 3 and 4) or a decision of the person.", "items": { "type": "object", "properties": { "issue": { "type": "string" }, "text": { "type": "string" }, "placement": { "type": "string" }, "decision": { "type": "string" }, "at": { "type": "string" } } } },
         "carried-at": { "type": "string", "description": "When the last issue was carried in. A plan older than this is written again before the implement." },
         "scope-at": { "type": "string", "description": "When the criteria or the scope of the slice last changed (a split, a merge). A plan older than this is written again before the implement." },
@@ -729,6 +738,10 @@
         "merged-from": { "type": "array", "items": { "type": "string" }, "description": "The slices that slice merge joined into this one." },
         "merged-into": { "type": "string", "description": "The slice that this dropped slice was merged into." },
         "made-for": { "type": "string", "description": "The key of the issue that slice add made this slice for (rung 5)." },
+        "affects": { "$ref": "#/$defs/affects" },
+        "changed-by": { "type": "string", "description": "The change set that removed the slice from this roster (change set <n>); the roster entry holds the same value." },
+        "hooks": { "type": "array", "description": "The hook comments that the slice left in the code for a later packet: the packet by its key (a move does not change it, as it changes the order number), the file, and the line. A change set that merges or dissolves the packet retargets the hook to the packet that takes its work.", "items": { "type": "object", "required": ["packet", "file"], "properties": { "packet": { "type": "string" }, "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 }, "note": { "type": "string" }, "retargeted-from": { "type": "string" } } } },
+        "evidence": { "type": "array", "items": { "type": "string" }, "description": "The files of the investigation that moved or changed the slice: the evidence of a change set, and of its change." },
         "estimated-steps": { "type": "integer", "minimum": 1, "description": "The plan steps that the slice is expected to take; the roster entry holds the same value, and the roster wins." },
         "scope-at": { "type": "string", "description": "When the scope or the acceptance criteria of the slice last changed. A plan older than this is written again before the implement." },
         "split-from": { "type": "string", "description": "The slice that slice split cut this slice out of." },

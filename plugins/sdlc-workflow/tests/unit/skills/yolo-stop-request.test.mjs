@@ -15,7 +15,7 @@ const wf = (cli) => `\`${cli}\``;
 // agent returns. The stubs record each dispatch and the extra options it carried.
 // An answer may be a function of the dispatch count of its stage, so a stage can answer
 // differently when a route back runs it again. `answered` is the args.answered list of the run.
-function chainHarness(answers, answered = []) {
+function chainHarness(answers, answered = [], state = {}) {
   const calls = [];
   const logs = [];
   const writeBacks = [];
@@ -26,6 +26,7 @@ function chainHarness(answers, answered = []) {
       planOlderThanBuild: () => false, planFreshness: async () => ({ fresh: true }),
       // Implement runs through implementSlice, which dispatches runStage with the stop check.
       implementSlice: (slice, idx, entry, answered, selfVerify) => stubs.runStage('implement', slice, idx, { stopCheck: true, answered, selfVerify }),
+      ...state,
       ...stubs,
     };
     const { driveChain } = scope(values);
@@ -157,10 +158,10 @@ test('a route back without an answer is ignored, and a route back that repeats s
 
 // The slug-wide review with its dispatches stubbed: `reviews` is the list of the review results
 // in order.
-function slugWideHarness(reviews, { opt = {}, answered = [] } = {}) {
+function slugWideHarness(reviews, { opt = {}, answered = [], state = {} } = {}) {
   const calls = { review: [], stage: [], chain: [], classify: [] };
   const build = (stubs) => {
-    const values = { wf, codeMoved: 0, ...stubs };
+    const values = { wf, codeMoved: 0, ...state, ...stubs };
     const { slugWideReview } = scope(values);
     return (...a) => { scope(values); return slugWideReview(...a); };
   };
@@ -204,8 +205,61 @@ test('with findings from the walk, the review fixes the ledger and runs no scan'
   const h = slugWideHarness([CLEAN_REVIEW, CLEAN_REVIEW], { opt: { reviewFindings: true } });
   const out = await h.slugWideReview(ROSTER, []);
   assert.equal(out.ok, true);
-  assert.deepEqual(h.calls.review, [{ ledgerOnly: true }], 'one ledger-only review: no scan of the whole packet and no scan of the fix commits');
+  assert.deepEqual(h.calls.review, [{ ledgerOnly: true, fidelityMissing: [] }], 'one ledger-only review: no scan of the whole packet and no scan of the fix commits');
   assert.deepEqual(h.calls.classify, [], 'driveReview classified the review; the slug-wide walk does not classify it again');
+});
+
+// A HEAD that an earlier review cleared: idx.slugReview done, and no slice built in this run.
+const CLEARED = { ...ROSTER, slugReview: 'done' };
+
+test('a cleared review is skipped only when the walk asks for nothing', async () => {
+  const h = slugWideHarness([]);
+  const out = await h.slugWideReview(CLEARED, []);
+  assert.deepEqual([out.ok, out.slugWide.skipped, h.calls.review.length], [true, true, 0]);
+});
+
+test('missing fidelity rows on a cleared review run the ledger review that writes them', async () => {
+  const h = slugWideHarness([CLEAN_REVIEW], { opt: { fidelityMissing: ['d-1', ' d-2 ', 'd-1', ''] } });
+  const out = await h.slugWideReview(CLEARED, []);
+  assert.equal(out.ok, true);
+  assert.equal(out.slugWide.skipped, undefined, 'the review was not skipped');
+  assert.deepEqual(h.calls.review, [{ ledgerOnly: true, fidelityMissing: ['d-1', 'd-2'] }]);
+});
+
+test('findings from the walk on a cleared review are not skipped either', async () => {
+  const h = slugWideHarness([CLEAN_REVIEW], { opt: { reviewFindings: true } });
+  await h.slugWideReview(CLEARED, []);
+  assert.equal(h.calls.review.length, 1);
+});
+
+test('once an agent of the run found a stop request, driveChain starts no further stage', async () => {
+  const h = chainHarness({}, [], { STOP_SEEN: { reason: 'stop after implement: the implement stage ended' } });
+  const chain = await h.driveChain(['verify'], 'auth', IDX);
+  assert.equal(chain.stoppedAt, 'stop-request');
+  assert.match(chain.reason, /stop after implement.*stopped before verify:auth/);
+  assert.deepEqual(h.calls, [], 'no agent started');
+});
+
+test('a stopped stage agent latches the stop for the rest of the run', async () => {
+  const { settle } = scope();
+  await settle({ status: 'stopped', stopReason: 'stop after the current agent' }, {}, []);
+  assert.equal(globalThis.STOP_SEEN.reason, 'stop after the current agent');
+  await settle({ status: 'stopped', stopReason: 'a later reason' }, {}, []);
+  assert.equal(globalThis.STOP_SEEN.reason, 'stop after the current agent', 'the first reason stays');
+});
+
+test('the same stop request at two places is one stop', () => {
+  const { bothStops, stopOut } = scope();
+  const a = stopOut('stop-request', 'first', {});
+  assert.equal(bothStops(a, stopOut('stop-request', 'second', {})), a);
+  assert.match(bothStops(a, stopOut('merge', 'conflict', {})).reason, /ALSO, at 'merge'/);
+});
+
+test('a slug-wide review does not start after a stop request', async () => {
+  const h = slugWideHarness([], { state: { STOP_SEEN: { reason: 'stop after verify: the verify stage ended' } } });
+  const out = await h.slugWideReview(ROSTER, []);
+  assert.equal(out.stoppedAt, 'stop-request');
+  assert.equal(h.calls.review.length, 0);
 });
 
 test('an answered verify carries the small-change clause; the review and implement do not', () => {

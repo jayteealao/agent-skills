@@ -89,6 +89,27 @@ export function importPacketIssues(packet, dir, { now = nowIso() } = {}) {
   return ids;
 }
 
+/**
+ * A packet leaves the list (a change set merges or dissolves it): the issues carried into it go
+ * to the packet `to` that takes its work. An open `to` (its workflow folder `toDir`) gets them on
+ * its talk, as `campaign open` would; a written one gets them in its own issues file. The file of
+ * the packet that leaves moves to `history/`. Returns null when nothing was carried into it.
+ */
+export function movePacketIssues(from, to, { toDir = null, now = nowIso() } = {}) {
+  const file = packetIssuesFile(from);
+  if (!existsSync(file)) return null;
+  const issues = readPacketIssues(file);
+  if (toDir) return { from: from.key, to: to.key, issues: issues.length, posted: importPacketIssues(from, toDir, { now }) };
+  const target = packetIssuesFile(to);
+  const had = readPacketIssues(target);
+  const same = (a, b) => (a.placement ?? a.issue) === (b.placement ?? b.issue);
+  writeFileAtomic(target, `${JSON.stringify({ packet: to.key, issues: [...had, ...issues.filter((i) => !had.some((h) => same(h, i)))] }, null, 2)}\n`);
+  const history = join(from.workDir, 'history');
+  mkdirSync(history, { recursive: true });
+  renameSync(file, join(history, `${now.replace(/[:]/g, '')}-${basename(file)}`));
+  return { from: from.key, to: to.key, issues: issues.length, file: basename(packetIssuesFile(to)) };
+}
+
 export function carryToPacket(packet, row) {
   const file = packetIssuesFile(packet);
   const issues = readPacketIssues(file);

@@ -53,13 +53,15 @@ function nullable(v) {
 /**
  * The args of the yolo driver that `wf.mjs drive` runs. `reviewFindings`: the walk put the
  * defects of a fidelity row or a try-out in the findings ledger, so the slug-wide review fixes
- * only those (the workflow script reads `args.reviewFindings`).
+ * only those (the workflow script reads `args.reviewFindings`). `fidelityMissing`: the carried
+ * decisions that ## Decision Fidelity has no row for; the slug-wide review writes those rows.
  */
-export function driveArgs({ projectRoot, referenceRoot, slug, run, staged, slice = null, answered = null, delegate = false, reviewFindings = false, planAhead = true, verifyBehind = true, pairSlices = false }) {
+export function driveArgs({ projectRoot, referenceRoot, slug, run, staged, slice = null, answered = null, delegate = false, reviewFindings = false, fidelityMissing = null, planAhead = true, verifyBehind = true, pairSlices = false }) {
   return {
     projectRoot, referenceRoot, slug, host: 'codex', runId: run, models: staged.models, recordsRoot: staged.recordsRoot, ...(staged.issues ? { issues: staged.issues } : {}),
     ...(slice ? { slice } : {}), ...(answered ? { answered } : {}), ...(delegate || staged.delegate ? { delegate: true } : {}),
     ...(reviewFindings ? { reviewFindings: true } : {}),
+    ...(fidelityMissing?.length ? { fidelityMissing } : {}),
     // The overlap of the walk: the driver has both on and pairs off unless a value says otherwise.
     ...(planAhead === false ? { planAhead: false } : {}), ...(verifyBehind === false ? { verifyBehind: false } : {}), ...(pairSlices ? { pairSlices: true } : {}),
   };

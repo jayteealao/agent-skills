@@ -976,9 +976,15 @@ export function commitWorkflow(root, slug, message, { push = true, verb = 'push'
   const project = linkedProject(root);
   if (!project) return null;
   const home = recordsHome();
+  // A group (a list of slugs) is one change of several workflows, such as a change set: one
+  // commit holds every folder, and its push is the push of the clone.
+  const slugs = Array.isArray(slug) ? [...new Set(slug)] : [slug];
   // The run files and the files over the cap leave the clone before the commit.
-  try { sweepRunFiles(root, slug, join(home, project, slug), { machine: machineName() }); } catch { /* the guard of the commit keeps them out */ }
-  const commit = commitPaths(home, { paths: [`${project}/${slug}`], message, push, pushArgs: ['records', verb, root, slug], urgent: urgent || verb === 'close', warn });
+  for (const s of slugs) {
+    try { sweepRunFiles(root, s, join(home, project, s), { machine: machineName() }); } catch { /* the guard of the commit keeps them out */ }
+  }
+  const pushArgs = Array.isArray(slug) ? ['records', 'push', root] : ['records', verb, root, slug];
+  const commit = commitPaths(home, { paths: slugs.map((s) => `${project}/${s}`), message, push, pushArgs, urgent: urgent || verb === 'close', warn });
   return { commit, project, home, conflicts: [] };
 }
 

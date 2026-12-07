@@ -22,6 +22,8 @@ const quiet = (fn) => { try { return fn(); } catch { return null; } };
 const gitOut = (args) => { const r = spawnSync('git', ['-C', job.cwd, ...args], { encoding: 'utf8', windowsHide: true }); return r.status === 0 ? r.stdout.trim() : null; };
 const headOf = () => gitOut(['rev-parse', 'HEAD']);
 const head = headOf();
+// The top folder of the checkout: a check refuses a job of another checkout than its own.
+const top = head ? gitOut(['rev-parse', '--show-toplevel']) : null;
 // The files that differ from HEAD, each with the hash of its content: a check names them in its proof.
 const dirty = head ? (quiet(() => uncommittedFiles(job.cwd)) ?? []) : [];
 
@@ -40,7 +42,7 @@ const child = Array.isArray(job.argv) && job.argv.length
     shellName = sh.name;
     return spawn(sh.file, sh.args, { cwd: job.cwd, env: sh.env, shell: sh.shell, stdio: ['ignore', fd, fd], windowsHide: true });
   })();
-writeJob(file, { runnerPid: process.pid, childPid: child.pid ?? null, head, dirty, ...(shellName ? { shell: shellName } : {}) });
+writeJob(file, { runnerPid: process.pid, childPid: child.pid ?? null, head, ...(top ? { top } : {}), dirty, ...(shellName ? { shell: shellName } : {}) });
 const startedMs = Date.now();
 let timedOut = false;
 let hostGone = false;

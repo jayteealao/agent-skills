@@ -491,6 +491,8 @@ export const ROSTER_NOW = {
           // its plan: the plan is refreshed before the implement.
           carriedAt: { type: ['string', 'null'] },
           planAt: { type: ['string', 'null'] },
+          // A change set or the person added or removed the slice during the run (`change set 3`).
+          changedBy: { type: ['string', 'null'] },
         },
       },
     },
@@ -513,6 +515,9 @@ export const ROSTER_NOW = {
         },
       },
     },
+    // The stop-request check between two slices: the driver starts no further stage on a stop.
+    stop: { type: 'boolean' },
+    stopReason: { type: 'string' },
   },
 }
 // FIDELITY_RESULT — the fidelity look of a slice after its implement (stages.mjs fidelityLook).

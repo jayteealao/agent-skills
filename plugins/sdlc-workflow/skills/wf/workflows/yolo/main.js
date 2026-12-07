@@ -175,6 +175,13 @@ if (idx.workflowType === 'update-deps') {
     const p = pendingVerify
     pendingVerify = null
     const raw = await p.promise
+    const stopOf = (why) => stopOut('stop-request', `${STOP_SEEN.reason} — ${why}`, { mode: 'slug', reviewScope: idx.reviewScope, results, stoppedSlice: p.slice, route: `/wf yolo ${slug}` })
+    // The verify behind found the stop request first and did no work: it made no copy and no
+    // branch, so nothing is merged, and the next run verifies the slice.
+    if (raw && raw.status === 'stopped') {
+      seeStop(raw.stopReason)
+      return stopOf(`the verify of '${p.slice}' did not run; the next run verifies it`)
+    }
     const m = await mergeSide(p.slice, p.side, p.next || null)
     const merged = !!m && m.ok === true
     if (!merged) {
@@ -200,6 +207,9 @@ if (idx.workflowType === 'update-deps') {
     // The merge agent made a merge commit only when the branch held commits: the word of the verify alone does not decide.
     const fixed = (!!raw && !!raw.headEnd && raw.headEnd !== p.sha) || m.merged === true
     const joined = (m.resolved || []).length > 0 || (m.regenerate || []).length > 0
+    // A stop request holds: the fix commits are merged, and no re-check or verify at the tip
+    // starts. A verify that passed with nothing to check again still settles.
+    if (STOP_SEEN.reason && (!passed || fixed || joined)) return stopOf(`the fix branch of the verify of '${p.slice}' is merged; its verify at the tip runs in the next run`)
     if (passed && (fixed || joined)) {
       const rc = (m.regenerate || []).length
         ? { ok: false, reds: [`generated files to make again: ${m.regenerate.join(', ')}`] }
@@ -362,7 +372,7 @@ if (idx.workflowType === 'update-deps') {
       const e = next.list.find(x => x.slice === n)
       known.add(n)
       if (e && !idx.slices.some(x => x.slice === n)) idx.slices.push(e)
-      log(`slice '${n}' was added to the roster during this run — driven in this run`)
+      log(`slice '${n}' was added to the roster during this run${e && e.addedBy ? ` by ${e.addedBy}` : ''} — driven in this run`)
     }
     const added = next.added.filter(a => !announced.has(a.slice))
     added.forEach(a => announced.add(a.slice))
@@ -458,11 +468,13 @@ if (idx.workflowType === 'update-deps') {
       }
       if (late) return late
       if (split) {
+        // An agent of this run found a stop request: the verify of this slice does not start.
+        if (STOP_SEEN.reason) return stopOut('stop-request', `${STOP_SEEN.reason} — stopped before verify:${s.slice}`, { ...walk, stoppedSlice: s.slice, route: `/wf yolo ${slug}` })
         if (behind && chain.headEnd && nextUp()) {
           log(`yolo → verify ${slug} ${s.slice} (behind, at ${chain.headEnd}, during the next implement)`)
           const side = { name: `verify-${s.slice}`, branch: `verify/${slug}/${s.slice}` }
           const nextSlice = (nextUp() || {}).slice || null
-          pendingVerify = { slice: s.slice, sha: chain.headEnd, chain, side, next: nextSlice, promise: runStage('verify', s.slice, idx, { behind: { sha: chain.headEnd, ...side, next: nextSlice } }).catch(() => null) }
+          pendingVerify = { slice: s.slice, sha: chain.headEnd, chain, side, next: nextSlice, promise: runStage('verify', s.slice, idx, { stopCheck: true, behind: { sha: chain.headEnd, ...side, next: nextSlice } }).catch(() => null) }
         } else {
           // No commit id to verify at, or no slice left to build: the rest of the slice runs here.
           const v = await driveChain(perSliceStages.filter(x => x !== 'plan' && x !== 'implement'), s.slice, idx, {})

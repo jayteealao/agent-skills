@@ -1,6 +1,6 @@
 ---
 description: Walk the list of one brainstorm or ideate folder, one work packet at a time, in four phases. Prepare opens and slices a packet, with an outcome check for each carried decision. Drive runs the yolo driver. Accept gives each fidelity row that is not honored two fix runs, then asks the person. Land merges the packet's own PR on the person's yes. A script gives each next action.
-argument-hint: <source-slug>
+argument-hint: <source-slug> [change [what to look at]]
 ---
 
 You are running `/wf campaign <source-slug>`, the **walk**. The source is a brainstorm or an ideate workflow. Its `work/index.md` (`type: list`) is the **list**: one file `work/<packet-slug>.md` (`type: packet`) for each work packet, in strict order ([study/brainstorm/_work.md](study/brainstorm/_work.md)). Each packet is a normal workflow in `<wf-dir>/../<packet-slug>/`.
@@ -18,7 +18,7 @@ A packet has a key and a slug (`packet-slug`); each command takes either. `<cmd>
 
 ## The loop
 
-With no argument, list the folders whose `work/index.md` has `type: list`, and ask which.
+With no argument, list the folders whose `work/index.md` has `type: list`, and ask which. With `change` after the slug, go to [Change the list](#change-the-list) instead of the loop.
 
 Run `<cmd> next "<root>" <source-slug>`. It prints one action, `{ action, phase, line, why, command?, args?, ask?, tell?, then }`, and changes nothing. Do what the section of `action` says, then run `then.next`. Stop at `end` or `hand-off` once the person has answered.
 
@@ -91,7 +91,7 @@ Carried decisions with no outcome check (`missing`). Dispatch the slice subagent
 
 ### `launch-driver`
 
-Run `command` first when it is there (it records the run-decisions answer). Launch the driver on `args.slug` as `/wf yolo <packet-slug>` does ([yolo.md](yolo.md) Steps 0.3 to 0.5, then Step 1). The staging pins the plugin version of the packet: on `pin.newer`, tell the person the newer version applies at the next packet; on `pin.pinLost`, that the packet moved to the installed one. Run `then.next` while it works. In a delegate run, write the digest as a numbered list and do not ask it: `next` asks it later (kind `digest`).
+Run `command` first when it is there (it records the run-decisions answer). Launch the driver on `args.slug` (with `args.fidelityMissing` as `fidelityMissing` when it is there: the review writes those rows) as `/wf yolo <packet-slug>` does ([yolo.md](yolo.md) Steps 0.3 to 0.5, then Step 1). The staging pins the plugin version of the packet: on `pin.newer`, tell the person the newer version applies at the next packet; on `pin.pinLost`, that the packet moved to the installed one. Run `then.next` while it works. In a delegate run, write the digest as a numbered list and do not ask it: `next` asks it later (kind `digest`).
 
 ### `wait`, `driver-stop`
 
@@ -115,7 +115,7 @@ The run ended with open issues ([_issue-placement.md](_issue-placement.md)). Run
 Ask every entry of `ask` in one call of the host question tool. Each names its packet (`key`, `slug`). By `kind`:
 - `carried`: as `ask-carried`.
 - `checks`: the outcome checks, before the run. Write the `rows` (key, decision word for word, check, slice) as a numbered list and ask `question`. On approve, run `record`; to change a check, dispatch the slice subagent with the person's words, and ask again.
-- `fidelity`: rows that two fix runs did not settle (`fixRuns`). Write each with its key, the decision word for word, the verdict and the evidence, and ask about each on its own: approve it as built, or say what is still wrong. Never offer to approve them all.
+- `fidelity`: rows that two fix runs did not settle (`fixRuns`). Write each with its key, the decision word for word, the verdict and the evidence, and ask about each on its own: approve it as built, or say what is still wrong. A row whose verdict is `no row after a run for it` stayed missing after a run for it. Never offer to approve them all.
 - `try-out`: tell how to run the packet and each criterion of `acceptance`, word for word. Ask: it works, or what the problem is.
 - `digest`: the delegate digest, as "Delegate mode" of [yolo/_questions.md](yolo/_questions.md) writes it, with "Reverse any of these?".
 - `ahead`: packets wait for a skipped one. Show each skipped packet with its reason, each candidate with its `why-here`, and ask which may run ahead of `waitsFor`; record with `then.record`. When none, run `then.next` with `--end`.
@@ -174,8 +174,13 @@ A started packet changes scope only through its slices. When its roster is over 
 
 `<cmd> split "<root>" <source-slug> <packet-key> --slices <a,b> --into <new-key> [--title t] [--reason r]`
 
-- The new packet goes right after `<packet-key>`. Each slice moves with its record and decisions; packet-wide decisions are copied (`copied-from`). `crossed` names each moved slice whose wait the packet order now holds.
+- The new packet goes right after `<packet-key>`. Each slice moves with what it carries (`slice move`); packet-wide decisions are copied (`copied-from`). `crossed` names each moved slice whose wait the packet order now holds.
 - It refuses while a run has not ended, and for a started slice. A packet that has not started changes on the board, then `campaign write`.
+- Only the person splits (`wf_person`). An agent proposes the cut as a change set ([Change the list](#change-the-list)).
+
+## Change the list
+
+`/wf campaign <source-slug> change [what to look at]` changes the packets and slices of a list while it runs: an agent proposes one change set, and the person applies it with one answer. Follow [campaign/_changes.md](campaign/_changes.md) in full: the audit sub-agent, the kinds and the JSON shape, the question, approve, refuse and undo. The walk itself never changes the list: a waiting set is a question of `next`, and a slice that a running driver works on makes it wait.
 
 ## Skip a packet
 

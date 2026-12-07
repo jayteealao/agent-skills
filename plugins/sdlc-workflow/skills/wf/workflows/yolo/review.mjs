@@ -47,7 +47,7 @@ export function repoPath(p) {
 // runs a review (a slice chain, the slug-wide review, update-deps) classifies them the same way.
 export async function driveReview(sliceArg, idx, extra = {}) {
   if (extra.ledgerOnly) {
-    return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, ledgerOnly: true }), idx)
+    return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, ledgerOnly: true, fidelityMissing: extra.fidelityMissing || [] }), idx)
   }
   if (OPT.reviewFanout === false) {
     return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, answered: extra.answered || null }), idx)
