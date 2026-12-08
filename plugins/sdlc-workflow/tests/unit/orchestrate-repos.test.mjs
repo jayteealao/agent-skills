@@ -85,6 +85,10 @@ function twoRepos() {
     const dir = path.join(top, name);
     mkdirSync(dir, { recursive: true });
     gitIn(dir, 'init', '-q');
+    // wf.mjs commits in these repos with no -c of its own: the repo names its author, so the test
+    // does not depend on the git identity of the machine.
+    gitIn(dir, 'config', 'user.email', 't@example.com');
+    gitIn(dir, 'config', 'user.name', 't');
     commitIn(dir, `${name}-marker`);
     return dir;
   };

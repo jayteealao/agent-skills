@@ -13,6 +13,15 @@ import { actAsPerson } from '../helpers/person.mjs';
 
 actAsPerson();
 
+// The walk ends in a pull request (the ship plan below), so its pre-flight asks `gh auth status`.
+// The test does not depend on the gh login of the machine: a gh that reports logged in comes first
+// on the PATH. (A spawn with no shell finds only .exe files on Windows, where gh is assumed set up.)
+if (process.platform !== 'win32') {
+  const bin = mkdtempSync(path.join(os.tmpdir(), 'fid-gh-'));
+  writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+}
+
 const SRC = 'brainstorm-rows';
 const WALK = ['--how-far', 'all', '--since', '2026-01-01T00:00:00Z', '--run-decisions', 'Stop and wait for me'];
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
