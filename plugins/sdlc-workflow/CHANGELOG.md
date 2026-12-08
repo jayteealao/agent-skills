@@ -5,6 +5,11 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.65] - 2026-12-08
+
+- test(sdlc-workflow): two tests no longer depend on the gh login and git identity of the machine
+- fix(sdlc-workflow): reds go forward to verify when fix rounds run out, and a routed-back slice is planned again
+
 ## [10.0.0-next.64] - 2026-12-08
 
 - fix(sdlc-workflow): stages settle owed passes from recorded evidence, and change sets move dependent slices together
