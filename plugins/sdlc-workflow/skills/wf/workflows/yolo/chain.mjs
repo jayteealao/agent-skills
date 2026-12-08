@@ -47,10 +47,14 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
   const shaOf = (h) => (typeof h === 'string' && /^[0-9a-f]{7,40}$/.test(h.trim()) ? h.trim() : null)
   // Issues carried into the slice record after its plan was written: the plan is written again first.
   if (opts.carriedIssues === true && done.implement !== 'done') {
-    if (done.plan === 'done' || opts.planAhead || !stages.includes('plan')) {
-      refresh = { reason: 'issues were carried into the slice record after its plan was written (its section "Carried Issues")' }
+    const back = ROUTED_BACK.get(sliceArg)
+    if (back || done.plan === 'done' || opts.planAhead || !stages.includes('plan')) {
+      refresh = back
+        ? { reason: `the implement routed back to plan: ${back}. Read the implement record of the slice (its body, its checks that are not met, and the notes it names) and revise the plan so that it fixes what the checks showed; keep the steps that are built` }
+        : { reason: 'issues were carried into the slice record after its plan was written (its section "Carried Issues")' }
       if (!queue.includes('plan')) queue.unshift('plan')
-      log(`the plan of '${sliceArg}' is written again: issues were carried into the slice after its plan`)
+      log(`the plan of '${sliceArg}' is written again: ${back ? `the implement routed back to plan (${back})` : 'issues were carried into the slice after its plan'}`)
+      ROUTED_BACK.delete(sliceArg)
     }
   }
   // A verify that ran behind and failed for a code reason already was the first verify: the one
@@ -144,8 +148,9 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
       // fall through to the full verify dispatch below
     }
 
-    // An implement that hard-stopped SPLIT_AFTER_STOPS times on this slice runs no third time.
-    if (stage === 'implement' && ((entry && entry.implementStops) || 0) >= SPLIT_AFTER_STOPS) {
+    // An implement that hard-stopped SPLIT_AFTER_STOPS times on this slice runs no third time. A plan
+    // that this chain wrote again is a new plan: the stops of the old one do not count against it.
+    if (stage === 'implement' && !ranStages.includes('plan') && ((entry && entry.implementStops) || 0) >= SPLIT_AFTER_STOPS) {
       return stopOut('implement',
         `implement of '${sliceArg}' hard-stopped ${entry.implementStops} times: split the slice (slice split: the part named after it keeps what is built, the new parts take the criteria not built yet), ` +
           `or record a retry (${wf(`${WF_CMD} step retry "${projectRoot}" ${slug} ${sliceArg}`)}) and run /wf yolo ${slug} again. The stops that were counted: ${wf(`${WF_CMD} step where "${projectRoot}" ${slug} ${sliceArg}`)}`,

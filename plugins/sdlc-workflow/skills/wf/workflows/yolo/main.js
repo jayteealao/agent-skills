@@ -33,7 +33,15 @@ PRIOR_BUILD = newestBuild(idx.slices)
 // An issue carried into a slice after its plan was written: the plan is written again before its
 // implement, on the first slice of this run as on every later one.
 for (const s of idx.slices || []) {
-  if (!s || !s.carriedAt || (s.stages && s.stages.implement === 'done')) continue
+  if (!s || (s.stages && s.stages.implement === 'done')) continue
+  // An implement that routed back to plan (its fix rounds ran out on an earlier version): the
+  // plan is written again from its notes, then the implement runs on the revised plan.
+  if (s.routeBack === 'plan') {
+    CARRIED_ISSUES.add(s.slice)
+    ROUTED_BACK.set(s.slice, s.routeBackWhy || 'the implement routed back to plan')
+    continue
+  }
+  if (!s.carriedAt) continue
   const plan = Date.parse(s.planAt || '')
   if (Number.isNaN(plan) || Date.parse(s.carriedAt) > plan) CARRIED_ISSUES.add(s.slice)
 }

@@ -57,7 +57,7 @@ export async function orient() {
     `2. Read the roster from the slices[] of the status output (slice, roster). Run ${wf(`${REC('get')} 03-slice.md`)} ` +
     `only when the output has no slices. Capture EVERY slice slug in roster ` +
     `order, and record each entry's roster status from the \`roster\` of the status output (defined | in-progress | complete | ` +
-    `deferred | skipped | dropped) as slices[].status, and its \`complexity:\` (xs | s | m | l | xl; null when the entry has none) as slices[].complexity, and copy implementAt, planAt, carriedAt, firstStepSha and lastStepSha of its status row as they are (null when the row has none) — capture 'skipped' and 'dropped' entries too (the driver skips them itself; dropping them here ` +
+    `deferred | skipped | dropped) as slices[].status, and its \`complexity:\` (xs | s | m | l | xl; null when the entry has none) as slices[].complexity, and copy implementAt, planAt, carriedAt, routeBack, routeBackWhy, firstStepSha and lastStepSha of its status row as they are (null when the row has none) — capture 'skipped' and 'dropped' entries too (the driver skips them itself; dropping them here ` +
     `would break slice-mode routing to the NEXT slice). When drive.singleScope is true (03-slice.md is absent: a ` +
     `forwarded rca, or a one-slice standard workflow with selected-slice set), synthesize a one-entry roster ` +
     `[selected-slice] (fall back to the slug if selected-slice is empty) and set singleScope=true; drive.reviewScope ` +

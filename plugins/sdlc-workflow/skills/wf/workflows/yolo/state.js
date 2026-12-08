@@ -25,6 +25,8 @@ let codeMoved = 0
 let PRIOR_BUILD = null
 // The slices whose plan is written again before their implement: issues were carried in after it.
 const CARRIED_ISSUES = new Set()
+// The slices whose implement routed back to plan, with why: their plan is written again from it.
+const ROUTED_BACK = new Map()
 // The fix branches of a verify behind that the merge stage could not merge, by the slice whose
 // implement merges them: { branch, from, conflicts }. The run goes on, and stops only when no
 // slice is left to take one.

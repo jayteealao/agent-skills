@@ -158,6 +158,18 @@ test('a slice whose issues were carried in after its plan gets its plan written 
   assert.ok(plan, r.labels.join(', '));
 });
 
+test('a slice whose implement routed back to plan gets its plan written again from the notes, then its implement, even after its stops', async () => {
+  const r = await run([slice('a', PLANNED, { routeBack: 'plan', routeBackWhy: 'three fix rounds left 17 reds', implementStops: 3 }), slice('b', PLANNED)],
+    () => ({ slices: [row('a'), row('b')] }));
+  assert.equal(r.outcome.ok, true, r.outcome.reason);
+  const iPlan = r.labels.indexOf('plan:a');
+  const iImpl = r.labels.indexOf('implement:a');
+  assert.ok(iPlan >= 0 && iImpl > iPlan, r.labels.join(', '));
+  assert.match(r.calls[iPlan].prompt, /routed back to plan: three fix rounds left 17 reds/);
+  assert.ok(r.logs.some((m) => /written again: the implement routed back to plan/.test(m)), r.logs.join('\n'));
+  assert.deepEqual(r.implemented, ['a', 'b'], 'the revised plan is a new plan: no split stop on the old stops');
+});
+
 test('a slice that an approved change set moved in is driven in this run, records and all; one it moved out is retired naming the set', async () => {
   const r = await run([slice('a', PLANNED), slice('b', PLANNED), slice('c', PLANNED)],
     () => ({ slices: [row('a'), row('b'), { ...row('c', [], 'dropped'), changedBy: 'change set 2' }, added('m', { fresh: false, dependsOn: ['a'], changedBy: 'change set 2' })] }));

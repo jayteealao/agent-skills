@@ -444,14 +444,26 @@ export function whereOf(slugDir, slice, { isAncestor = () => true, hasBranch = (
   const stops = { fail: 0, gate: 0, question: 0 };
   // The stops that count toward the split question, so a person can see what was counted.
   let failStops = [];
+  // A revised plan is a new try: the fail stops of an earlier revision do not count against it,
+  // as the fix rounds do not (wf.mjs fourthRound). A start names the revision it ran on.
+  let rev = null;
+  const resetStops = () => { stops.fail = 0; failStops = []; };
   for (const r of run) {
+    if (r.event === 'start' && r.planRev) {
+      if (rev && r.planRev !== rev) resetStops();
+      rev = r.planRev;
+    }
     if (r.event === 'hard-stop') {
       const kind = STOP_KINDS.includes(r.kind) ? r.kind : 'fail';
       stops[kind] += 1;
       if (kind === 'fail') failStops.push({ at: r.at ?? null, reason: r.reason ?? null });
     }
-    if (r.event === 'retry') { stops.fail = 0; failStops = []; }
+    if (r.event === 'retry') resetStops();
   }
+  // The plan was revised after the last start: no step ran on it yet, so no stop counts.
+  let nowRev = null;
+  try { nowRev = planRevision(planDocOf(slugDir, slice)?.body ?? ''); } catch { nowRev = null; }
+  if (rev && nowRev && nowRev !== rev) resetStops();
   let lastRun = null;
   if (lastComplete) {
     const before = mine.slice(0, from - 1);

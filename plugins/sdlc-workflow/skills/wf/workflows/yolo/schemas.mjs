@@ -129,6 +129,9 @@ export const ORIENT_RESULT = {
           implementAt: { type: ['string', 'null'] },
           planAt: { type: ['string', 'null'] },
           carriedAt: { type: ['string', 'null'] },
+          // An implement that routed back to plan after the plan was written: the plan is written again first.
+          routeBack: { type: ['string', 'null'] },
+          routeBackWhy: { type: ['string', 'null'] },
           firstStepSha: { type: ['string', 'null'] },
           lastStepSha: { type: ['string', 'null'] },
           // roster status from the roster of 03-slice.md (defined | in-progress |

@@ -227,6 +227,8 @@ test('step done takes a commit that was made before the start row, when it is ne
 test('control stop --after step: step done tells the agent to end after the step, and clear takes it back', () => {
   const f = fixture();
   try {
+    // A run ended before the request: a plain clear keeps the request, which is for the next run.
+    assert.equal(cli(watch, ['line', f.root, 'demo', '--event', 'run-end', '--agent', 'main-session']).status, 0);
     const stop = cli(wf, ['control', 'stop', f.root, 'demo', '--after', 'step', '--json']);
     assert.equal(stop.status, 0, stop.stderr);
     assert.equal(JSON.parse(stop.stdout).request.after, 'step');
@@ -236,6 +238,11 @@ test('control stop --after step: step done tells the agent to end after the step
     assert.equal(done.status, 0, done.stderr);
     assert.match(JSON.parse(done.stdout).next, /stop requested \(stop after the current step\): end the stage now\. .*do not start step 2/);
     assert.match(cli(wf, ['control', 'show', f.root, 'demo']).stdout, /stop request: after step/);
+    // A clear that keeps the request says why in its JSON too, as the wf tools read it.
+    const kept = JSON.parse(cli(wf, ['control', 'clear', f.root, 'demo', '--json']).stdout);
+    assert.equal(kept.kept, true);
+    assert.match(kept.why, /made after the last run ended/);
+    assert.match(kept.fix, /--force/);
     assert.equal(cli(wf, ['control', 'clear', f.root, 'demo', '--force']).status, 0);
     assert.equal(cli(wf, ['step', 'start', f.root, 'demo', 'api', '2']).status, 0);
     const next = cli(wf, ['step', 'done', f.root, 'demo', 'api', '2', '--no-change', '--json']);

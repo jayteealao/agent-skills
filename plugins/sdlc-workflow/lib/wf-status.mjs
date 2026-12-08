@@ -130,11 +130,32 @@ export function sliceRows(dir) {
     if (estimate != null) row.estimatedSteps = estimate;
     row.planAt = fms.plan?.['updated-at'] ?? null;
     Object.assign(row, buildOf(stepRows.filter((r) => r.slice === name), fms.implement));
+    // An implement that routed back to plan, newer than the plan: a driver writes the plan again first.
+    const back = routeBackOf(fms.implement, row.planAt);
+    if (back) Object.assign(row, back);
     if (rec?.['made-for']) row.madeFor = rec['made-for'];
     // A change set or the person added or removed the slice during a run: a running driver takes it so.
     if (typeof s === 'object' && s?.['changed-by']) row.changedBy = String(s['changed-by']);
     return row;
   });
+}
+
+/**
+ * The route back of an implement record that is not complete and is newer than the plan:
+ * `{ routeBack: 'plan', routeBackAt, routeBackWhy }`, or null. An implement marks it with
+ * `route-back: plan`, the tag `route-back-plan`, or `next-command: wf-plan`.
+ */
+export function routeBackOf(implementFm, planAt) {
+  const fm = implementFm;
+  if (!fm || fm.status === 'complete') return null;
+  const tags = Array.isArray(fm.tags) ? fm.tags.map(String) : [];
+  const marked = fm['route-back'] === 'plan' || tags.includes('route-back-plan') || fm['next-command'] === 'wf-plan';
+  if (!marked) return null;
+  const at = fm['updated-at'] ? String(fm['updated-at']) : null;
+  const plan = Date.parse(planAt ?? '');
+  if (at && !Number.isNaN(plan) && !(Date.parse(at) > plan)) return null;
+  const route = Array.isArray(fm['recommended-routes']) ? fm['recommended-routes'].find((r) => r?.reason) : null;
+  return { routeBack: 'plan', routeBackAt: at, routeBackWhy: route?.reason ? String(route.reason) : null };
 }
 
 /**

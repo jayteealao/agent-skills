@@ -875,10 +875,12 @@
               "test": { "type": "string", "description": "The test as the suite receipt names it, or suite:<suite> when the log names none." },
               "outcome": { "enum": ["removed", "ignored", "deferred"] },
               "reason": { "type": "string" },
-              "fixed-by": { "type": "string", "description": "The slice or the event that fixes a deferred test." }
+              "fixed-by": { "type": "string", "description": "The slice or the event that fixes a deferred test: verify when the fix rounds ran out and the red goes forward to the verify of the slice." },
+              "class": { "type": "string", "description": "Why the test is red, for the verify that takes it: a bug of the slice's own steps, a claim re-read for the new play, or a carry." }
             }
           }
         },
+        "route-back": { "enum": ["plan", "implement", null], "description": "An answered route back: the driver runs that stage again with the answer. The plan stage-done of the slice clears it." },
         "status": { "enum": ["complete", "awaiting-input"] },
         "stage-number": { "const": 5 },
         "metric-files-changed":         { "type": "integer", "minimum": 0 },

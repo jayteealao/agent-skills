@@ -105,6 +105,23 @@ function writePlannedSteps(dir, slice, index) {
   setFields(dir, '03-slice.md', { slices: roster.map((s, i) => (i === at ? { ...s, 'estimated-steps': n } : s)) });
 }
 
+// A revised plan answers the route back of the implement before it: the marks of that route back
+// go, so a later relaunch does not read them as a new one (lib/wf-status.mjs routeBackOf).
+export function clearRouteBack(dir, slice, index = {}) {
+  const name = stageFileOf(dir, '05-implement', slice, index);
+  const fm = frontmatterOfDoc(dir, name);
+  if (!fm) return;
+  const tags = Array.isArray(fm.tags) ? fm.tags : null;
+  const marked = fm['route-back'] === 'plan' || (tags && tags.includes('route-back-plan')) || fm['next-command'] === 'wf-plan';
+  if (!marked) return;
+  setFields(dir, name, {
+    'route-back': null,
+    ...(tags ? { tags: tags.filter((t) => t !== 'route-back-plan') } : {}),
+    ...(fm['next-command'] === 'wf-plan' ? { 'next-command': 'wf-implement', 'next-invocation': `/wf implement ${fm.slug ?? '<slug>'} ${slice}` } : {}),
+    ...(fm['updated-at'] ? { 'updated-at': fm['updated-at'] } : {}),
+  });
+}
+
 const sliceSlugs = (dir) => {
   const roster = frontmatterOfDoc(dir, '03-slice.md')?.slices;
   return (Array.isArray(roster) ? roster : [])
@@ -190,6 +207,7 @@ export function stageDone(dir, slug, stage, slice = null, { next = null, status 
   if (stage === 'slice') names.push(...roster.map((x) => `03-slice-${x}.md`));
   const rosterStatus = slice ? writeRosterStatus(dir, slice, rosterStatusAfter(dir, stage, slice, index)) : null;
   if (stage === 'plan' && slice) writePlannedSteps(dir, slice, index);
+  if (stage === 'plan' && slice) clearRouteBack(dir, slice, index);
   const files = names.filter((f) => frontmatterOfDoc(dir, f));
   if (stage === 'review' && existsSync(join(dir, 'findings.yaml'))) files.push('findings.yaml');
   // The slice stage of a packet places each packet finding: on a slice, on a later packet, or

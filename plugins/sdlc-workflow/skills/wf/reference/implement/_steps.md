@@ -84,7 +84,13 @@ When a slice check or the receipt is red:
 1. Read every failure of the run. Fix all of them in one round. You choose how many commits the round makes. Each is a `fix:` commit about the product; it is not a plan step and gets no `step done`.
 2. Run again only the checks that failed, and the tests of the changed files with the command that `wf_query { "op": "profile affected" }` (CLI: `wf.mjs profile affected "<root>"`) prints. Never the whole suite between fixes. When they pass, run all the slice checks and the receipt once more.
 
-One round is steps 1 and 2. The limit counts the rounds of the slice over all its reds ([../_fix-loop.md](../_fix-loop.md), "Round budgets"). Only a required check that is still red counts (an environment fault never does), and a revised plan starts the count again. Past the limit, `step check` records the red and its `next` says to route back; `step start` and `step done` refuse. Then run `<wf> step stop "<projectRoot>" <slug> <slice-slug> --kind fail --reason "<the checks that are still red>"` and stop. Do not run a check again when no code changed since it passed.
+One round is steps 1 and 2. The limit counts the rounds of the slice over all its reds ([../_fix-loop.md](../_fix-loop.md), "Round budgets"). Only a required check that is still red counts (an environment fault never does), and a revised plan starts the count again. Past the limit, `step start` and `step done` refuse a fourth round, and the reds go **forward** to the verify of the slice, which classes them and has its own fix loop:
+
+1. Record each check that is still red `not-met`, its class in `--note`: own bug, claim re-read for the new play, or carry (`--carry-to`).
+2. Settle each red test of the receipt in `red-tests` as `deferred`, `fixed-by: verify`, with its `class`.
+3. End the stage with `record stage-done implement`.
+
+When plan steps are still open, stop instead: `<wf> step stop "<projectRoot>" <slug> <slice-slug> --kind fail --reason "<the red checks>"`. Do not rerun a check when no code changed since it passed. A fix never undoes a plan step to make a test pass: that red goes forward as `not-met`.
 
 A red test that `flaky list` names (it failed and passed at one commit) is not a fix round. Ask the person, with the quarantine as one option, as the CI-red question of [../handoff/_ci-red-routing.md](../handoff/_ci-red-routing.md) does; on that pick, run `flaky quarantine` as it says, and settle the test in `red-tests` as `ignored` with the expiry as the reason.
 

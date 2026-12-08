@@ -291,3 +291,68 @@ test('the packet of origin-packet is read from the folder of its source workflow
     assert.equal(originPacketFile(root, {}), null);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+// A "later packet" answer goes to the earliest later packet whose scope covers the issue, never to
+// one that keeps the behaviour the same (a speed packet with identical results); with no clear fit
+// the person picks the packet.
+const packetFile = (key, order, body, state = 'written') => `---\ntype: packet\nkey: ${key}\npacket-slug: ${key}\norder: ${order}\nstate: ${state}\ntitle: "${key}"\n---\n${body}`;
+const SPEED = '## Goal\n\nOne match takes less time, with the same engine work.\n\n## In scope\n\n- Make the pass option scoring cheaper.\n\n## Out of scope\n\n- Changing what the match plays or any band result.\n\n## Constraints\n\n- No change to match results: the golden ledger hashes stay the same.\n';
+const PASSING = '## Goal\n\nPass option scoring reads the receiver, the lane and the pressure, so passing choices follow attributes.\n\n## In scope\n\n- Pass option scoring by receiver, lane and pressure.\n';
+
+test('a later-packet answer skips a packet that keeps behaviour the same and takes the first that covers the issue', async () => {
+  const { laterPacketsOf, matchLaterPacket, keepsBehaviour } = await import('../../lib/issue-apply.mjs');
+  const { workflowDir } = await import('../../lib/records-root.mjs');
+  const { writeFileSync } = await import('node:fs');
+  const root = mkdtempSync(path.join(tmpdir(), 'sdlc-later-'));
+  try {
+    const work = path.join(workflowDir(root, 'list-src'), 'work');
+    mkdirSync(work, { recursive: true });
+    writeFileSync(path.join(work, 'p39.md'), packetFile('p39', 39, '## Goal\n\nAttributes move play.\n', 'open'));
+    writeFileSync(path.join(work, 'speed.md'), packetFile('speed', 40, SPEED));
+    writeFileSync(path.join(work, 'passing.md'), packetFile('passing', 41, PASSING));
+    writeFileSync(path.join(work, 'done.md'), packetFile('done', 38, PASSING, 'closed'));
+    const laters = laterPacketsOf(root, { 'origin-packet': '.ai/workflows/list-src/work/p39.md' });
+    assert.deepEqual(laters.map((p) => p.key), ['speed', 'passing'], 'later, written or open, in list order');
+    assert.match(laters[0].sections.constraints, /golden ledger/);
+    assert.ok(keepsBehaviour(laters[0]), 'the speed packet keeps behaviour the same');
+    assert.equal(keepsBehaviour(laters[1]), null);
+    assert.equal(keepsBehaviour({ sections: { constraints: 'API responses stay identical for old clients.' } }), null, 'identical alone is no rule about behaviour');
+    assert.ok(keepsBehaviour({ sections: { goal: 'Faster, with identical results.' } }));
+    const issue = { cause: { summary: 'How a pass option is scored ignores the pressure on the receiver' }, area: 'pass option scoring' };
+    const m = matchLaterPacket(issue, 'pass scoring ignores pressure', laters);
+    assert.equal(m.packet?.key, 'passing');
+    assert.deepEqual(m.refused.map((r) => r.key), ['speed']);
+    assert.equal(matchLaterPacket({ area: 'keeper dive reach' }, 'keeper dives short', laters).packet, null, 'no clear fit: the person picks');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('issue place: "later packet" with no clear fit asks which packet, and the answer places it there', async () => {
+  const { workflowDir } = await import('../../lib/records-root.mjs');
+  const { writeFileSync, readFileSync, existsSync } = await import('node:fs');
+  const f = fixture();
+  try {
+    const work = path.join(workflowDir(f.root, 'list-src'), 'work');
+    mkdirSync(work, { recursive: true });
+    writeFileSync(path.join(work, 'p39.md'), packetFile('p39', 39, '## Goal\n\nAttributes move play.\n', 'open'));
+    writeFileSync(path.join(work, 'speed.md'), packetFile('speed', 40, SPEED));
+    writeFileSync(path.join(work, 'passing.md'), packetFile('passing', 41, PASSING));
+    const index = readDoc(f.dir, INDEX_NAME);
+    writeDoc(f.dir, INDEX_NAME, { frontmatter: { ...index.frontmatter, 'origin-packet': '.ai/workflows/list-src/work/p39.md' }, body: index.body });
+    const id = post(f.dir, { by: 'verify:a', issue: true, text: 'keeper dives short of the post', refs: ['src/keeper.ts'] }).entry.id;
+    const record = issueRecordOf('t1');
+    writeDoc(f.dir, record, { frontmatter: { type: 'issue-investigation', issue: id, ...base({ cause: { summary: 'keeper dive reach is short', confidence: 'reproduced' } }),
+      placement: { status: 'ask', rung: 7, action: 'hold', applied: true, ask: { question: 'Where?', options: ['Leave it to a later packet or workflow'] } } }, body: '# Investigation\n' });
+    const ans = (key, answer) => run(['decide', 'add', f.root, 'demo', '--kind', 'answer', '--by', 'person', '--key', key, '--question', 'Where?', '--answer', answer]);
+    assert.equal(ans('issue-t1', 'Leave it to a later packet or workflow').status, 0);
+    const first = JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']).stdout);
+    assert.deepEqual([first.placement.status, first.placement.action, first.placement.ask.key], ['ask', 'hold', 'issue-t1-packet'], JSON.stringify(first.placement));
+    assert.ok(!first.placement.ask.options.some((o) => /speed/.test(o)), 'the speed packet keeps behaviour the same: not offered');
+    assert.match(first.placement.why, /speed: its scope keeps the behaviour the same/);
+    const waiting = JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']).stdout);
+    assert.equal(waiting.waiting, 'issue-t1-packet');
+    assert.equal(ans('issue-t1-packet', 'Packet passing: pass scoring, not the speed work').status, 0);
+    const placed = JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']).stdout);
+    assert.deepEqual([placed.placement.rung, placed.placement.target, placed.placement.action], [6, 'passing', 'packet']);
+    assert.ok(existsSync(path.join(work, 'passing.issues.json')), readFileSync(path.join(work, 'passing.md'), 'utf8').slice(0, 10));
+  } finally { f.done(); }
+});

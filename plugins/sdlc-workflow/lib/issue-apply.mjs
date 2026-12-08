@@ -43,18 +43,75 @@ export function originPacketFile(projectRoot, index) {
 
 /** The next packet of the campaign list of a packet workflow: `{ key, slug, file, workDir }`, or null. */
 export function nextPacketOf(projectRoot, index) {
+  return laterPacketsOf(projectRoot, index)[0] ?? null;
+}
+
+/**
+ * The packets after this one in the campaign list that are written or open, in list order, each
+ * with what a placement reads of it: `title`, and the `## Goal`, `## In scope`, `## Out of scope`,
+ * `## Acceptance criteria` and `## Constraints` sections of its body.
+ */
+export function laterPacketsOf(projectRoot, index) {
   const file = originPacketFile(projectRoot, index);
-  if (!file) return null;
+  if (!file) return [];
   const workDir = dirname(file);
-  if (!existsSync(file) || !existsSync(workDir)) return null;
-  const read = (f) => { try { return safeParseFrontmatter(readFileSync(f, 'utf8')).data ?? null; } catch { return null; } };
-  const own = read(file);
-  if (!own) return null;
+  if (!existsSync(file) || !existsSync(workDir)) return [];
+  const read = (f) => { try { return safeParseFrontmatter(readFileSync(f, 'utf8')); } catch { return null; } };
+  const own = read(file)?.data;
+  if (!own) return [];
   const packets = readdirSync(workDir).filter((f) => f.endsWith('.md') && !['index.md', 'changes.md', 'migration.md'].includes(f))
-    .map((f) => ({ f, d: read(join(workDir, f)) })).filter((x) => x.d?.type === 'packet');
-  const next = packets.filter((x) => Number(x.d.order ?? 0) > Number(own.order ?? 0) && ['written', 'open'].includes(String(x.d.state ?? 'written')))
-    .sort((a, b) => Number(a.d.order) - Number(b.d.order))[0];
-  return next ? { key: String(next.d.key), slug: String(next.d['packet-slug'] ?? next.d.key), file: join(workDir, next.f), workDir, state: String(next.d.state ?? 'written'), estimatedSlices: Number.isInteger(next.d['estimated-slices']) ? next.d['estimated-slices'] : null } : null;
+    .map((f) => { const p = read(join(workDir, f)); return { f, d: p?.data ?? null, body: p?.content ?? '' }; }).filter((x) => x.d?.type === 'packet');
+  return packets.filter((x) => Number(x.d.order ?? 0) > Number(own.order ?? 0) && ['written', 'open'].includes(String(x.d.state ?? 'written')))
+    .sort((a, b) => Number(a.d.order) - Number(b.d.order))
+    .map((x) => ({
+      key: String(x.d.key), slug: String(x.d['packet-slug'] ?? x.d.key), file: join(workDir, x.f), workDir, state: String(x.d.state ?? 'written'),
+      estimatedSlices: Number.isInteger(x.d['estimated-slices']) ? x.d['estimated-slices'] : null,
+      title: String(x.d.title ?? ''), sections: packetSections(x.body),
+    }));
+}
+
+const SECTIONS = { goal: 'Goal', inScope: 'In scope', outOfScope: 'Out of scope', ac: 'Acceptance criteria', constraints: 'Constraints' };
+function packetSections(body) {
+  const out = {};
+  for (const [k, h] of Object.entries(SECTIONS)) {
+    const m = new RegExp(`^## ${h}\\s*$([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(String(body ?? ''));
+    out[k] = m ? m[1].trim() : '';
+  }
+  return out;
+}
+
+// A packet whose goal, out of scope or constraints keep the behaviour of the product the same
+// (a speed packet with identical results) cannot take an issue that changes behaviour.
+const KEEPS_BEHAVIOUR = /\b(?:bit[- ]identical|identical (?:results?|behaviou?r|play|matches)|(?:results?|behaviou?r|play) (?:stays? |remains? |are |is )?identical|tick for tick|behaviou?r[- ]preserving|no (?:change|changes) (?:to|in) (?:\w+ ){0,2}(?:results?|behaviou?r|play)|changing what (?:\w+ ){0,3}plays?|(?:results?|behaviou?r|ledger(?: hashes)?) (?:stay|stays|remain|remains) (?:the same|unchanged))\b/i;
+/** Does the packet forbid changes of behaviour? The phrase that says so, or null. */
+export function keepsBehaviour(packet) {
+  const s = packet?.sections ?? {};
+  const m = KEEPS_BEHAVIOUR.exec([s.goal, s.outOfScope, s.constraints].filter(Boolean).join('\n'));
+  return m ? m[0] : null;
+}
+
+const STOP = new Set(['that', 'this', 'with', 'from', 'into', 'when', 'what', 'which', 'their', 'there', 'than', 'then', 'them', 'they', 'have', 'been', 'each', 'only', 'more', 'less', 'over', 'does', 'make', 'made', 'after', 'before', 'about', 'where', 'while', 'every', 'other', 'still', 'same', 'some', 'test', 'tests', 'slice', 'packet', 'issue', 'should', 'would', 'could']);
+const words = (text) => new Set(String(text ?? '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4 && !STOP.has(w)));
+
+/**
+ * The packet of `packets` that a "later packet" answer sends the issue to: the earliest one whose
+ * title, goal, scope or criteria share at least `min` words with the issue and that does not keep
+ * the behaviour the same. `{ packet, score, refused: [{ key, why }] }`; `packet` is null when none fits.
+ */
+export function matchLaterPacket(inv, issueText, packets, { min = 3, full = () => null } = {}) {
+  const own = words([inv?.area, inv?.cause?.summary, inv?.proposal?.title, inv?.proposal?.scope, issueText, ...(Array.isArray(inv?.owner?.files) ? inv.owner.files : []), ...(Array.isArray(inv?.proposal?.files) ? inv.proposal.files : [])].filter(Boolean).join(' '));
+  const refused = [];
+  for (const p of packets) {
+    const keeps = keepsBehaviour(p);
+    if (keeps) { refused.push({ key: p.key, why: `its scope keeps the behaviour the same ("${keeps}")` }); continue; }
+    const theirs = words([p.title, p.sections?.goal, p.sections?.inScope, p.sections?.ac].join(' '));
+    const score = [...own].filter((w) => theirs.has(w)).length;
+    if (score < min) continue;
+    const isFull = full(p);
+    if (isFull) { refused.push({ key: p.key, why: `it is full: ${isFull}` }); continue; }
+    return { packet: p, score, refused };
+  }
+  return { packet: null, score: 0, refused };
 }
 
 /** The issues carried into a packet that has no workflow yet: `work/<packet-slug>.issues.json`, written only here and by campaign.mjs. */
@@ -152,7 +209,10 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
   if (issue.closed) return { issue: issueId, record, already: true, closed: issue.closed, placement: fm.placement ?? null };
   const index = frontmatterOfDoc(dir, INDEX_NAME) ?? {};
   const states = sliceStates(sliceRows(dir), running);
-  const packet = nextPacketOf(projectRoot, index);
+  const laters = laterPacketsOf(projectRoot, index);
+  const packet = laters[0] ?? null;
+  // The second question of a "later packet" answer that no packet clearly fits: which packet.
+  const packetKey = `${issueQuestionKey(key)}-packet`;
   // A refusal, or a target that ended without the issue, places it one rung higher.
   const prior = fm.placement ?? null;
   const priorTargetDone = prior?.action === 'deliver' && prior.applied && String(prior.target) !== 'review:slug-wide'
@@ -160,8 +220,10 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
   const refused = issue.refused.length > 0 || priorTargetDone;
   if (prior?.applied && !refused && prior.status !== 'ask') return { issue: issueId, record, already: true, placement: prior };
   const decisions = decisionsOf(dir);
-  const answer = prior?.status === 'ask' ? answeredBy(decisions, issueQuestionKey(key)) : null;
+  const packetAnswer = prior?.status === 'ask' ? answeredBy(decisions, packetKey) : null;
+  const answer = prior?.status === 'ask' ? (packetAnswer ?? answeredBy(decisions, issueQuestionKey(key))) : null;
   if (prior?.status === 'ask' && prior.applied && !answer) return { issue: issueId, record, already: true, waiting: issueQuestionKey(key), placement: prior };
+  if (prior?.status === 'ask' && prior.applied && prior.ask?.key === packetKey && !packetAnswer) return { issue: issueId, record, already: true, waiting: packetKey, placement: prior };
 
   // The room of each slice and the load of the packet come from the roster, not from the investigation.
   const limits = limitsOf(projectRoot);
@@ -171,7 +233,7 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
   const steps = Number(fm.size?.steps) > 0 ? Number(fm.size.steps) : 0;
   const nextLoad = packet ? packetLoad(projectRoot, packet, limits) : 0;
   const nextPacketFull = packet && nextLoad + steps > limits.budgetSteps ? `it holds ${nextLoad} steps of its budget of ${limits.budgetSteps}` : null;
-  let p = answer ? fromAnswer(fm, answer, states, packet, index) : placeIssue(fm, {
+  let p = answer ? fromAnswer(fm, answer, states, laters, index, { packetKey, issueText: issue.text, full: (x) => { const load = packetLoad(projectRoot, x, limits); return load + steps > limits.budgetSteps ? `it holds ${load} steps of its budget of ${limits.budgetSteps}` : null; } }) : placeIssue(fm, {
     slices: states, reporter: issue.by, reviewOpen, nextPacket: packet?.key ?? null, final, maxSteps: limits.maxSteps,
     room, budget: { steps: size.steps, limit: limits.budgetSteps }, nextPacketFull,
     above: refused && prior?.rung ? prior.rung : 0,
@@ -197,6 +259,7 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
       ...(answer ? { by: 'person', decision: answer.id } : { placement: record }),
     }, { decisions });
   } else if (p.action === 'packet') {
+    const packet = laters.find((x) => x.key === String(p.target)) ?? laters[0];
     const row = { issue: `${index.slug ?? ''}:${issueId}`, text: fm.cause?.summary ?? issue.text, record: `${index.slug ?? ''}/${record}`, placement: `${index.slug ?? ''}/${record}`, steps: Number(fm.size?.steps) > 0 ? Number(fm.size.steps) : null, at: nowIso() };
     // An open packet has a workflow that reads its talk: the issue goes there. A written one gets it at campaign open.
     const target = packet.state === 'open' ? workflowDir(projectRoot, packet.slug) : null;
@@ -211,7 +274,7 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
       from: index.slug ?? null, issue: `${index.slug ?? ''}:${issueId}`, record: `${index.slug ?? ''}/${record}`,
     });
   } else if (p.action === 'hold') {
-    result = holdQuestion(dir, { key: issueQuestionKey(key), question: p.ask.question, stage: 'yolo', options: p.ask.options, recommended: p.ask.recommended });
+    result = holdQuestion(dir, { key: p.ask.key ?? issueQuestionKey(key), question: p.ask.question, stage: 'yolo', options: p.ask.options, recommended: p.ask.recommended });
   } else if (p.action === 'park') {
     result = { parked: true };
   } else if (p.action === 'gone') {
@@ -225,9 +288,20 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
 }
 
 /** The placement that an answer of the person to the held question of an issue gives. */
-function fromAnswer(fm, answer, states, packet, index = {}) {
+function fromAnswer(fm, answer, states, laters, index = {}, { packetKey = null, issueText = '', full = () => null } = {}) {
   const a = String(answer.answer ?? '');
   const lower = [{ rung: 'person', failed: `the person answered: ${a}` }];
+  const packet = laters[0] ?? null;
+  // The answer to "which later packet": the packet that it names, a new packet, or parked.
+  if (packetKey && answer.key === packetKey) {
+    // "Packet <key>: <goal>" names its packet first; else a key that the answer says as a word.
+    const head = /^\s*packet\s+([^\s:]+)/i.exec(a)?.[1]?.toLowerCase() ?? null;
+    const tokens = new Set(a.toLowerCase().split(/[\s:,;()"'`]+/).filter(Boolean));
+    const named = (head && laters.find((x) => x.key.toLowerCase() === head)) ?? laters.find((x) => tokens.has(x.key.toLowerCase()));
+    if (named) return { status: 'placed', rung: 6, target: named.key, action: 'packet', why: `the person chose the packet ${named.key} (${answer.id})`, lower, gate: null };
+    if (index?.['origin-packet'] && ANSWERS.propose.test(a)) return { status: 'placed', rung: 7, target: 'proposal', action: 'propose', why: `the person sent it to a new packet of the list (${answer.id})`, lower, gate: null };
+    return { status: 'placed', rung: null, target: null, action: 'park', why: `the person answered "${a}" (${answer.id})`, lower, gate: null };
+  }
   const choice = answerChoice(a);
   if (choice === 'add') {
     const name = String(fm.proposal?.slice ?? '').trim();
@@ -237,6 +311,18 @@ function fromAnswer(fm, answer, states, packet, index = {}) {
   // A new packet, or a later packet when no packet of the list is next: the list gets a proposal,
   // which the person confirms into the board (campaign.mjs confirm).
   if (index?.['origin-packet'] && (choice === 'propose' || (choice === 'later' && !packet))) return { status: 'placed', rung: 7, target: 'proposal', action: 'propose', why: `the person sent it to a new packet of the list (${answer.id})`, lower, gate: null };
-  if (choice === 'later' && packet) return { status: 'placed', rung: 6, target: packet.key, action: 'packet', why: `the person sent it to a later packet (${answer.id})`, lower, gate: null };
+  // A later packet: the earliest one whose scope covers the issue, never one that keeps the
+  // behaviour the same. When none clearly does, the person picks the packet.
+  if (choice === 'later' && packet) {
+    const m = matchLaterPacket(fm, issueText, laters, { full });
+    if (m.packet) return { status: 'placed', rung: 6, target: m.packet.key, action: 'packet', why: `the person sent it to a later packet (${answer.id}); ${m.packet.key} is the first whose scope covers it${m.refused.length ? ` (not ${m.refused.map((r) => `${r.key}: ${r.why}`).join('; ')})` : ''}`, lower, gate: null };
+    const open = laters.filter((x) => !keepsBehaviour(x)).slice(0, 3);
+    const options = [...open.map((x) => `Packet ${x.key}: ${(x.sections?.goal || x.title).replace(/\s+/g, ' ').slice(0, 90)}`), 'A new packet', 'Park it'];
+    return {
+      status: 'ask', rung: null, target: null, action: 'hold', lower, gate: null,
+      why: `the person sent it to a later packet (${answer.id}), and no later packet clearly covers it${m.refused.length ? ` (${m.refused.map((r) => `${r.key}: ${r.why}`).join('; ')})` : ''}`,
+      ask: { key: packetKey, question: `Which later packet takes this issue? ${String(fm.cause?.summary ?? issueText).replace(/\s+/g, ' ').slice(0, 200)}`, options, recommended: options[0] },
+    };
+  }
   return { status: 'placed', rung: null, target: null, action: 'park', why: `the person ${ANSWERS.park.test(a) ?'parked it' : `answered "${a}"`} (${answer.id})`, lower, gate: null };
 }

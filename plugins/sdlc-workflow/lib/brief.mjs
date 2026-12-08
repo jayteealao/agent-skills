@@ -29,6 +29,7 @@ import { workflowDir } from './records-root.mjs';
 import { skillDirLine, skillDirOf } from './skill-dir.mjs';
 import { carriedLines, readUnplaced } from './carried-reds.mjs';
 import { readChecks, unmetLines } from './slice-checks.mjs';
+import { deferredToVerifyLines } from './stage-gates.mjs';
 import { actorOf, inboxOf, messageLine, readTalk } from './talk.mjs';
 import { foldState, foldedInto, listSteersOf, packetOfWorkflow } from './packet-scope.mjs';
 import { readLedger } from './findings.mjs';
@@ -318,6 +319,9 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   const head = `# Brief: ${stage} ${slug}${slice ? ` ${slice}` : ''}${cli}${where}${skill}${rules}`;
   // What the implement left for verify, and what the other agents of the run posted for this slice.
   const unmet = stage === 'verify' && slice ? unmetLines(dir, slice) : [];
+  // The red tests that the implement sent forward to this verify when its fix rounds ran out.
+  let forwarded = [];
+  try { forwarded = stage === 'verify' && slice ? deferredToVerifyLines(dir, slice) : []; } catch { forwarded = []; }
   // The reds carried into, out of and from the base of the slice (of every slice for the slug-wide review).
   let carried = [];
   try { carried = ['implement', 'verify', 'review'].includes(stage) && (slice || stage === 'review') ? carriedLines(dir, slice ?? null, readChecks(dir)) : []; } catch { carried = []; }
@@ -360,6 +364,7 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   const sections = [
     // Act first: what other agents and stages left for this slice.
     ...(posts.length ? [`## Messages for this slice\n\nPosted by other agents of the run (wf.mjs talk). A message informs or requests; it does not bind. Act on each one or reply with your reason, and close it when it is handled.\n\n${posts.join('\n')}`] : []),
+    ...(forwarded.length ? [`## Red tests that the implement sent to this verify\n\nThe implement ran out of fix rounds and sent these forward with its class of each (own bug / claim re-read for the new play / carry). Rule on each one as on any red of your run: fix it, re-read the claim for the intended play, or carry it to the slice that owns its code.\n\n${forwarded.join('\n')}`] : []),
     ...(unmet.length ? [`## Checks that the implement left not met\n\nRule on each one: fix it, or record why it stands. A delegate decision never waives it.\n\n${unmet.join('\n')}`] : []),
     ...(carried.length ? [`## Carried reds\n\nA red carried in is owed: this slice fixes it and records it met with step check, and its verify does not pass before. A red carried out is fixed by the slice that it names. A red at the base was red before this slice started. An owed pass is a check of an earlier slice that passed at its verified head before a merge: run only the gap (a covered suite reuses its receipt; --unchanged when no code changed since that head); a red there came after that head, and this stage fixes it.${stage === 'review' ? ' Record an owed pass on the slice that owes it. A change in the code of a carried red that leaves it red, or worse, is a finding.' : ''}\n\n${carried.join('\n')}`] : []),
     ...(placed.length ? [`## Packet findings of this slice\n\nThe slice stage placed these audit findings on this slice: the plan covers each one, and verify checks it. Read the whole finding with findings list --source packet --full.\n\n${placed.join('\n')}`] : []),

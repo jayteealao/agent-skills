@@ -1073,6 +1073,7 @@ import { placementLine } from '../lib/issue-place.mjs';
 import { DECISIONS as REPORT_DECISIONS, addReport, builtReport, decideReport, groupLine, groups as reportGroups, readAll as readReports, reportsDir } from '../lib/reports.mjs';
 import { callerActor, personOnly } from '../lib/actor.mjs';
 import { BOARD_KINDS, PROSE_KINDS, boardAdd, boardAdopt, boardApply, boardDigest, boardFieldArgs, boardMove, boardProse, boardRegroup, boardRemove, boardRender, boardSet } from '../lib/board-ops.mjs';
+import { stepUndoLines } from '../lib/step-undo.mjs';
 import { appendStep, branchOf, checkoutTop, commitIdentity, gitRevParse, lastSlice, planDocOf, planProblems, planRevision, readPlan, readSteps, sameCheckout, sliceRefusal, stepCheckout, whereLine, whereOf } from '../lib/steps.mjs';
 import { hostProcess, isMainModule, runShell } from '../lib/proc.mjs';
 import { writeFileAtomic } from '../lib/atomic-write.mjs';
@@ -1908,13 +1909,14 @@ export function runStep(pos, opt) {
   const me = `implement:${slice}`;
   // The same step command with other arguments, for the fix line of a refusal.
   const again = (v, s, tail = '') => `wf.mjs step ${v} ${word(root)} ${word(slug)} ${word(s)}${tail}`;
-  // Three fix rounds that left a slice check failing: a fourth is not a fix, the plan is wrong. It
-  // is refused at the start or the end of a step; the check that fails again is recorded, and its
-  // result says to route back.
+  // Three fix rounds that left a slice check failing: no fourth round. The reds go forward: each
+  // check that is still red is recorded not met, and the verify of the slice rules on it (the stage
+  // that finds a red fixes it). A fourth round is refused at the start or the end of a step.
   const planRevOf = () => planRevision(planDocOf(dir, slice)?.body ?? '');
   // The rounds count from the start of the current run of the slice: after the last complete or
   // retry, and from the first step that started on the plan as it is now (a replan after a stop
   // is a new run).
+  const ROUNDS_OUT_FIX = `Start no fourth round, and undo no step of the plan to make a test pass. The reds go forward to the verify of the slice: record each check that is still red as not met, with its class in --note (own bug, claim re-read for the new play, or carry with --carry-to); settle each red test of the receipt in red-tests of the implement record as deferred, fixed-by verify, with its class; then end the stage with record stage-done implement. When steps of the plan are not done yet, stop instead: step stop --kind fail --reason "${MAX_FIX_ROUNDS} fix rounds failed".`;
   const fourthRound = () => {
     const all = readSteps(dir).filter((r) => r.slice === slice);
     const lastEnd = all.map((r, i) => (r.event === 'complete' || r.event === 'retry' ? i : -1)).filter((i) => i >= 0).at(-1) ?? -1;
@@ -1932,13 +1934,13 @@ export function runStep(pos, opt) {
     if (rounds < MAX_FIX_ROUNDS) return null;
     return {
       message: `${rounds} fix rounds of ${slice} left a slice check failing (the limit is ${MAX_FIX_ROUNDS})`,
-      fix: `Stop the implement with step stop --reason "${MAX_FIX_ROUNDS} fix rounds failed", and route back to plan with what the checks showed: ${again('stop', slice, ` --reason "${MAX_FIX_ROUNDS} fix rounds failed"`)}`,
-      command: again('stop', slice, ` --reason "${MAX_FIX_ROUNDS} fix rounds failed"`),
+      fix: ROUNDS_OUT_FIX,
+      command: `wf.mjs record stage-done ${word(root)} ${word(slug)} implement ${word(slice)}`,
     };
   };
   const refuseFourthRound = (v) => {
     const r = fourthRound();
-    if (r) throw refuse(`step ${v}: route back: ${r.message}`, agentFix(`Stop the implement with step stop --reason "${MAX_FIX_ROUNDS} fix rounds failed", and route back to plan with what the checks showed.`, r.command));
+    if (r) throw refuse(`step ${v}: no fourth fix round: ${r.message}`, agentFix(ROUNDS_OUT_FIX, r.command));
   };
   if (['start', 'done', 'complete'].includes(verb)) {
     const refused = sliceRefusal(dir, slug, slice);
@@ -2187,15 +2189,17 @@ export function runStep(pos, opt) {
       }, { root: projectRoot });
     }
     // A red after the last fix round that the limit allows: the row is kept, and the result says
-    // to route back. The write succeeded, so the call does not fail. A red carried out is no round.
+    // the reds go forward to verify. The write succeeded, so the call does not fail. A red carried out is no round.
     const routeBack = row.result === 'not-met' && !row.carried?.to ? fourthRound() : null;
+    // A fix commit after the last step that undoes part of a step of the plan: a warning, never a refusal.
+    const undone = stepUndoLines(checkout, dir, slice);
     const missing = notFound ? [`not met: the shell (${proof.shell ?? 'unknown'}) did not find a command: ${notFound}. Put the tool on the PATH, or write the check without it, then run step check again.`] : [];
     const named = [...(band?.why ? [`not met: ${measure.id}: ${band.why}`] : []), ...(dirtyNamed.length ? [`recorded ${dirtyNamed.length} change(s) outside the planned files of the slice that are in no commit: ${dirtyNamed.map((d) => d.path).join(', ')}`] : [])];
     const carriedNote = carry && !carriedOut ? [`${row.result}: nothing is carried (--carry-to takes a red)`] : carriedOut ? [
       `carried${carriedOut.check ? ` the test ${carriedOut.name}` : ''} to ${carry.to.slug}:${carry.to.slice}: owed there until that slice records "${row.name}" met`,
       ...(testOf(carriedOut.name) ? [] : [`note: the carried red is named "${carriedOut.name}", which is no "<binary_id> <test>": carried list --names leaves it out. Name the red test with --red when you carry a check.`]),
     ] : [];
-    out(opt.json ? { ...row, ...(carriedOut ? { carriedTo: carriedOut } : {}), ...(routeBack ? { warning: `route back: ${routeBack.message}`, next: routeBack.fix } : {}) } : [checkLine(row), ...carriedNote, ...missing, ...named, ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : []), ...(routeBack ? [`warning: route back: ${routeBack.message}`, `next: ${routeBack.fix}`] : [])].join('\n'));
+    out(opt.json ? { ...row, ...(carriedOut ? { carriedTo: carriedOut } : {}), ...(routeBack ? { warning: `rounds out: ${routeBack.message}`, next: routeBack.fix } : {}), ...(undone.length ? { undoes: undone } : {}) } : [checkLine(row), ...carriedNote, ...missing, ...named, ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : []), ...(routeBack ? [`warning: rounds out: ${routeBack.message}`, `next: ${routeBack.fix}`] : []), ...undone.map((u) => `warning: ${u}`)].join('\n'));
     return 0;
   }
   const step = n == null ? null : Number(n);
@@ -2728,7 +2732,7 @@ function runRecord(pos, opt) {
       }
       // A verify passes only on the code that its checks ran on, and an accept names who accepted.
       if (stage === 'verify' && slice) {
-        const g = verifyGate(dir, slice, { checkout: stepCheckout(resolve(root)), planBody: planDocOf(dir, slice)?.body ?? '' });
+        const g = verifyGate(dir, slice, { checkout: stepCheckout(resolve(root)), planBody: planDocOf(dir, slice)?.body ?? '', projectRoot: resolve(root) });
         if (g.blocking.length) throw refuse(`record stage-done: the verify of ${slice} cannot end as it is: ${g.blocking.join('; ')}`, agentFix(g.fix));
       }
       const changes = stageDone(dir, slug, stage, slice ?? null, { next: opt.next ?? null, status: opt.status ?? null, reason: opt.reason ?? null, decision: opt.decision ?? null });
@@ -4012,8 +4016,10 @@ async function runMain(cmd, pos, opt) {
         if (action === 'stop' && !STOP_AFTER.includes(after)) throw refuse(`control stop: --after must be one of ${STOP_AFTER.join(', ')}`, agentFix(`Run control stop again with --after one of ${STOP_AFTER.join(', ')}.`));
         const v = writeControl(projectRoot, slug, action, action === 'stop' ? [after] : opt.force ? ['force'] : []);
         const lands = action !== 'clear' && v?.action === 'stop' ? stopLands(v.after) : null;
-        out(opt.json ? { request: v ?? null, ...(lands ? { lands } : {}) } : action === 'clear'
-          ? (v ? `kept the stop request: it was made after the last run ended, so it is for the run that runs now or the next one: ${JSON.stringify(v)} (--force takes it back)` : 'no stop request')
+        const keptWhy = 'it was made after the last run ended, so it is for the run that runs now or the next one';
+        const keptFix = 'When the run has ended, wait for its run-end line and clear again; to take the request back now, clear with --force.';
+        out(opt.json ? { request: v ?? null, ...(lands ? { lands } : {}), ...(action === 'clear' && v ? { kept: true, why: keptWhy, fix: keptFix } : {}) } : action === 'clear'
+          ? (v ? `kept the stop request: ${keptWhy}: ${JSON.stringify(v)} (--force takes it back)` : 'no stop request')
           : v ? `${action === 'stop' ? 'stop requested' : 'stop request'}: after ${v.after} (${v.requestedAt})\n${lands}` : 'no stop request');
         return 0;
       }

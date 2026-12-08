@@ -163,3 +163,29 @@ test('a multi-slice workflow does not read the plan index as the plan of a slice
     assert.equal(planSteps(f.dir, 'api').length, 3);
   } finally { f.done(); }
 });
+
+test('whereOf: the fail stops of an earlier revision of the plan do not count toward the split question', async () => {
+  const { planRevision, planDocOf } = await import('../../lib/steps.mjs');
+  const f = fixture();
+  try {
+    const rev1 = planRevision(planDocOf(f.dir, 'api').body);
+    appendStep(f.dir, { slice: 'api', event: 'start', step: 1, planRev: rev1 });
+    appendStep(f.dir, { slice: 'api', event: 'hard-stop', reason: 'red' });
+    appendStep(f.dir, { slice: 'api', event: 'start', step: 1, planRev: rev1 });
+    appendStep(f.dir, { slice: 'api', event: 'hard-stop', reason: 'red again' });
+    assert.equal(whereOf(f.dir, 'api').splitQuestion, true);
+    // The plan is revised: no step ran on it yet, so no stop counts.
+    writeFileSync(path.join(f.dir, '04-plan-api.md'), PLAN.replace('3. Docs', '3. Docs, revised'));
+    const rev2 = planRevision(planDocOf(f.dir, 'api').body);
+    assert.notEqual(rev1, rev2);
+    let w = whereOf(f.dir, 'api');
+    assert.equal(w.hardStops, 0);
+    assert.equal(w.splitQuestion, false);
+    // A stop on the revised plan counts from one.
+    appendStep(f.dir, { slice: 'api', event: 'start', step: 1, planRev: rev2 });
+    appendStep(f.dir, { slice: 'api', event: 'hard-stop', reason: 'red on the new plan' });
+    w = whereOf(f.dir, 'api');
+    assert.equal(w.hardStops, 1);
+    assert.equal(w.splitQuestion, false);
+  } finally { f.done(); }
+});

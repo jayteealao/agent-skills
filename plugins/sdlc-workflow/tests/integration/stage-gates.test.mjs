@@ -200,7 +200,7 @@ const threeRounds = (f, from = 2) => {
   return check(f, '--name', 'tests', '--run', `"${process.execPath}" -e "process.exit(1)"`, '--json');
 };
 
-test('fix rounds count from the first red; the red after the third round is kept and says to route back', () => {
+test('fix rounds count from the first red; the red after the third round is kept and sends the reds forward to verify', () => {
   const f = fixture();
   try {
     assert.equal(f.cli('step', 'start', f.root, 'demo', 'api', '1').status, 0);
@@ -208,10 +208,11 @@ test('fix rounds count from the first red; the red after the third round is kept
     assert.equal(r.status, 0, 'the row is written, so the call succeeds');
     const out = JSON.parse(r.stdout);
     assert.equal(out.result, 'not-met');
-    assert.match(out.warning, /^route back: 3 fix rounds of api left a slice check failing \(the limit is 3\)/);
-    assert.match(out.next, /step stop .* --reason "3 fix rounds failed"/);
+    assert.match(out.warning, /^rounds out: 3 fix rounds of api left a slice check failing \(the limit is 3\)/);
+    assert.match(out.next, /reds go forward to the verify of the slice: record each check that is still red as not met/);
+    assert.match(out.next, /undo no step of the plan/);
     assert.equal(f.cli('step', 'check', f.root, 'demo', 'api', '--json').stdout.includes('"sha"'), true, 'the red is recorded');
-    assert.match(f.cli('step', 'done', f.root, 'demo', 'api', '1', '--sha', 'HEAD').stderr, /step done: route back: 3 fix rounds/);
+    assert.match(f.cli('step', 'done', f.root, 'demo', 'api', '1', '--sha', 'HEAD').stderr, /step done: no fourth fix round: 3 fix rounds/);
   } finally { f.done(); }
 });
 

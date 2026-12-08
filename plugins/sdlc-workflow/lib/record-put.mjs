@@ -9,7 +9,10 @@ import { limitsOf } from './limits.mjs';
 import { rosterLimitProblems, rosterMoveProblems, syncRosterCopies } from './roster.mjs';
 import { decisionsOf, liveDecisions } from './decisions.mjs';
 import { planProblems, planRuleProblems, readPlan } from './steps.mjs';
-import { bareSuiteChecks, proseCheckWarnings } from './slice-checks.mjs';
+import { bareSuiteChecks, isProse, proseCheckWarnings } from './slice-checks.mjs';
+import { complexityOf } from './derive.mjs';
+import { COMPLEXITY } from './enums.mjs';
+import { sectionFiles } from './slice-files.mjs';
 import { readProfile } from './test-profile.mjs';
 import { verifyResultProblems } from './verify-gate.mjs';
 import { designGateRefusal, planSliceOf } from './design-lane.mjs';
@@ -125,6 +128,39 @@ export function tripwireWarnings(path, dir) {
   return out;
 }
 
+// A plan reaches wide when its code files spread over this many folders, and this many files: a
+// change in that many places moves what many other tests and claims read.
+export const WIDE_REACH = Object.freeze({ areas: 6, files: 15 });
+
+/**
+ * The size warnings of a plan of a slice: more steps than the size label of the slice says (an xs
+ * or s slice verifies in its implement agent, so the label changes how it runs), and code files
+ * that spread over many folders. Warnings, never refusals.
+ */
+export function planSizeWarnings(path, dir) {
+  const name = basename(path);
+  if (!PLAN_DRAFT.test(name) || !dir || !existsSync(path)) return [];
+  const parsed = safeParseFrontmatter(readFileSync(path, 'utf8'), { filePath: path });
+  if (parsed.parseError) return [];
+  const slice = planSliceOf(name);
+  const out = [];
+  const steps = readPlan(parsed.content ?? '').steps.length;
+  let entry = null;
+  try { entry = (readDoc(dir, '03-slice.md')?.frontmatter?.slices ?? []).find((e) => e && typeof e === 'object' && e.slug === slice) ?? null; } catch { entry = null; }
+  const label = entry?.complexity ?? complexityOf(entry?.['estimated-steps']);
+  const size = complexityOf(steps);
+  if (slice && label && size && COMPLEXITY.indexOf(size) > COMPLEXITY.indexOf(String(label))) {
+    out.push(`the plan has ${steps} steps (size ${size}), more than the size ${label} that the slice was cut at: record stage-done plan sets its estimate to ${steps}; a slice that outgrew its cut by this much is one to split by mechanism before it is built`);
+  }
+  const listed = Array.isArray(parsed.data?.files) ? parsed.data.files.map(String) : sectionFiles(parsed.content ?? '');
+  const code = listed.filter((p) => !isProse(p) && !/(^|\/)(tests?|__tests__)\//.test(p) && !/\.(test|spec)\.[a-z]+$/.test(p));
+  const areas = new Set(code.map((p) => p.split('/').slice(0, -1).join('/') || '.'));
+  if (areas.size >= WIDE_REACH.areas && code.length >= WIDE_REACH.files) {
+    out.push(`the steps change ${code.length} code files in ${areas.size} folders: tests and claims of other areas read them, and their reds come back to this slice; consider a split by mechanism, or list the reads that other tests will see change under ## Slice Checks`);
+  }
+  return out.map((w) => `the plan: ${w}`);
+}
+
 /** The bullets of the `## Slice Checks` section of a plan that name no command: they are not checks. */
 export function proseCheckWarningsOf(path) {
   if (!PLAN_DRAFT.test(basename(path)) || !existsSync(path)) return [];
@@ -159,7 +195,7 @@ export function putChecked(dir, path, { root = null } = {}) {
   const prose = proseCheckWarningsOf(path);
   const r = putDraft(dir, path, { stepCount: planStepCountOf(path) });
   if (!r.errors.length) {
-    const warnings = [...tripwireWarnings(path, dir), ...prose, ...size.warnings];
+    const warnings = [...tripwireWarnings(path, dir), ...planSizeWarnings(path, dir), ...prose, ...size.warnings];
     if (warnings.length) r.warnings = warnings;
   }
   // The roster is the one stored copy of the slice facts: a put of it, of a slice record or of the

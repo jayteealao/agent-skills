@@ -10,6 +10,7 @@ import { REVIEW_TARGET, carriedInto, isPass, readCarried, settleCommand } from '
 import { isProse, readChecks, sliceCheckState } from './slice-checks.mjs';
 import { stageFileOf } from './stage-done.mjs';
 import { coveredAt } from './suite-runs.mjs';
+import { STAGE_SUITES } from './test-profile.mjs';
 import { acKey, itemKey, probeGaps, recordTerminal, verifyResultProblems } from './verify-gate.mjs';
 
 const git = (root, args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', windowsHide: true });
@@ -32,7 +33,7 @@ const list = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
  *
  * @returns {{ blocking: string[], fix: string }}
  */
-export function verifyGate(dir, slice, { checkout, planBody = '' }) {
+export function verifyGate(dir, slice, { checkout, planBody = '', projectRoot = null }) {
   const index = frontmatterOfDoc(dir, INDEX_NAME) ?? {};
   const verify = frontmatterOfDoc(dir, stageFileOf(dir, '06-verify', slice, index));
   const blocking = [];
@@ -64,6 +65,18 @@ export function verifyGate(dir, slice, { checkout, planBody = '' }) {
     const owed = carriedInto(dir, slice, readChecks(dir)).filter((e) => e.state === 'owed');
     for (const e of owed) blocking.push(isPass(e) ? `the owed pass "${e.name}" of ${e.from?.slug}:${e.from?.slice} is not met here` : `the red "${e.name}" that ${e.from?.slug}:${e.from?.slice} carried to this slice is not met here`);
     if (owed.length) fixes.push(`Run each owed pass and fix each red carried to this slice, then record it met: ${owed.map((e) => settleCommand(e, slice)).join('; ')}. A red in an owed pass came after its verified head: fix it here.`);
+    // The red tests that the implement sent forward: none is still red in a suite run at this code.
+    const forwarded = projectRoot ? forwardedTests(dir, slice) : [];
+    if (forwarded.length) {
+      const runs = STAGE_SUITES.verify.map((suite) => ({ suite, c: coveredAt(projectRoot, suite, null) })).filter((x) => x.c.receipt && !x.c.changed.length);
+      const before = blocking.length;
+      if (!runs.length) blocking.push(`the implement sent ${forwarded.length} red test(s) to this verify (${forwarded.slice(0, 3).join(', ')}), and no suite ran at this code`);
+      for (const t of forwarded) {
+        const red = runs.find((x) => x.c.failed.includes(t));
+        if (red) blocking.push(`the test ${t} that the implement sent to this verify is still red in the ${red.suite} suite`);
+      }
+      if (blocking.length > before) fixes.push(`Fix each red test that the implement sent forward, re-read its claim for the new play, or carry it with step check --carry-to; then run the ${STAGE_SUITES.verify.join(' and ')} suites at this code (profile run). A verify that cannot make one green writes partial or fail.`);
+    }
     if (st.blocking.length || st.unmet.length) fixes.push('Run each slice check that is named through wf (step check --run "<command>", or talk job and step check --job <id>). When a check still fails, the result is not pass: write partial or fail, or record the accept.');
   }
   // A pass that its own counts contradict (also checked when the record is written).
@@ -150,6 +163,29 @@ export function redTestGate(projectRoot, dir, slice, { suites }) {
     }
   }
   return { blocking, red };
+}
+
+/**
+ * The red tests that the implement of a slice sent forward to its verify: entries of `red-tests`
+ * that are `deferred` with `fixed-by` naming verify or the slice itself. One line each, with the
+ * class and the reason that the implement gave.
+ */
+function forwardedEntries(dir, slice) {
+  const index = frontmatterOfDoc(dir, INDEX_NAME) ?? {};
+  const record = frontmatterOfDoc(dir, stageFileOf(dir, '05-implement', slice, index)) ?? {};
+  return list(record['red-tests'])
+    .filter((e) => e && typeof e === 'object' && e.outcome === 'deferred' && String(e.test ?? '').trim())
+    .filter((e) => { const to = String(e['fixed-by'] ?? '').trim(); return to === slice || /^verify\b/.test(to); });
+}
+
+/** The names of the red tests that the implement of a slice sent forward to its verify. */
+export function forwardedTests(dir, slice) {
+  return forwardedEntries(dir, slice).map((e) => String(e.test).trim());
+}
+
+export function deferredToVerifyLines(dir, slice) {
+  return forwardedEntries(dir, slice)
+    .map((e) => `- ${String(e.test)}${e.class ? ` (${e.class})` : ''}${e.reason ? ` — ${String(e.reason).replace(/\s+/g, ' ').slice(0, 300)}` : ''}`);
 }
 
 const ACCEPT_BY = (e) => e.by === 'person' || e.by === 'delegate' || settledByStanding(e.by);
