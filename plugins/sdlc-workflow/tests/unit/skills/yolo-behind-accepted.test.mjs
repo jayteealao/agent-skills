@@ -1,6 +1,6 @@
 // A verify that ran behind, at the last commit of its slice, while the next slice was built. When
-// it settles, a clean result stands (after a light recheck of the checks when fix commits joined
-// the tip), and anything else runs the whole verify again at the tip. A partial whose failing items
+// it settles, a clean result stands (when fix commits joined the tip, its checks are owed passes of
+// the next verify), and anything else runs the whole verify again at the tip. A partial whose failing items
 // a decision accepted is settled like a pass: the next slice moving the branch does not re-verify it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

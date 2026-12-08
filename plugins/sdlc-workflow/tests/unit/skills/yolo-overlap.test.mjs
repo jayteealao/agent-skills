@@ -180,26 +180,61 @@ test('the verify behind hands each fix over in the talk, and the implement besid
   assert.doesNotMatch(r.prompt('implement:a'), /VERIFY BESIDE YOU/, 'the first slice has no verify beside it');
 });
 
-test('a verify behind that made fix commits has its slice checks run again on the merged code', async () => {
+test('a verify behind that made fix commits owes its slice checks to the next verify, which starts at the merge commit', async () => {
   const fixed = (c) => (c.label === 'verify:a' && c.n === 1 ? { stage: 'verify', slice: 'a', status: 'complete', artifactPath: 'x', terminal: PASS, headEnd: 'fff00001', sliceWriteBack: { ok: true, wrote: ['00-index.md'] } } : undefined);
-  const ok = await run([slice('a'), slice('b')], { answer: (c) => fixed(c) ?? (c.label === 'recheck:a' ? { ok: true } : undefined) });
+  const merged = (c) => (c.label === 'merge:a' ? { ok: true, merged: true, head: 'abcd1234', owed: ['a: the tests of the slice'] } : undefined);
+  const ok = await run([slice('a'), slice('b'), slice('c')], { answer: (c) => fixed(c) ?? merged(c) });
   assert.equal(ok.outcome.ok, true, ok.outcome.reason);
-  assert.equal(ok.count('recheck:a'), 1);
+  // No re-check stage: the merge stage writes the owed passes, and the verify of b runs them.
+  assert.equal(ok.labels.filter((l) => /^recheck:/.test(l)).length, 0, ok.labels.join(' '));
   assert.equal(ok.count('verify:a'), 1);
-  assert.ok(ok.at('recheck:a') > ok.at('merge:a') && ok.at('recheck:a') < ok.at('verify:b'), ok.labels.join(' '));
-  // A red on the merged code: the verify runs again, at the tip.
-  const red = await run([slice('a'), slice('b')], { answer: (c) => fixed(c) ?? (c.label === 'recheck:a' ? { ok: false, reds: ['guard set: parser_roundtrip'] } : undefined) });
-  assert.equal(red.outcome.ok, true, red.outcome.reason);
-  assert.equal(red.count('verify:a'), 2);
-  assert.doesNotMatch(red.prompt('verify:a', 2), /VERIFY BEHIND/);
-  assert.ok(red.logs.some((m) => /do not pass on the merged code \(guard set: parser_roundtrip\)/.test(m)), red.logs.join('\n'));
-  // No fix commit and no conflict: the result of the verify stands with no second run of the checks.
+  assert.match(ok.prompt('merge:a'), /passed at fff00001\. When you made a merge commit or resolved a conflict, or there was nothing to merge/);
+  assert.match(ok.prompt('merge:a'), /step check "\/repo" demo a --owe b --sha fff00001 --json/);
+  assert.match(ok.prompt('merge:a'), /return its names as owed, or owedNone: true when its none is true/);
+  assert.match(ok.prompt('merge:a'), /head: <the output of `git -C "\/repo" rev-parse HEAD`>/);
+  assert.ok(ok.logs.some((m) => /owed: 1 check\(s\) of 'a' \(verified at fff00001\) are owed passes of b, on the merged code at abcd1234/.test(m)), ok.logs.join('\n'));
+  // The verify of b runs behind at the merge commit, which holds b and the fixes of a.
+  assert.match(ok.prompt('verify:b'), /VERIFY BEHIND\. .*at commit abcd1234/s);
+  assert.match(ok.prompt('verify:b'), /worktree add "\/repo" demo verify-b abcd1234/);
+  // The last slice verifies at the tip, after the merge: it takes what the slice before it owes.
+  const last = await run([slice('a'), slice('b')], { answer: (c) => fixed(c) ?? merged(c) });
+  assert.equal(last.outcome.ok, true, last.outcome.reason);
+  assert.match(last.prompt('merge:a'), /--owe b --sha fff00001/);
+  // A verify that did not pass owes nothing: it runs again at the tip.
+  const failed = await run([slice('a'), slice('b')], { answer: (c) => (c.label === 'verify:a' && c.n === 1 ? { stage: 'verify', slice: 'a', status: 'hard-stop', artifactPath: 'x', terminal: FAIL, hardStopReason: 'AC-2 fails' } : undefined) });
+  assert.doesNotMatch(failed.prompt('merge:a'), /--owe/);
+  // No fix commit: the merge stage owes only after a merge commit or a resolved conflict.
   const plain = await run([slice('a'), slice('b')]);
-  assert.equal(plain.count('recheck:a'), 0);
-  // A conflict that the merge stage resolved: the checks run again.
-  const joined = await run([slice('a'), slice('b')], { answer: (c) => (c.label === 'merge:a' ? { ok: true, merged: true, resolved: ['src/x.js'] } : c.label === 'recheck:a' ? { ok: true } : undefined) });
-  assert.equal(joined.count('recheck:a'), 1);
-  assert.ok(joined.logs.some((m) => /a conflict was resolved in src\/x\.js/.test(m)));
+  assert.doesNotMatch(plain.prompt('merge:a'), /nothing to merge because its fix commits are in HEAD/);
+  assert.match(plain.prompt('merge:a'), /--owe b/);
+  // Generated files to make again: the verify of the slice runs again in full, at the tip.
+  const regen = await run([slice('a'), slice('b')], { answer: (c) => fixed(c) ?? (c.label === 'merge:a' ? { ok: true, merged: true, resolved: ['src/x.js'], regenerate: ['snap.json'] } : undefined) });
+  assert.equal(regen.outcome.ok, true, regen.outcome.reason);
+  assert.equal(regen.count('verify:a'), 2);
+  assert.doesNotMatch(regen.prompt('verify:a', 2), /VERIFY BEHIND/);
+  assert.ok(regen.logs.some((m) => /generated files to make again: snap\.json/.test(m)), regen.logs.join('\n'));
+  assert.ok(regen.logs.some((m) => /a conflict was resolved in src\/x\.js/.test(m)));
+  // A merge that does not prove its owe (no owed names, no owedNone) stands for nothing: the verify runs again at the tip.
+  const unproved = await run([slice('a'), slice('b')], { answer: (c) => fixed(c) ?? (c.label === 'merge:a' ? { ok: true, merged: true, head: 'abcd1234' } : undefined) });
+  assert.equal(unproved.outcome.ok, true, unproved.outcome.reason);
+  assert.equal(unproved.count('verify:a'), 2);
+  assert.ok(unproved.logs.some((m) => /the merge returned no owed passes of its checks/.test(m)), unproved.logs.join('\n'));
+  // A slice with no check owes nothing, and says so: the result stands.
+  const none = await run([slice('a'), slice('b')], { answer: (c) => fixed(c) ?? (c.label === 'merge:a' ? { ok: true, merged: true, head: 'abcd1234', owedNone: true } : undefined) });
+  assert.equal(none.count('verify:a'), 1);
+  assert.ok(none.logs.some((m) => /'a' has no slice checks, so nothing is owed/.test(m)), none.logs.join('\n'));
+});
+
+test('after the slice before is verified again at the tip, the next verify behind starts at the head that verify ended at', async () => {
+  const r = await run([slice('a'), slice('b'), slice('c')], { answer: (c) => {
+    if (c.label === 'verify:a' && c.n === 1) return { stage: 'verify', slice: 'a', status: 'complete', artifactPath: 'x', terminal: PASS, headEnd: 'fff00001', sliceWriteBack: { ok: true, wrote: ['00-index.md'] } };
+    if (c.label === 'verify:a' && c.n === 2) return { stage: 'verify', slice: 'a', status: 'complete', artifactPath: 'x', terminal: PASS, headEnd: 'eee00002', sliceWriteBack: { ok: true, wrote: ['00-index.md'] } };
+    if (c.label === 'merge:a') return { ok: true, merged: true, regenerate: ['snap.json'] };
+    return undefined;
+  } });
+  assert.equal(r.outcome.ok, true, r.outcome.reason);
+  assert.equal(r.count('verify:a'), 2);
+  assert.match(r.prompt('verify:b'), /VERIFY BEHIND\. .*at commit eee00002/s);
 });
 
 test('a verify that fails behind for a code reason is fixed by a verify at the tip, never sent back to implement', async () => {

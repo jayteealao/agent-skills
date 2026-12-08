@@ -17,7 +17,7 @@ import { appendRecord } from './atomic-write.mjs';
 import { keepFiles, putBack } from './fs-snapshot.mjs';
 import { closesCycle } from './roster-edit.mjs';
 import { CHECKS_FILE, readChecks } from './slice-checks.mjs';
-import { moveCarriedInto, repointCarriedFrom } from './carried-reds.mjs';
+import { moveCarriedInto, repointCarriedFrom, retargetPasses } from './carried-reds.mjs';
 import { moveFindings } from './findings.mjs';
 import { close as closeTalk, messagesOf, post, readTalk } from './talk.mjs';
 import { driverHolds, lastJournalLine } from './progress.mjs';
@@ -57,6 +57,8 @@ function markSlice(dir, slice, change) {
   }
   // A route that names a slice that left the roster names the best open slice instead.
   if (RETIRED.has(String(change.status))) Object.assign(fields, routeRepair(index, slice, rosterOf(dir)));
+  // The passes that an earlier slice owes this one go to the packet review: no verify of it runs them.
+  if (RETIRED.has(String(change.status))) retargetPasses(dir, slice, { why: `the slice ${slice} is ${change.status}`, rows: readChecks(dir) });
   if (Object.keys(fields).length) setFields(dir, INDEX_NAME, fields);
   if (frontmatterOfDoc(dir, sliceRecord(slice))) setFields(dir, sliceRecord(slice), change);
   syncRosterCopies(dir);
@@ -271,7 +273,7 @@ export function moveSlice(fromDir, toDir, slice, { fromSlug, toSlug, reason, aft
       appendRecord(join(toDir, CHECKS_FILE), checkRows.map((r) => `${JSON.stringify({ ...out(r), 'moved-from': fromSlug })}\n`).join(''));
     }
     const ids = { from: fromSlug, to: toSlug, why: moveWhy };
-    const reds = moveCarriedInto(fromDir, toDir, slice, ids, { now });
+    const reds = moveCarriedInto(fromDir, toDir, slice, ids, { now, rows: readChecks(fromDir) });
     const repointed = repointCarriedFrom([fromDir, toDir, ...outward], slice, { from: fromSlug, to: toSlug });
     const findings = moveFindings(fromDir, toDir, slice, ids, { now });
     const talk = moveTalk(fromDir, toDir, slice, { from: fromSlug, to: toSlug });
@@ -703,6 +705,7 @@ export function mergeSlices(dir, into, from, input, { decisions = [] } = {}) {
   });
   setFields(dir, ROSTER, { slices: rows });
   for (const s of others) setFields(dir, sliceRecord(s), { status: 'dropped', 'drop-reason': `merged into ${into}`, 'merged-into': into });
+  for (const s of others) retargetPasses(dir, s, { why: `the slice ${s} merged into ${into}`, rows: readChecks(dir) });
   repointRecords(dir, roster.filter((s) => s.slug !== into), gone);
   const index = frontmatterOfDoc(dir, INDEX_NAME) ?? {};
   const fields = {};

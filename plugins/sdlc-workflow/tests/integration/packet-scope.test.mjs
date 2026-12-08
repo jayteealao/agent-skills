@@ -22,6 +22,7 @@ const SRC = 'brainstorm-demo';
 const WF = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'scripts', 'wf.mjs');
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const wf = (root, slug) => path.join(root, '.ai', 'workflows', slug);
+const CAMPAIGN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills', 'wf', 'scripts', 'campaign.mjs');
 const cli = (...args) => spawnSync(process.execPath, [WF, ...args], { encoding: 'utf8', timeout: 90_000, env: personEnv() });
 const WRITE_UP = { 'ux-impact': 'none', 'ux-impact-confirmed': true, 'try-out': 'no', 'estimated-slices': 8 };
 
@@ -87,6 +88,28 @@ test('an open packet whose build has not begun takes the board: its text, its in
     const ended = readDecisions(wf(root, 'demo-engine')).find((e) => e.key === 'd-three');
     assert.equal(ended['superseded-by'], 'ended');
     assert.match(ended['ended-why'], /the board dropped it/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a list revision that only moves an open packet leaves its intake and shape as they were', () => {
+  const root = makeRepo();
+  try {
+    let dir = writeBoard(root, { engine: ['d-one'], api: ['d-two'] });
+    assert.equal(runCampaign(['write', dir]).ok, true);
+    assert.equal(runCampaign(['open', root, SRC, 'api']).ok, true);
+    const before = ['01-intake.md', '02-shape.md'].map((n) => readDoc(wf(root, 'demo-api'), n));
+    // The order changes and nothing else: the write runs through the script that agents run.
+    dir = writeBoard(root, { engine: ['d-one'], api: ['d-two'] }, ['engine', 'screen', 'api']);
+    const r = spawnSync(process.execPath, [CAMPAIGN, 'write', dir], { encoding: 'utf8', timeout: 90_000, env: personEnv() });
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const after = ['01-intake.md', '02-shape.md'].map((n) => readDoc(wf(root, 'demo-api'), n));
+    for (const [i, d] of after.entries()) {
+      assert.equal(d.body, before[i].body);
+      assert.equal(d.frontmatter['updated-at'], before[i].frontmatter['updated-at'], 'the record is not written again');
+    }
+    let hist = [];
+    try { hist = readdirSync(path.join(wf(root, 'demo-api'), 'history')).filter((f) => /\.list-r/.test(f)); } catch { hist = []; }
+    assert.deepEqual(hist, [], 'no history copy of a record that did not change');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

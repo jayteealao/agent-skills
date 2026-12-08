@@ -36,7 +36,7 @@ export function recordAccepted(rec) {
 // a clean result whose deferrals carry their probe receipts, or a partial whose failing items a
 // decision accepted (in its terminal, or in the verify record on a held accept), as driveVerify
 // accepts it. Such a slice is not verified again because the next slice moved the branch: when fix
-// commits join the tip, only its checks run again (recheckSlice).
+// commits join the tip, its checks are owed passes of the stage that verifies next.
 export function behindPassed(raw, priorDeferrals) {
   if (!raw || raw.status === 'stopped' || raw.status === 'questions') return false
   const t = raw.terminal || {}

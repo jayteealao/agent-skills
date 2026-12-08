@@ -5,4 +5,4 @@
 // Runs the source script, scripts/campaign.mjs.
 import { main } from '../../../scripts/campaign.mjs';
 
-process.exitCode = main(process.argv.slice(2));
+process.exitCode = await main(process.argv.slice(2));

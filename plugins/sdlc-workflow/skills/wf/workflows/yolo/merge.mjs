@@ -8,10 +8,20 @@ export async function pairCheck(a, b) {
     { schema: PAIR_CHECK, label: `pair:${a}+${b}`, phase: 'Drive', ...SONNET }
   )
 }
-export async function mergeSide(sliceArg, side, withSlice = null) {
+// owe: { to, sha, fixCommits } when the verify of the slice passed at sha. After a merge commit or a
+// resolved conflict (or nothing to merge because the implement beside it merged its fix commits),
+// its slice checks are owed passes of `to`: the stage that verifies next runs them on the merged
+// code. The result proves the owe: `owed`, the names that --owe printed, or `owedNone`.
+export async function mergeSide(sliceArg, side, withSlice = null, owe = null) {
   const plans = withSlice
     ? `each slice (\`${REC('get', `04-plan-${sliceArg}.md`)}\`, \`${REC('get', `04-plan-${withSlice}.md`)}\`)`
     : `the slice (\`${REC('get', `04-plan-${sliceArg}.md`)}\`)`
+  const oweStep = owe
+    ? `6. The verify of slice '${sliceArg}' passed at ${owe.sha}. When you made a merge commit or resolved a conflict${owe.fixCommits ? ', or there was nothing to merge because its fix commits are in HEAD already' : ''}, ` +
+      `its checks are owed on the merged code: run ${wf(`${WF_CMD} step check "${projectRoot}" ${slug} ${sliceArg} --owe ${owe.to} --sha ${owe.sha} --json`)} once, ` +
+      `and return its names as owed, or owedNone: true when its none is true. ` +
+      `Run no check yourself: ${owe.to === '@review' ? 'the packet review' : `the verify of slice '${owe.to}'`} runs them.\n`
+    : ''
   return await spawnAgent(
     `MERGE STAGE: the side branch ${side.branch} of slice '${sliceArg}' of slug '${slug}' joins the work in ` +
     `${projectRoot}. The project root is ABSOLUTE; run git as \`${GIT} …\`.\n\n` +
@@ -30,26 +40,12 @@ export async function mergeSide(sliceArg, side, withSlice = null) {
     `add -- <each file that you resolved>\` and run \`${GIT} commit --no-edit\`. Name the files in resolved[].\n` +
     `4. When you cannot write a file so that both changes hold, or the static check still fails after your ` +
     `resolution, run \`${GIT} merge --abort\` and return { ok: false, conflicts: [<the files>], note: '<why>' }.\n` +
-    `5. When the merge commit is made, or there was nothing to merge, run ${wf(`${WF_CMD} worktree remove "${projectRoot}" ${slug} ${side.name}`)}, then \`${GIT} branch -d ${side.branch}\`, and return { ok: true, ` +
-    `merged: <true when you made a merge commit> }. A copy or a branch that stays goes in note. In your agent-end ` +
+    `5. When the merge commit is made, or there was nothing to merge, run ${wf(`${WF_CMD} worktree remove "${projectRoot}" ${slug} ${side.name}`)}, then \`${GIT} branch -d ${side.branch}\`.\n` +
+    oweStep +
+    `${owe ? '7' : '6'}. Return { ok: true, merged: <true when you made a merge commit>, head: <the output of \`${GIT} rev-parse HEAD\`> }. ` +
+    `A copy or a branch that stays goes in note. In your agent-end ` +
     `line, add --merged <true|false> --conflicts <the files of step 4, with commas, or none>: the watch tells the person what the merge did.` +
     WORK_RULES + talkClause('merge', sliceArg) + heartbeatClause(`merge:${sliceArg}`, 'Drive', 'merge', sliceArg),
     { schema: MERGE_RESULT, label: `merge:${sliceArg}`, phase: 'Drive', ...OPUS }
-  )
-}
-export async function recheckSlice(sliceArg, why) {
-  return await spawnAgent(
-    `SLICE RE-CHECK for slice '${sliceArg}' of slug '${slug}'. Change, fix and commit nothing.\n\n` +
-    `The verify of this slice passed on a side branch. ${why} So its checks run once more, on the code at HEAD ` +
-    `of ${projectRoot}.\n` +
-    `1. Read the plan record (\`${REC('get', `04-plan-${sliceArg}.md`)}\`) and find its \`## Slice Checks\` section. ` +
-    `A plan with no such section has nothing to run: return { ok: true, note: 'no slice checks' }.\n` +
-    `2. Run each check of that section once through wf, so that wf sees its exit code: ${wf(`${WF_CMD} step check "${projectRoot}" ${slug} ${sliceArg} --name "<the check>" --run "<its command>"`)}, or \`talk job\` and ` +
-    `\`--job <the id>\` for a check over 8 minutes.\n` +
-    `3. Run ${wf(`${WF_CMD} step check "${projectRoot}" ${slug} ${sliceArg}`)}. Return { ok: true } only when it exits ` +
-    `0 and prints no check that is not met. Else return { ok: false, reds: [<each line that it prints as ` +
-    `blocking or not met, with the test or the figure that fails>] }.` +
-    WORK_RULES + heartbeatClause(`recheck:${sliceArg}`, 'Drive', 'recheck', sliceArg),
-    { schema: RECHECK_RESULT, label: `recheck:${sliceArg}`, phase: 'Drive', ...SONNET }
   )
 }

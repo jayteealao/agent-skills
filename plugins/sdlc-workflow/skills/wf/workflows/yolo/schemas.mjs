@@ -569,23 +569,18 @@ export const PAIR_CHECK = {
 // mergeSide() — the merge stage: merge the side branch of a slice with a merge commit, and remove
 // the copy. A conflict is resolved so that the change of each side holds. A merge that cannot be
 // made is aborted and reported: the driver stops with the branch kept, so no fix is left behind.
+// `head` is the commit the checkout is on after the merge: the next verify behind starts there.
+// `owed`: the names of the owed passes that step check --owe printed; `owedNone`: it owed none,
+// because the slice has no check. The driver reads the owe from these alone.
 export const MERGE_RESULT = {
   type: 'object',
   required: ['ok'],
   properties: {
     ok: { type: 'boolean' }, merged: { type: 'boolean' }, conflicts: { type: 'array', items: { type: 'string' } },
     resolved: { type: 'array', items: { type: 'string' } }, regenerate: { type: 'array', items: { type: 'string' } },
-    note: { type: 'string' },
+    note: { type: 'string' }, head: { type: 'string' },
+    owed: { type: 'array', items: { type: 'string' } }, owedNone: { type: 'boolean' },
   },
-}
-
-// recheckSlice() — the slice checks of a slice once more, at the tip, after its verify passed on a
-// side branch and its fix commits joined other work. It changes no code: a red sends the slice to
-// a full verify at the tip.
-export const RECHECK_RESULT = {
-  type: 'object',
-  required: ['ok'],
-  properties: { ok: { type: 'boolean' }, reds: { type: 'array', items: { type: 'string' } }, note: { type: 'string' } },
 }
 
 // CHECKPOINT_RESULT — the charter fidelity checkpoint's structured return.

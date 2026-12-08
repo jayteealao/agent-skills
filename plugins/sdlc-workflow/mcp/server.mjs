@@ -5,16 +5,18 @@
 // (lib/ops/invoke.mjs), so the server holds no state that a restart loses.
 import readline from 'node:readline';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainModule } from '../lib/proc.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { BEAT_MS, callerOf, takeCaller, writeBeat } from '../lib/mcp-callers.mjs';
 import { callTool, taskOf, taskCancel, toolList } from './tools.mjs';
 import { runsNoticeOf } from '../lib/talk-notice.mjs';
+import { buildId, readClaudeInstalls, readCodexInstalls, versionVerdict } from '../lib/doctor.mjs';
 
 const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const VERSION = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'package.json'), 'utf8')).version;
+const BUILD = buildId(PLUGIN_ROOT);
 const MODERN = '2026-07-28';
 export const TASKS = 'io.modelcontextprotocol/tasks';
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'];
@@ -131,6 +133,61 @@ export function withRunsNotice(r, identity, { rootDir = root(), env = process.en
 /** Forget the check of the runs, as a new server start does (tests). */
 export const resetRunsCheck = () => { runsChecked = false; };
 
+/**
+ * The version installed beside the tree that this server runs from, when it is newer, else null.
+ * The tree itself may have been written again (a path install, a dev checkout): its package.json
+ * or BUILD_SHA then differ from what the server read at its start. A host that keeps one folder
+ * per version (the plugin caches of Claude Code and Codex, as doctor reads them) has a newer
+ * folder beside this one, counted only when it applies to this project (installApplies). A version
+ * that cannot be read says nothing.
+ */
+export function installedNewer({ pluginRoot = PLUGIN_ROOT, version = VERSION, build = BUILD, projectRoot = null, installs = () => [...readClaudeInstalls(), ...readCodexInstalls().installs] } = {}) {
+  let now = null;
+  try { now = JSON.parse(readFileSync(join(pluginRoot, 'package.json'), 'utf8')).version ?? null; } catch { now = null; }
+  if (now && versionVerdict(version, now) === 'behind') return now;
+  const nowBuild = buildId(pluginRoot);
+  if (now === version && build && nowBuild && nowBuild !== build) return `${now} (${nowBuild.slice(0, 8)})`;
+  const key = (p) => { const r = resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; };
+  const home = key(dirname(resolve(pluginRoot)));
+  let rows = [];
+  try { rows = installs(); } catch { rows = []; }
+  const newer = rows.filter((r) => r?.installPath && r.version && installApplies(r, projectRoot) && key(dirname(resolve(r.installPath))) === home && versionVerdict(version, r.version) === 'behind').map((r) => r.version);
+  return newer.reduce((a, b) => (a == null || versionVerdict(a, b) === 'behind' ? b : a), null);
+}
+
+/**
+ * True when an install row (lib/doctor.mjs) is one that a session of the project at `projectRoot`
+ * loads: a Claude Code install of user scope, or of project or local scope for this project; a
+ * Codex install that config.toml enables. Any other row, or one that does not say, is not counted.
+ */
+export function installApplies(row, projectRoot) {
+  const key = (p) => { const r = resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; };
+  if (row?.host === 'claude') {
+    if (row.scope === 'user') return true;
+    return ['project', 'local'].includes(row.scope) && !!row.projectPath && !!projectRoot && key(row.projectPath) === key(projectRoot);
+  }
+  if (row?.host === 'codex') return row.enabled === true;
+  return false;
+}
+
+// The server keeps the code it started with: a newer install is used only after a restart of the
+// session, which is the host's. The session is told once; the check runs at most once a minute.
+let versionWarned = false;
+let versionCheckedAt = 0;
+
+/** The result with a warning when a newer wf is installed than the one this server runs, once per session. */
+export function withVersionNotice(r, identity, { now = Date.now(), newer = () => installedNewer({ projectRoot: root() }), version = VERSION } = {}) {
+  if (versionWarned || callerOf(identity).startsWith('agent:') || now - versionCheckedAt < 60_000) return r;
+  versionCheckedAt = now;
+  const v = newer();
+  if (!v) return r;
+  versionWarned = true;
+  return { ...r, warnings: [...(r.warnings ?? []), `the wf tools run ${version}; ${v} is installed: restart the session to use it`] };
+}
+
+/** Forget the version check, as a new server start does (tests). */
+export const resetVersionCheck = () => { versionWarned = false; versionCheckedAt = 0; };
+
 export async function handle(m) {
   const meta = m.params?._meta ?? {};
   const modern = meta['io.modelcontextprotocol/protocolVersion'] === MODERN;
@@ -163,7 +220,7 @@ export async function handle(m) {
         const { [PAGE_ARG]: _page, ...opArgs } = args;
         const r = await callTool(name, opArgs, { root: root(), tasks, caller: callerOf(identity), identity });
         if (r.task) return ok({ ...taskView(r.task, root()), ...(modern ? { resultType: 'task' } : {}) });
-        return ok(toolResult(withRunsNotice(r, identity), { name, args }));
+        return ok(toolResult(withVersionNotice(withRunsNotice(r, identity), identity), { name, args }));
       } catch (e) {
         log('call failed', name, e.stack ?? e.message);
         return ok(toolResult({ ok: false, error: { message: e.message, who: 'person', fix: 'Report this error: it is a defect of the wf server.' } }));

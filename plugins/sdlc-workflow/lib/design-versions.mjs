@@ -147,9 +147,9 @@ const BRIEF_DOCS = ['01-intake.md', '02-shape.md'];
  * A digest of the brief of a workflow, the text of its intake and its shape, or null when it has
  * neither. An approved version keeps it, so a brief that changes after the approval is seen.
  */
-export function briefDigest(root, slug) {
+export function briefDigest(root, slug, { bodies = null } = {}) {
   const dir = workflowDir(root, slug);
-  const texts = BRIEF_DOCS.map((n) => readDoc(dir, n)?.body).map((b) => (b == null ? '' : String(b).replace(/\r\n/g, '\n').trimEnd()));
+  const texts = (bodies ?? BRIEF_DOCS.map((n) => readDoc(dir, n)?.body)).map((b) => (b == null ? '' : String(b).replace(/\r\n/g, '\n').trimEnd()));
   if (texts.every((t) => !t)) return null;
   return createHash('sha256').update(texts.join('\n\n')).digest('hex').slice(0, 16);
 }
@@ -167,7 +167,36 @@ function briefProblem(root, slug, v) {
   }
   const dir = workflowDir(root, slug);
   const at = BRIEF_DOCS.map((n) => frontmatterOfDoc(dir, n)?.['updated-at']).filter(Boolean).map(String).sort().at(-1);
-  return at && v.at && Date.parse(at) > Date.parse(v.at) ? `the brief (${BRIEF_DOCS.join(', ')}) was written at ${at}, after ${v.id} was approved at ${v.at}: ${fix}` : null;
+  if (!(at && v.at && Date.parse(at) > Date.parse(v.at))) return null;
+  // A record written again with the same text (a list revision that only moved the packet) asks
+  // nothing new: the brief as it stood at the approval comes from the history copies.
+  // A history copy puts a blank line between its frontmatter and its body: leading blank lines are left out.
+  const lead = (b) => (b == null ? b : String(b).replace(/^(\r?\n)+/, ''));
+  const then = briefBodiesAt(dir, v.at);
+  const now = briefDigest(root, slug, { bodies: BRIEF_DOCS.map((n) => lead(readDoc(dir, n)?.body)) });
+  if (then && now && briefDigest(root, slug, { bodies: then.map(lead) }) === now) return null;
+  return `the brief (${BRIEF_DOCS.join(', ')}) was written at ${at}, after ${v.id} was approved at ${v.at}: ${fix}`;
+}
+
+/**
+ * The bodies of the brief records as they stood at `at`: per record, the newest of the record and
+ * its history copies (history/<name>.list-r<n>.md, written when a list revision replaced it) whose
+ * updated-at is at or before `at`. Null when a record has no copy that old.
+ */
+function briefBodiesAt(dir, at) {
+  const when = Date.parse(at);
+  const hist = join(dir, 'history');
+  const copies = existsSync(hist) ? readdirSync(hist) : [];
+  const bodies = [];
+  for (const name of BRIEF_DOCS) {
+    const base = name.replace(/\.md$/, '');
+    const docs = [readDoc(dir, name), ...copies.filter((f) => f.startsWith(`${base}.list-r`) && f.endsWith('.md')).map((f) => readDoc(hist, f))].filter((d) => d?.frontmatter);
+    if (!docs.length) { bodies.push(null); continue; }
+    const before = docs.map((d) => ({ d, t: Date.parse(d.frontmatter['updated-at'] ?? '') })).filter((x) => Number.isFinite(x.t) && x.t <= when).sort((a, b) => a.t - b.t).at(-1);
+    if (!before) return null;
+    bodies.push(before.d.body);
+  }
+  return bodies;
 }
 
 /** The screen as a version keeps it: enough to find its place and to add it again. */

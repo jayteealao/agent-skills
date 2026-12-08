@@ -46,7 +46,8 @@ import { movePacketIssues } from './issue-apply.mjs';
 import { CHECKS_FILE, readChecks } from './slice-checks.mjs';
 import { OUTCOME_FILE, PROGRESS_FILE, driverHolds, driverLive } from './progress.mjs';
 import { packetOfWorkflow, tellAgents } from './packet-scope.mjs';
-import { closesCycle, setRosterEntry } from './roster-edit.mjs';
+import { addSliceOrder, closesCycle, setRosterEntry } from './roster-edit.mjs';
+import { pairOf } from './slice-files.mjs';
 import { limitsOf } from './limits.mjs';
 import { boardApply, readBoard } from './board-ops.mjs';
 import { personOnly } from './actor.mjs';
@@ -59,7 +60,7 @@ import { EDIT_FIELDS as MEASURE_FIELDS, addMeasure, affectsErrors, editMeasure, 
 
 export const STORE_FILE = 'changes.json';
 /** The kinds of one workflow and of a list: slices, the effect map of a slice, and the shared measures. */
-export const SLICE_KINDS = Object.freeze(['slice-move', 'slice-split', 'slice-merge', 'slice-affects', 'measure-add', 'measure-edit', 'measure-end']);
+export const SLICE_KINDS = Object.freeze(['slice-move', 'slice-order', 'slice-split', 'slice-merge', 'slice-affects', 'measure-add', 'measure-edit', 'measure-end']);
 export const PACKET_KINDS = Object.freeze(['packet-edit', 'packet-move', 'packet-split', 'packet-merge', 'packet-dissolve']);
 /** The fields of a packet that a packet-edit changes. */
 export const EDIT_FIELDS = Object.freeze(['title', 'goal', 'acceptance-criteria', 'items', 'ux-impact', 'try-out', 'why-here', 'estimated-slices']);
@@ -78,6 +79,7 @@ export const isRunStore = (name) => RUN_STORES.has(name) || /^cost(-\d{4}-\d{2})
 // The fields of each kind: the ones it needs and the ones it may have, beside id, kind and why.
 const FIELDS = {
   'slice-move': { need: ['slice', 'to'], may: ['from', 'after', 'before'] },
+  'slice-order': { need: ['slice'], may: ['after', 'before', 'workflow', 'packet'] },
   'slice-split': { need: ['slice', 'parts'], may: ['workflow', 'packet', 'keep'] },
   'slice-merge': { need: ['into', 'from'], may: ['workflow', 'packet'] },
   'slice-affects': { need: ['slice'], may: ['affects', 'workflow', 'packet'] },
@@ -88,7 +90,7 @@ const FIELDS = {
   'packet-move': { need: ['packet'], may: ['after', 'before', 'why-here'] },
   'packet-split': { need: ['packet', 'into'], may: ['set'] },
   'packet-merge': { need: ['packet', 'into'], may: [] },
-  'packet-dissolve': { need: ['packet', 'into'], may: [] },
+  'packet-dissolve': { need: ['packet', 'into'], may: ['place'] },
 };
 // Every change may name the files of the investigation that asks for it: its evidence.
 const COMMON = ['id', 'kind', 'why', 'evidence'];
@@ -207,6 +209,12 @@ export function checkChanges(ctx, input) {
     if (ctx.kind === 'workflow' && c.packet != null) errors.push(`${id} (${c.kind}): packet names a packet of a list; a change set of one workflow names a workflow with workflow`);
     if (c.evidence != null && (!Array.isArray(c.evidence) || c.evidence.some((p) => typeof p !== 'string' || !p.trim()))) errors.push(`${id} (${c.kind}): evidence is a list of file paths`);
     if (c.kind === 'slice-move' && c.after && c.before) errors.push(`${id} (slice-move): give after or before, not both`);
+    if (c.kind === 'slice-order' && Boolean(c.after) === Boolean(c.before)) errors.push(`${id} (slice-order): give one of after or before`);
+    if (c.kind === 'packet-dissolve' && c.place != null) {
+      const bad = c.place && typeof c.place === 'object' && !Array.isArray(c.place) ? Object.entries(c.place).filter(([, w]) => !w || typeof w !== 'object' || Boolean(w.after) === Boolean(w.before)).map(([s]) => s) : null;
+      if (!bad) errors.push(`${id} (packet-dissolve): place is a map per slice, { "<slice>": { "after" | "before": "<slice>" } }`);
+      else if (bad.length) errors.push(`${id} (packet-dissolve): place of ${bad.join(', ')} gives one of after or before`);
+    }
     if (c.kind === 'packet-move' && Boolean(c.after) === Boolean(c.before)) errors.push(`${id} (packet-move): give one of after or before`);
     if (c.kind === 'packet-edit' && c.set && typeof c.set === 'object') {
       const bad = Object.keys(c.set).filter((k) => !EDIT_FIELDS.includes(k));
@@ -303,16 +311,82 @@ const parts = (v) => (Array.isArray(v) ? v : String(v ?? '').split(';').map((p) 
 
 const reasonOf = (run, c) => str(c.why) || run.why;
 
+/**
+ * The slice-moves of a set, per workflow that they leave: `{ checked, target }`, where `target`
+ * maps each moving slice to `{ key }` of where it goes. Each move of a group takes the others as
+ * `together`, so a slice and the slice it waits for move in one set. A move whose workflows cannot
+ * be named is left out: its own run says what is wrong.
+ */
+function moveGroups(run, changes) {
+  const groups = new Map();
+  for (const c of changes) {
+    if (c.kind !== 'slice-move') continue;
+    let from;
+    let to;
+    try {
+      from = c.from ? workflowNamed(run, c.from, c.id) : homeOf(run, c.slice, c.id);
+      to = workflowNamed(run, c.to, c.id);
+    } catch { continue; }
+    if (!groups.has(from.slug)) groups.set(from.slug, { checked: false, target: new Map() });
+    groups.get(from.slug).target.set(c.slice, { key: to.packet?.key ?? to.slug });
+  }
+  return groups;
+}
+
+/**
+ * The order check of slices that move together: a slice that waits for one that goes to a later
+ * packet is refused; outside a list, two workflows have no order, so the two go to the same one.
+ * `target` maps each moving slice to `{ key }`, the packet (or workflow) it goes to. The orders are
+ * those that the earlier changes of the set left (run.packets); a packet of the list with no order
+ * yet is not checked.
+ */
+function checkWaitOrder(run, moving, target, what) {
+  const order = new Map(run.packets.map((p) => [p.key, p.order ?? 0]));
+  const list = run.ctx.kind === 'list';
+  for (const s of moving) {
+    for (const d of dependsOf(s)) {
+      if (!target.has(d) || target.get(d).key === target.get(s.slug).key) continue;
+      const [od, os] = [order.get(target.get(d).key), order.get(target.get(s.slug).key)];
+      if ((od == null || os == null) && list) continue;
+      if (od == null || os == null) throw new Error(`${what}: ${s.slug} waits for ${d}, and they go to ${target.get(s.slug).key} and ${target.get(d).key}, which have no order; send them to the same workflow`);
+      if (od > os) throw new Error(`${what}: ${s.slug} waits for ${d}, which would go to the later packet ${target.get(d).key}; send ${d} to ${target.get(s.slug).key} or to a packet before it`);
+    }
+  }
+}
+
+/** Drop the waits of a moved slice that `crosses` names (a slice that went to another, earlier packet): the packet order holds them. Returns the waits dropped. */
+function dropCrossedWaits(toDir, slug, crosses) {
+  const gone = dependsOf(frontmatterOfDoc(toDir, `03-slice-${slug}.md`) ?? rosterOf(toDir).find((x) => x.slug === slug)).filter(crosses);
+  if (!gone.length) return gone;
+  const keep = (list) => list.filter((d) => !gone.includes(d));
+  setRosterEntry(toDir, slug, { 'depends-on': keep(dependsOf(rosterOf(toDir).find((x) => x.slug === slug))) });
+  const rec = frontmatterOfDoc(toDir, `03-slice-${slug}.md`);
+  if (rec) setRecordFields(toDir, `03-slice-${slug}.md`, { 'depends-on': keep(dependsOf(rec)) });
+  return gone;
+}
+
 function sliceMove(run, c) {
   const what = `${c.id} (slice-move)`;
   const from = c.from ? workflowNamed(run, c.from, what) : homeOf(run, c.slice, what);
   const to = workflowNamed(run, c.to, what, { target: true });
   takesSlices(run, to, what);
   touches(run, from, [c.slice], what);
-  const r = moveSlice(from.dir, to.dir, c.slice, { fromSlug: from.slug, toSlug: to.slug, reason: reasonOf(run, c), after: c.after ?? null, before: c.before ?? null, why: `change set ${run.n} ${c.id}`, changeSet: run.n, live: false });
+  // The moves of the set out of this workflow go as one group, checked once. The groups are read at
+  // the first move, after the changes of the set before it (a packet that a split made).
+  run.groups ??= moveGroups(run, run.changes ?? []);
+  const group = run.groups.get(from.slug) ?? null;
+  if (group && !group.checked) {
+    group.checked = true;
+    checkWaitOrder(run, rosterOf(from.dir).filter((s) => group.target.has(s.slug)), group.target, what);
+  }
+  const together = group ? [...group.target.keys()].filter((s) => s !== c.slice) : [];
+  const r = moveSlice(from.dir, to.dir, c.slice, { fromSlug: from.slug, toSlug: to.slug, reason: reasonOf(run, c), after: c.after ?? null, before: c.before ?? null, together, why: `change set ${run.n} ${c.id}`, changeSet: run.n, live: false });
   touches(run, to, [c.slice], what);
   for (const d of r.touched) run.touched.add(basename(d));
-  return { slice: c.slice, from: from.label, to: to.label, status: r.status, ...(r.place ? { place: r.place } : {}), ...(r.crossed ? { crossed: r.crossed } : {}), records: r.records.length, decisions: r.decisions.length, packetWide: r.packetWide.length, ...(r.reds ? { reds: r.reds } : {}), ...(r.findings ? { findings: r.findings } : {}), ...(r.talk ? { talk: r.talk.length } : {}), ...(r.commits ? { commits: r.commits } : {}) };
+  const mine = group?.target.get(c.slice)?.key;
+  const gone = group ? dropCrossedWaits(to.dir, c.slice, (d) => group.target.has(d) && group.target.get(d).key !== mine) : [];
+  const crossed = [...(r.crossed ?? []), ...gone];
+  return { slice: c.slice, from: from.label, to: to.label, status: r.status, ...(r.place ? { place: r.place } : {}), ...(crossed.length ? { crossed } : {}), records: r.records.length, decisions: r.decisions.length, packetWide: r.packetWide.length, ...(r.reds ? { reds: r.reds } : {}), ...(r.findings ? { findings: r.findings } : {}), ...(r.talk ? { talk: r.talk.length } : {}), ...(r.commits ? { commits: r.commits } : {}) };
 }
 
 function sliceCut(run, c) {
@@ -336,6 +410,39 @@ function sliceCut(run, c) {
   // The slices that the merge retired name the set, so a running driver says why it drops them.
   for (const s of listOf(r.merged)) setRosterEntry(wf.dir, s, by);
   return { workflow: wf.label, slice: c.into, merged: r.merged };
+}
+
+/**
+ * The order of two slices of one workflow, as `campaign slice-order` gives it: a depends-on edge.
+ * `after: t` makes the slice wait for t; `before: t` makes t wait for the slice. The slice that
+ * gets the wait has not started. The edit, its cycle and why rules, and the implementation-order
+ * of the plan are those of campaign slice-order (addSliceOrder of lib/roster-edit.mjs).
+ */
+function sliceOrder(run, c) {
+  const what = `${c.id} (slice-order)`;
+  const name = c.workflow ?? c.packet ?? null;
+  const wf = name ? workflowNamed(run, name, what, { target: true }) : homeOf(run, c.slice, what);
+  const roster = rosterOf(wf.dir);
+  const live = (s) => roster.find((x) => x.slug === s && !RETIRED.has(String(x.status)));
+  const other = str(c.after ?? c.before);
+  for (const s of [c.slice, other]) if (!live(s)) throw new Error(`${what}: ${wf.label} has no open slice ${s}; its slices are: ${roster.filter((x) => !RETIRED.has(String(x.status))).map((x) => x.slug).join(', ') || 'none'}`);
+  if (other === c.slice) throw new Error(`${what}: a slice cannot wait for itself`);
+  // `waits` gets the edge on `on`. A slice that has started keeps its waits, and a slice that its
+  // running driver holds waits for that run (touches); the edit is campaign slice-order's (addSliceOrder).
+  const [waits, on] = c.after ? [c.slice, other] : [other, c.slice];
+  const w = live(waits);
+  if (FINISHED.has(String(w.status)) || String(w.status) === 'in-progress' || frontmatterOfDoc(wf.dir, `05-implement-${waits}.md`)) throw new Error(`${what}: ${waits} has started or is finished, so it cannot wait for ${on}`);
+  touches(run, wf, [c.slice, other], what);
+  const r = addSliceOrder(wf.dir, waits, on, { why: str(c.why), pair: () => pairOf(wf.dir, waits, on) });
+  if (r.cycle) throw new Error(`${what}: ${waits} after ${on} closes a cycle, because ${on} already waits for ${waits}`);
+  if (r.needsWhy) throw new Error(`${what}: ${waits} and ${on} share no planned file, so the change needs its own why: why ${waits} needs the code of ${on}`);
+  if (r.missing) throw new Error(`${what}: ${wf.label} has no slice ${r.missing}`);
+  if (r.added) {
+    syncRosterCopies(wf.dir);
+    rosterRevision(wf.dir, 'scope-change', `slice order: ${waits} after ${on}: ${reasonOf(run, c)}`, waits, run.n);
+  }
+  run.touched.add(wf.slug);
+  return { workflow: wf.label, slice: waits, after: on, added: r.added, walkOrder: r.walkOrder };
 }
 
 /** The effect map of a slice: the measures it moves, each checked against the measures its workflow sees. */
@@ -476,20 +583,17 @@ function packetSplit(run, c) {
  * The slices of packet `from` that have not finished go to the packets that `targetOf(slice)`
  * names (moveSlice, all of them in `together`); its done slices stay where they finished. A slice
  * that waits for one that goes to a later packet is refused; a wait on one that goes to an earlier
- * packet is dropped, as a move between packets drops it.
+ * packet is dropped, as a move between packets drops it. `place` puts a slice in the roster of its
+ * target: `{ <slice>: { after | before: <slice> } }`, as slice-move places one.
  */
-function moveOpenSlices(run, from, targetOf, what) {
+function moveOpenSlices(run, from, targetOf, what, { place = {} } = {}) {
   if (!from.opened || !frontmatterOfDoc(from.dir, ROSTER)) return [];
   const moving = rosterOf(from.dir).filter((s) => !RETIRED.has(String(s.status)) && !FINISHED.has(String(s.status)));
   if (!moving.length) return [];
-  const order = new Map(run.packets.map((p) => [p.key, p.order ?? 0]));
+  const stray = Object.keys(place ?? {}).filter((s) => !moving.some((m) => m.slug === s));
+  if (stray.length) throw new Error(`${what}: place names ${stray.join(', ')}, which ${stray.length === 1 ? 'is' : 'are'} no open slice of ${from.label}`);
   const target = new Map(moving.map((s) => [s.slug, targetOf(s.slug)]));
-  for (const s of moving) {
-    for (const d of dependsOf(s)) {
-      if (!target.has(d) || target.get(d).key === target.get(s.slug).key) continue;
-      if (order.get(target.get(d).key) > order.get(target.get(s.slug).key)) throw new Error(`${what}: ${s.slug} waits for ${d}, which would go to the later packet ${target.get(d).key}; send ${d} to ${target.get(s.slug).key} or to a packet before it`);
-    }
-  }
+  checkWaitOrder(run, moving, target, what);
   const together = moving.map((s) => s.slug);
   touches(run, from, together, what);
   const wide = new Set();
@@ -498,18 +602,13 @@ function moveOpenSlices(run, from, targetOf, what) {
     const t = target.get(s.slug);
     const to = workflowNamed(run, t.key, what);
     takesSlices(run, to, what);
-    const r = moveSlice(from.dir, to.dir, s.slug, { fromSlug: from.slug, toSlug: to.slug, reason: `${what}: ${run.why}`, together, packetWide: !wide.has(to.slug), why: `change set ${run.n} ${what}`, changeSet: run.n, live: false });
+    const at = place?.[s.slug] ?? {};
+    const r = moveSlice(from.dir, to.dir, s.slug, { fromSlug: from.slug, toSlug: to.slug, reason: `${what}: ${run.why}`, after: at.after ?? null, before: at.before ?? null, together, packetWide: !wide.has(to.slug), why: `change set ${run.n} ${what}`, changeSet: run.n, live: false });
     wide.add(to.slug);
     touches(run, to, [s.slug], what);
     for (const d of r.touched) run.touched.add(basename(d));
     // A wait kept for a slice that went to another (earlier) packet is dropped: the packet order holds it.
-    const gone = dependsOf(frontmatterOfDoc(to.dir, `03-slice-${s.slug}.md`) ?? rosterOf(to.dir).find((x) => x.slug === s.slug)).filter((d) => target.has(d) && target.get(d).key !== t.key);
-    if (gone.length) {
-      const keep = (list) => list.filter((d) => !gone.includes(d));
-      setRosterEntry(to.dir, s.slug, { 'depends-on': keep(dependsOf(rosterOf(to.dir).find((x) => x.slug === s.slug))) });
-      const rec = frontmatterOfDoc(to.dir, `03-slice-${s.slug}.md`);
-      if (rec) setRecordFields(to.dir, `03-slice-${s.slug}.md`, { 'depends-on': keep(dependsOf(rec)) });
-    }
+    const gone = dropCrossedWaits(to.dir, s.slug, (d) => target.has(d) && target.get(d).key !== t.key);
     out.push({ slice: s.slug, to: t.key, ...(r.crossed || gone.length ? { crossed: [...(r.crossed ?? []), ...gone] } : {}) });
   }
   return out;
@@ -534,7 +633,7 @@ function packetLeave(run, c) {
     const k = sliceHome ?? into.slices?.[slice];
     if (!k) throw new Error(`${what}: the open slice ${slice} of ${packet.key} has no home; name it in into.slices`);
     return named(k, `the slice ${slice}`);
-  }, what);
+  }, what, { place: c.place ?? {} });
   // Lesson of the list check: every item of a packet that leaves has a named home.
   const items = entry.items ?? [];
   const homes = new Map();
@@ -637,7 +736,7 @@ function repoint(run, from, to, what) {
 }
 
 const KIND_RUN = {
-  'slice-move': sliceMove, 'slice-split': sliceCut, 'slice-merge': sliceCut, 'slice-affects': sliceAffects,
+  'slice-move': sliceMove, 'slice-order': sliceOrder, 'slice-split': sliceCut, 'slice-merge': sliceCut, 'slice-affects': sliceAffects,
   'measure-add': measureChange, 'measure-edit': measureChange, 'measure-end': measureChange,
   'packet-edit': packetEdit, 'packet-move': packetMove, 'packet-split': packetSplit, 'packet-merge': packetLeave, 'packet-dissolve': packetLeave,
 };
@@ -690,7 +789,7 @@ function viewOf(dir) {
   const slices = rosterOf(dir).map((s) => ({ slug: s.slug, status: String(s.status ?? 'defined'), deps: dependsOf(s) }));
   let decisions = [];
   try { decisions = readDecisions(dir).filter(isLive).map((e) => `${e.id} ${e.kind}${e.key ? ` ${e.key}` : ''}${cleanScope(e.scope).slice ? ` (${cleanScope(e.scope).slice})` : ''}`); } catch { decisions = []; }
-  const reds = readCarried(dir).filter((e) => !e.dropped && e.to).map((e) => `${e.name} → ${e.to}`);
+  const reds = readCarried(dir).filter((e) => !e.dropped && e.to).map((e) => `${e.kind === 'pass' ? 'owed pass ' : ''}${e.name} → ${e.to}`);
   let findings = [];
   try { findings = (readLedger(dir).findings ?? []).filter((f) => ['open', 'deferred'].includes(String(f.status))).map((f) => `${f.id}${f['placed-slice'] ? ` (${f['placed-slice']})` : ''}`); } catch { findings = []; }
   // The measures of its stores (its own, and its list's when it is a source), and the ones that its open slices own.
@@ -786,6 +885,9 @@ function packetsNow(ctx) {
  */
 function runChanges(ctx, set, { decision, decisions, dry = false }) {
   const run = { ctx, n: set.n, why: set.why, decision, decisions, dry, packets: packetsNow(ctx), touched: new Set([ctx.slug]), sources: new Map(), changed: new Map(), current: null, retargets: [], closes: [], listChanged: false };
+  // The slice-moves of the set out of one workflow move together (moveGroups, read at the first move).
+  run.changes = set.changes;
+  run.groups = null;
   const results = [];
   for (const c of set.changes) {
     run.current = c.id;

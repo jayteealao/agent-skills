@@ -304,6 +304,33 @@ test('a brief rewritten after the approval unsettles the design until it is appr
   } finally { done(); }
 });
 
+test('an approval that keeps no digest of the brief stands when the brief was written again with the same text', () => {
+  const { root, dir, done } = project();
+  try {
+    const intake = (where, updated, scope) => writeFileSync(where, `---\nschema: sdlc/v1\ntype: intake\nslug: w1\nupdated-at: ${updated}\n---\n\n# Intake\n\n${scope}\n`);
+    intake(join(dir, '01-intake.md'), '2026-11-01T09:00:00Z', 'Scope: the basket.');
+    saveApproved(root, 'w1', ['basket'], { commit: 'a'.repeat(40), now: at(1) });
+    // A version approved before the brief digest existed.
+    const vfile = join(versionDir(root, 'w1', 'v1'), 'version.json');
+    const { brief: _b, ...meta } = JSON.parse(readFileSync(vfile, 'utf8'));
+    writeFileSync(vfile, JSON.stringify(meta));
+    const contract = { 'direction-confirmed-by': 'answer-event', 'approval-commit': 'a'.repeat(40), 'design-version': 'v1', screens: ['basket'] };
+    const briefOnes = () => approvalProblems(root, 'w1', contract).filter((p) => /the brief/.test(p));
+    assert.deepEqual(briefOnes(), []);
+    // A list revision wrote the intake again after the approval, with the same text; the old one is in history/.
+    mkdirSync(join(dir, 'history'), { recursive: true });
+    intake(join(dir, 'history', '01-intake.list-r3.md'), '2026-11-01T09:00:00Z', 'Scope: the basket.');
+    intake(join(dir, '01-intake.md'), '2026-11-02T09:00:00Z', 'Scope: the basket.');
+    assert.deepEqual(briefOnes(), [], 'the same text keeps the approval');
+    intake(join(dir, '01-intake.md'), '2026-11-02T09:00:00Z', 'Scope: the basket and the payment.');
+    assert.match(briefOnes()[0] ?? '', /was written at 2026-11-02T09:00:00Z, after v1 was approved/);
+    // With no copy as old as the approval, the time decides as before.
+    rmSync(join(dir, 'history'), { recursive: true, force: true });
+    intake(join(dir, '01-intake.md'), '2026-11-02T09:00:00Z', 'Scope: the basket.');
+    assert.equal(briefOnes().length, 1);
+  } finally { done(); }
+});
+
 test('the close moves the draft rounds into the workflow history: nothing a person drew is lost', () => {
   const { root, dir, done } = project();
   try {

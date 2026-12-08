@@ -144,9 +144,11 @@ export function checksOf(dir, slice) {
  * Record the result of one check.
  *
  * @param {string} dir the folder of the workflow
- * @param {object} c `{ slice, name, result, sha, required, note, carriedFrom, proof, base, carryTo, carryReason }`
+ * @param {object} c `{ slice, name, result, sha, required, note, carriedFrom, proof, base, baseRed, carryTo, carryReason, owes }`
+ *   `owes`: the slice whose owed pass this run settles (lib/carried-reds.mjs).
+ *   `baseRed`: the base job is judged red although it exited 0 (a measure out of its band).
  *   `carryTo`: the later slice that takes this red, as `<slice>` or `<slug>:<slice>` (checked by the caller).
- *   `proof`: `{ by: 'job' | 'run', id, exit, log, command }`, the run that wf saw. A check is `met` only with one.
+ *   `proof`: `{ by: 'job' | 'run' | 'receipt' | 'unchanged', id, exit, log, command, since }`, the run that wf saw. A check is `met` only with one.
  * @param {object} [o]
  * @param {(sha: string) => string | null} [o.resolve] the full commit of a name, or null
  * @param {(base: string, head: string) => boolean} [o.isAncestor]
@@ -176,7 +178,8 @@ export function addCheck(dir, c, { now = nowIso(), resolve = () => null, isAnces
     if (!base || !isAncestor(base, sha)) throw redo(`step check: ${c.carriedFrom} is not a commit before ${sha.slice(0, 8)}`, 'Give --carried-from the base commit of the slice: the commit before its first step.');
     // The proof is a job of this run that ran the same check on the base commit and failed there.
     const b = c.base;
-    if (!b || b.head !== base || b.exit === 0 || b.exit == null) throw redo('step check: a red that is carried from an earlier slice needs --base-job, a job that ran the same check at the base commit and failed there', 'Make a scratch worktree at the base commit, start the check there with talk job --cwd <that worktree>, wait for its end, and run the command again with --base-job <its id>. With no such run, the red belongs to this slice: fix it.');
+    // A measure is red at the base also when its command exits 0 with a value out of its band (`baseRed`).
+    if (!b || b.head !== base || b.exit == null || (b.exit === 0 && !c.baseRed)) throw redo('step check: a red that is carried from an earlier slice needs --base-job, a job that ran the same check at the base commit and failed there', 'Make a scratch worktree at the base commit, start the check there with talk job --cwd <that worktree>, wait for its end, and run the command again with --base-job <its id>. With no such run, the red belongs to this slice: fix it.');
     carried = { base, job: b.id, log: b.log ?? null };
   }
   if (c.carryTo) {
@@ -186,8 +189,8 @@ export function addCheck(dir, c, { now = nowIso(), resolve = () => null, isAnces
   }
   const row = {
     at: now, slice: c.slice, name, result: c.result, required: c.required !== false,
-    ...(sha ? { sha } : {}), ...(c.note ? { note: String(c.note) } : {}), ...(envFault ? { envFault } : {}), ...(carried ? { carried } : {}),
-    ...(c.proof ? { proof: { by: c.proof.by, ...(c.proof.id ? { id: c.proof.id } : {}), exit: c.proof.exit, ...(c.proof.log ? { log: c.proof.log } : {}), ...(c.proof.command ? { command: c.proof.command } : {}), ...(c.proof.shell ? { shell: c.proof.shell } : {}), ...(c.proof.notFound ? { notFound: c.proof.notFound } : {}), ...(c.proof.value != null ? { value: c.proof.value } : {}), ...(Array.isArray(c.proof.band) ? { band: c.proof.band } : {}), ...(Array.isArray(c.proof.dirty) && c.proof.dirty.length ? { dirty: c.proof.dirty } : {}) } } : {}),
+    ...(sha ? { sha } : {}), ...(c.owes ? { owes: String(c.owes) } : {}), ...(c.note ? { note: String(c.note) } : {}), ...(envFault ? { envFault } : {}), ...(carried ? { carried } : {}),
+    ...(c.proof ? { proof: { by: c.proof.by, ...(c.proof.id ? { id: c.proof.id } : {}), exit: c.proof.exit, ...(c.proof.log ? { log: c.proof.log } : {}), ...(c.proof.command ? { command: c.proof.command } : {}), ...(c.proof.shell ? { shell: c.proof.shell } : {}), ...(c.proof.notFound ? { notFound: c.proof.notFound } : {}), ...(c.proof.value != null ? { value: c.proof.value } : {}), ...(Array.isArray(c.proof.band) ? { band: c.proof.band } : {}), ...(c.proof.since ? { since: c.proof.since } : {}), ...(Array.isArray(c.proof.dirty) && c.proof.dirty.length ? { dirty: c.proof.dirty } : {}) } } : {}),
   };
   appendRecord(join(dir, CHECKS_FILE), `${JSON.stringify(row)}\n`);
   return row;
@@ -216,6 +219,8 @@ export function checkState(checks, { planned, head, changedSince, count = 0, opt
   if (planned && Array.isArray(plan) && plan.length) {
     const taken = new Set();
     for (const c of checks) {
+      // A run of a pass that another slice owes this one is not a check of this plan.
+      if (c.owes) continue;
       const p = planCheckOf(c, plan, taken);
       if (p) { taken.add(p); optionalOf.set(c, p.optional); }
     }
@@ -269,7 +274,7 @@ export function sliceCheckState(dir, slice, { checkout, planBody = '' }) {
 
 /** One line of a check. */
 export function checkLine(c) {
-  return `${c.name}: ${c.result}${c.required === false ? ' (optional)' : ''}${c.sha ? ` at ${c.sha.slice(0, 8)}` : ''}${c.proof ? ` (${c.proof.by === 'job' ? `job ${c.proof.id}` : 'run by wf'}, exit ${c.proof.exit}${c.proof.value != null ? `, value ${c.proof.value}${c.proof.band ? ` for the band [${c.proof.band.join(', ')}]` : ''}` : ''})` : ''}${c.carried?.base ? ` (carried from ${c.carried.base.slice(0, 8)}, proof ${c.carried.job ?? c.carried.log})` : ''}${c.carried?.to ? ` (carried to ${c.carried.to}: ${c.carried.reason})` : ''}${c.envFault ? ` (environment fault: ${c.envFault})` : ''}${c.note ? ` — ${c.note}` : ''}`;
+  return `${c.name}: ${c.result}${c.required === false ? ' (optional)' : ''}${c.sha ? ` at ${c.sha.slice(0, 8)}` : ''}${c.proof ? ` (${c.proof.by === 'job' ? `job ${c.proof.id}` : c.proof.by === 'unchanged' ? `no code change since ${String(c.proof.since ?? '').slice(0, 8)}` : 'run by wf'}, exit ${c.proof.exit}${c.proof.value != null ? `, value ${c.proof.value}${c.proof.band ? ` for the band [${c.proof.band.join(', ')}]` : ''}` : ''})` : ''}${c.carried?.base ? ` (carried from ${c.carried.base.slice(0, 8)}, proof ${c.carried.job ?? c.carried.log})` : ''}${c.carried?.to ? ` (carried to ${c.carried.to}: ${c.carried.reason})` : ''}${c.envFault ? ` (environment fault: ${c.envFault})` : ''}${c.note ? ` — ${c.note}` : ''}`;
 }
 
 /** The lines of the brief of a verify: the checks that the implement left not met (a red carried to a later slice is not one). */

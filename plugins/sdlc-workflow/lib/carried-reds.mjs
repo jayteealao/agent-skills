@@ -14,6 +14,14 @@
 //
 // A red is never carried back: the later slice is open, and in the same workflow it comes after
 // this one in the roster.
+//
+// The same store holds owed passes (`kind: 'pass'`). A slice whose verify passed at its verified
+// head V, and whose fix commits then joined other work (a merge), owes each of its slice checks
+// once more on the merged code. The merge stage writes the owed passes (`step check --owe`) to the
+// next slice, or to the packet review (`@review`) when no slice follows. The next slice runs each
+// one (only the gap: a covered suite reuses its receipt, a tree with no code change since V is met
+// by `--unchanged`), and its verify does not pass while one is owed; the packet review does not end
+// while any is owed.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { appendRecord, writeFileAtomic } from './atomic-write.mjs';
@@ -21,6 +29,10 @@ import { SLICE_CLOSED } from './enums.mjs';
 import { agentFix, refuse } from './fix.mjs';
 
 export const CARRIED_FILE = 'carried-reds.jsonl';
+/** The target of an owed pass that no later slice takes: the packet review. */
+export const REVIEW_TARGET = '@review';
+/** An owed pass, not a red. */
+export const isPass = (e) => e?.kind === 'pass';
 
 const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 const redo = (message, fix) => refuse(message, agentFix(fix));
@@ -74,33 +86,85 @@ export function readCarried(dir) {
  * Write a red into the workflow of the slice that takes it. Returns the entry. `name` is the red
  * test (`<binary_id> <test>` when the check named it with --red), and `check` the name of the
  * slice check that found it, when that differs: the later slice clears the red by recording that
- * check met.
+ * check met. `moves`: where the red was carried before, when the slice that found it carried it on
+ * (the `moves` lines of moveCarriedInto).
  */
-export function addCarried(dir, { name, check = null, command = null, from, to, reason, sha = null, log = null }, { now = nowIso() } = {}) {
-  const entry = { at: now, name: String(name), ...(check && String(check) !== String(name) ? { check: String(check) } : {}), ...(command ? { command: String(command) } : {}), from: { ...from, ...(sha ? { sha } : {}), ...(log ? { log } : {}) }, to: to.slice, reason: String(reason).trim() };
+export function addCarried(dir, { name, check = null, command = null, from, to, reason, sha = null, log = null, moves = [] }, { now = nowIso() } = {}) {
+  const entry = { at: now, name: String(name), ...(check && String(check) !== String(name) ? { check: String(check) } : {}), ...(command ? { command: String(command) } : {}), from: { ...from, ...(sha ? { sha } : {}), ...(log ? { log } : {}) }, to: to.slice, reason: String(reason).trim(), ...(moves?.length ? { moves } : {}) };
   appendRecord(join(dir, CARRIED_FILE), `${JSON.stringify(entry)}\n`);
   return entry;
 }
 
+/** The name of the owed pass of the check `check` of slice `slice`: it never meets a check of the slice that owes it. */
+export const passName = (slice, check) => `${slice}: ${String(check).trim()}`;
+
 /**
- * The reds carried into a slice, each with its state: `owed` until the slice records the same
- * check (`check` of the entry, else its `name`) as met on a run after the carry, then `cleared`.
+ * Write the owed passes of the slice checks of `from.slice`, verified at `from.sha`, to `to` (a
+ * slice of the same workflow, or REVIEW_TARGET). A check already owed to the same target is not
+ * written again. Returns the entries written.
+ *
+ * @param {string} dir the folder of the workflow
+ * @param {object} o
+ * @param {{ slug: string, slice: string, sha: string }} o.from the slice and its verified head
+ * @param {string} o.to
+ * @param {{ name: string, command: string | null }[]} o.checks the slice checks of `from.slice`
+ * @param {string} o.reason
+ * @param {string | null} [o.merge] the merge commit that joined the work
+ */
+export function addOwedPasses(dir, { from, to, checks, reason, merge = null }, { now = nowIso(), rows = null } = {}) {
+  const owedNow = new Set(carriedInto(dir, to, rows ?? []).filter((e) => isPass(e) && e.state === 'owed').map((e) => e.name));
+  const out = [];
+  for (const c of checks) {
+    const name = passName(from.slice, c.name);
+    if (owedNow.has(name)) continue;
+    // `after`: the count of check rows when it was owed. Only a row after it settles the pass, also
+    // within the same second as the owe.
+    const entry = { at: now, kind: 'pass', name, of: String(c.name).trim(), ...(c.command ? { command: String(c.command) } : {}), from: { slug: from.slug, slice: from.slice, sha: from.sha }, to, reason: String(reason).trim(), ...(merge ? { merge } : {}), ...(rows ? { after: rows.length } : {}) };
+    appendRecord(join(dir, CARRIED_FILE), `${JSON.stringify(entry)}\n`);
+    out.push(entry);
+  }
+  return out;
+}
+
+/**
+ * The reds and owed passes carried into a slice (or REVIEW_TARGET), each with its state: `owed`
+ * until the slice records the same check (`check` of the entry, else its `name`) as met on a run
+ * after the carry, then `cleared`. An owed pass is also settled by the slice it came from, when
+ * that slice records the check (its own name `of`, or the pass name) met after it was owed: the
+ * packet review settles a pass owed to it so. A run of another command meets no owed pass.
  *
  * @param {string} dir the folder of the workflow of the slice
  * @param {string} slice
  * @param {object[]} rows the rows of slice-checks.jsonl of that workflow
  */
 export function carriedInto(dir, slice, rows) {
-  const mine = rows.filter((r) => r.slice === slice && r.name);
   const all = readCarried(dir);
   // A red that the person dropped is no longer carried: a drop row after it takes it out.
   const droppedAfter = (e) => all.some((d) => d.dropped && d.name === e.name && d.to === e.to && String(d.at ?? '') >= String(e.at ?? ''));
+  const norm = (c) => String(c ?? '').replace(/\s+/g, ' ').trim();
+  const meets = (e, r) => {
+    if (!r.name) return false;
+    if (!isPass(e)) return r.slice === slice && r.name === (e.check ?? e.name);
+    const named = (r.slice === slice && r.name === e.name) || (r.slice === e.from?.slice && (r.name === e.name || r.name === e.of));
+    return named && (!e.command || !r.proof?.command || norm(r.proof.command) === norm(e.command));
+  };
   return all.filter((e) => e.to === slice && !e.dropped && !droppedAfter(e)).map((e) => {
     const since = Date.parse(e.at ?? '');
-    const runs = mine.filter((r) => r.name === (e.check ?? e.name) && (!Number.isFinite(since) || Date.parse(r.at ?? '') >= since));
+    const runs = Number.isInteger(e.after) ? rows.filter((r, i) => i >= e.after && meets(e, r)) : rows.filter((r) => meets(e, r) && (!Number.isFinite(since) || Date.parse(r.at ?? '') >= since));
     const last = runs[runs.length - 1] ?? null;
     return { ...e, state: last && last.result === 'met' ? 'cleared' : 'owed', ...(last ? { last: { result: last.result, sha: last.sha ?? null, at: last.at } } : {}) };
   });
+}
+
+/**
+ * The step check that settles a carried entry owed by `to`: a pass owed to the review is recorded
+ * on the slice it came from. `named`: the command names the slice (a gate of another stage).
+ */
+export function settleCommand(e, to, { named = false } = {}) {
+  const review = isPass(e) && to === REVIEW_TARGET;
+  const where = review || named ? ` ${review ? e.from?.slice : to}` : '';
+  const name = review ? e.of ?? e.name : isPass(e) ? e.name : e.check ?? e.name;
+  return `step check${where} --name "${name}"${e.command ? ` --run "${e.command}"` : ''}${isPass(e) ? ` (or --unchanged when no code changed since ${String(e.from?.sha ?? '').slice(0, 8)})` : ''}`;
 }
 
 /** The reds that a slice carried out, from the rows of its checks: `{ name, to, reason, sha }`. */
@@ -117,9 +181,10 @@ export function carriedFromBase(rows, slice) {
   return [...last.values()].filter((r) => r.result === 'not-met' && r.carried && r.carried.base).map((r) => ({ name: r.name, base: r.carried.base }));
 }
 
-/** One line of a red carried into a slice. */
+/** One line of a red or an owed pass carried into a slice. */
 export function carriedLine(e) {
   const from = `${e.from?.slug ?? '?'}:${e.from?.slice ?? '?'}`;
+  if (isPass(e)) return `${e.name}: ${e.state} — owed pass of ${from}, verified at ${String(e.from?.sha ?? '?').slice(0, 8)} (${e.reason})${e.command ? `; run: ${e.command}` : ''}`;
   return `${e.name}${e.check ? ` (check "${e.check}")` : ''}: ${e.state} — carried from ${from} on ${String(e.at ?? '').slice(0, 10)} (${e.reason})${e.command ? `; run: ${e.command}` : ''}`;
 }
 
@@ -133,7 +198,7 @@ export function carriedLines(dir, slice, rows) {
   const out = [];
   for (const s of slices) {
     const tag = slice ? '' : `${s}: `;
-    for (const e of carriedInto(dir, s, rows)) out.push(`- ${tag}carried in: ${carriedLine(e)}`);
+    for (const e of carriedInto(dir, s, rows)) out.push(`- ${tag}${isPass(e) ? 'owed pass' : 'carried in'}: ${carriedLine(e)}`);
     for (const r of carriedOutOf(rows, s)) out.push(`- ${tag}carried out: ${r.name} to ${r.to} (${r.reason})`);
     for (const r of carriedFromBase(rows, s)) out.push(`- ${tag}red at the base: ${r.name} (red at ${String(r.base).slice(0, 8)})`);
   }
@@ -266,27 +331,70 @@ export function writeUnplaced(root, row, { now = nowIso() } = {}) {
 /** Every name carried into a workflow of the project, or waiting unplaced. */
 export function knownNames(root, dirs) {
   const names = new Set(readUnplaced(root).map((r) => r.name));
-  for (const d of dirs) for (const e of readCarried(d)) if (!e.dropped) names.add(e.name);
+  for (const d of dirs) for (const e of readCarried(d)) if (!e.dropped && !isPass(e)) names.add(e.name);
   return names;
 }
 
-/** Take a red out of a workflow that it was carried to. Returns the drop row. */
-export function dropCarried(dir, { name, to, reason }, { now = nowIso() } = {}) {
-  const row = { at: now, name: String(name), to, dropped: String(reason).trim() };
+/** Take a red out of a workflow that it was carried to. Returns the drop row. `movedTo`: the workflow that a slice move took it to. */
+export function dropCarried(dir, { name, to, reason, movedTo = null }, { now = nowIso() } = {}) {
+  const row = { at: now, name: String(name), to, dropped: String(reason).trim(), ...(movedTo ? { 'moved-to': String(movedTo) } : {}) };
   appendRecord(join(dir, CARRIED_FILE), `${JSON.stringify(row)}\n`);
   return row;
 }
 
 /**
+ * The owed passes of `slice`, a slice that no verify will run now (dropped, skipped, merged into
+ * another, or moved out of the workflow): each goes to the packet review of the workflow
+ * (REVIEW_TARGET), with a `moves` line. A pass is never dropped. Returns the names.
+ *
+ * @param {object[]} rows the rows of slice-checks.jsonl of the workflow: a pass already met stays
+ */
+export function retargetPasses(dir, slice, { why, rows = null }, { now = nowIso() } = {}) {
+  if (slice === REVIEW_TARGET) return [];
+  const out = [];
+  for (const { state, last: _l, after: _a, ...e } of carriedInto(dir, slice, rows ?? [])) {
+    if (!isPass(e) || state !== 'owed') continue;
+    appendRecord(join(dir, CARRIED_FILE), `${JSON.stringify({ ...e, at: now, to: REVIEW_TARGET, ...(rows ? { after: rows.length } : {}), moves: [...(e.moves ?? []), { at: now, from: slice, to: REVIEW_TARGET, why: String(why) }] })}\n`);
+    dropCarried(dir, { name: e.name, to: slice, reason: `owed to the packet review: ${String(why)}` }, { now });
+    out.push(e.name);
+  }
+  return out;
+}
+
+/**
+ * Where the reds that `match` picks, carried to `place` ({ slug, slice }), live now: a slice move
+ * takes them to the workflow it went to, which its drop rows name (`moved-to`). Follows the moves;
+ * returns { slug, slice, dir, entries }, with no entries when none is live.
+ *
+ * @param {(slug: string) => string} dirOf the folder of a workflow
+ */
+export function carriedNow(dirOf, place, match, { hops = 8 } = {}) {
+  let at = { ...place };
+  for (let i = 0; i < hops; i++) {
+    const dir = dirOf(at.slug);
+    if (!dir || !existsSync(dir)) break;
+    const entries = carriedInto(dir, at.slice, []).filter(match);
+    if (entries.length) return { ...at, dir, entries };
+    const went = readCarried(dir).filter((d) => d.dropped && d.to === at.slice && d['moved-to']).at(-1)?.['moved-to'];
+    if (!went || went === at.slug) break;
+    at = { slug: went, slice: at.slice };
+  }
+  return { ...at, dir: dirOf(at.slug), entries: [] };
+}
+
+/**
  * A slice moves to another workflow (slice move): the reds owed to it go with it. Each live red of
  * the store of `fromDir` carried to `slice` is written into the store of `toDir` with `moved-from`
- * and a `moves` line, and a drop row takes it out of the source. Returns the names moved.
+ * and a `moves` line, and a drop row takes it out of the source. An owed pass stays in the source,
+ * owed to its packet review (retargetPasses). Returns the names of the reds moved.
  */
-export function moveCarriedInto(fromDir, toDir, slice, { from, to, why }, { now = nowIso() } = {}) {
+export function moveCarriedInto(fromDir, toDir, slice, { from, to, why }, { now = nowIso(), rows = null } = {}) {
+  retargetPasses(fromDir, slice, { why: `the slice ${slice} moved to ${to}`, rows }, { now });
   const moved = [];
   for (const { state: _s, last: _l, ...e } of carriedInto(fromDir, slice, [])) {
+    if (isPass(e)) continue;
     appendRecord(join(toDir, CARRIED_FILE), `${JSON.stringify({ ...e, 'moved-from': from, moves: [...(e.moves ?? []), { at: now, from: `${from}/${slice}`, to: `${to}/${slice}`, why: String(why) }] })}\n`);
-    dropCarried(fromDir, { name: e.name, to: slice, reason: `moved with the slice ${slice} to ${to}` }, { now });
+    dropCarried(fromDir, { name: e.name, to: slice, reason: `moved with the slice ${slice} to ${to}`, movedTo: to }, { now });
     moved.push(e.name);
   }
   return moved;

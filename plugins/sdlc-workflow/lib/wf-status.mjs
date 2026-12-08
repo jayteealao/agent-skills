@@ -240,7 +240,7 @@ export function carriedSummary(dir) {
   let rows = [];
   try { rows = readChecks(dir); } catch { rows = []; }
   const slices = [...new Set([...rows.map((r) => r.slice), ...readCarried(dir).map((e) => e.to)].filter(Boolean))];
-  const into = slices.flatMap((s) => carriedInto(dir, s, rows).map((e) => ({ slice: s, name: e.name, from: `${e.from?.slug}:${e.from?.slice}`, reason: e.reason, state: e.state })));
+  const into = slices.flatMap((s) => carriedInto(dir, s, rows).map((e) => ({ slice: s, name: e.name, from: `${e.from?.slug}:${e.from?.slice}`, reason: e.reason, state: e.state, ...(e.kind === 'pass' ? { kind: 'pass' } : {}) })));
   return {
     owed: into.filter((e) => e.state === 'owed'),
     cleared: into.filter((e) => e.state === 'cleared').length,

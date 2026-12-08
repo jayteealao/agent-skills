@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import { decisionsOf, liveDecisions, settledByStanding } from './decisions.mjs';
 import { INDEX_NAME, frontmatterOfDoc } from './records.mjs';
-import { carriedInto } from './carried-reds.mjs';
+import { REVIEW_TARGET, carriedInto, isPass, readCarried, settleCommand } from './carried-reds.mjs';
 import { isProse, readChecks, sliceCheckState } from './slice-checks.mjs';
 import { stageFileOf } from './stage-done.mjs';
 import { coveredAt } from './suite-runs.mjs';
@@ -28,7 +28,7 @@ const list = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
  * - An accept of failing items names who accepted, and the decision store holds that accept
  *   for each item (acceptHeld).
  * - A red that an earlier slice carried to this one (lib/carried-reds.mjs) is met here, on a run
- *   after the carry.
+ *   after the carry; so is a pass that an earlier slice owes this one.
  *
  * @returns {{ blocking: string[], fix: string }}
  */
@@ -62,8 +62,8 @@ export function verifyGate(dir, slice, { checkout, planBody = '' }) {
     blocking.push(...st.blocking);
     for (const c of st.unmet) blocking.push(`the check "${c.name}" is not met`);
     const owed = carriedInto(dir, slice, readChecks(dir)).filter((e) => e.state === 'owed');
-    for (const e of owed) blocking.push(`the red "${e.name}" that ${e.from?.slug}:${e.from?.slice} carried to this slice is not met here`);
-    if (owed.length) fixes.push(`Fix each red carried to this slice, then record it met: ${owed.map((e) => `step check --name "${e.name}"${e.command ? ` --run "${e.command}"` : ''}`).join('; ')}.`);
+    for (const e of owed) blocking.push(isPass(e) ? `the owed pass "${e.name}" of ${e.from?.slug}:${e.from?.slice} is not met here` : `the red "${e.name}" that ${e.from?.slug}:${e.from?.slice} carried to this slice is not met here`);
+    if (owed.length) fixes.push(`Run each owed pass and fix each red carried to this slice, then record it met: ${owed.map((e) => settleCommand(e, slice)).join('; ')}. A red in an owed pass came after its verified head: fix it here.`);
     if (st.blocking.length || st.unmet.length) fixes.push('Run each slice check that is named through wf (step check --run "<command>", or talk job and step check --job <id>). When a check still fails, the result is not pass: write partial or fail, or record the accept.');
   }
   // A pass that its own counts contradict (also checked when the record is written).
@@ -96,6 +96,25 @@ export function verifyGate(dir, slice, { checkout, planBody = '' }) {
     }
   }
   return { blocking, fix: fixes.join(' ') };
+}
+
+/**
+ * The owed passes that block the end of the packet review: each one owed to the review itself
+ * (`@review`), to a slice of the workflow, or to a slice that left the roster (a red owed to a
+ * slice keeps its own gate, verifyGate of that slice). The review's run of every suite settles each
+ * one, recorded with step check on the slice that owes it.
+ *
+ * @returns {{ blocking: string[], fix: string }}
+ */
+export function owedAtReviewGate(dir) {
+  const rows = readChecks(dir);
+  const targets = [...new Set([REVIEW_TARGET, ...readCarried(dir).map((e) => e.to).filter(Boolean)])];
+  const owed = targets.flatMap((t) => carriedInto(dir, t, rows).filter((e) => e.state === 'owed' && (isPass(e) || t === REVIEW_TARGET)).map((e) => ({ e, t })));
+  if (!owed.length) return { blocking: [], fix: '' };
+  return {
+    blocking: owed.map(({ e, t }) => `${isPass(e) ? 'the owed pass' : 'the carried red'} "${e.name}" of ${e.from?.slug}:${e.from?.slice} is owed by ${t === REVIEW_TARGET ? 'this review' : t}`),
+    fix: `Record each one met on the code as it is now: ${owed.map(({ e, t }) => settleCommand(e, t, { named: true })).join('; ')}. A covered suite reuses its receipt. A red there came after the verify that passed: the review fixes it, as for any finding.`,
+  };
 }
 
 /** The ways that a red test leaves an implement, in `red-tests` of the implement record. */

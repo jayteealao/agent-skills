@@ -3,13 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { addDecision } from '../../lib/decisions.mjs';
-import { verifyGate } from '../../lib/stage-gates.mjs';
+import { addCarried } from '../../lib/carried-reds.mjs';
+import { owedAtReviewGate, verifyGate } from '../../lib/stage-gates.mjs';
 import { actAsPerson } from '../helpers/person.mjs';
 
 actAsPerson();
@@ -340,5 +341,158 @@ test('step check --carry-to gives a red to a later open slice: no unmet check he
     // A red never goes back to an earlier slice.
     r = f.cli('step', 'check', f.root, 'demo', 'web', '--name', 'other', '--run', red, '--carry-to', 'api', '--reason', 'x');
     assert.match(r.stderr, /api comes before web: a red is never carried back/);
+  } finally { f.done(); }
+});
+
+test('step check --owe writes the owed passes of a slice; the next slice settles them, and its verify does not pass before', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.dir, '03-slice.md'), '---\nschema: sdlc/v1\ntype: slice-index\nslug: demo\nslices:\n  - slug: api\n    status: in-progress\n  - slug: web\n    status: in-progress\n---\n');
+    // Through the entry that agents use: the skill wrapper.
+    const skill = (...args) => spawnSync(process.execPath, [path.join(pluginRoot, 'skills', 'wf', 'scripts', 'wf.mjs'), ...args], { encoding: 'utf8', timeout: 90_000 });
+    let r = skill('step', 'check', f.root, 'demo', 'api', '--owe', 'web');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /--owe needs the verified head of api: its verify record names no verified-head/);
+    assert.match(skill('step', 'check', f.root, 'demo', 'api', '--owe', 'nowhere', '--sha', f.first).stderr, /--owe nowhere is no other slice of demo/);
+    f.verify(`result: pass\nverified-head: ${f.first}`);
+    r = skill('step', 'check', f.root, 'demo', 'api', '--owe', 'web');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^1 owed pass\(es\) of api to web\n- api: the tests of the slice: owed — owed pass of demo:api, verified at [0-9a-f]{8} \(its fix commits joined other work in a merge\); run: node check\.js\n$/);
+    assert.match(skill('step', 'check', f.root, 'demo', 'api', '--owe', 'web').stdout, /^0 owed pass\(es\) of api to web \(1 already owed\)/);
+    writeFileSync(path.join(f.dir, '06-verify-web.md'), `---\nschema: sdlc/v1\ntype: verify\nslug: demo\nslice-slug: web\nresult: pass\nverified-head: ${f.first}\n---\n`);
+    const web = () => verifyGate(f.dir, 'web', { checkout: f.root, planBody: '' });
+    assert.deepEqual(web().blocking, ['the owed pass "api: the tests of the slice" of demo:api is not met here']);
+    assert.match(web().fix, /step check --name "api: the tests of the slice" --run "node check\.js" \(or --unchanged when no code changed since [0-9a-f]{8}\)/);
+    assert.match(f.cli('step', 'check', f.root, 'demo', 'web').stdout, /carried in: api: the tests of the slice: owed — owed pass of demo:api/);
+    // No code changed since the verified head of api: the pass still holds, with no run.
+    r = f.cli('step', 'check', f.root, 'demo', 'web', '--name', 'api: the tests of the slice', '--unchanged');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^api: the tests of the slice: met at [0-9a-f]{8} \(no code change since [0-9a-f]{8}, exit 0\)/);
+    assert.deepEqual(web().blocking, []);
+    // --unchanged is for an owed pass only, and refuses when code changed since the verified head.
+    assert.match(f.cli('step', 'check', f.root, 'demo', 'web', '--name', 'other', '--unchanged').stderr, /--unchanged settles only an owed pass, and web owes no pass "other"/);
+    // A file that git does not track yet is a change too, and so is prose.
+    f.cli('step', 'check', f.root, 'demo', 'api', '--owe', 'web');
+    mkdirSync(path.join(f.root, 'docs'), { recursive: true });
+    writeFileSync(path.join(f.root, 'docs', 'notes.md'), 'new\n');
+    r = f.cli('step', 'check', f.root, 'demo', 'web', '--name', 'api: the tests of the slice', '--unchanged');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /code changed since [0-9a-f]{8}, the verified head of api \(docs\/notes\.md\)/);
+    rmSync(path.join(f.root, 'docs'), { recursive: true, force: true });
+    f.commit('src/a.js', 'export const a = 5;\n', 'a fix');
+    f.cli('step', 'check', f.root, 'demo', 'api', '--owe', 'web');
+    r = f.cli('step', 'check', f.root, 'demo', 'web', '--name', 'api: the tests of the slice', '--unchanged');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /code changed since [0-9a-f]{8}, the verified head of api \(src\/a\.js\), so the pass is not unchanged/);
+    assert.match(r.stderr, /--run "node check\.js"/);
+  } finally { f.done(); }
+});
+
+test('the packet review does not end while a pass is owed; a red keeps the gate of its slice', () => {
+  const f = fixture();
+  try {
+    f.verify(`result: pass\nverified-head: ${f.first}`);
+    writeFileSync(path.join(f.root, 'check.js'), 'process.exit(0)\n');
+    let r = f.cli('step', 'check', f.root, 'demo', 'api', '--owe', '@review');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^1 owed pass\(es\) of api to @review/);
+    const g = owedAtReviewGate(f.dir);
+    assert.deepEqual(g.blocking, ['the owed pass "api: the tests of the slice" of demo:api is owed by this review']);
+    assert.match(g.fix, /step check api --name "the tests of the slice" --run "node check\.js"/);
+    r = f.cli('record', 'stage-done', f.root, 'demo', 'review');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /the review cannot end while 1 pass\(es\) are owed/);
+    // The review runs the check on the slice it came from: nothing is owed.
+    r = f.cli('step', 'check', f.root, 'demo', 'api', '--name', 'the tests of the slice', '--run', 'node check.js');
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(owedAtReviewGate(f.dir).blocking, []);
+    // An old red owed to a slice is that slice's gate, not the review's.
+    addCarried(f.dir, { name: 'bin old_red', from: { slug: 'demo', slice: 'api' }, to: { slice: 'web' }, reason: 'web rewrites it' });
+    assert.deepEqual(owedAtReviewGate(f.dir).blocking, []);
+    assert.doesNotMatch(f.cli('record', 'stage-done', f.root, 'demo', 'review').stderr, /owed/);
+  } finally { f.done(); }
+});
+
+test('step check --run and --job of the command of a profile suite write its receipt, and a later check at the same code reuses it', () => {
+  const f = fixture();
+  const talk = (verb, ...args) => f.cli('talk', verb, f.root, 'demo', ...args);
+  try {
+    const profile = (command) => writeFileSync(path.join(f.root, '.ai', 'sdlc-config.json'), JSON.stringify({ testProfile: { fast: { command } } }));
+    const cmd = `"${process.execPath}" -e "process.exit(0)"`;
+    profile(cmd);
+    let r = check(f, '--name', 'tests', '--run', cmd);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^tests: met at [0-9a-f]{8} \(run by wf, exit 0\)/);
+    const receipts = () => readFileSync(path.join(f.root, '.ai', 'run', 'suite-receipts.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.deepEqual(receipts().map((x) => [x.suite, x.result, x.via, x.sha]), [['fast', 'pass', 'step check', f.first]]);
+    // The same code: the receipt is the proof, and nothing runs again.
+    r = check(f, '--name', 'tests again', '--run', cmd, '--json');
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout).proof.by, 'receipt');
+    assert.equal(receipts().length, 1);
+    // A job of the command of the suite writes its receipt too, at the commit of the job.
+    const second = f.commit('src/a.js', 'export const a = 9;\n', 'more');
+    const started = talk('job', '--as', 'implement:api', '--cwd', f.root, '--', process.execPath, '-e', 'process.exit(0)');
+    const id = /J-[0-9TZ]+-[0-9a-f]+/.exec(started.stdout)?.[0];
+    assert.ok(id, started.stdout + started.stderr);
+    assert.match(talk('wait', '--as', 'implement:api', '--job', id, '--seconds', '30').stdout, /ended: exit 0/);
+    r = check(f, '--name', 'tests by job', '--job', id, '--json');
+    assert.equal(r.status, 0, r.stderr);
+    profile(JSON.parse(r.stdout).proof.command);
+    r = check(f, '--name', 'tests by job', '--job', id);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual([receipts().at(-1).suite, receipts().at(-1).sha, receipts().at(-1).result], ['fast', second, 'pass']);
+    // The affected suite selects its tests from SDLC_BASE and SDLC_CHANGED_FILES, which a job may not
+    // have had: its job writes no receipt.
+    const command = JSON.parse(check(f, '--name', 'tests by job', '--job', id, '--json').stdout).proof.command;
+    writeFileSync(path.join(f.root, '.ai', 'sdlc-config.json'), JSON.stringify({ testProfile: { affected: { command } } }));
+    const before = receipts().length;
+    r = check(f, '--name', 'affected by job', '--job', id);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(receipts().length, before);
+  } finally { f.cli('talk', 'jobs', f.root, 'demo', '--stop'); f.done(); }
+});
+
+test('a measure that the slice affects is owed too, and its pass is judged by its band', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.dir, '03-slice.md'), '---\nschema: sdlc/v1\ntype: slice-index\nslug: demo\nslices:\n  - slug: api\n    status: in-progress\n    affects: [{ measure: speed }]\n  - slug: web\n    status: in-progress\n---\n');
+    writeFileSync(path.join(f.dir, 'measures.json'), JSON.stringify({ schema: 'sdlc/v1', type: 'measures', measures: [{ id: 'speed', says: 'the frame time', proof: { command: 'node m.js' }, band: [0, 10] }] }));
+    const head = f.commit('m.js', 'console.log(5)\n', 'the measure');
+    let r = check(f, '--name', 'measure:speed');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^measure:speed: met .*value 5 for the band \[0, 10\]/);
+    f.verify(`result: pass\nverified-head: ${head}`);
+    r = check(f, '--owe', 'web', '--json');
+    assert.equal(r.status, 0, r.stderr);
+    const o = JSON.parse(r.stdout);
+    assert.deepEqual([o.names.sort(), o.none], [['api: measure:speed', 'api: the tests of the slice'], false]);
+    // No code changed: the pass holds, judged against the band as it is now.
+    r = f.cli('step', 'check', f.root, 'demo', 'web', '--name', 'api: measure:speed', '--unchanged');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^api: measure:speed: met .*no code change since [0-9a-f]{8}, exit 0, value 5 for the band \[0, 10\]/);
+    // The merged code is out of the band: its own command runs, and the pass is not met.
+    f.commit('m.js', 'console.log(50)\n', 'slower');
+    assert.equal(check(f, '--owe', 'web', '--json').status, 0);
+    r = f.cli('step', 'check', f.root, 'demo', 'web', '--name', 'api: measure:speed');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^api: measure:speed: not-met .*value 50/);
+    assert.match(r.stdout, /not met: speed: 50 is outside the band \[0, 10\]/);
+    // A slice with no check owes nothing, and says so.
+    r = f.cli('step', 'check', f.root, 'demo', 'web', '--owe', '@review', '--sha', head, '--json');
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual([JSON.parse(r.stdout).names, JSON.parse(r.stdout).none], [[], true]);
+  } finally { f.done(); }
+});
+
+test('a pass owed to a slice that is dropped is owed to the packet review', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.dir, '03-slice.md'), '---\nschema: sdlc/v1\ntype: slice-index\nslug: demo\nslices:\n  - slug: api\n    status: in-progress\n  - slug: web\n    status: defined\n---\n');
+    f.verify(`result: pass\nverified-head: ${f.first}`);
+    assert.equal(check(f, '--owe', 'web').status, 0);
+    const r = f.cli('slice', 'drop', f.root, 'demo', 'web', '--reason', 'not wanted');
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(owedAtReviewGate(f.dir).blocking, ['the owed pass "api: the tests of the slice" of demo:api is owed by this review']);
   } finally { f.done(); }
 });

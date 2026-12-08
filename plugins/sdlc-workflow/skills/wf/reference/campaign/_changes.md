@@ -28,24 +28,25 @@ Write the set to `<wf-dir>/.draft/change.json`, where `<wf-dir>` is the folder o
     { "id": "c2", "kind": "packet-dissolve", "packet": "p4", "into": { "slices": "p3", "items": "p3" }, "why": "…" } ] }
 ```
 
-- A packet is named by its key (or its slug). `id` defaults to `c1`, `c2`, and so on.
-- `evidence` is a list of files, from the project root. The files must exist. The set's evidence and each change's evidence go into `evidence` of the record of each slice that the change moves or changes.
+- A packet is named by its key (or slug). `id` defaults to `c1`, `c2`, …
+- `evidence`: files from the project root, which must exist. The set's and each change's go into `evidence` of the record of each slice that the change moves or changes.
 
 | Kind | Fields | Does |
 |---|---|---|
-| `slice-move` | `slice`, `to`; `from`, `after` or `before` | moves the slice with its records, decisions, checks, carried reds, findings and talk notes |
+| `slice-move` | `slice`, `to`; `from`, `after` or `before` | moves the slice with its records, decisions, checks, reds, findings and talk; moves out of one packet go together |
+| `slice-order` | `slice`, `after` or `before`; `workflow` or `packet` | orders two slices of one workflow (a wait); refused on a cycle |
 | `slice-split` | `slice`, `parts` (`a:1,2;b:3`); `packet`, `keep` | cuts a slice in its workflow |
 | `slice-merge` | `into`, `from`; `packet` | joins slices |
 | `slice-affects` | `slice`, `affects` (`[{ "measure", "role" }]`); `packet` | the effect map of a slice |
 | `measure-add` | `measure` (`{ id, says, proof: { command }, band, roles }`); `packet` | a shared measure: the list's store, or the store of the named packet |
 | `measure-edit`, `measure-end` | `measure` (its id); `set` for an edit | changes or ends a measure |
 | `packet-edit` | `packet`, `set` (title, goal, acceptance-criteria, items, ux-impact, try-out, why-here, estimated-slices) | edits a packet whose build has not begun |
-| `packet-move` | `packet`, `after` or `before`; `why-here` | changes the order of the packet; the orders are numbered again |
+| `packet-move` | `packet`, `after` or `before`; `why-here` | changes the order of the packet; orders are renumbered |
 | `packet-split` | `packet`, `into` (`{ key, items, title?, goal? }`); `set` | makes two packets from a packet whose build has not begun |
-| `packet-merge` | `packet`, `into` (a key) | sends the open slices and the items to `into`, then drops the packet |
-| `packet-dissolve` | `packet`, `into` (`{ slices, items, rest? }`: a key, or a map per slice or item) | the same, to the packets that the map names |
+| `packet-merge` | `packet`, `into` (a key) | sends its open slices and items to `into` and drops it |
+| `packet-dissolve` | `packet`, `into` (`{ slices, items, rest? }`: a key, or a map per slice or item); `place` (`{ <slice>: { after or before } }`) | the same, to the packets the map names |
 
-A packet that leaves (merge or dissolve) re-points what names it to the packet that takes its work: the findings deferred to it, the issues carried into it, and the `hooks` of the slice records. For a dissolve, that packet is `into.rest`, or else the earliest packet that takes its work.
+A packet that leaves re-points the findings deferred to it, the issues carried into it and the slice `hooks` that name it: a merge to `into`; a dissolve to `into.rest`, else the earliest packet that takes its work.
 
 ## 3. Ask
 

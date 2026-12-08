@@ -40,6 +40,8 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
   let usedAhead = false
   let again = null
   let implHead = null
+  // The commit that the last verify of this chain ended at: a verify at the tip may add fix commits.
+  let verifyHead = null
   // The fidelity look of the slice, started when its implement ends: it runs beside the verify.
   let look = null
   const shaOf = (h) => (typeof h === 'string' && /^[0-9a-f]{7,40}$/.test(h.trim()) ? h.trim() : null)
@@ -226,6 +228,7 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
       return stopOut(stage, `${stage} terminal state did not clear the gate: ${JSON.stringify(res.terminal || {})}`, { slice: sliceArg, ran })
     }
     if (stage === 'plan') refresh = null
+    if (stage === 'verify') verifyHead = shaOf(res.headEnd) || verifyHead
     if (stage === 'implement') codeMoved++
     if (stage === 'implement' && selfVerify) {
       selfVerified = res.verify && typeof res.verify === 'object' ? res.verify : null
@@ -250,7 +253,7 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
     else if (v && v.onTrack) log(`fidelity:${sliceArg} on track`)
   }
   // A caller that drives the slice in parts writes the status back itself, after the last part.
-  if (opts.noWriteBack) return { stopped: false, slice: sliceArg, ran, headEnd: implHead }
+  if (opts.noWriteBack) return { stopped: false, slice: sliceArg, ran, headEnd: implHead, verifyHead }
   // The chain cleared every gate: record the slice as complete at DRIVE
   // time. Only when this run actually drove something (a chain that skipped every
   // stage as already-done has nothing new to write back).
@@ -268,7 +271,7 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
     else if (wb && wb.ok) log(`slice '${sliceArg}' complete but the write-back wrote nothing${wb.note ? `: ${wb.note}` : ''} — /wf ship will self-repair the index`)
     else log(`slice '${sliceArg}' complete but the status write-back did not confirm${wb && wb.note ? `: ${wb.note}` : ''} — /wf ship will self-repair the index`)
   }
-  return { stopped: false, slice: sliceArg, ran, headEnd: implHead }
+  return { stopped: false, slice: sliceArg, ran, headEnd: implHead, verifyHead }
 }
 
 // The keys of the carried decisions that have no row of ## Decision Fidelity, as the walk passes

@@ -401,8 +401,8 @@
  *             Refused when the joined estimate passes the step limit (slices.maxSteps)
  *             Example: wf.mjs slice merge . demo api --from api-docs --decision D-13
  *   change   propose <root> <slug> <file> --why <w> [--json]
- *             propose a change set of the slices of a workflow (slice-move, slice-split,
- *             slice-merge, slice-affects) and of its shared measures (measure-add, measure-edit,
+ *             propose a change set of the slices of a workflow (slice-move, slice-order,
+ *             slice-split, slice-merge, slice-affects) and of its shared measures (measure-add, measure-edit,
  *             measure-end; measures.json) from a JSON file: it runs on a temporary copy of the folders
  *             it touches, every check runs, and the diff is kept in changes.json as the one question
  *             for the person; the live folders do not change
@@ -656,9 +656,10 @@
  *             --no-change when the step changed no file
  *             Example: wf.mjs step done . demo api 3 --sha HEAD
  *   step     check <root> <slug> <slice> [--name n (--run "<command>" | --job <id> |
- *                --result not-met|not-run [--sha s|HEAD] | --env-fault "<reason>") [--optional]
- *                [--note t] [--carried-from <base commit> --base-job <id> |
- *                --carry-to <slice>|<slug>:<slice> --reason r [--red "<binary_id> <test>"]]] [--json]
+ *                --result not-met|not-run [--sha s|HEAD] | --env-fault "<reason>" | --unchanged)
+ *                [--optional] [--note t] [--carried-from <base commit> --base-job <id> |
+ *                --carry-to <slice>|<slug>:<slice> --reason r [--red "<binary_id> <test>"]] |
+ *                --owe <slice>|@review [--sha <verified head>] [--reason r]] [--json]
  *             record the result of one slice check of the plan, with the commit that it ran
  *             on. A check is met only by an exit code that wf saw: --run runs the command
  *             here (8 minutes at most), --job takes the exit code and the commit of a job
@@ -677,8 +678,16 @@
  *             slice that has its own work in that code (--reason says what): it is no fix
  *             round and no unmet check here, and the verify of that slice does not pass until
  *             it records the same check met. --red names the red test of the check, the name
- *             that carried list --names prints
+ *             that carried list --names prints. --owe: the verify of the slice passed at its
+ *             verified head (--sha, else verified-head of its record), and a merge joined its fix
+ *             commits with other work: each slice check of its plan and measure it affects becomes
+ *             an owed pass of the next slice (or of the packet review, @review), named
+ *             "<slice>: <check>". That slice records it met, and its verify does not pass before.
+ *             --unchanged meets an owed pass with no run when no file outside the records changed
+ *             since that verified head. A run of the command of a profile suite writes the suite
+ *             receipt, as profile run does (--job: not of a suite that selects from SDLC_BASE)
  *             Example: wf.mjs step check . demo api --name "guard set" --run "npm run guards"
+ *             Example: wf.mjs step check . demo api --owe web
  *   step     stop <root> <slug> <slice> [--reason r] [--kind fail|gate|question]
  *             Example: wf.mjs step stop . demo api --kind gate --reason "the plan names a manual check"
  *   step     retry <root> <slug> <slice>
@@ -1025,7 +1034,7 @@ import { addScratchWorktree, removeScratchWorktrees, leftoverBranches } from '..
 import { fleetReport, fleetText, orderReport, orderText, pairOf, samePlace, sliceFiles } from '../lib/slice-files.mjs';
 import { addDecision, answeredBy, applyTidy, decisionBrief, decisionLine, decisionShort, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
 import { rosterOf } from '../lib/roster-edit.mjs';
-import { OLD_LIST, runOf, testOf, addCarried, carriedInto, carriedLine, carryTarget, checkCarry, dropCarried, knownNames, parseCarriedList, planImport, readCarried, readUnplaced, writeUnplaced } from '../lib/carried-reds.mjs';
+import { OLD_LIST, REVIEW_TARGET, passName, runOf, testOf, addCarried, addOwedPasses, carriedInto, carriedLine, carriedNow, carryTarget, checkCarry, dropCarried, isPass, knownNames, parseCarriedList, planImport, readCarried, readUnplaced, writeUnplaced } from '../lib/carried-reds.mjs';
 import { SCOPE_RECORDS, bindingScope } from '../lib/scope-hint.mjs';
 import { auditOf, auditRules, auditText, existsIn } from '../lib/rules-audit.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
@@ -1065,16 +1074,16 @@ import { DECISIONS as REPORT_DECISIONS, addReport, builtReport, decideReport, gr
 import { callerActor, personOnly } from '../lib/actor.mjs';
 import { BOARD_KINDS, PROSE_KINDS, boardAdd, boardAdopt, boardApply, boardDigest, boardFieldArgs, boardMove, boardProse, boardRegroup, boardRemove, boardRender, boardSet } from '../lib/board-ops.mjs';
 import { appendStep, branchOf, checkoutTop, commitIdentity, gitRevParse, lastSlice, planDocOf, planProblems, planRevision, readPlan, readSteps, sameCheckout, sliceRefusal, stepCheckout, whereLine, whereOf } from '../lib/steps.mjs';
-import { hostProcess, isMainModule } from '../lib/proc.mjs';
+import { hostProcess, isMainModule, runShell } from '../lib/proc.mjs';
 import { writeFileAtomic } from '../lib/atomic-write.mjs';
-import { notFoundLine, shellOf } from '../lib/agent-shell.mjs';
+import { notFoundLine } from '../lib/agent-shell.mjs';
 import { withFileLock } from '../lib/file-lock.mjs';
 import { runTalk } from '../lib/talk-cli.mjs';
 import { implementNameOf, lateSteerLine, lateSteers, openRedirects, openRequests, stageStartOf, unhonouredSteers, unreadNoticeIn } from '../lib/talk-notice.mjs';
-import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, fixRounds, isProse, readChecks, sliceCheckState } from '../lib/slice-checks.mjs';
-import { judgeMeasure, measureOfCheck, measureOfSliceCheck, packetPairWarnings } from '../lib/measures.mjs';
+import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, checksSection, fixRounds, isProse, planChecks, readChecks, sliceCheckState } from '../lib/slice-checks.mjs';
+import { judgeMeasure, measureChecks, measureOfCheck, measureOfSliceCheck, measuresOf, packetPairWarnings, rejudgeRow } from '../lib/measures.mjs';
 import { jobState } from '../lib/jobs.mjs';
-import { redTestGate, verifyGate } from '../lib/stage-gates.mjs';
+import { owedAtReviewGate, redTestGate, verifyGate } from '../lib/stage-gates.mjs';
 import { actorOf, markRead, markSeen, messageLine, post as talkPost, readTalk, unreadFor } from '../lib/talk.mjs';
 import { STAGE_SUITES, SUITES, BUDGET_PRESETS, budgetLine, expectedRun, noCommand, overLongBudget, overrunVerdict, profileLines, readBudget, readProfile, recordRun, setBudget, setSuite, suiteCommand, timeBox } from '../lib/test-profile.mjs';
 import { hookSuites } from '../lib/repo-hooks.mjs';
@@ -1352,7 +1361,7 @@ function statusText(s) {
   for (const st of s.stages) if (st.present) lines.push(`  ${st.file}\t${st.status ?? '-'}`);
   for (const sl of s.slices) lines.push(`  slice ${sl.slice}\t${SLICE_STAGES.map(([k]) => `${k}=${sl[k] ?? '-'}`).join(' ')}${sl.result ? ` result=${sl.result}${sl.convergence ? ` convergence=${sl.convergence}` : ''}` : ''}`);
   const c = s.carried;
-  for (const e of c?.owed ?? []) lines.push(`  carried red owed by ${e.slice}: ${e.name} (from ${e.from}: ${e.reason})`);
+  for (const e of c?.owed ?? []) lines.push(`  ${e.kind === 'pass' ? 'pass' : 'carried red'} owed by ${e.slice}: ${e.name} (from ${e.from}: ${e.reason})`);
   for (const e of c?.out ?? []) lines.push(`  carried red out of ${e.slice}: ${e.name} to ${e.to} (${e.reason})`);
   for (const e of c?.base ?? []) lines.push(`  red at the base of ${e.slice}: ${e.name}`);
   // Why the last run stopped: what, why, and the next action.
@@ -1940,6 +1949,34 @@ export function runStep(pos, opt) {
     const refused = sliceRefusal(dir, slug, slice);
     if (refused) throw refuse(`step check: ${refused}`, agentFix('Run the command again with a slice that the error names.'));
     const planBody = planDocOf(dir, slice)?.body ?? '';
+    // --owe: the verify of this slice passed at its verified head, and its fix commits then joined
+    // other work. Each slice check of the plan is owed once more on the merged code: by the next
+    // slice, or by the packet review (@review) when none follows.
+    if (opt.owe != null) {
+      if (opt.name) throw refuse('step check: --owe writes the owed passes of every slice check of the slice; it takes no --name', agentFix('Run the command again without --name.'));
+      const to = String(opt.owe).trim();
+      if (to !== REVIEW_TARGET) {
+        const roster = rosterOf(dir);
+        const at = roster.findIndex((s) => s.slug === to);
+        if (at < 0 || to === slice) throw refuse(`step check: --owe ${to} is no other slice of ${slug}`, agentFix(`Give --owe the next slice of the roster, or ${REVIEW_TARGET} when no slice follows.`));
+        if (['complete', 'skipped', 'dropped'].includes(String(roster[at].status))) throw refuse(`step check: the slice ${to} is ${roster[at].status}, so its verify will not run the owed passes`, agentFix(`Give --owe a slice whose verify has not run, or ${REVIEW_TARGET}.`));
+      }
+      const index = frontmatterOfDoc(dir, INDEX_NAME) ?? {};
+      const verified = opt.sha ?? frontmatterOfDoc(dir, stageFileOf(dir, '06-verify', slice, index))?.['verified-head'] ?? null;
+      const v = verified ? gitRevParse(checkout, String(verified)) : null;
+      if (!v) throw refuse(`step check: --owe needs the verified head of ${slice}: ${verified ? `${verified} is not a commit here` : 'its verify record names no verified-head'}`, agentFix('Run the command again with --sha <the commit that the verify of the slice passed at>.'));
+      // The checks of the plan and each live measure that the slice affects, as its verify judged them.
+      const checks = [...planChecks(checksSection(planBody)), ...measureChecks(dir, slice).map(({ measure: _m, ...c }) => c)];
+      const owed = addOwedPasses(dir, { from: { slug, slice, sha: v }, to, checks, reason: opt.reason ?? 'its fix commits joined other work in a merge', merge: gitRevParse(checkout, 'HEAD') }, { rows: readChecks(dir) });
+      const already = checks.filter((c) => !owed.some((e) => e.of === String(c.name).trim())).map((c) => passName(slice, c.name));
+      // `names`: every pass of the slice owed to the target now; `none`: the slice has no check, so nothing is owed.
+      out(opt.json ? { to, owed, names: [...owed.map((e) => e.name), ...already], none: !checks.length } : [
+        checks.length ? `${owed.length} owed pass(es) of ${slice} to ${to}${already.length ? ` (${already.length} already owed)` : ''}` : `${slice} has no slice checks: nothing is owed`,
+        ...owed.map((e) => `- ${carriedLine({ ...e, state: 'owed' })}`),
+        ...already.map((n) => `- ${n}: already owed`),
+      ].join('\n'));
+      return 0;
+    }
     // With no --name: the checks of the slice and what still blocks its end.
     if (!opt.name) {
       const st = sliceCheckState(dir, slice, { checkout, planBody });
@@ -1982,16 +2019,58 @@ export function runStep(pos, opt) {
     const notCommitted = (who, blocking, at, then) => refuse(`step check: ${who} code of the slice that is not committed (${blocking.slice(0, 3).join(', ')}${blocking.length > 3 ? `, and ${blocking.length - 3} more` : ''}), and a check is recorded at ${at}`, agentFix(`Commit the work of the slice, then ${then}.${planned.length ? '' : ' The plan names no files of the slice, so every change that is not committed counts as its work.'}`));
     // A check named measure:<id> is a shared measure that the slice affects: with no --run, --job or
     // --result its own command runs, and the value it prints is judged against its band.
-    const measure = measureOfSliceCheck(dir, slice, opt.name);
-    if (measureOfCheck(opt.name) != null && !measure) throw refuse(`step check: ${slice} affects no live measure ${measureOfCheck(opt.name)}`, agentFix('Name a measure that the slice affects (step check with no --name lists its checks), or change its effect map with a change set (slice-affects).'));
-    if (measure && !opt.run && !opt.job && !opt.result && opt['env-fault'] == null) opt.run = measure.proof.command;
+    // A pass that an earlier slice owes this one (lib/carried-reds.mjs): its run is marked, so it is
+    // no check of this plan. A pass of a measure is judged by its band, as the slice that owes it was.
+    const checkName = String(opt.name).trim();
+    const owedPass = carriedInto(dir, slice, readChecks(dir)).find((e) => isPass(e) && e.name === checkName && e.state === 'owed') ?? null;
+    const owedToReview = carriedInto(dir, REVIEW_TARGET, readChecks(dir)).find((e) => isPass(e) && e.from?.slice === slice && (e.name === checkName || e.of === checkName) && e.state === 'owed') ?? null;
+    const passOf = (owedPass ?? owedToReview)?.of ?? null;
+    const passMeasureId = measureOfCheck(passOf);
+    const measure = passMeasureId != null
+      ? measureOfSliceCheck(dir, (owedPass ?? owedToReview).from.slice, passOf) ?? measuresOf(dir).find((m) => m.id === passMeasureId) ?? null
+      : measureOfSliceCheck(dir, slice, opt.name);
+    if (measureOfCheck(passOf ?? opt.name) != null && !measure) throw refuse(`step check: ${slice} affects no live measure ${measureOfCheck(passOf ?? opt.name)}`, agentFix('Name a measure that the slice affects (step check with no --name lists its checks), or change its effect map with a change set (slice-affects).'));
+    // A red already carried that only changes the slice that takes it needs no new run: the carry
+    // keeps the result and the commit of the row that carried it.
+    const prior = checksOf(dir, slice).find((r) => r.name === String(opt.name).trim()) ?? null;
+    const noProof = !opt.run && !opt.job && !opt.result && opt['env-fault'] == null && !opt.unchanged;
+    const ownerOnly = !!(carry && noProof && prior?.result === 'not-met' && prior.carried?.to);
+    if (ownerOnly) { result = 'not-met'; sha = prior.sha; proof = prior.proof ?? null; }
+    // A carry records a red that already ran: it never runs the command of a measure by default.
+    if (measure && noProof && !ownerOnly && (carry || opt['carried-from'] != null)) throw refuse(`step check: a carried ${opt.name} needs the run that proved it red: give --job <id> or --result not-met --sha <sha>`, agentFix(`Run the command again with --job <the id of the job that ran ${measure.proof.command}>, or with --result not-met --sha <the commit it ran on>.`));
+    if (measure && noProof && !ownerOnly) opt.run = measure.proof.command;
     // A measure is proved by its own command only: a run or a job of another command does not judge it.
     const sameCommand = (c) => String(c ?? '').replace(/\s+/g, ' ').trim();
     const measureCommandFix = () => agentFix(`Run step check --name ${opt.name} alone: wf runs ${measure.proof.command} and judges its value. A longer run is a job of that command (talk job), then --job <its id>.`);
     if (measure && opt.run && sameCommand(opt.run) !== sameCommand(measure.proof.command)) throw refuse(`step check: ${opt.name} is proved by its command ${measure.proof.command}, not by ${opt.run}`, measureCommandFix());
     if (opt['env-fault'] != null && (opt.job || opt.run || opt.result)) throw refuse('step check: --env-fault records a check that did not run: give it alone, with no --run, --job or --result', agentFix('Run the command again with --name and --env-fault "<what failed in the environment>" only.'));
     if (opt['env-fault'] != null) result = 'not-run';
-    if (opt.job) {
+    // --unchanged settles an owed pass with no run when no file outside the records changed since the
+    // verified head of the slice that owes it (committed, in the work tree, or untracked): the pass
+    // at that head still holds. A measure is judged again against its band as it is now.
+    let band = null;
+    if (opt.unchanged) {
+      if (opt.run || opt.job || opt.result || opt['env-fault'] != null || carry || opt['carried-from'] != null) throw refuse('step check: --unchanged records an owed pass with no run: give it alone, with --name', agentFix(`Run the command again with --name "${checkName}" --unchanged only.`));
+      const e = owedPass ?? owedToReview;
+      if (!e) throw refuse(`step check: --unchanged settles only an owed pass, and ${slice} owes no pass "${checkName}"`, agentFix('Run the check through wf: step check --name "<the check>" --run "<its command>". step check with no --name lists the owed passes.'));
+      const d = spawnSync('git', ['-C', checkout, 'diff', '--name-only', e.from.sha, '--', '.', ':!.ai'], { encoding: 'utf8', windowsHide: true });
+      const u = spawnSync('git', ['-C', checkout, 'ls-files', '--others', '--exclude-standard', '--', '.', ':!.ai'], { encoding: 'utf8', windowsHide: true });
+      const code = d.status === 0 && u.status === 0 ? [...new Set(`${d.stdout}\n${u.stdout}`.split(/\r?\n/).filter(Boolean))] : null;
+      const runIt = agentFix(`Run the check on the code as it is now: step check --name "${checkName}"${e.command ? ` --run "${e.command}"` : ' --run "<its command>"'}.`);
+      if (code === null) throw refuse(`step check: git cannot compare the code with ${String(e.from.sha).slice(0, 8)}, the verified head of ${e.from.slice}`, runIt);
+      if (code.length) throw refuse(`step check: code changed since ${String(e.from.sha).slice(0, 8)}, the verified head of ${e.from.slice} (${code.slice(0, 3).join(', ')}${code.length > 3 ? `, and ${code.length - 3} more` : ''}), so the pass is not unchanged`, runIt);
+      let value = null;
+      if (measure) {
+        const at = checksOf(dir, e.from.slice).filter((r) => r.name === e.of && r.result === 'met').at(-1) ?? null;
+        const judged = at ? rejudgeRow(at, measure) : null;
+        if (!judged || judged.result !== 'met') throw refuse(`step check: ${e.of} of ${e.from.slice} is ${judged ? `not met against its band now (${judged.note})` : 'recorded met by no run'}, so the pass is not unchanged`, runIt);
+        value = at.proof?.value ?? null;
+        band = { met: true, value, why: null };
+      }
+      proof = { by: 'unchanged', exit: 0, since: e.from.sha, ...(e.command ? { command: e.command } : {}), ...(value != null ? { value } : {}), ...(measure?.band ? { band: measure.band } : {}) };
+      sha = 'HEAD';
+      result = 'met';
+    } else if (opt.job) {
       const j = endedJob(opt.job, '--job');
       if (measure && sameCommand(j.command) !== sameCommand(measure.proof.command)) throw refuse(`step check: ${opt.name} is proved by its command ${measure.proof.command}; the job ${opt.job} ran ${j.command ?? 'another command'}`, measureCommandFix());
       // The commit of a job is the HEAD of the folder it ran in: a job of another checkout (the
@@ -2007,6 +2086,15 @@ export function runStep(pos, opt) {
       proof = { by: 'job', id: j.id, exit: j.exit, log: j.log, command: j.command, ...(j.shell ? { shell: j.shell } : {}), ...(notFound ? { notFound } : {}), ...(dirtyNamed.length ? { dirty: dirtyNamed } : {}) };
       sha = j.head;
       result = j.exit === 0 && !notFound ? 'met' : 'not-met';
+      // A job of the command of a suite is a run of that suite: its receipt lets a later stage at
+      // the same code reuse it (profile covered).
+      // A suite that selects its tests from SDLC_BASE and SDLC_CHANGED_FILES (the affected suite) ran
+      // with a selection that the job may not have had: only step check --run writes its receipt.
+      const jobSuite = SUITES.find((x) => { const c = readProfile(projectRoot)[x]?.command; return x !== 'affected' && c && !/\bSDLC_(?:BASE|CHANGED_FILES)\b/.test(c) && sameCommand(c) === sameCommand(j.command); }) ?? null;
+      if (jobSuite) {
+        const secs = Number.isFinite(Date.parse(j.startedAt)) && Number.isFinite(Date.parse(j.endedAt)) ? Math.round((Date.parse(j.endedAt) - Date.parse(j.startedAt)) / 100) / 10 : null;
+        writeSuiteReceipt(projectRoot, { suite: jobSuite, command: j.command, sha: j.head, result: result === 'met' ? 'pass' : 'fail', exit: j.exit, failed: j.exit === 0 ? [] : failedTestsOfLog(j.log), dirty: (j.dirty ?? []).map((d) => (typeof d === 'string' ? { path: d, hash: null } : d)).filter((d) => d?.path), seconds: secs, log: j.log, ...(j.shell ? { shell: j.shell } : {}), ...(notFound ? { notFound } : {}), slug, slice, stage: runningStage(projectRoot)?.stage ?? null, via: 'step check' });
+      }
     } else if (opt.run) {
       // A check that wf runs here is recorded at HEAD: code that is not committed is in no commit of the slice.
       const diff = spawnSync('git', ['-C', checkout, 'diff', '--name-only', 'HEAD', '--', '.', ':!.ai'], { encoding: 'utf8', windowsHide: true });
@@ -2035,8 +2123,10 @@ export function runStep(pos, opt) {
         mkdirSync(logDir, { recursive: true });
         const log = join(logDir, `check-${String(opt.name).replace(/[^A-Za-z0-9_.-]+/g, '-').slice(0, 40)}-${Date.now()}.log`);
         // The command runs in the shell that its docs are written for: Git Bash on Windows (lib/agent-shell.mjs).
-        const sh = shellOf(String(opt.run), { env: { ...process.env, ...suiteEnv(checkout, { slug, slice, dir }) } });
-        const r = spawnSync(sh.file, sh.args, { cwd: checkout, shell: sh.shell, encoding: 'utf8', windowsHide: true, timeout: 8 * 60_000, maxBuffer: 64 * 1024 * 1024, env: sh.env });
+        // A command past its time is ended with its whole process tree, not only its shell.
+        const t0 = Date.now();
+        const r = runShell(String(opt.run), { cwd: checkout, shell: 'agent', timeoutMs: 8 * 60_000, env: { ...process.env, ...suiteEnv(checkout, { slug, slice, dir }) } });
+        const sh = { name: r.shell };
         writeFileAtomic(log, `${r.stdout ?? ''}${r.stderr ?? ''}`);
         if (r.error?.code === 'ETIMEDOUT' || r.status == null) throw refuse('step check: the command did not end in 8 minutes', agentFix('A longer check is a job: start it with talk job, wait with talk wait --job, then run step check again with --job <its id>.'));
         // A command that the shell did not find proves nothing: `if rg ...; then fail; fi` exits 0 with no rg.
@@ -2044,17 +2134,28 @@ export function runStep(pos, opt) {
         proof = { by: 'run', exit: r.status, log, command: String(opt.run), shell: sh.name, ...(notFound ? { notFound } : {}), ...(dirtyNamed.length ? { dirty: dirtyNamed } : {}) };
         sha = before;
         result = r.status === 0 && !notFound ? 'met' : 'not-met';
+        // A run of the command of a suite writes its receipt, as profile run does: a later stage at
+        // the same code reuses it instead of running it again.
+        if (suiteName && before) writeSuiteReceipt(projectRoot, { suite: suiteName, command: prof[suiteName].command, sha: before, result: result === 'met' ? 'pass' : 'fail', exit: r.status, failed: r.status === 0 ? [] : failedTestsOfLog(log), dirty: dirtyOf(checkout), seconds: Math.round((Date.now() - t0) / 100) / 10, log, shell: r.shell, ...(notFound ? { notFound } : {}), slug, slice, stage: runningStage(projectRoot)?.stage ?? null, via: 'step check' });
       }
     }
-    let band = null;
-    if (measure && proof) {
+    if (measure && proof && proof.by !== 'unchanged') {
       let text = '';
       try { text = proof.log ? readFileSync(proof.log, 'utf8') : ''; } catch { text = ''; }
       band = judgeMeasure(measure, { exit: proof.exit, text });
       proof = { ...proof, ...(band.value != null ? { value: band.value } : {}), ...(measure.band ? { band: measure.band } : {}) };
       if (result === 'met' && !band.met) result = 'not-met';
     }
-    const row = addCheck(dir, { slice, name: opt.name, result, sha, required: !opt.optional, note: opt.note, envFault: opt['env-fault'] ?? null, carriedFrom: opt['carried-from'], proof, base: opt['base-job'] ? endedJob(opt['base-job'], '--base-job') : null,
+    // The base job of a carried measure ran its command, and is red when its value is out of band.
+    const base = opt['base-job'] ? endedJob(opt['base-job'], '--base-job') : null;
+    let baseRed = false;
+    if (base && measure) {
+      if (sameCommand(base.command) !== sameCommand(measure.proof.command)) throw refuse(`step check: ${opt.name} is proved by its command ${measure.proof.command}; the base job ${opt['base-job']} ran ${base.command ?? 'another command'}`, measureCommandFix());
+      let text = '';
+      try { text = base.log ? readFileSync(base.log, 'utf8') : ''; } catch { text = ''; }
+      baseRed = !judgeMeasure(measure, { exit: base.exit, text }).met;
+    }
+    const row = addCheck(dir, { slice, name: opt.name, result, sha, required: !opt.optional, note: opt.note, envFault: opt['env-fault'] ?? null, carriedFrom: opt['carried-from'], proof, base, baseRed, owes: owedPass?.from?.slice ?? null,
       ...(carry && result === 'not-met' ? { carryTo: carry.to.slug === slug ? carry.to.slice : `${carry.to.slug}:${carry.to.slice}`, carryReason: opt.reason } : {}) }, {
       resolve: (name) => gitRevParse(checkout, name),
       isAncestor: (base, tip) => spawnSync('git', ['-C', checkout, 'merge-base', '--is-ancestor', base, tip], { windowsHide: true }).status === 0,
@@ -2063,7 +2164,20 @@ export function runStep(pos, opt) {
     let carriedOut = null;
     if (carry && row.carried?.to) {
       const red = opt.red != null ? String(opt.red).trim().replace(/\s+/g, ' ') : row.name;
-      carriedOut = addCarried(carry.toDir, { name: red, check: row.name, command: proof?.command ?? null, from: { slug, slice }, to: carry.to, reason: opt.reason, sha: row.sha ?? null, log: proof?.log ?? null });
+      // A red that this slice carried to another slice before moves: it leaves the store of that
+      // slice (a drop row), and the new entry keeps where it went (moves).
+      const moves = [];
+      const old = prior?.result === 'not-met' && prior.carried?.to ? carryTarget(prior.carried.to, slug) : null;
+      if (old && (old.slug !== carry.to.slug || old.slice !== carry.to.slice)) {
+        // The slice that took it may have moved to another workflow since: the red went with it.
+        const now = carriedNow((s) => (s === slug ? dir : join(wfRoot(projectRoot), s)), old, (e) => !isPass(e) && e.from?.slug === slug && e.from?.slice === slice && (e.check ?? e.name) === row.name);
+        for (const e of now.entries) {
+          dropCarried(now.dir, { name: e.name, to: now.slice, reason: `carried on to ${carry.to.slug}:${carry.to.slice}` });
+          moves.push(...(e.moves ?? []));
+        }
+        moves.push({ at: row.at, from: `${old.slug}/${old.slice}`, to: `${carry.to.slug}/${carry.to.slice}`, why: String(opt.reason).trim() });
+      }
+      carriedOut = addCarried(carry.toDir, { name: red, check: row.name, command: proof?.command ?? null, from: { slug, slice }, to: carry.to, reason: opt.reason, sha: row.sha ?? null, log: proof?.log ?? null, moves });
       const fixIt = `step check --name "${row.name}"${proof?.command ? ` --run "${proof.command}"` : ''}`;
       addDecision(carry.toDir, {
         kind: 'note', by: 'stage', scope: { slice: carry.to.slice },
@@ -2605,6 +2719,11 @@ function runRecord(pos, opt) {
         const open = readLedger(dir).findings.filter((f) => f.source === 'review' && f.severity === 'BLOCKER' && f.status === 'open' && (!slice || (f.slice ?? null) === null || f.slice === slice));
         if (open.length) throw refuse(`record stage-done: the review has ${open.length} BLOCKER finding${open.length === 1 ? '' : 's'} with no outcome: ${open.map((f) => f.id).join(', ')}`, agentFix('Fix each one and record it with findings set <id> fixed --commit <sha>. When a fix cannot be made, record findings set <id> could-not-fix --reason "<why>" and return it in couldNotFixBlockers.'));
         // A deferred or could-not-fix BLOCKER keeps the verdict dont-ship: the review stops, and does not end complete.
+        // The packet review ends with no owed pass: each one is met (a red keeps the gate of its slice).
+        if (!slice) {
+          const g = owedAtReviewGate(dir);
+          if (g.blocking.length) throw refuse(`record stage-done: the review cannot end while ${g.blocking.length} pass(es) are owed: ${g.blocking.join('; ')}`, agentFix(g.fix));
+        }
         if (verdictOf(readLedger(dir), { source: 'review', slice: slice ?? undefined }) === 'dont-ship') throw refuse('record stage-done: the review verdict of the findings ledger is dont-ship: a BLOCKER finding is still open (deferred or could-not-fix)', agentFix('Fix the BLOCKER and record it with findings set <id> fixed --commit <sha>. When it cannot be fixed, the review is a hard stop: end it with record stage-done review --status in-progress, and return the finding in couldNotFixBlockers.'));
       }
       // A verify passes only on the code that its checks ran on, and an accept names who accepted.
@@ -2876,7 +2995,7 @@ async function runCarried(pos, opt) {
     // full runs. A name that is no test (a check name) would break the launcher's filter: it is
     // left out, and named on stderr.
     if (opt.names) {
-      const names = [...new Set([...owed.map((e) => e.name), ...unplaced.map((u) => u.name)])];
+      const names = [...new Set([...owed.filter((e) => !isPass(e)).map((e) => e.name), ...unplaced.map((u) => u.name)])];
       const notTests = names.filter((x) => !testOf(x));
       out(names.filter((x) => testOf(x)).join('\n'));
       if (notTests.length) process.stderr.write(`carried list --names: left out ${notTests.length} name(s) that are no "<binary_id> <test>": ${notTests.map((x) => `"${x}"`).join(', ')}. The person drops or places each one again under its test name (carried drop, carried place).\n`);
@@ -2884,7 +3003,7 @@ async function runCarried(pos, opt) {
     }
     out(opt.json ? { owed, unplaced } : [
       `${owed.length} owed by a slice, ${unplaced.length} waiting for the person`,
-      ...owed.map((e) => `- ${e.name} → ${e.slug}:${e.to} (${e.reason})`),
+      ...owed.map((e) => `- ${isPass(e) ? 'owed pass ' : ''}${e.name} → ${e.slug}:${e.to} (${e.reason})`),
       ...unplaced.map((u) => `- ${u.name} → unplaced${(u.guesses ?? []).length ? `; guesses: ${u.guesses.join(', ')}` : ''} (${u.why || 'no why'})`),
     ].join('\n'));
     return 0;

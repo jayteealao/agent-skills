@@ -6,7 +6,7 @@
 // the rest of a Markdown file keeps its form, its comments, and its line ends. The record
 // edits (rosterOf, setRosterEntry) read the roster in either layout and write it into the
 // record layout.
-import { readDoc, writeDoc } from './records.mjs';
+import { readDoc, setFields, writeDoc } from './records.mjs';
 import { parse as parseYaml, stringify } from './yaml.mjs';
 
 export const ROSTER_DOC = '03-slice.md';
@@ -175,6 +175,42 @@ export function rosterWalkOrder(slices) {
     left = left.filter((s) => s !== next);
   }
   return out;
+}
+
+const RETIRED = new Set(['skipped', 'dropped']);
+
+/**
+ * Order `slice` after `after` in the roster of the workflow in `dir` (campaign slice-order, and
+ * the slice-order change of a change set): a depends-on edge on the roster entry and on the slice
+ * record, and the walk order of the slices still on the roster into the implementation-order of the
+ * plan. `pair` is pairOf(dir, slice, after) of lib/slice-files.mjs, or a function that gives it: two
+ * slices that share no planned file are ordered only with `why`. A caller checks its own guards first (a slice that started).
+ *
+ * @returns {{ ok: true, added: boolean, dependsOn: string[], walkOrder: string[] }
+ *   | { ok: false, missing?: string, cycle?: true, needsWhy?: true }}
+ */
+export function addSliceOrder(dir, slice, after, { why = '', pair = null } = {}) {
+  const roster = rosterOf(dir);
+  const missing = [slice, after].find((s) => !roster.some((e) => e.slug === s));
+  if (missing) return { ok: false, missing };
+  const walk = (r) => rosterWalkOrder(r.filter((e) => !RETIRED.has(String(e.status)))).map((e) => e.slug);
+  const entry = roster.find((e) => e.slug === slice);
+  if (entry.dependsOn.includes(after)) return { ok: true, added: false, dependsOn: entry.dependsOn, walkOrder: walk(roster) };
+  if (closesCycle(roster, slice, after)) return { ok: false, cycle: true };
+  const p = typeof pair === 'function' ? pair() : pair;
+  if (p?.known && !p.shared.length && !String(why ?? '').trim()) return { ok: false, needsWhy: true };
+  const deps = [...entry.dependsOn, after];
+  const edited = setRosterEntry(dir, slice, { 'depends-on': deps }) ?? rosterOf(dir);
+  const rec = `03-slice-${slice}.md`;
+  const have = readDoc(dir, rec)?.frontmatter;
+  if (have) {
+    const l = Array.isArray(have['depends-on']) ? have['depends-on'].map(String) : [];
+    if (!l.includes(after)) setFields(dir, rec, { 'depends-on': [...l, after] });
+  }
+  const order = walk(edited);
+  const plan = readDoc(dir, '04-plan.md')?.frontmatter;
+  if (plan && JSON.stringify(plan['implementation-order']) !== JSON.stringify(order)) setFields(dir, '04-plan.md', { 'implementation-order': order });
+  return { ok: true, added: true, dependsOn: deps, walkOrder: order };
 }
 
 /** True when adding the edge `slice` after `after` closes a cycle in the roster. */

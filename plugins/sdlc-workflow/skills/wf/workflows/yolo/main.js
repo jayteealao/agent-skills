@@ -157,6 +157,10 @@ if (idx.workflowType === 'update-deps') {
   const stagesOf = (name) => ((idx.slices.find(x => x.slice === name) || {}).stages) || {}
   const plansAhead = new Map()
   let pendingVerify = null
+  // The commit that holds the fixes of the slice before: the merge of its verify behind that stood,
+  // or the head that its verify at the tip ended at. The next verify behind starts there.
+  let settledHead = null
+  const REVIEW_OWED = '@review'
   const plannedEarly = new Set()
   const planDone = (name) => stagesOf(name).plan === 'done' || plannedEarly.has(name)
   const retiredNow = (x) => x.status === 'skipped' || x.status === 'dropped'
@@ -166,11 +170,15 @@ if (idx.workflowType === 'update-deps') {
   // first: the implement beside it merged the ones that were handed over, and the merge stage takes
   // the rest. A merge that cannot be made is carried, with the branch kept, into the implement of
   // `carryTo` (the next slice that has not been built), and the run goes on; with no such slice
-  // the run stops. A clean result then stands when its checks also pass on the merged code. Any
-  // other result runs the verify again in the main checkout, at the tip; after a failure for a
-  // code reason, that verify fixes the reds itself (the stage that finds a red fixes it), and no
-  // further verify runs after it. Returns a stop, or null.
-  async function settleBehind(carryTo = null) {
+  // the run stops. A clean result stands: when a merge joined its fix commits with other work, the
+  // merge stage records its slice checks as owed passes of `oweTo` (the slice whose verify runs
+  // next, or the packet review), and that stage runs them on the merged code. Generated files to
+  // make again, or any other result, run the verify again in the main checkout, at the tip; after
+  // a failure for a code reason, that verify fixes the reds itself (the stage that finds a red
+  // fixes it), and no further verify runs after it. Returns a stop, or null. `settledHead` is the
+  // merge commit when the result stood, or the head of the verify at the tip.
+  async function settleBehind(carryTo = null, oweTo = null) {
+    settledHead = null
     if (!pendingVerify) return null
     const p = pendingVerify
     pendingVerify = null
@@ -182,7 +190,11 @@ if (idx.workflowType === 'update-deps') {
       seeStop(raw.stopReason)
       return stopOf(`the verify of '${p.slice}' did not run; the next run verifies it`)
     }
-    const m = await mergeSide(p.slice, p.side, p.next || null)
+    // A partial whose failing items a decision accepted settles like a pass: the next slice moving
+    // the branch does not verify it again.
+    const passed = behindPassed(raw, idx.priorDeferrals)
+    const verifiedAt = (raw && raw.headEnd) || p.sha
+    const m = await mergeSide(p.slice, p.side, p.next || null, passed ? { to: oweTo || REVIEW_OWED, sha: verifiedAt, fixCommits: verifiedAt !== p.sha } : null)
     const merged = !!m && m.ok === true
     if (!merged) {
       const why = m && (m.conflicts || []).length ? `a conflict in ${m.conflicts.join(', ')}${m.note ? ` (${m.note})` : ''}` : (m && m.note) || 'the merge agent did not return'
@@ -196,31 +208,35 @@ if (idx.workflowType === 'update-deps') {
     if (m.note) log(`merge:${p.slice} — ${m.note}`)
     if ((m.resolved || []).length) log(`merge:${p.slice} — a conflict was resolved in ${m.resolved.join(', ')}`)
     const t = (raw && raw.terminal) || {}
-    // A partial whose failing items a decision accepted settles like a pass: the next slice moving
-    // the branch does not verify it again, and fix commits that joined the tip get the recheck.
-    const passed = behindPassed(raw, idx.priorDeferrals)
     const acceptedItems = passed ? (recordAccepted(t.record) ? t.record.acceptedItems : (Array.isArray(t.acceptedItems) ? t.acceptedItems.map(a => a && a.item).filter(Boolean) : [])) : []
     const accepted = acceptedItems.length > 0
     let clean = passed
-    // The verify passed on the code of its own branch. When that branch made fix commits, or the
-    // merge was resolved by hand, the checks of the slice run once more on the code that holds both.
+    // The verify passed on the code of its own branch, at its verified head. When that branch made
+    // fix commits, or the merge was resolved by hand, the merge stage owes its checks on the code
+    // that holds both: the stage that verifies next runs them, only the gap. No re-check runs here.
     // The merge agent made a merge commit only when the branch held commits: the word of the verify alone does not decide.
     const fixed = (!!raw && !!raw.headEnd && raw.headEnd !== p.sha) || m.merged === true
-    const joined = (m.resolved || []).length > 0 || (m.regenerate || []).length > 0
-    // A stop request holds: the fix commits are merged, and no re-check or verify at the tip
-    // starts. A verify that passed with nothing to check again still settles.
-    if (STOP_SEEN.reason && (!passed || fixed || joined)) return stopOf(`the fix branch of the verify of '${p.slice}' is merged; its verify at the tip runs in the next run`)
-    if (passed && (fixed || joined)) {
-      const rc = (m.regenerate || []).length
-        ? { ok: false, reds: [`generated files to make again: ${m.regenerate.join(', ')}`] }
-        : await recheckSlice(p.slice, joined ? 'The merge of its fix commits had a conflict that was resolved.' : 'Its fix commits were merged into the work of the next slice.')
-      if (rc && rc.ok === true) log(`the checks of '${p.slice}' pass on the merged code`)
+    const joined = (m.resolved || []).length > 0
+    const regenerate = (m.regenerate || []).length > 0
+    // A stop request holds: the fix commits are merged, and no verify at the tip starts. A verify
+    // that passed still settles, with its owed passes recorded for the next run.
+    if (STOP_SEEN.reason && (!passed || regenerate)) return stopOf(`the fix branch of the verify of '${p.slice}' is merged; its verify at the tip runs in the next run`)
+    if (passed && regenerate) {
+      clean = false
+      log(`merge:${p.slice} — generated files to make again: ${m.regenerate.join(', ')} — the verify runs again, at the tip`)
+    } else if (passed && (fixed || joined)) {
+      // The owe is proved by what the merge agent returns: the names that step check --owe printed,
+      // or owedNone when the slice has no check. With neither, the slice is verified again at the tip.
+      const owedNames = Array.isArray(m.owed) ? m.owed.filter(n => typeof n === 'string' && n.trim()) : []
+      if (owedNames.length || m.owedNone === true) log(`owed: ${owedNames.length ? `${owedNames.length} check(s) of '${p.slice}' (verified at ${String(verifiedAt).slice(0, 8)}) are owed passes of ${oweTo || 'the packet review'}, on the merged code${m.head ? ` at ${String(m.head).slice(0, 8)}` : ''}` : `'${p.slice}' has no slice checks, so nothing is owed`}`)
       else {
         clean = false
-        log(`the checks of '${p.slice}' do not pass on the merged code (${rc ? (rc.reds || []).join('; ') || rc.note || 'no detail' : 'the re-check did not return'}) — the verify runs again, at the tip`)
+        log(`merge:${p.slice} — the merge returned no owed passes of its checks (step check --owe) — the verify runs again, at the tip`)
       }
     }
+    if (!clean && passed && STOP_SEEN.reason) return stopOf(`the fix branch of the verify of '${p.slice}' is merged; its verify at the tip runs in the next run`)
     if (clean) {
+      settledHead = (m && m.head) || null
       const { res } = await settle({ ...raw, stage: 'verify', slice: p.slice, ...(accepted ? { status: 'complete', accepted: true } : {}) }, idx, p.chain.ran)
       log(accepted
         ? `verify:${p.slice} settled behind, from ${p.sha}: result=${t.result || 'partial'} with its failing items accepted (${acceptedItems.join(', ')})`
@@ -237,6 +253,7 @@ if (idx.workflowType === 'update-deps') {
     if (fixHere) log(`the verify of '${p.slice}' that ran behind failed for a code reason (${raw.hardStopReason || (t.result || raw.status)}) — a verify at the tip fixes its reds`)
     else if (!passed) log(`the verify of '${p.slice}' that ran behind did not pass (${raw ? raw.hardStopReason || raw.status : 'no result'}) — it runs again in the main checkout, at the tip`)
     const v = await driveChain(['verify'], p.slice, idx, { ...(carry ? { carry: fixHere ? { ...carry, fixHere: true } : carry } : {}), ...(fixHere ? { verifyAgain: true } : {}) })
+    settledHead = (v && !v.stopped && v.verifyHead) || null
     p.chain.ran.push(...(v.ran || []))
     if (!v.stopped) return null
     return stopOut(v.stoppedAt, v.reason, { mode: 'slug', reviewScope: idx.reviewScope, results, stoppedSlice: p.slice, route: v.route || `address the gate at '${v.stoppedAt}' on slice '${p.slice}', then re-run /wf yolo ${slug}`, ...(v.questions ? { questions: v.questions } : {}) })
@@ -246,7 +263,8 @@ if (idx.workflowType === 'update-deps') {
   // stop-outcome, or null when the whole list cleared. `bounded` marks the re-challenge sweep.
   async function driveRoster(list, bounded) {
     const stop = await walkRoster(list, bounded)
-    const late = await settleBehind()
+    // No slice verifies after the last one: what it owes goes to the packet review.
+    const late = await settleBehind(null, REVIEW_OWED)
     // A plan written ahead for a slice that this run did not reach is on disk: the next run uses it.
     for (const [name, p] of plansAhead) { await p.promise; log(`the plan of '${name}' was written ahead and not used in this run — the next run starts from it`) }
     plansAhead.clear()
@@ -427,7 +445,7 @@ if (idx.workflowType === 'update-deps') {
           left = left.filter(x => x !== mate)
           workSinceCheckpoint = true
           charterTouched = true
-          const lateP = await settleBehind(carryTarget())
+          const lateP = await settleBehind(carryTarget(), carryTarget())
           if (pair.stop || lateP) return bothStops(pair.stop, lateP)
           finished.add(s.slice); finished.add(mate.slice)
           left = await walkOn(mate.slice, left, known, announced)
@@ -462,7 +480,7 @@ if (idx.workflowType === 'update-deps') {
       if ((chain.ran || []).length > 0) workSinceCheckpoint = true
       if (touchesCharter(chain.ran, idx.charter)) charterTouched = true
       // The verify of the slice before this one ran during this implement: its result is due now.
-      const late = await settleBehind(carryTarget())
+      const late = await settleBehind(carryTarget(), s.slice)
       if (chain.stopped) {
         return bothStops(stopOut(chain.stoppedAt, chain.reason, { ...walk, stoppedSlice: s.slice, route: chain.route || `address the gate at '${chain.stoppedAt}' on slice '${s.slice}', then re-run /wf yolo ${slug}`, ...(chain.questions ? { questions: chain.questions } : {}) }), late)
       }
@@ -470,11 +488,14 @@ if (idx.workflowType === 'update-deps') {
       if (split) {
         // An agent of this run found a stop request: the verify of this slice does not start.
         if (STOP_SEEN.reason) return stopOut('stop-request', `${STOP_SEEN.reason} — stopped before verify:${s.slice}`, { ...walk, stoppedSlice: s.slice, route: `/wf yolo ${slug}` })
-        if (behind && chain.headEnd && nextUp()) {
-          log(`yolo → verify ${slug} ${s.slice} (behind, at ${chain.headEnd}, during the next implement)`)
+        // The verify behind starts at the commit that holds the fixes of the slice before, when
+        // there is one (its merge, or its verify at the tip): it also holds this slice.
+        const at = settledHead || chain.headEnd
+        if (behind && at && nextUp()) {
+          log(`yolo → verify ${slug} ${s.slice} (behind, at ${at}, during the next implement)`)
           const side = { name: `verify-${s.slice}`, branch: `verify/${slug}/${s.slice}` }
           const nextSlice = (nextUp() || {}).slice || null
-          pendingVerify = { slice: s.slice, sha: chain.headEnd, chain, side, next: nextSlice, promise: runStage('verify', s.slice, idx, { stopCheck: true, behind: { sha: chain.headEnd, ...side, next: nextSlice } }).catch(() => null) }
+          pendingVerify = { slice: s.slice, sha: at, chain, side, next: nextSlice, promise: runStage('verify', s.slice, idx, { stopCheck: true, behind: { sha: at, ...side, next: nextSlice } }).catch(() => null) }
         } else {
           // No commit id to verify at, or no slice left to build: the rest of the slice runs here.
           const v = await driveChain(perSliceStages.filter(x => x !== 'plan' && x !== 'implement'), s.slice, idx, {})

@@ -78,7 +78,7 @@ import { openSlices as openOf, packetSteps, rosterEntries, totalSlices } from '.
 import { checkList, writeList, readWorkFiles, listBranch, endBranch, BUILD_FORMS, PACKET_STATES, DEFAULT_FILES, IDEATE_FILES, proposePacket, readProposals, setProposal } from '../lib/packets.mjs';
 const UX_IMPACTS_OK = ['none', 'visual', 'flow', 'new-surface'];
 import { archiveBoard, docCheck, mergeArchive } from '../lib/brainstorm-archive.mjs';
-import { ROSTER_DOC, closesCycle, rosterOf, rosterWalkOrder, setFrontmatterValue, setRosterEntry } from '../lib/roster-edit.mjs';
+import { ROSTER_DOC, addSliceOrder, rosterOf, setFrontmatterValue } from '../lib/roster-edit.mjs';
 import { pairOf } from '../lib/slice-files.mjs';
 import { ignoredAtRisk, loadManifest, recordsOut, recordsPending, saveManifest, withRecordsLock } from '../lib/campaign-records.mjs';
 import { appendSquash, commitIdentity } from '../lib/steps.mjs';
@@ -361,14 +361,19 @@ function refreshPacket(top, src, key, { boardFile, revision, now = nowIso() }) {
   let sourceSteers = [];
   try { sourceSteers = decisionsOf(join(top, src)); } catch { sourceSteers = []; }
   const records = packetFolderRecords({ src, packet, packetText: p.text, list: { ...list, board: boardFile }, trunk: index['base-branch'] ?? 'main', now, sourceSteers });
-  // The old intake and shape go to history/, named by the list revision that replaced them.
+  // The old intake and shape go to history/, named by the list revision that replaced them. A
+  // record whose new text is the same (a revision that only moved the packet) is not written again:
+  // its updated-at stays, and an approval made against it stands.
   const hist = join(dir, 'history');
+  const text = (b) => String(b ?? '').replace(/\r\n/g, '\n').trimEnd();
+  const fieldsSame = (fresh, old) => Object.keys(fresh).filter((k) => k !== 'created-at' && k !== 'updated-at').every((k) => JSON.stringify(fresh[k]) === JSON.stringify(old?.[k]));
   for (const name of ['01-intake.md', '02-shape.md']) {
     const old = readDoc(dir, name);
     if (!old) continue;
+    const fresh = records[name];
+    if (text(fresh.body) === text(old.body) && fieldsSame(fresh.frontmatter, old.frontmatter)) continue;
     mkdirSync(hist, { recursive: true });
     writeFileAtomic(join(hist, `${name.replace(/\.md$/, '')}.list-r${revision}.md`), `---\n${stringify(old.frontmatter ?? {})}---\n\n${old.body ?? ''}`);
-    const fresh = records[name];
     writeDoc(dir, name, { frontmatter: { ...fresh.frontmatter, 'created-at': old.frontmatter?.['created-at'] ?? fresh.frontmatter['created-at'] }, body: fresh.body });
   }
   // The fields of the index that the packet gives. A question still held stays held.
@@ -3226,33 +3231,16 @@ function sliceOrder(root, slug, [action], f) {
   if (!s || !t || s === t) throw refuse('slice-order add: give --slice <slice> --after <another slice>', agentFix('Run slice-order add again with two different slices of the roster: --slice is the one that runs after --after.', addLine));
   const dir = workflowDir(root, slug);
   if (!hasDoc(dir, ROSTER_DOC)) return { ok: false, error: `slice-order: ${relative(root, join(dir, ROSTER_DOC))} does not exist`, fix: agentFix(`Run the slice stage of ${slug} first: it writes the roster. Then run slice-order again.`) };
-  const roster = rosterOf(dir);
-  const entry = roster.find((e) => e.slug === s);
-  if (!entry || !roster.some((e) => e.slug === t)) return { ok: false, error: `slice-order: ${!entry ? s : t} is not a slice of the roster of ${slug}`, fix: agentFix(`Name slices of the roster of ${slug} (${roster.map((e) => e.slug).join(', ') || 'none yet'}), and run slice-order again.`) };
-  if (entry.dependsOn.includes(t)) return { ok: true, slug, slice: s, after: t, added: false, walkOrder: rosterWalkOrder(roster).map((e) => e.slug) };
-  if (closesCycle(roster, s, t)) return { ok: false, cycle: true, error: `slice-order: ${s} after ${t} closes a cycle, because ${t} already depends on ${s}`, fix: personFix(`The roster runs ${t} after ${s}, and this order asks for ${s} after ${t}: the person says which of the two runs first.`) };
+  // The edit is shared with the slice-order change of a change set (lib/roster-edit.mjs).
+  const r = addSliceOrder(dir, s, t, { why: f.why, pair: () => pairOf(dir, s, t) });
+  if (r.missing) { const roster = rosterOf(dir); return { ok: false, error: `slice-order: ${r.missing} is not a slice of the roster of ${slug}`, fix: agentFix(`Name slices of the roster of ${slug} (${roster.map((e) => e.slug).join(', ') || 'none yet'}), and run slice-order again.`) }; }
+  if (r.cycle) return { ok: false, cycle: true, error: `slice-order: ${s} after ${t} closes a cycle, because ${t} already depends on ${s}`, fix: personFix(`The roster runs ${t} after ${s}, and this order asks for ${s} after ${t}: the person says which of the two runs first.`) };
   // An order that the files do not explain needs its reason on record.
-  const pair = pairOf(dir, s, t);
-  if (pair.known && !pair.shared.length && !String(f.why ?? '').trim()) {
-    return { ok: false, error: `slice-order: ${s} and ${t} share no planned file, so the order needs its reason`, fix: agentFix(`Run slice-order add again with --why "<why ${s} needs the code of ${t}>". When there is no reason, add no edge: the two slices do not depend on each other.`, `${addLine} --why "<reason>"`) };
-  }
-  const deps = [...entry.dependsOn, t];
-  const edited = setRosterEntry(dir, s, { 'depends-on': deps });
-  const sliceName = `03-slice-${s}.md`;
-  const sliceDoc = readDoc(dir, sliceName);
-  if (sliceDoc?.frontmatter) {
-    const have = sliceDoc.frontmatter['depends-on'];
-    const l = Array.isArray(have) ? have.map(String) : [];
-    if (!l.includes(t)) setRecordFields(dir, sliceName, { 'depends-on': [...l, t] });
-  }
+  if (r.needsWhy) return { ok: false, error: `slice-order: ${s} and ${t} share no planned file, so the order needs its reason`, fix: agentFix(`Run slice-order add again with --why "<why ${s} needs the code of ${t}>". When there is no reason, add no edge: the two slices do not depend on each other.`, `${addLine} --why "<reason>"`) };
+  if (!r.added) return { ok: true, slug, slice: s, after: t, added: false, walkOrder: r.walkOrder };
   const why = String(f.why ?? '').trim();
   appendRecord(join(dir, 'index-history.jsonl'), `${JSON.stringify({ at: nowIso(), kind: 'note', text: `slice-order: '${s}' after '${t}'${why ? `: ${why}` : ''}`, stage: 'plan' })}\n`);
-  const order = rosterWalkOrder(edited ?? rosterOf(dir)).map((e) => e.slug);
-  const plan = readDoc(dir, '04-plan.md');
-  if (plan?.frontmatter && JSON.stringify(plan.frontmatter['implementation-order']) !== JSON.stringify(order)) {
-    setRecordFields(dir, '04-plan.md', { 'implementation-order': order });
-  }
-  return { ok: true, slug, slice: s, after: t, added: true, dependsOn: deps, walkOrder: order };
+  return { ok: true, slug, slice: s, after: t, added: true, dependsOn: r.dependsOn, walkOrder: r.walkOrder };
 }
 
 // ---------------------------------------------------------------- the guarded remove (12.7)
