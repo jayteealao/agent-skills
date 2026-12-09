@@ -21,7 +21,7 @@ You are running the **tune sub-procedure**: a bounded loop that moves one measur
 
 # The tune record
 
-`05d-tune.md` is one record for the workflow, with one section for each slice that runs a loop. Its frontmatter holds the loop of the latest slice:
+`05d-tune.md` is one record for the workflow, with one section for each slice that runs a loop. Its frontmatter holds the loop of the latest slice; a stage of another slice reads that slice's section:
 
 ```yaml
 ---

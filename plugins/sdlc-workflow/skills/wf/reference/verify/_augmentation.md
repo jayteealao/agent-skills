@@ -35,6 +35,6 @@ The rules read the code, so they hold for the web, Android, iOS and desktop. Whe
 | `tune` | Read the section of this slice in `05d-tune.md`; run its harness on the final commit, and confirm the number is inside its target when its result is `met`. A number outside the range fails the acceptance criterion. |
 | `migrate` | Run the verify mode of `augment/migrate.md`: the migration up and down on a scratch database, the backfill twice, and each row of `## Invariants`. A failed invariant fails verify. |
 | `codemod` | Run the verify mode of `augment/codemod.md`: its `command` again in a scratch worktree at HEAD must change nothing, and its `## Check` must pass. A change there is a missed site or an undone transform, and fails verify. |
-| `benchmark` (mode: baseline) | Load `augment/benchmark.md` in compare mode; compare against the `05c-benchmark.md` baseline; flag regressions past the documented tripwires (default >10% CPU / >25% memory). |
+| `benchmark` (a target of this slice has no row in `## Comparison Results`, whatever the entry's `mode`) | Load `augment/benchmark.md` in compare mode; compare the targets of this slice against the `05c-benchmark.md` baseline; flag regressions past the documented tripwires (default >10% CPU / >25% memory). |
 
 **Reporting.** Pass: all mock fidelity items honored, all type checks pass, no critical finding outstanding, and no blocker or high design-audit finding open. Fail: each failure with severity; these become BLOCKER or HIGH issues for `/wf review`.
