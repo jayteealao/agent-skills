@@ -14,7 +14,7 @@ import { readSuiteReceipts } from './suite-runs.mjs';
 import { readWatchEventsAfter, watchEventsPath } from './watch-events.mjs';
 import { carriedFromBase, carriedInto, carriedOutOf, readCarried, readUnplaced } from './carried-reds.mjs';
 import { readChecks } from './slice-checks.mjs';
-import { aggregateCost, readCostRows, rebookedEntries } from './cost-ledger.mjs';
+import { aggregateCost, readCostRows, rebookedEntries, stageContexts } from './cost-ledger.mjs';
 import { openDeferrals } from './deferrals.mjs';
 import { driveClass } from './drive-class.mjs';
 import { progressOf, readDriverOutcome } from './progress.mjs';
@@ -86,14 +86,18 @@ function summaryOf(w, now) {
 export function costSummary(dir) {
   const rows = readCostRows(dir);
   if (!rows.length) return null;
+  // The stage contexts (start, peak and carry-in prompt of each stage run) read the main
+  // usage only, so they stand when the sub-agent entries cannot be summed.
+  const contexts = stageContexts(rows);
+  const withContexts = (o) => (contexts ? { ...o, contexts } : o);
   const rebooked = rebookedEntries(rows);
   if (rebooked) {
-    return {
+    return withContexts({
       total: null, byKey: null, rebooked,
       note: `No cost total: ${rebooked} sub-agent entries of the cost rows book again a usage that an earlier row booked. The rows must be repaired: scripts/cost-rebuild.mjs rebuilds them from the transcripts.`,
-    };
+    });
   }
-  return aggregateCost(rows);
+  return withContexts(aggregateCost(rows));
 }
 
 /**

@@ -190,6 +190,34 @@ test('codex Stop via the adapter: --plugin-data hosts the cursor, the rollout is
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('claude Stop: the row records the prompt of the turn (first, peak, and the session base), and wf cost reports the stage contexts', () => {
+  const { dir, repo, home } = setup();
+  try {
+    const transcript = join(dir, 'sess-claude.jsonl');
+    const ws = join(repo, '.ai', 'workflows', 'demo');
+    const u = (read) => ({ input_tokens: 10, output_tokens: 5, cache_read_input_tokens: read, cache_creation_input_tokens: 0 });
+    const write = (name) => [{ type: 'tool_use', name: 'Write', input: { file_path: join(ws, name), content: '' } }];
+    writeFileSync(transcript, claudeAssistant('r1', u(70000), write('01-quick.md')) + claudeAssistant('r2', u(90000), []));
+    const input = { session_id: 'sess-claude', transcript_path: transcript, cwd: repo, hook_event_name: 'Stop' };
+    runHook(input, { env: { SDLC_HOME: home } });
+    appendFileSync(transcript, claudeAssistant('r3', u(120000), write('04-plan-cli.md')) + claudeAssistant('r4', u(200000), []));
+    runHook(input, { env: { SDLC_HOME: home } });
+    const rows = readCostRows(ws);
+    assert.deepEqual(rows.map((r) => [r.key, r.prompt]), [
+      ['intake', { first: 70010, peak: 90010, base: 70010 }],
+      ['plan', { first: 120010, peak: 200010, base: 70010 }],
+    ]);
+    const r = spawnSync(process.execPath, [join(PLUGIN_ROOT, 'scripts', 'wf.mjs'), 'cost', repo, 'demo', '--json'], { encoding: 'utf-8', timeout: 20_000 });
+    assert.equal(r.status, 0, r.stderr);
+    const out = JSON.parse(r.stdout);
+    assert.deepEqual(out.contexts.byKey.plan, { runs: 1, start: 120010, peak: 200010, carryIn: 50000, maxPeak: 200010 });
+    assert.deepEqual(out.contexts.byKey.intake, { runs: 1, start: 70010, peak: 90010, carryIn: 0, maxPeak: 90010 });
+    const text = spawnSync(process.execPath, [join(PLUGIN_ROOT, 'scripts', 'wf.mjs'), 'cost', repo, 'demo'], { encoding: 'utf-8', timeout: 20_000 }).stdout;
+    assert.match(text, /stage context/);
+    assert.match(text, /plan\t1\t120010\t200010\t50000\t200010/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('claude Stop of a resumed session books only its own responses, not the repeated ones of the session it resumed', () => {
   const { dir, repo, home } = setup();
   try {

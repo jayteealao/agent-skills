@@ -15,6 +15,8 @@
  * - Read every sub-agent, Workflow agents included (`subagents/workflows/<run>/`),
  *   and book each to the slug it writes in: one row per slug per turn.
  * - Write ONLY the monthly cost ledger. Never touch 00-index.md.
+ * - The turn's row also records the size of the main context: the prompt of the
+ *   turn's first response, its largest, and the session's first (`prompt`).
  *
  * Hosts (one entrypoint, three payload shapes):
  * - Claude Code: hooks/hooks.json runs hooks/cost-ledger.mjs; stdin carries
@@ -122,7 +124,7 @@ export async function runCostLedger({ input, cursorDir, env = process.env, now =
     cursor.last = ownAttr;
   }
   const byDir = new Map();
-  const turnRow = { attributed: ownAttr, main: own.main, subagents: [...own.subagents] };
+  const turnRow = { attributed: ownAttr, main: own.main, subagents: [...own.subagents], prompt: turn.prompt ?? null };
   if (realDir(ownAttr)) byDir.set(realDir(ownAttr), turnRow);
   for (const g of others) {
     const dir = join(mainRoot, g.attributed.slug);
@@ -145,6 +147,8 @@ export async function runCostLedger({ input, cursorDir, env = process.env, now =
       main: r.main,
       subagents: r.subagents,
       external: [],
+      // The size of the main context this turn: the stage contexts of `wf cost` read it.
+      ...(r.main && r.prompt ? { prompt: r.prompt } : {}),
     }));
   }
   const wrote = ledgers.length > 0;

@@ -19,6 +19,7 @@ import {
   sumMain, sumSubagents, collectTurn, newCursor, readCursor, writeCursor, stageOfLabel,
   agentTotalsFromFiles, rebuildLedgerRows, rebookedEntries,
   appendCostRow, readCostRows, aggregateCost, usageColumns, COST_FILE,
+  promptOfTurn, promptTokens, stageRuns, stageContexts,
 } from '../../../lib/cost-ledger.mjs';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'sdlc-cost-'));
@@ -485,4 +486,62 @@ test('rebookedEntries: a sub-agent booked again with the same usage counts; new 
   assert.equal(rebookedEntries([{ subagents: [{ ...a, rebuilt: true }] }, { subagents: [{ ...a, rebuilt: true }] }]), 0);
   assert.equal(rebookedEntries([{ subagents: [{ agent_id: 'a1', model: 'm', ...u(0, 0), input_tokens: 0 }] }, { subagents: [{ agent_id: 'a1', model: 'm', ...u(0, 0), input_tokens: 0 }] }]), 0);
   assert.equal(rebookedEntries([{ main: { input_tokens: 1 } }, {}]), 0);
+});
+
+/* ───────────────────────── stage contexts ───────────────────────── */
+
+test('promptTokens and promptOfTurn: a prompt counts input, cache read and cache write; first is the first response, peak the largest', () => {
+  assert.equal(promptTokens({ input_tokens: 2, output_tokens: 406, cache_read_input_tokens: 38614, cache_creation_input_tokens: 36574 }), 75190);
+  assert.deepEqual(promptOfTurn([75190, 90000, 80000]), { first: 75190, peak: 90000 });
+  assert.equal(promptOfTurn([]), null);
+});
+
+test('collectTurn: the turn carries its prompt, and the session\'s first prompt stays its base', () => {
+  const dir = tmp();
+  try {
+    const t = join(dir, 'main.jsonl');
+    const u = (input, read) => ({ input_tokens: input, output_tokens: 1, cache_read_input_tokens: read, cache_creation_input_tokens: 0 });
+    writeFileSync(t, J(claudeLine({ requestId: 'a', message: { model: 'm', usage: u(10, 1000), content: [] } })) + J(claudeLine({ requestId: 'b', message: { model: 'm', usage: u(10, 3000), content: [] } })));
+    const cursor = newCursor();
+    const one = collectTurn({ transcriptPath: t, cursor });
+    assert.deepEqual(one.prompt, { first: 1010, peak: 3010, base: 1010 });
+    appendFileSync(t, J(claudeLine({ requestId: 'c', message: { model: 'm', usage: u(10, 5000), content: [] } })));
+    const two = collectTurn({ transcriptPath: t, cursor });
+    assert.deepEqual(two.prompt, { first: 5010, peak: 5010, base: 1010 }, 'the base is the session\'s first prompt');
+    assert.equal(collectTurn({ transcriptPath: t, cursor }).prompt, null, 'a turn with no response has no prompt');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('collectTurn: a Codex turn takes its prompts from the last_token_usage of each token_count', () => {
+  const dir = tmp();
+  try {
+    const t = join(dir, 'rollout-2026-x-sess.jsonl');
+    const tc = (total, last) => J({ type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: total, last_token_usage: last } } });
+    writeFileSync(t, J({ type: 'session_meta', payload: {} })
+      + tc({ input_tokens: 4000, output_tokens: 10 }, { input_tokens: 4000 })
+      + tc({ input_tokens: 10000, output_tokens: 20 }, { input_tokens: 6000 }));
+    const r = collectTurn({ transcriptPath: t, cursor: newCursor() });
+    assert.deepEqual(r.prompt, { first: 4000, peak: 6000, base: 4000 });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('stageRuns and stageContexts: rows of one session with the same key are one run; carry-in is the start less the session base', () => {
+  const row = (session, turn, key, first, peak, base) => ({ slug: 'demo', session, turn, key, slice: null, prompt: { first, peak, base } });
+  const rows = [
+    row('s1', 1, 'intake', 70000, 120000, 70000),
+    row('s1', 2, 'intake', 120000, 150000, 70000),
+    row('s1', 3, 'plan', 160000, 260000, 70000),
+    row('s2', 1, 'plan', 75000, 140000, 75000),
+    { slug: 'demo', session: 's3', turn: 1, key: 'plan', main: {} },   // an older row: no prompt
+  ];
+  const runs = stageRuns(rows);
+  assert.deepEqual(runs.map((r) => [r.session, r.key, r.start, r.peak, r.carryIn, r.turns]), [
+    ['s1', 'intake', 70000, 150000, 0, 2],
+    ['s1', 'plan', 160000, 260000, 90000, 1],
+    ['s2', 'plan', 75000, 140000, 0, 1],
+  ]);
+  const c = stageContexts(rows);
+  assert.deepEqual(c.byKey.plan, { runs: 2, start: 117500, peak: 200000, carryIn: 45000, maxPeak: 260000 });
+  assert.equal(c.total.runs, 3);
+  assert.equal(stageContexts([{ slug: 'demo', session: 's', key: 'plan' }]), null, 'rows without prompt give no contexts');
 });

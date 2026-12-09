@@ -1492,10 +1492,19 @@ function indexText(r) {
 
 function costText(agg) {
   if (!agg) return 'No cost ledger.';
-  if (agg.note) return agg.note;
+  const ctx = contextText(agg.contexts);
+  if (agg.note) return [agg.note, ...ctx].join('\n');
   const head = 'key\tturns\tsubagents\tinput\toutput\tcache-read\tcache-write\texternal-in\texternal-out';
   const line = (k, a) => [k, a.turns, a.subagents, a.input, a.output, a.cacheRead, a.cacheWrite, a.externalInput, a.externalOutput].join('\t');
-  return [head, ...Object.entries(agg.byKey).map(([k, a]) => line(k, a)), line('total', agg.total)].join('\n');
+  return [head, ...Object.entries(agg.byKey).map(([k, a]) => line(k, a)), line('total', agg.total), ...ctx].join('\n');
+}
+
+/** The stage contexts: the median start, peak and carry-in prompt of each key's stage runs. */
+function contextText(contexts) {
+  if (!contexts) return [];
+  const line = (k, c) => [k, c.runs, c.start, c.peak, c.carryIn, c.maxPeak].join('\t');
+  return ['', 'stage context (median prompt tokens)', 'key\truns\tstart\tpeak\tcarry-in\tmax-peak',
+    ...Object.entries(contexts.byKey).map(([k, c]) => line(k, c)), line('all', contexts.total)];
 }
 
 // ---------------------------------------------------------------- stamp

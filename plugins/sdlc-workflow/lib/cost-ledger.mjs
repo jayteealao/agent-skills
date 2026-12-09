@@ -11,7 +11,8 @@
 //   { ts, host, session, turn, key, slug, slice,
 //     main: { model, input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens } | null,
 //     subagents: [{ agent_id, model, …usage }],
-//     external:  [{ provider, model, …usage }] }
+//     external:  [{ provider, model, …usage }],
+//     prompt: { first, peak, base } }   (the size of the main context: see promptOfTurn)
 // Codex rows carry the rollout's own field names (`cached_input_tokens`,
 // `cache_write_input_tokens`, `reasoning_output_tokens`) under `fields: "codex"`,
 // so the copied integers stay verbatim; aggregateCost maps them onto the four
@@ -193,6 +194,7 @@ export function parseCodexEntries(entries) {
   let latestTotal = null;
   let model = null;
   const writes = [];
+  const prompts = [];
   for (const e of entries) {
     const p = e?.payload;
     if (!p || typeof p !== 'object') continue;
@@ -201,12 +203,14 @@ export function parseCodexEntries(entries) {
       const t = p.info.total_token_usage;
       latestTotal = {};
       for (const f of CODEX_USAGE_FIELDS) latestTotal[f] = int(t[f]);
+      // The request's own input (its cached tokens included) is the size of its prompt.
+      if (p.info.last_token_usage) prompts.push(int(p.info.last_token_usage.input_tokens));
     }
     if (e.type === 'response_item' && (p.type === 'function_call' || p.type === 'custom_tool_call') && p.name === 'apply_patch') {
       for (const path of applyPatchPaths(codexPatchText(p))) writes.push({ path, ts: e.timestamp ?? null });
     }
   }
-  return { latestTotal, model, writes };
+  return { latestTotal, model, writes, prompts };
 }
 
 /** Exact per-turn Codex usage = latest cumulative total − the total at the previous Stop. */
@@ -360,6 +364,85 @@ export function sumSubagents(list, fields = CLAUDE_USAGE_FIELDS) {
 }
 
 /**
+ * The size of the main context in one turn, from the prompt of each response in order:
+ * `first` is the prompt of the turn's first response, `peak` the largest. Null when the turn
+ * has no response.
+ * @param {number[]} prompts
+ */
+export function promptOfTurn(prompts) {
+  const list = (prompts ?? []).filter((n) => Number.isFinite(n) && n > 0);
+  if (!list.length) return null;
+  return { first: list[0], peak: Math.max(...list) };
+}
+
+/** The prompt of one Claude- or pi-shaped usage: every token the request sent (input, cache read, cache write). */
+export function promptTokens(usage) {
+  const c = usageColumns(usage);
+  return c.input + c.cacheRead + c.cacheWrite;
+}
+
+/**
+ * The stage runs of a slug's rows. Within one session, the rows that follow each other with the
+ * same key and slice are one run of that stage. Each run gives its `start` (the prompt at its
+ * first response), its `peak`, and its `carryIn`: what the session carried into the stage, the
+ * start less the session's first prompt (`base`), so the first stage of a session carries none.
+ * A row without `prompt` (written before the hook measured it) gives no run.
+ * @returns {Array<{ key, slice, session, start, peak, carryIn, turns }>}
+ */
+export function stageRuns(rows) {
+  const bySession = new Map();
+  for (const r of rows ?? []) {
+    if (!r?.prompt || !r.session) continue;
+    if (!bySession.has(r.session)) bySession.set(r.session, []);
+    bySession.get(r.session).push(r);
+  }
+  const runs = [];
+  for (const [session, list] of bySession) {
+    list.sort((a, b) => (int(a.turn) - int(b.turn)) || String(a.ts ?? '').localeCompare(String(b.ts ?? '')));
+    let run = null;
+    for (const r of list) {
+      const key = r.key ?? '(unattributed)';
+      const slice = r.slice ?? null;
+      const first = int(r.prompt.first);
+      if (!run || run.key !== key || run.slice !== slice) {
+        const base = int(r.prompt.base) || first;
+        run = { key, slice, session, start: first, peak: 0, carryIn: Math.max(0, first - base), turns: 0 };
+        runs.push(run);
+      }
+      run.peak = Math.max(run.peak, int(r.prompt.peak), first);
+      run.turns += 1;
+    }
+  }
+  return runs;
+}
+
+function medianOf(xs) {
+  const s = [...xs].sort((a, b) => a - b);
+  if (!s.length) return null;
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+}
+
+/**
+ * The stage contexts of a slug, per key and in all: the number of runs, and the median start,
+ * peak and carry-in over them, with the largest peak. Null when no row carries a prompt.
+ */
+export function stageContexts(rows) {
+  const runs = stageRuns(rows);
+  if (!runs.length) return null;
+  const byKey = {};
+  for (const r of runs) (byKey[r.key] ??= []).push(r);
+  const sum = (list) => ({
+    runs: list.length,
+    start: medianOf(list.map((r) => r.start)),
+    peak: medianOf(list.map((r) => r.peak)),
+    carryIn: medianOf(list.map((r) => r.carryIn)),
+    maxPeak: Math.max(...list.map((r) => r.peak)),
+  });
+  return { byKey: Object.fromEntries(Object.entries(byKey).map(([k, l]) => [k, sum(l)])), total: sum(runs) };
+}
+
+/**
  * The stage and the slice of a driver label: `implement:s1@alpha` gives
  * `{ stage: 'implement', slice: 's1' }`; `waiter#3` gives `{ stage: 'waiter', slice: null }`.
  */
@@ -399,6 +482,7 @@ export function collectTurn({ transcriptPath, subagentsDir = null, cursor, sessi
   let writes = [];
   let agents = [];
   let fields = CLAUDE_USAGE_FIELDS;
+  let prompts = [];
 
   if (host === 'codex') {
     const r = parseCodexEntries(entries);
@@ -410,15 +494,19 @@ export function collectTurn({ transcriptPath, subagentsDir = null, cursor, sessi
       if (delta) main = { model: r.model ?? cursor.codexModel ?? null, fields: 'codex', ...delta };
     }
     if (r.model) cursor.codexModel = r.model;
+    prompts = r.prompts;
   } else if (host === 'pi') {
     const r = parsePiEntries(entries);
     writes = r.writes;
     main = sumMain(r.usages);
+    prompts = r.usages.map((u) => promptTokens(u.usage));
     subagents = sumSubagents(r.subagents);
   } else {
     const r = parseClaudeEntries(entries);
     writes = r.writes;
-    main = sumMain(named ? parseClaudeEntries(entries.filter(ownResponse)).usages : r.usages);
+    const own = named ? parseClaudeEntries(entries.filter(ownResponse)).usages : r.usages;
+    main = sumMain(own);
+    prompts = own.map((u) => promptTokens(u.usage));
     agents = subagentsDir ? readClaudeAgents(subagentsDir, cursor) : [];
     subagents = sumSubagents(agents.flatMap((a) => a.usages));
   }
@@ -428,7 +516,11 @@ export function collectTurn({ transcriptPath, subagentsDir = null, cursor, sessi
   if (attributed) cursor.last = attributed;
   const hadUsage = Boolean(main) || subagents.length > 0;
   const turnAttr = cursor.last ?? null;
-  return { host, main, subagents, attributed: turnAttr, hadUsage, fields, groups: groupBySlug(host === 'claude' ? agents : null, { main, subagents, attributed: turnAttr }) };
+  // The session's first prompt is its base: what each stage of the session starts from.
+  const turnPrompt = promptOfTurn(prompts);
+  if (turnPrompt && !(cursor.basePrompt > 0)) cursor.basePrompt = turnPrompt.first;
+  const prompt = turnPrompt ? { ...turnPrompt, base: cursor.basePrompt } : null;
+  return { host, main, subagents, attributed: turnAttr, hadUsage, fields, prompt, groups: groupBySlug(host === 'claude' ? agents : null, { main, subagents, attributed: turnAttr }) };
 }
 
 /** Every sub-agent transcript of a Claude session: `subagents/agent-*.jsonl`, and one level down for each Workflow run (`subagents/workflows/<run>/agent-*.jsonl`). */
