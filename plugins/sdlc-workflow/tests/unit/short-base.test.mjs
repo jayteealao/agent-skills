@@ -7,9 +7,17 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { buildBrief } from '../../lib/brief.mjs';
+import { buildBrief, shortBaseText } from '../../lib/brief.mjs';
 import { contractsFor, contractsLine, shortBaseOn } from '../../lib/contracts.mjs';
 import { INDEX_NAME, writeDoc } from '../../lib/records.mjs';
+
+test('the short base tells a driven stage to hold its question, and names each rule file by its absolute path', () => {
+  const text = shortBaseText('/p/skills/wf/reference');
+  assert.match(text, /when a driver runs you, hold an open question/);
+  assert.match(text, /\/p\/skills\/wf\/reference\/yolo\/_questions\.md/);
+  assert.match(text, /otherwise ask it with the host question tool/);
+  assert.match(text, /\/p\/skills\/wf\/reference\/_records\.md/);
+});
 
 test('the short base is off by default, and on only with SDLC_SHORT_BASE=1', () => {
   assert.equal(shortBaseOn({}), false);

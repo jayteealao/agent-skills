@@ -49,7 +49,8 @@
 //                 with --by delegate, and the run asks nothing
 //   host          (optional, default 'claude') the host that runs this script: 'claude' (the
 //                 Workflow tool), 'pi' (pi-subagents' workflow runner) or 'codex' (wf.mjs drive)
-//   agentSlots    (optional, default 6) the agents that may run at once: the limit of the host
+//   agentSlots    (optional, default 6) the agents that may run at once. No launch passes it
+//                 today: 6 is the wave size of every host (reference/_subagents.md)
 //   steeringShown (optional) the steering vetoes that an earlier stop showed the person
 //                 (outcome.steeringShown): the steering checkpoint does not stop on them again
 //   runId         (optional) the run id of this run, from a caller that has a clock (wf.mjs

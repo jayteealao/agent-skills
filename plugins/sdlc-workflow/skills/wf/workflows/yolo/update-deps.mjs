@@ -9,8 +9,9 @@ import { notRuntimeAcs, probeGaps } from '../../../../lib/verify-gate.mjs'
 // intake/update-deps.md (full plan, defer failures), self-authoring 05-implement.md +
 // 06-verify.md, then STOPPING before review. Its terminal gate IS the verify gate, so
 // it returns stage:'verify' — evaluateGate('verify') and collectDeferrals then treat it
-// identically to a standard verify stage.
-export async function runUpdateDepsExec(idx) {
+// identically to a standard verify stage. An agent that fills its context hands over, and a
+// fresh agent goes on from its place, as in every stage (execUpdateDeps, withHandovers).
+export async function runUpdateDepsExec(idx, handover = null) {
   return await spawnAgent(
     `Execute the SELF-MANAGED update-deps execution for slug '${slug}', FULLY AUTONOMOUSLY (no human in the loop).\n\n` +
     `${EOB}${WORK_RULES}\n\n` +
@@ -41,13 +42,19 @@ export async function runUpdateDepsExec(idx) {
     `'hard-stop' when the policy stopped you), artifactPath = the 06-verify.md path, and terminal ` +
     `{ convergence, result, deferrals ([] if none), substantiveResidual } — plus the decisions you recorded and ` +
     `any residual (blocked / held packages). Return status 'stopped' when the stop-request check stopped you, ` +
-    `and status 'questions' with the questions when an intent-bearing decision waits for the person.` +
+    `and status 'questions' with the questions when an intent-bearing decision waits for the person.\n` +
+    handoverRule('update-deps:exec') + resumeAfterHandover(handover, 'update-deps:exec', null) +
     stopCheck() +
     requiresClause(`${referenceRoot}/intake/update-deps.md`) +
     CONTROL_FILE_RULE + deadDriverClause(idx.priorRun) + DECISION_CONTRACT +
     heartbeatClause('update-deps:exec', 'Drive', 'update-deps-exec', null),
     { schema: STAGE_RESULT, label: 'update-deps:exec', phase: 'Drive', ...stageModel('update-deps') }
   )
+}
+
+// The update-deps exec with its hand-overs: a fresh agent follows each agent that handed over.
+export async function execUpdateDeps(idx) {
+  return await withHandovers((handover) => runUpdateDepsExec(idx, handover), 'update-deps:exec', log)
 }
 
 // driveUpdateDeps() — control flow for the self-managed update-deps class. One
@@ -66,7 +73,7 @@ export async function driveUpdateDeps(idx) {
     log(`skip update-deps exec (05/06 already terminal-clean)`)
   } else {
     log(`yolo → update-deps self-managed exec ${slug} (self-authors 05/06)`)
-    const { res: exec, stop: execStop } = await settle(await runUpdateDepsExec(idx), idx, ran)
+    const { res: exec, stop: execStop } = await settle(await execUpdateDeps(idx), idx, ran)
     if (execStop === 'stop-request') return out('stop-request', exec.stopReason || 'stop request', { route: `/wf yolo ${slug}` })
     // The exec returns as a verify; its questions are of update-deps, the stage its answers go to.
     if (execStop === 'questions') return { mode: 'update-deps', ...questionStop({ ...exec, questions: questionsOf(exec).map(q => ({ ...q, stage: 'update-deps' })) }), ran }

@@ -64,7 +64,11 @@ test('buildBrief: card, slice sections, the plan sections of the stage, and the 
     assert.match(b.parts.plan, /### Handover/);
     assert.doesNotMatch(b.parts.plan, /Current State/);
     assert.deepEqual(b.parts.decisions.split('\n').map((l) => l.slice(2, 7)), ['D-001', 'D-003']);
-    assert.equal(b.parts.tests, '- fast: `npm test` (120s measured)\n- affected: `npm test -- {files}` (60s estimated)\n- budget: not chosen; the person chooses it once for the repo (_check-budget.md)\n\nTime box: 10 minutes. Longest check of this stage: 600s (from the time box). A longer command is a long run: follow _long-runs.md.');
+    // The brief is read away from the reference folder: each reference file it names is an absolute path.
+    const refAbs = String(f.ref).replace(/\\/g, '/');
+    assert.equal(b.parts.tests, `- fast: \`npm test\` (120s measured)\n- affected: \`npm test -- {files}\` (60s estimated)\n- budget: not chosen; the person chooses it once for the repo (${refAbs}/_check-budget.md)\n\nTime box: 10 minutes. Longest check of this stage: 600s (from the time box). A longer command is a long run: follow ${refAbs}/_long-runs.md.`);
+    assert.ok(b.text.includes(`${refAbs}/_workflow-rules.md`), 'the standing steer names the step rule by its absolute path');
+    assert.doesNotMatch(b.text, /[ (]_(?:long-runs|check-budget|workflow-rules|source-modes)\.md/, 'no bare reference name');
     assert.match(b.text, /^# Brief: implement demo api\n\nwf-dir: [^\n]+\/demo\n\nskill-dir: [^\n]+\nEach `<skill-dir>` [^\n]+\nENV: [^\n]+\n\nOutput boundary:[^\n]+\nStanding steer: [^\n]+\n\nThis brief is \d+ characters, in this order: Rules, steers and notes, Card, Slice api, Plan, Tests, Context, Decisions\. It comes whole[^\n]+\n\n## Rules, steers and notes\n/);
   } finally { f.done(); }
 });

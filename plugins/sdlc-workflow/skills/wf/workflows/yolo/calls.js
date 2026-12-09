@@ -109,7 +109,8 @@ const wf = (cli) => { const c = wfCall(cli); return c ? `\`${c}\` (CLI: \`${cli}
 // --- end of wf calls ---
 // The agents that run at once: the plan ahead, the verify behind, the review scouts and refuters
 // and the issue investigations overlap, and the host refuses agents past its limit. Each agent
-// takes a slot; a call with no free slot waits for one. args.agentSlots gives the limit of the host.
+// takes a slot; a call with no free slot waits for one. The limit is 6, the wave size of every host,
+// unless a caller passes args.agentSlots.
 const AGENT_SLOTS = Number.isInteger(OPT.agentSlots) && OPT.agentSlots > 0 ? OPT.agentSlots : 6
 let agentsRunning = 0
 const slotWaiters = []

@@ -562,7 +562,8 @@ const issueQuestionKey = (key) => `issue-${key}`;
 //                 with --by delegate, and the run asks nothing
 //   host          (optional, default 'claude') the host that runs this script: 'claude' (the
 //                 Workflow tool), 'pi' (pi-subagents' workflow runner) or 'codex' (wf.mjs drive)
-//   agentSlots    (optional, default 6) the agents that may run at once: the limit of the host
+//   agentSlots    (optional, default 6) the agents that may run at once. No launch passes it
+//                 today: 6 is the wave size of every host (reference/_subagents.md)
 //   steeringShown (optional) the steering vetoes that an earlier stop showed the person
 //                 (outcome.steeringShown): the steering checkpoint does not stop on them again
 //   runId         (optional) the run id of this run, from a caller that has a clock (wf.mjs
@@ -762,7 +763,8 @@ const wf = (cli) => { const c = wfCall(cli); return c ? `\`${c}\` (CLI: \`${cli}
 // --- end of wf calls ---
 // The agents that run at once: the plan ahead, the verify behind, the review scouts and refuters
 // and the issue investigations overlap, and the host refuses agents past its limit. Each agent
-// takes a slot; a call with no free slot waits for one. args.agentSlots gives the limit of the host.
+// takes a slot; a call with no free slot waits for one. The limit is 6, the wave size of every host,
+// unless a caller passes args.agentSlots.
 const AGENT_SLOTS = Number.isInteger(OPT.agentSlots) && OPT.agentSlots > 0 ? OPT.agentSlots : 6
 let agentsRunning = 0
 const slotWaiters = []
@@ -3707,8 +3709,9 @@ async function driveReview(sliceArg, idx, extra = {}) {
 // intake/update-deps.md (full plan, defer failures), self-authoring 05-implement.md +
 // 06-verify.md, then STOPPING before review. Its terminal gate IS the verify gate, so
 // it returns stage:'verify' — evaluateGate('verify') and collectDeferrals then treat it
-// identically to a standard verify stage.
-async function runUpdateDepsExec(idx) {
+// identically to a standard verify stage. An agent that fills its context hands over, and a
+// fresh agent goes on from its place, as in every stage (execUpdateDeps, withHandovers).
+async function runUpdateDepsExec(idx, handover = null) {
   return await spawnAgent(
     `Execute the SELF-MANAGED update-deps execution for slug '${slug}', FULLY AUTONOMOUSLY (no human in the loop).\n\n` +
     `${EOB}${WORK_RULES}\n\n` +
@@ -3739,13 +3742,19 @@ async function runUpdateDepsExec(idx) {
     `'hard-stop' when the policy stopped you), artifactPath = the 06-verify.md path, and terminal ` +
     `{ convergence, result, deferrals ([] if none), substantiveResidual } — plus the decisions you recorded and ` +
     `any residual (blocked / held packages). Return status 'stopped' when the stop-request check stopped you, ` +
-    `and status 'questions' with the questions when an intent-bearing decision waits for the person.` +
+    `and status 'questions' with the questions when an intent-bearing decision waits for the person.\n` +
+    handoverRule('update-deps:exec') + resumeAfterHandover(handover, 'update-deps:exec', null) +
     stopCheck() +
     requiresClause(`${referenceRoot}/intake/update-deps.md`) +
     CONTROL_FILE_RULE + deadDriverClause(idx.priorRun) + DECISION_CONTRACT +
     heartbeatClause('update-deps:exec', 'Drive', 'update-deps-exec', null),
     { schema: STAGE_RESULT, label: 'update-deps:exec', phase: 'Drive', ...stageModel('update-deps') }
   )
+}
+
+// The update-deps exec with its hand-overs: a fresh agent follows each agent that handed over.
+async function execUpdateDeps(idx) {
+  return await withHandovers((handover) => runUpdateDepsExec(idx, handover), 'update-deps:exec', log)
 }
 
 // driveUpdateDeps() — control flow for the self-managed update-deps class. One
@@ -3764,7 +3773,7 @@ async function driveUpdateDeps(idx) {
     log(`skip update-deps exec (05/06 already terminal-clean)`)
   } else {
     log(`yolo → update-deps self-managed exec ${slug} (self-authors 05/06)`)
-    const { res: exec, stop: execStop } = await settle(await runUpdateDepsExec(idx), idx, ran)
+    const { res: exec, stop: execStop } = await settle(await execUpdateDeps(idx), idx, ran)
     if (execStop === 'stop-request') return out('stop-request', exec.stopReason || 'stop request', { route: `/wf yolo ${slug}` })
     // The exec returns as a verify; its questions are of update-deps, the stage its answers go to.
     if (execStop === 'questions') return { mode: 'update-deps', ...questionStop({ ...exec, questions: questionsOf(exec).map(q => ({ ...q, stage: 'update-deps' })) }), ran }

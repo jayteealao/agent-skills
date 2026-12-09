@@ -150,10 +150,10 @@ export function absoluteLinks(text, referenceRoot) {
 export function shortBaseText(referenceRoot) {
   const ref = String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '');
   return [
-    'This brief stands in for the contracts that the dispatch left out. Read the stage reference and _records.md; read another contract only where the reference sends you for a case that it names.',
+    `This brief stands in for the contracts that the dispatch left out. Read the stage reference and ${ref}/_records.md; read another contract only where the reference sends you for a case that it names.`,
     `- Grounded progress (${ref}/_grounded-progress.md): report only work that a tool result of this run shows. A check that fails is reported as failing, with its output.`,
     `- Early stop (${ref}/_autonomy-guards.md): when your last paragraph is a plan, a question or a promise of work not done, do that work first.`,
-    `- The person (${ref}/_decisions.md): ask an open question with the host question tool, per ${ref}/_gate-question.md. Record an answer picked in the question tool with \`wf_decide { "op": "decide add", "by": "person" }\` and the question as asked. An answer typed in the chat, a steer or an approval goes to \`wf_person\` in the main session; a sub-agent never writes one.`,
+    `- The person (${ref}/_decisions.md): when a driver runs you, hold an open question (\`wf_decide { "op": "decide hold" }\`) and wait for its answer (\`wf_wait { "op": "decide wait" }\`), per ${ref}/yolo/_questions.md; otherwise ask it with the host question tool, per ${ref}/_gate-question.md. Record an answer picked in the question tool with \`wf_decide { "op": "decide add", "by": "person" }\` and the question as asked. An answer typed in the chat, a steer or an approval goes to \`wf_person\` in the main session; a sub-agent never writes one.`,
     `- Commits (${ref}/_workflow-rules.md): stage each file by its path (\`git add -- <path>\`), never \`git add -A\`, \`git add .\` or \`git commit -a\`, and check \`git diff --cached --stat\` first. The code of another commit runs only in a scratch worktree of \`wf_act { "op": "worktree add" }\`, removed before the stage ends.`,
     `- Sub-agents (${ref}/_subagents.md): give each one the \`skill-dir:\` and \`wf-dir:\` lines and the entries of ## Rules, steers and notes that bear on its work. Read the section of your host there before you start one.`,
     `- Host (${ref}/_host-invocation.md): when a call names a tool that your host does not have, read "Every host" and the section of your host.`,
@@ -165,6 +165,8 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   const dir = workflowDir(projectRoot, slug);
   if (!existsSync(dir)) throw new Error(`no workflow folder ${dir}`);
   const wfDir = dir.replace(/\\/g, '/');
+  // A reference file that the brief names, as an absolute path: the brief is read away from its folder.
+  const refBase = String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '');
   const missing = [];
   // A record of either layout; a citation names its place in the record files.
   const doc = (name) => readDoc(dir, name)?.body ?? null;
@@ -231,9 +233,9 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
       testsText = [
         ...profileLines(mine).map((l) => `- ${l}`),
         ...coverage,
-        `- ${budget ?? 'budget: not chosen; the person chooses it once for the repo (_check-budget.md)'}`,
+        `- ${budget ?? `budget: not chosen; the person chooses it once for the repo (${refBase}/_check-budget.md)`}`,
         '',
-        `Time box: ${Math.round(box.seconds / 60)} minutes. Longest check of this stage: ${limit.seconds}s (from the ${limit.from}). A longer command is a long run: follow _long-runs.md.`,
+        `Time box: ${Math.round(box.seconds / 60)} minutes. Longest check of this stage: ${limit.seconds}s (from the ${limit.from}). A longer command is a long run: follow ${refBase}/_long-runs.md.`,
       ].join('\n');
     }
   }
@@ -311,7 +313,7 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   const rules = '\n\n' + [
     `Output boundary: write each commit message, PR text, doc and code comment in product language, with no workflow vocabulary ` +
       `(stage, command or skill names) and no \`.ai/\` paths, and leak-check it before you publish (${refDir}/_output-boundary.md).`,
-    `Standing steer: each entry under ## Rules, steers and notes binds this stage: a project rule, a live \`steer\` of the person, or a \`note\` that an earlier stage left for this slice. Honor it, never above a mandatory gate. A steer or rule that asks for a test, guard set or measured run after each step is honored once in the checks after the last step, on the final code: a step runs only format, lint and type checks (_workflow-rules.md, "A step only writes"), ` +
+    `Standing steer: each entry under ## Rules, steers and notes binds this stage: a project rule, a live \`steer\` of the person, or a \`note\` that an earlier stage left for this slice. Honor it, never above a mandatory gate. A steer or rule that asks for a test, guard set or measured run after each step is honored once in the checks after the last step, on the final code: a step runs only format, lint and type checks (${refDir}/_workflow-rules.md, "A step only writes"), ` +
       `and give the relevant entries to each sub-agent you start (${refDir}/_decisions.md).`,
   ].join('\n');
   // The folder of the skill: the stage reference says `<skill-dir>`, and this agent did not load the skill.
@@ -344,7 +346,7 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   const source = sourceModeLines(referenceRoot, index['workflow-type'] ?? null, stage);
   const procs = procedureLines(projectRoot, referenceRoot, slug, stage, slice);
   const contextText = [
-    ...(source ? ['Source mode (the row of this workflow in _source-modes.md):', ...source] : ['Source mode: missing; read _source-modes.md.']),
+    ...(source ? [`Source mode (the row of this workflow in ${refBase}/_source-modes.md):`, ...source] : [`Source mode: missing; read ${refBase}/_source-modes.md.`]),
     ...(procs.length ? ['', 'The procedure files of the ## Requires table that apply to this run:', ...procs] : []),
   ].join('\n');
   // The slug-wide review diffs from a base that code finds: base-branch alone is empty when a

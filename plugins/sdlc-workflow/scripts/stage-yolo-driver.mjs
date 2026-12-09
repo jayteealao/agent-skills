@@ -71,7 +71,6 @@ import { compareVersions } from '../lib/wf-shim.mjs';
 import { modelsOf } from '../lib/campaign.mjs';
 import { RUN_DECISIONS_KEY, delegatesDecisions, runDelegatedIn } from '../lib/decisions.mjs';
 import { boundAnswer } from '../lib/standing.mjs';
-import { limitsOfConfig } from '../lib/limits.mjs';
 import { progressOf, readProgress } from '../lib/progress.mjs';
 import { linkedProject, recordsHome, runDir, workflowDir, workflowsRoot } from '../lib/records-root.mjs';
 import { agentFix, defectFix, fixLines, personFix, refuse } from '../lib/fix.mjs';
@@ -490,17 +489,15 @@ export function stageYoloDriver(projectRoot, opts = {}) {
   // The session passes `models` on as `args.models`, so each stage runs on the model of the config.
   let models = {};
   let issues = null;
-  let limits = limitsOfConfig(null);
   let watchMode = 'task';
   try {
     const cfg = JSON.parse(readFileSync(path.join(projectRoot, '.ai', 'sdlc-config.json'), 'utf8').replace(/^﻿/, ''));
     if (cfg?.yolo?.watch === 'monitor') watchMode = 'monitor';
     models = modelsOf(cfg);
     issues = issuesOf(cfg);
-    limits = limitsOfConfig(cfg);
-  } catch { /* no config: every stage on Opus, the default issue and size limits */ }
+  } catch { /* no config: every stage on Opus, the default issue limits */ }
   // The session passes `recordsRoot` on too: a linked project keeps its records in the records home.
-  const staged = { scriptPath, version, sha256: digest, overwroteHotPatch, models, recordsRoot: workflowsRoot(projectRoot), limits, ...(issues ? { issues } : {}) };
+  const staged = { scriptPath, version, sha256: digest, overwroteHotPatch, models, recordsRoot: workflowsRoot(projectRoot), ...(issues ? { issues } : {}) };
   // The session runs the scripts of the pinned copy: `skillDir` is its <skill-dir>, `<skillDir>/reference` its referenceRoot.
   if (pin) staged.pin = { version: pin.version, skillDir: pin.skillDir, ...(pin.newer ? { newer: pin.newer } : {}), ...(pin.pinLost ? { pinLost: pin.pinLost } : {}), ...(pin.repinned ? { repinned: pin.repinned } : {}) };
   // The launch asks how the run settles the decisions of the person; the answer sets `delegate`.
