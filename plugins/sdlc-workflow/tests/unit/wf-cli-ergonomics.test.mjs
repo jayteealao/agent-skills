@@ -97,7 +97,7 @@ test('record get takes a name without .md, names the records when one is missing
     assert.match(run(['record', 'get', f.root, 'demo', '04-plan-api']).stdout, /Step one\./);
     const miss = run(['record', 'get', f.root, 'demo', '05-implement-api']);
     assert.equal(miss.status, 1);
-    assert.match(miss.stderr, /no record 05-implement-api in demo; its records are: .*04-plan-api\.md/);
+    assert.match(miss.stderr, /no record 05-implement-api \(a record name, not a file: its place is slice-api\.yaml#implement of the wf-dir; read it with wf_read or record get\) in demo; its records are: .*04-plan-api\.md/);
     const d = run(['record', 'draft', f.root, 'demo', '04-plan-api']);
     assert.equal(d.status, 0, d.stderr);
     assert.match(d.stdout, /draft 04-plan-api\.md → .*04-plan-api\.md; edit it, then run record put/);

@@ -8,7 +8,19 @@ The path of `<skill-dir>` carries the plugin version, and an update removes it. 
 
 ## Record names
 
-A record has the name of its old Markdown file: `00-index.md` (`index` in commands), `01-intake.md`, `02-shape.md`, `03-slice.md` (the roster), `04-plan-<slice>.md`, `05-implement-<slice>.md`, `06-verify-<slice>.md`, `07-review.md`, `08-handoff.md`, `10-retro.md` and so on. Every command and every stage reference uses that name. A stage's records live in one YAML file of the wf-dir, one section each (`slice-<slice>.yaml` holds the four records of a slice): `<wf> record list` prints the names of a workflow, and `<wf> record where` the file and the section of one.
+Commands name a record by its old Markdown file (`index` is `00-index.md`). That name is no file: read it with `wf_read` or `<wf> record get`, never by path. Its `<file>#<section>`:
+
+- `00-index.md` → `state.yaml + meta.yaml`
+- `01-intake.md` → `intake.yaml#intake`
+- `02-shape.md` → `intake.yaml#shape`
+- `03-slice.md` → `slices.yaml#slice`
+- `04-plan-<slice>.md` → `slice-<slice>.yaml#plan`
+- `05-implement-<slice>.md` → `slice-<slice>.yaml#implement`
+- `06-verify-<slice>.md` → `slice-<slice>.yaml#verify`
+- `07-review.md` → `review.yaml#review`
+- `07-review-<slice>-<command>.md` → `review-<slice>.yaml#<command>`
+- `08-handoff.md` → `ship.yaml#handoff`
+- `10-retro.md` → `retro.yaml#retro`
 
 A section keeps the frontmatter and the body of its record, and its record name. Any other file of the workflow folder (`decisions.yaml`, `findings.yaml`, `steps.jsonl`, the evidence folders, `work/`, `risk-register.md`, ...) keeps its own place and its own writer.
 
@@ -18,7 +30,7 @@ A section keeps the frontmatter and the body of its record, and its record name.
 2. For any other record, run `<wf> record get <root> <slug> <name>`. It prints the record as Markdown with its frontmatter. A missing record exits 1 and prints nothing on stdout.
 3. To read one part, add `--section <heading>` (the text under one `##` heading), `--field <path>` (one value, with a path of `record set`, for example `slices[api].status`) or `--outline` (the fields and the `##` headings, with their sizes). Do not pipe `record get` to `sed`, `head` or `grep`.
 4. A record over 20 KB prints its outline. Add `--full` to print all of it.
-5. Run `<wf> record list <root> <slug>` for the names of every record of the workflow.
+5. Run `<wf> record list <root> <slug>` for the names of every record of the workflow, and `<wf> record where` for the place of one.
 
 A `<name>` of `get`, `set`, `edit` and `draft` can leave out `.md`, the number or the slice: `implement-api`, `05-implement` and `implement` name `05-implement-api.md` when no other record fits. When a name fits more than one record, the command lists them and exits 1.
 

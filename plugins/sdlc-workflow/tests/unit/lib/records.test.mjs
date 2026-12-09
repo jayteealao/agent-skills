@@ -12,8 +12,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import {
-  DRAFT_DIR, clearKept, draftPath, listDocs, locate, markSuperseded, migrateWorkflow, putDraft, readDoc, redirectOf, setFields, writeDoc,
+  DRAFT_DIR, clearKept, draftPath, listDocs, locate, markSuperseded, migrateWorkflow, putDraft, readDoc, recordPlaceNote, redirectOf, setFields, writeDoc,
 } from '../../../lib/records.mjs';
+import { noRecord } from '../../../lib/wf-ops.mjs';
 import { parse } from '../../../lib/yaml.mjs';
 import { fieldOf, stampOf } from '../../../scripts/wf.mjs';
 
@@ -25,6 +26,26 @@ function folder() {
 }
 
 const md = (fm, body = '') => `---\n${Object.entries(fm).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n')}\n---\n${body}`;
+
+test('the record names of _records.md map to the places that locate gives', () => {
+  const text = readFileSync(new URL('../../../skills/wf/reference/_records.md', import.meta.url), 'utf8');
+  const rows = [...text.matchAll(/^- `(\d{2}[a-z]?-[^`]+\.md)` → `([^`]+)`$/gm)];
+  assert.ok(rows.length >= 10, 'the list of record names is in _records.md');
+  assert.ok(rows.some(([, n]) => n === '00-index.md'));
+  for (const [, name, place] of rows) assert.equal(redirectOf(name, { slices: ['<slice>'] }), place, name);
+});
+
+test('a record that is not found names its place on disk and the call that reads it', () => {
+  const { root, dir } = folder();
+  try {
+    writeDoc(dir, '01-intake.md', { frontmatter: { schema: 'sdlc/v1', type: 'intake' }, body: '' });
+    const msg = noRecord('04-plan-api', 'demo', dir);
+    assert.equal(msg, 'no record 04-plan-api (a record name, not a file: its place is slice-api.yaml#plan of the wf-dir; read it with wf_read or record get) in demo; its records are: 01-intake.md');
+    assert.ok(noRecord('index', 'demo', dir).includes('its place is state.yaml + meta.yaml'));
+    assert.equal(recordPlaceNote('notes.txt'), '', 'a name with no place adds nothing');
+    assert.throws(() => setFields(dir, '05-implement-api.md', { status: 'x' }), (e) => e.message.startsWith('no record 05-implement-api.md (a record name, not a file: its place is slice-api.yaml#implement'));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 
 test('each file of the old layout has one place', () => {
   assert.deepEqual(locate('00-index.md'), { file: 'state.yaml', section: null, slice: null });

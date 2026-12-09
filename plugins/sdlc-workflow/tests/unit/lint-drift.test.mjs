@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 
-import { PUBLIC_SKIP, WFDIR_SKIP, blockedCommand, checkForm, commandTexts, commentsOf, driverPointers, formsIn, hasStep, headingSlugs, lintCalls, lintCopies, lintDriverPointers, lintDrift, lintEnums, lintClimbs, lintHolds, lintImports, lintInternalPointers, lintWfDir, lintWholeReads, numberingErrors, planIdsIn, publicFiles, relativeImports, runWfInMessage, stepList, testTitlesOf } from '../../scripts/lint-drift.mjs';
+import { PUBLIC_SKIP, WFDIR_SKIP, blockedCommand, checkForm, commandTexts, commentsOf, driverPointers, formsIn, hasStep, headingSlugs, lintCalls, lintCopies, lintDriverPointers, lintDrift, lintEnums, lintClimbs, lintHolds, lintImports, lintInternalPointers, lintRecordNames, lintWfDir, lintWholeReads, numberingErrors, planIdsIn, publicFiles, relativeImports, runWfInMessage, stepList, testTitlesOf } from '../../scripts/lint-drift.mjs';
 import { loadRegistry } from '../../lib/registry.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -121,6 +121,19 @@ test('wfdir: a card or a driver that names the old workflow path is refused, and
     const found = lintWfDir(root).map((f) => `${f.file}:${f.line}`).sort();
     assert.deepEqual(found, ['skills/wf/reference/a.md:1', 'skills/wf/workflows/d.js:1']);
     assert.ok(WFDIR_SKIP.has('skills/wf/reference/_records.md'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('records: a record name of the prose with no place on disk is refused; a glob and a known name are not', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'lint-records-'));
+  try {
+    const ref = path.join(root, 'skills', 'wf', 'reference');
+    mkdirSync(ref, { recursive: true });
+    writeFileSync(path.join(ref, 'a.md'), ['Read 04-plan-<slice>.md and 00-index.md.', 'Each 04-plan*.md, and the doc docs/12-notes.md.', 'Then 11-bogus.md.', ''].join('\n'));
+    const found = lintRecordNames(root).map((f) => `${f.file}:${f.line}`);
+    assert.deepEqual(found, ['skills/wf/reference/a.md:3']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

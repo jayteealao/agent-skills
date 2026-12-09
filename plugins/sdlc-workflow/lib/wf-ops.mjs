@@ -11,7 +11,7 @@ import { limitsOf } from './limits.mjs';
 import { PATH_FORMS, applySet, enumAt, parseSetArg } from './record-path.mjs';
 import { putChecked } from './record-put.mjs';
 import { assertNoProtectedChange } from './protected-fields.mjs';
-import { INDEX_NAME, docText, frontmatterOfDoc, listDocs, markSuperseded, readDoc, replaceOnce, replaceSection, updateFields, writeDoc } from './records.mjs';
+import { INDEX_NAME, docText, frontmatterOfDoc, listDocs, markSuperseded, recordPlaceNote, readDoc, replaceOnce, replaceSection, updateFields, writeDoc } from './records.mjs';
 import { agentFix, refuse } from './fix.mjs';
 import { rosterOf } from './roster-edit.mjs';
 import { rosterLimitProblems, rosterMoveProblems, syncRosterCopies } from './roster.mjs';
@@ -105,7 +105,7 @@ export function holdQuestion(dir, q) {
 const RECORD_ALIASES = { index: INDEX_NAME, state: INDEX_NAME, meta: INDEX_NAME };
 // A name without `.md` (`05-implement-api`) names the same record.
 export const recordName = (n) => RECORD_ALIASES[n] ?? (/^\d{2}[a-z]?-[^.]+$/.test(n) ? `${n}.md` : n);
-export const noRecord = (name, slug, dir) => `no record ${name} in ${slug}; its records are: ${listDocs(dir).join(', ') || 'none'}`;
+export const noRecord = (name, slug, dir) => `no record ${name}${recordPlaceNote(recordName(String(name)))} in ${slug}; its records are: ${listDocs(dir).join(', ') || 'none'}`;
 
 /**
  * The record that a name fits, by these rules, in order; the first rule with a match wins:

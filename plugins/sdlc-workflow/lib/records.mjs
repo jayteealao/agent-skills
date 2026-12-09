@@ -107,6 +107,16 @@ export function redirectOf(name, opts) {
   return loc.section ? `${loc.file}#${loc.section}` : `${STATE_FILE} + ${META_FILE}`;
 }
 
+/**
+ * The place of a record name that was not found, for the not-found answer: ` (a record name, not
+ * a file: its place is <file>#<section> of the wf-dir; read it with wf_read or record get)`, or ''
+ * for a name that maps to no place.
+ */
+export function recordPlaceNote(name, opts) {
+  const at = redirectOf(name, opts);
+  return at ? ` (a record name, not a file: its place is ${at} of the wf-dir; read it with wf_read or record get)` : '';
+}
+
 // ---------------------------------------------------------------- files
 
 function readYaml(file) {
@@ -369,7 +379,7 @@ export function setFields(dir, name, changes, { now = nowIso(), opts } = {}) {
   return withRecordLock(dir, () => {
     assertWritable(dir, name, opts);
     const doc = readDoc(dir, name, opts);
-    if (!doc || !doc.frontmatter) throw refuse(`no record ${name} in ${dir}`, agentFix('Run the command again with the name of a record of the workflow.'));
+    if (!doc || !doc.frontmatter) throw refuse(`no record ${name}${recordPlaceNote(name, opts)} in ${dir}`, agentFix('Run the command again with the name of a record of the workflow.'));
     const fm = { ...doc.frontmatter };
     for (const [k, v] of Object.entries(changes)) setPath(fm, k, v);
     if (!Object.hasOwn(changes, 'updated-at') && Object.hasOwn(fm, 'updated-at')) fm['updated-at'] = now;
@@ -389,7 +399,7 @@ export function updateFields(dir, name, fn, { now = nowIso(), opts, missing = nu
   return withRecordLock(dir, () => {
     assertWritable(dir, name, opts);
     const doc = readDoc(dir, name, opts);
-    if (!doc || !doc.frontmatter) throw missing ? missing() : refuse(`no record ${name} in ${dir}`, agentFix('Run the command again with the name of a record of the workflow.'));
+    if (!doc || !doc.frontmatter) throw missing ? missing() : refuse(`no record ${name}${recordPlaceNote(name, opts)} in ${dir}`, agentFix('Run the command again with the name of a record of the workflow.'));
     const fm = structuredClone(doc.frontmatter);
     if (fn(fm) === false) return doc.frontmatter;
     if (Object.hasOwn(fm, 'updated-at') && fm['updated-at'] === doc.frontmatter['updated-at']) fm['updated-at'] = now;

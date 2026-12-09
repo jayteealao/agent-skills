@@ -23,6 +23,8 @@
 //             and file names of the tests, name no internal plan or review id (AGENTS.md "Public text")
 //   wfdir     the cards and the drivers name the folder of a workflow `<wf-dir>/`, never
 //             `.ai/workflows/<slug>/` (only _records.md defines the local folder)
+//   records   every record name (`NN-<name>.md`) that the prose names has a place on disk
+//             (lib/records.mjs locate), so a name with no mapping is caught
 //   reads     no card or driver tells an agent to read a store that grows with a run
 //             (decisions.yaml, findings.yaml, talk.jsonl, ...) whole; it names the wf read
 //   named     every operation of the registry is named in a reference, the skill or a driver, or
@@ -51,6 +53,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { RETIRED_CONFIG_KEYS } from '../lib/config.mjs';
+import { locate } from '../lib/records.mjs';
 import { parseForm } from '../lib/dispatch.mjs';
 import { cardOf } from '../lib/brief.mjs';
 import { PLUGIN_ROOT, loadRegistry, registryErrors, reservedWords } from '../lib/registry.mjs';
@@ -633,6 +636,25 @@ export function lintWfDir(root = PLUGIN_ROOT) {
     const text = readFileSync(join(root, rel), 'utf8');
     for (const m of text.matchAll(/\.ai\/workflows\/(?:<|\$\{)/g)) {
       out.push({ check: 'wfdir', file: rel, line: lineOf(text, m.index), message: 'names the workflow folder as `.ai/workflows/<slug>/`; write `<wf-dir>/` (the dispatch prints `wf-dir:`)' });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- record names
+
+// A record name of the prose: two digits, an optional letter, a dash, and a name. A glob
+// (`04-plan*.md`) names several records and is not checked.
+const RECORD_NAME_RE = /(?<![\w/.-])(\d{2}[a-z]?-[A-Za-z0-9<>{}_.-]+?\.md)\b/g;
+
+/** Every record name of the prose and the drivers maps to a file and a section (locate). */
+export function lintRecordNames(root = PLUGIN_ROOT) {
+  const out = [];
+  for (const rel of [...proseFiles(root), ...walk(root, 'skills/wf/workflows', ['.js', '.mjs'])]) {
+    const text = readFileSync(join(root, rel), 'utf8');
+    for (const m of text.matchAll(RECORD_NAME_RE)) {
+      if (locate(m[1], { slices: ['<slice>', '<s>'] })) continue;
+      out.push({ check: 'records', file: rel, line: lineOf(text, m.index), message: `${m[1]} is no record name: no file and section of the records holds it (lib/records.mjs locate)` });
     }
   }
   return out;
@@ -1275,6 +1297,7 @@ export async function lintDrift(root = PLUGIN_ROOT) {
     ...lintCards(root, reg),
     ...lintPublic(root),
     ...lintWfDir(root),
+    ...lintRecordNames(root),
     ...lintWholeReads(root),
     ...lintHolds(root),
     ...lintStanding(root),
