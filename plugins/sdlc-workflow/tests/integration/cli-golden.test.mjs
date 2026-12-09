@@ -81,6 +81,19 @@ function records(root) {
 }
 const changedFiles = (a, b) => [...new Set([...a.keys(), ...b.keys()])].filter((f) => a.get(f) !== b.get(f)).sort();
 
+// The since-away view shows only after a gap of wall-clock time between the person's last
+// interaction and now, so whether `status --json` carries it depends on how long the earlier
+// forms took. It is tested in its own unit tests; the golden output leaves it out.
+function withoutAway(text) {
+  if (!text.trimStart().startsWith('{')) return text;
+  try {
+    const o = JSON.parse(text);
+    if (!o || typeof o !== 'object' || !('sinceAway' in o)) return text;
+    delete o.sinceAway;
+    return `${JSON.stringify(o, null, text.includes('\n  ') ? 2 : 0)}${text.endsWith('\n') ? '\n' : ''}`;
+  } catch { return text; }
+}
+
 function normal(text, places) {
   let s = text.replace(/\r\n/g, '\n');
   for (const [from, to] of places) for (const f of [JSON.stringify(from).slice(1, -1), from, from.replace(/\\/g, '/')]) s = s.split(f).join(to);
@@ -122,7 +135,7 @@ function record() {
   };
   const call = (args) => {
     const r = spawnSync(process.execPath, [WF, ...args], { cwd: root, env, encoding: 'utf8', input: '', windowsHide: true, timeout: 60_000 });
-    return { exit: r.status, out: normal(digitShas(r.stdout ?? ''), places), err: normal(digitShas(r.stderr ?? ''), places) };
+    return { exit: r.status, out: normal(digitShas(withoutAway(r.stdout ?? '')), places), err: normal(digitShas(r.stderr ?? ''), places) };
   };
   try {
     makeFixture(root, { findings: false, suite: false });
