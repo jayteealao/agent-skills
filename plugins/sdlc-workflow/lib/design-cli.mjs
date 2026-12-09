@@ -68,7 +68,7 @@ export const DESIGN_FORMS = Object.freeze([
   ['versions <root> <slug>', 'the approved versions and the rounds of a workflow', 'versions . demo'],
   ['approved <root> <slug>', 'the pages of the newest approved version, each with its approval picture, for the build', 'approved . demo'],
   ['restore <root> <slug> <version>', 'put the pages of a version back, as a new round that needs a new approval', 'restore . demo v1'],
-  ['rounds drop <root> <slug>', 'delete the rounds of a closed workflow', 'rounds drop . demo'],
+  ['rounds drop <root> <slug>', 'delete the rounds of a closed workflow; close does not call it, it moves them to the history', 'rounds drop . demo'],
   ['viewports <root> [name=WxH...]', 'the viewports of the surface; with pairs, set them', 'viewports . phone=375x812 desktop=1280x800'],
   ['areas <root> [area...]', 'the areas in the order of the navigation; with names, set the order', 'areas . home checkout account'],
   ['refs check <root>', 'exit 1 when a reference is not a readable file in the repo', 'refs check .'],

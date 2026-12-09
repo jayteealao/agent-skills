@@ -94,7 +94,12 @@ export function closeWorkflow(root, slug, { reason = 'merged', note = null, decl
     setFields(dir, INDEX_NAME, { 'close-declined-at': nowIso(now) });
     return { ok: true, declined: true };
   }
-  if (!isOpen(fm)) return { ok: true, closed: false, reason: `${slug} is already ${fm.status}` };
+  if (!isOpen(fm)) {
+    // A close by hand (cancel, defer, supersede) writes its own record and index fields, then
+    // runs this op: the draft rounds go to the history here, as on the close of a merge.
+    const rounds = keepRounds(root, slug);
+    return { ok: true, closed: false, reason: `${slug} is already ${fm.status}`, ...(rounds ? { rounds } : {}) };
+  }
   // A list closes after its packets: `campaign close` closes one packet, not the list.
   const openPackets = listPackets(dir).filter((p) => !['done', 'dropped'].includes(p.state)).map((p) => p.key);
   if (openPackets.length) {

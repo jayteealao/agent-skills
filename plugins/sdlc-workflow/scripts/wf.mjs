@@ -177,7 +177,7 @@
  *             put the pages of a version back, as a new round that needs a new approval
  *             Example: wf.mjs design restore . demo v1
  *   design   rounds drop <root> <slug>
- *             delete the rounds of a closed workflow
+ *             delete the rounds of a closed workflow (close moves them to its history)
  *             Example: wf.mjs design rounds drop . demo
  *   design   viewports <root> [name=WxH...]
  *             the viewports of the surface; with pairs, set them
@@ -3938,7 +3938,7 @@ async function runMain(cmd, pos, opt) {
         const r = closeWorkflow(resolve(root), slug, { reason: opt.reason ?? 'merged', note: opt.note ?? null, decline: Boolean(opt.decline) });
         if (!r.ok) r.fix = r.fix ?? agentFix('List the workflows with status, then run close again with a slug that it names.', `wf.mjs status ${word(root)}`);
         if (!r.ok && !opt.json) printFix(r.fix);
-        out(opt.json ? r : !r.ok ? r.reason : r.declined ? `${slug} stays open; the close question is not asked again` : r.closed ? `${slug} is closed` : r.reason);
+        out(opt.json ? r : !r.ok ? r.reason : r.declined ? `${slug} stays open; the close question is not asked again` : `${r.closed ? `${slug} is closed` : r.reason}${r.rounds ? `; its design rounds moved to ${r.rounds}` : ''}`);
         return r.ok ? 0 : 1;
       }
       case 'status': {

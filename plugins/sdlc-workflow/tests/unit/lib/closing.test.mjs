@@ -1,12 +1,13 @@
 // Closing: the open workflows whose branch is merged, and the close of one.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { closeCandidates, closeWorkflow, mergedReason } from '../../../lib/closing.mjs';
+import { versionsDir } from '../../../lib/design-versions.mjs';
 import { frontmatterOfDoc, readDoc } from '../../../lib/records.mjs';
 
 function project(indexes) {
@@ -131,4 +132,43 @@ test('a list closes only after its packets: an open packet refuses the close, do
     packet('p2', 'dropped');
     assert.equal(closeWorkflow(root, 'list', { reason: 'merged' }).closed, true);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('every close keeps the design draft rounds: a close by hand moves them to the history, as a merged close does', () => {
+  const home = mkdtempSync(join(tmpdir(), 'closing-home-'));
+  const saved = process.env.SDLC_HOME;
+  process.env.SDLC_HOME = home;
+  const root = project({
+    cancelled: 'status: closed\nclose-reason: cancelled\nclosed-at: 2026-12-01T00:00:00Z',
+    merged: 'status: active\nbranch: feat/m\nbase-branch: main',
+  });
+  const rounds = (slug) => join(versionsDir(root, slug), 'rounds');
+  const draw = (slug) => {
+    for (const id of ['v1-r1', 'v1-r2']) {
+      mkdirSync(join(rounds(slug), id, 'screens'), { recursive: true });
+      writeFileSync(join(rounds(slug), id, 'screens', 'basket.html'), `<p>${id}</p>`);
+    }
+  };
+  const kept = (slug) => readdirSync(join(root, '.ai', 'workflows', slug, 'history', 'design-rounds')).sort();
+  try {
+    // The close by hand wrote 99-close.md and the index fields; the op then moves the rounds only.
+    draw('cancelled');
+    writeFileSync(join(root, '.ai', 'workflows', 'cancelled', '99-close.md'), '---\ntype: close-record\nclose-reason: cancelled\n---\nby hand\n');
+    const r = closeWorkflow(root, 'cancelled');
+    assert.deepEqual([r.ok, r.closed], [true, false]);
+    assert.ok(r.rounds, 'the op says where the rounds went');
+    assert.deepEqual(kept('cancelled'), ['v1-r1', 'v1-r2']);
+    assert.equal(existsSync(rounds('cancelled')), false);
+    assert.equal(readDoc(join(root, '.ai', 'workflows', 'cancelled'), '99-close.md').frontmatter['close-reason'], 'cancelled', 'the close record by hand stays');
+    assert.equal(frontmatterOfDoc(join(root, '.ai', 'workflows', 'cancelled'), '00-index.md')['close-reason'], 'cancelled');
+    assert.equal(closeWorkflow(root, 'cancelled').rounds, undefined, 'a second run has no rounds left to move');
+
+    draw('merged');
+    assert.equal(closeWorkflow(root, 'merged').closed, true);
+    assert.deepEqual(kept('merged'), ['v1-r1', 'v1-r2']);
+  } finally {
+    if (saved === undefined) delete process.env.SDLC_HOME; else process.env.SDLC_HOME = saved;
+    rmSync(home, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
+  }
 });

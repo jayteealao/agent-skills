@@ -98,7 +98,7 @@ The body sections, as fixed `##` headings:
 ## Step W4 — Update `00-index.md`
 Run one `record set "<root>" <slug> index` call: `status=closed`, `close-reason=<reason>`, `superseded-by=<value>`, `closed-at=<timestamp>`, `next-command=none`, `next-invocation=none`, and `workflow-files+=99-close.md`. `updated-at` moves by itself. Do not change `current-stage`: it shows the last stage reached.
 
-Then run `wf_run { "op": "design rounds drop", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" design rounds drop "<root>" <slug>`). The command deletes the design drafts of the workflow. The approved versions stay.
+Then run `wf_act { "op": "close", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" close "<root>" <slug>`). On a closed workflow it rewrites nothing: it moves the design draft rounds to `<wf-dir>/history/design-rounds/`. The approved versions stay. Do not run `design rounds drop`: it deletes the rounds, and only the person runs it.
 
 ## Step W5 — Hand off
 Lead with the narrative per [_chat-return.md](../_chat-return.md) (section *The narrative*). Then a compact receipt: the reason, the last stage, the stages completed, the path of `99-close.md`, and "artifacts preserved". Then a checklist of the actions left for the person:

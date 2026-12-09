@@ -662,7 +662,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
             <tr data-s><td><code>wf.mjs design approved &lt;root&gt; &lt;slug&gt;</code></td><td>Prints the file of each page of the newest approved version, and of its approval picture. The build reads these files.</td></tr>
             <tr data-s><td><code>wf.mjs design screen rename|remove</code> · <code>component remove</code></td><td>Corrects a screen key, or takes back a screen or a component that was added by mistake.</td></tr>
             <tr data-s><td><code>wf.mjs design restore &lt;root&gt; &lt;slug&gt; &lt;version&gt;</code></td><td>Puts the pages of a version back as a new draft, which needs a new approval.</td></tr>
-            <tr data-s><td><code>wf.mjs design rounds drop &lt;root&gt; &lt;slug&gt;</code></td><td>Deletes the drafts of a closed workflow. The approved versions stay.</td></tr>
+            <tr data-s><td><code>wf.mjs design rounds drop &lt;root&gt; &lt;slug&gt;</code></td><td>Deletes the drafts of a closed workflow. The approved versions stay. Close does not call it: close moves the drafts to the history of the workflow.</td></tr>
           </tbody>
         </table>
       </div>
