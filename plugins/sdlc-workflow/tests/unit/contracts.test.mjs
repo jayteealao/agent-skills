@@ -47,6 +47,15 @@ test('a host-split contract gives the common section and the section of the host
   assert.match(line, /^contracts: reference\/_host-invocation\.md \(Every host; Codex\), reference\/_decisions\.md, /);
 });
 
+test('the loaded section of _subagents.md points to "No sub-agent tool", which no host section holds', () => {
+  const text = readFileSync(path.join(REFERENCE_ROOT, '_subagents.md'), 'utf8');
+  const common = text.split('\n## Rules that hold under every host\n')[1].split('\n## ')[0];
+  assert.match(common, /\]\(#no-sub-agent-tool\)/);
+  assert.match(text, /^## No sub-agent tool$/m);
+  // The rules kept through the merge of the section.
+  for (const rule of [/not one only summarized/, /child host .* proves nothing/, /guard still applies/, /\*\*low\*\*: extraction, per-package research/]) assert.match(common, rule);
+});
+
 test('each section that a host-split contract loads has one heading, so no rule hides under a second copy', () => {
   for (const [file, common] of Object.entries(HOST_SPLIT)) {
     const text = readFileSync(path.join(REFERENCE_ROOT, file), 'utf8');
