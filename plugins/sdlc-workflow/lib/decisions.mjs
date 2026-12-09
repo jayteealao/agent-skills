@@ -735,12 +735,14 @@ export const SHIP_UNATTENDED_QUESTION = 'When the run is clean, may it ship on i
 /** The 2 answers of the ship-unattended question. */
 export const SHIP_UNATTENDED_OPTIONS = ['Yes, merge and release when clean', 'No, stop before ship'];
 
-/** True when a ship-unattended answer is a plain yes. Any negation, stop or condition is a no. */
+/**
+ * True when a ship-unattended answer is the yes option itself, whatever its case and end
+ * punctuation. Every other answer is a no: a typed answer can carry a condition ("yes, after CI",
+ * "merge and release later") that no word list catches.
+ */
 export function shipsUnattended(answer) {
-  const a = String(answer ?? '').trim().toLowerCase().replace(/[\s.!]+$/, '').replace(/\s+/g, ' ');
-  if (a === SHIP_UNATTENDED_OPTIONS[0].toLowerCase()) return true;
-  if (/\b(no|not|never|stop|wait|unless|except|only|if|but|don'?t)\b|n't\b/.test(a)) return false;
-  return /^(yes|ship|merge and release)\b/.test(a);
+  const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!?;:,]+$/, '');
+  return norm(answer) === norm(SHIP_UNATTENDED_OPTIONS[0]);
 }
 
 /**

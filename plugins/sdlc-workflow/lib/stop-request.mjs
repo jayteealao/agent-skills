@@ -42,6 +42,33 @@ function runEndIn(journalFile, clean = false) {
 }
 
 /**
+ * Whether the Ship phase of a yolo run is open in a driver journal: the newest line of the ship
+ * agent (`agent: ship`, `phase: Ship`) is its start, and no run-end line came after it. The
+ * driver starts the ship agent only at the clean end of a run with the person's ship yes, and
+ * the agent writes its start line first and its end line last.
+ */
+export function shipPhaseOpen(journalFile) {
+  let text;
+  try { text = readFileSync(journalFile, 'utf8'); } catch { return false; }
+  let open = false;
+  let run = null;
+  for (const raw of text.split('\n')) {
+    if (!raw.trim()) continue;
+    let line;
+    try { line = JSON.parse(raw); } catch { continue; }
+    if (!line || typeof line !== 'object') continue;
+    // A line of another run: the run of the ship agent ended, even when its host died with no end line.
+    if (open && line.run && run && String(line.run) !== run) open = false;
+    if (line.event === 'run-end') open = false;
+    else if (line.agent === 'ship' && line.phase === 'Ship') {
+      if (line.event === 'agent-start') { open = true; run = line.run ? String(line.run) : null; }
+      else if (line.event === 'agent-end') open = false;
+    }
+  }
+  return open;
+}
+
+/**
  * Whether a stop request was made for a run that is gone. The person asked while run R worked
  * (the journal line before the request is a line of R, and not its end), R wrote no end (its
  * host died), and the journal now has lines of another run. That request was for R: it does not

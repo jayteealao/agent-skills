@@ -4446,7 +4446,7 @@ const SHIP_HARD_STOPS = [
   'ship merge exits 3 (a merge queue or a required review)',
   'a red CI check',
   'a recovery playbook (a failed publish or tag)',
-  'the infra gate: the preview of an apply lists a destroy or a replace',
+  'the infra gate: the preview of an apply lists a destroy or a replace, or its stack has no destroy pattern (Kubernetes, Kustomize)',
 ]
 
 async function shipRun() {
@@ -4461,10 +4461,12 @@ async function shipRun() {
     `(${wf(`${WF_CMD} standing check "${projectRoot}" <key>`)}), else the recommended option. That covers the ` +
     `question round before the run (the version, the rollout, the window, the base push), the plan gates ` +
     `(ship-plan-gate), the merge (ship-merge), the pre-push checks (pre-push-checks) and the Go/No-Go: Go only ` +
-    `because verify and review of this run ended clean. Record each with ` +
+    `because verify and review of this run ended clean. The destroy gate of an infra apply (infra-destroy) is ` +
+    `never settled: it is the person's alone, and no answer of any key covers it. Record each other with ` +
     `${wf(`${WF_CMD} decide add "${projectRoot}" ${slug} --kind answer --key <key> --stage ship --by delegate --question "<q>" --answer "<a>"`)}, ` +
     `and return each as one entry of choices. A repo with no remote ships on its local base: ship merge merges ` +
-    `there (ship.md, the verdict local-ready).\n\n` +
+    `there (ship.md, the verdict local-ready). Your heartbeat start line opens the Ship phase of the run: ` +
+    `only while it is open do ship merge and ship finish run with no prompt, so write it before anything else.\n\n` +
     `HARD STOPS: no steer, standing answer or recommended option overrides them. At the first one, stop, write ` +
     `the ship run as ship.md says for a paused run (status awaiting-input), and return shipped: false with ` +
     `stoppedAt and reason:\n- ${SHIP_HARD_STOPS.join('\n- ')}\n` +

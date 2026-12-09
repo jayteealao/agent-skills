@@ -28,7 +28,15 @@ test('the hard stops include the infra destroy gate and the stops of ship', () =
   const text = SHIP_HARD_STOPS.join('\n');
   for (const stop of [/deferral/, /dont-ship/, /merge conflict/, /exits 3/, /red CI/, /failed publish or tag/, /destroy or a replace/]) assert.match(text, stop);
   const md = readFileSync(join(PLUGIN_ROOT, 'skills', 'wf', 'reference', 'yolo.md'), 'utf8');
-  assert.match(md, /the infra gate: the preview of an apply lists a destroy or a replace/);
+  assert.match(md, /the infra gate: the preview of an apply lists a destroy or a replace, or its stack has no destroy pattern/);
+});
+
+test('a stack with no destroy pattern is a hard stop everywhere the stops are listed', () => {
+  assert.match(SHIP_HARD_STOPS.join('\n'), /no destroy pattern/);
+  const release = readFileSync(join(PLUGIN_ROOT, 'skills', 'wf', 'reference', 'ship', '_release.md'), 'utf8');
+  assert.match(release, /a hit or a stack with no destroy pattern stops the run/);
+  // The ship agent never settles the destroy gate, even with a live answer of the workflow.
+  assert.match(yolo, /The destroy gate of an infra apply \(infra-destroy\) is ` \+\s+`never settled: it is the person's alone/);
 });
 
 test('the ship question has no standing answer: it is asked on every run', () => {

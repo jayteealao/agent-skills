@@ -10,9 +10,9 @@
  * - `checkout` is a checkout of the repo of the project: the same git common dir as `cwd`.
  * - The effects that cannot be taken back ask the person, because a permission rule cannot name
  *   an argument of wf_act: a merge, a push or a post to GitHub, a migration, a server install.
- *   One exception: an agent of a yolo run runs ship merge and ship finish with no prompt while the
- *   person's ship-unattended yes of this run is live for the slug (the person said yes at the
- *   start of the run).
+ *   One exception: the ship agent of a yolo run runs ship merge and ship finish with no prompt
+ *   while the person's ship-unattended yes of this run is live for the slug (the person said yes
+ *   at the start of the run) and the Ship phase of the run is open in its journal.
  *
  * - A call that passes writes its caller row (lib/mcp-callers.mjs): the server reads from it who
  *   calls, the main session or an agent, in place of what the arguments say.
@@ -39,9 +39,10 @@ export const ASK_OPS = {
 export const UNATTENDED_SHIP_OPS = Object.freeze(['ship merge', 'ship finish']);
 
 /**
- * True when every asking operation of the call is a ship operation, the caller is an agent, and
- * the person's ship-unattended yes of the current run is live for the slug of the call: the
- * same steer that the driver read at its start. Anything else asks.
+ * True when every asking operation of the call is a ship operation, the caller is an agent, the
+ * person's ship-unattended yes of the current run is live for the slug of the call (the same
+ * steer that the driver read at its start), and the Ship phase of that run is open in its driver
+ * journal. Anything else asks.
  */
 export async function unattendedShip(input, asking) {
   const ti = input?.tool_input ?? {};
@@ -49,11 +50,13 @@ export async function unattendedShip(input, asking) {
   const slug = typeof ti.slug === 'string' ? ti.slug.trim() : '';
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(slug)) return false;
   try {
-    const [{ resolveProjectRoot }, { workflowsRoot }, { shipUnattendedIn }] = await Promise.all([
-      import('../lib/project-root.mjs'), import('../lib/records-root.mjs'), import('../lib/decisions.mjs'),
+    const [{ resolveProjectRoot }, { workflowsRoot }, { shipUnattendedIn }, { shipPhaseOpen }] = await Promise.all([
+      import('../lib/project-root.mjs'), import('../lib/records-root.mjs'), import('../lib/decisions.mjs'), import('../lib/stop-request.mjs'),
     ]);
     const root = resolveProjectRoot(resolve(input?.cwd ?? process.cwd()));
-    return Boolean(shipUnattendedIn(join(workflowsRoot(root), slug)));
+    const dir = join(workflowsRoot(root), slug);
+    // Only the ship agent of the run: the yes alone would let any agent of the run, or of a later run, merge.
+    return Boolean(shipUnattendedIn(dir)) && shipPhaseOpen(join(dir, '.driver-journal.jsonl'));
   } catch { return false; }
 }
 
