@@ -52,7 +52,7 @@ An adapter says "in the background" for a server, an emulator or a log capture. 
 
 - Start the server, the emulator or the capture as a job (`talk job`), not as a background command. Stop only your own jobs (`talk jobs --stop --as <you>`).
 - Before you use a device, an emulator, a port or a test machine, run `talk resources`. When it names the one that you need, hold it with `talk wait --claim <key>` first.
-- An emulator or a server that already runs can be the one of another agent. Use it only when no agent holds it, and never stop it: `adb emu kill`, `docker compose down` and a kill of the server are only for what your own job started.
+- An emulator or a server that already runs can be the one of another agent. Use it only when no agent holds it, and never stop it: `android emulator stop <emulator-serial>`, `docker compose down` and a kill of the server are only for what your own job started.
 
 ## Shared protocols (load with every adapter run)
 

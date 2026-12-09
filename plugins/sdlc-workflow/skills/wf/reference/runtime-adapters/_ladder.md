@@ -59,7 +59,7 @@ defer-reason then names the real wall of the adapter, from this table, never the
 
 | Adapter | Headless boot | Screenshot | The real wall |
 |---|---|---|---|
-| `android` | `emulator -avd <name> -no-window -gpu swiftshader_indirect` | `adb exec-out screencap -p` | No hardware acceleration (no KVM, HAXM, WHPX or Hypervisor.framework). `emulator -accel-check` shows it. |
+| `android` | `emulator -avd <name> -no-window -gpu swiftshader_indirect` | `android screen capture --device=<emulator-serial>` | No hardware acceleration (no KVM, HAXM, WHPX or Hypervisor.framework). `emulator -accel-check` shows it. |
 | `ios` | `xcrun simctl boot "<device>"`, with no `Simulator.app` window | `xcrun simctl io booted screenshot` | No simulator runtime is installed. A missing display never blocks this adapter. |
 | `desktop` on Linux | `xvfb-run -a <launch command>` | the Xvfb framebuffer, or `page.screenshot()` for Electron | `xvfb-run` itself fails. |
 | `desktop` on macOS or Windows | none: a native GUI app needs an interactive desktop session | OS screen capture | No interactive desktop session. Climb the device-free rungs (unit and component tests) first. |
