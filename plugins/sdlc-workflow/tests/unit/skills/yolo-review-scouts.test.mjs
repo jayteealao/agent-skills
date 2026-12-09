@@ -117,3 +117,12 @@ test('two refuters: a finding falls only when both refute it', () => {
   assert.equal(bothRefuted([{ refuted: true, reason: 'a' }]), null, 'a missing verdict leaves it standing');
   assert.equal(bothRefuted([{ refuted: true, reason: 'a' }, { refuted: true, reason: 'b' }]), 'a | b');
 });
+
+test('the writer runs the second pass over its fix commits inline, as the review reference says for a host with no sub-agent tool', async () => {
+  const { writer } = await review({ findings: [finding('1', 'LOW')] });
+  assert.match(writer, /no tool that starts a sub-agent: run the one narrow second pass over your fix commits inline/);
+  assert.match(writer, /second-pass: inline in ## Coverage/);
+  const stage = readFileSync(path.join(ROOT, 'skills', 'wf', 'reference', 'review', '_stage.md'), 'utf8');
+  assert.match(stage, /With no sub-agent tool, run the scout's prompt and then the refuter's yourself/);
+  assert.match(stage, /`second-pass: inline`/);
+});

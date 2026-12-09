@@ -2948,6 +2948,12 @@ function resumeAfterHandover(handover, label, sliceArg) {
     `undo its commit.${handover.notes ? ` Its notes: ${String(handover.notes).slice(0, 4000)}${String(handover.notes).length > 4000 ? ` [cut at 4000 of ${String(handover.notes).length} characters: the stage record and the recorded steps hold the rest]` : ''}` : ''}\n`
 }
 
+// The review writer has no tool that starts a sub-agent: it runs the second pass over its fix
+// commits itself. A driver pass would need a second writer run to merge, fix and write the record again.
+const SECOND_PASS_INLINE = ` You have no tool that starts a sub-agent: run the one narrow second pass over ` +
+  `your fix commits inline, as "One review round" of review/_stage.md says (the scout, then the refuter; ` +
+  `second-pass: inline in ## Coverage).`
+
 async function runStageOnce(stage, sliceArg, idx, extra = {}) {
   const sliceClause = sliceArg ? `, slice '${sliceArg}'` : ''
   const roundClause = clauseIn('round', stage) && extra.round > 1
@@ -3071,7 +3077,8 @@ async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     clauseIn('scope', stage)
       ? ` Review scope is '${idx.reviewScope}' (per 00-index.md): ${idx.reviewScope === 'slug-wide'
           ? 'write the single 07-review.md over the whole branch diff (git diff ' + idx.branch.base + '...HEAD)'
-          : 'write 07-review-' + sliceArg + '.md over git diff ' + sliceRange(sliceArg, idx) + ' for this slice'}.${dimensionHint}`
+          : 'write 07-review-' + sliceArg + '.md over git diff ' + sliceRange(sliceArg, idx) + ' for this slice'}.${dimensionHint}` +
+        SECOND_PASS_INLINE
       : ''
   // The review fan-out ran the scouts and the refuters: the writer merges their findings into the ledger.
   const scan = clauseIn('scan', stage) && extra.scan ? extra.scan : null

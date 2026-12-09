@@ -194,7 +194,7 @@ Runs only if Step 4b gave at least one finding to fix. YOU fix the findings, one
 
 The review runs one round: scan, fix, re-check the fixes once, and stop.
 
-After the last fix step, when at least one fix commit was made, run **one narrow second pass**: dispatch one correctness scout at **high** effort with the Step 3 prompt of [_dispatch.md](_dispatch.md), its scope the diff of the fix commits only (`git diff <first-fix-sha>^ <last-fix-sha>`), `Open findings of this dimension: none`. Refute its findings as in Step 3b, and merge them into the same ledger with `--dimensions correctness`. Triage and fix them by Steps 4b and 4c. Do not scan again after that: there is no third pass. Then go to Step 5. The person runs `/wf review <slug>` again to review further.
+After the last fix step, when at least one fix commit was made, run **one narrow second pass**: dispatch one correctness scout at **high** effort with the Step 3 prompt of [_dispatch.md](_dispatch.md), its scope the diff of the fix commits only (`git diff <first-fix-sha>^ <last-fix-sha>`), `Open findings of this dimension: none`. Refute its findings as in Step 3b, and merge them into the same ledger with `--dimensions correctness`. Triage and fix them by Steps 4b and 4c. With no sub-agent tool, run the scout's prompt and then the refuter's yourself, in that order ([../_subagents.md](../_subagents.md) "No sub-agent tool"): the refuter reads only the findings and their scenarios, as Step 3b requires, and the scout's row of `## Coverage` says `second-pass: inline`. Do not scan again after that: there is no third pass. Then go to Step 5. The person runs `/wf review <slug>` again to review further.
 
 ## What the review returns
 
