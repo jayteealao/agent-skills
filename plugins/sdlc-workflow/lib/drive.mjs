@@ -61,6 +61,8 @@ export function driveArgs({ projectRoot, referenceRoot, slug, run, staged, slice
     projectRoot, referenceRoot, slug, host: 'codex', runId: run, models: staged.models, recordsRoot: staged.recordsRoot, ...(staged.issues ? { issues: staged.issues } : {}),
     ...(slice ? { slice } : {}), ...(answered ? { answered } : {}), ...(delegate || staged.delegate ? { delegate: true } : {}),
     ...(reviewFindings ? { reviewFindings: true } : {}),
+    // The person's ship-unattended yes for this run, as the staging read it.
+    ...(staged.ship ? { ship: true } : {}),
     ...(fidelityMissing?.length ? { fidelityMissing } : {}),
     // The overlap of the walk: the driver has both on and pairs off unless a value says otherwise.
     ...(planAhead === false ? { planAhead: false } : {}), ...(verifyBehind === false ? { verifyBehind: false } : {}), ...(pairSlices ? { pairSlices: true } : {}),

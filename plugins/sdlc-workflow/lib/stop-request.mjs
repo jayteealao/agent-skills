@@ -19,14 +19,15 @@ const readJson = (file) => {
 /**
  * The time (ms) of the last `run-end` line of a driver journal, or null. The journal of a run
  * that has not ended holds no such line once the earlier runs moved to its history: the history
- * answers then.
+ * answers then. With `clean`, only a run that reached its endpoint counts.
  */
-export function lastRunEndAt(journalFile) {
-  const own = runEndIn(journalFile);
-  return own !== null ? own : runEndIn(historyOf(journalFile));
+export function lastRunEndAt(journalFile, { clean = false } = {}) {
+  const own = runEndIn(journalFile, clean);
+  return own !== null ? own : runEndIn(historyOf(journalFile), clean);
 }
 
-function runEndIn(journalFile) {
+// `clean`: only the end of a run that reached its endpoint (a run-end line with no stop).
+function runEndIn(journalFile, clean = false) {
   let text;
   try { text = readFileSync(journalFile, 'utf8'); } catch { return null; }
   let last = null;
@@ -34,7 +35,7 @@ function runEndIn(journalFile) {
     if (!raw.includes('"run-end"')) continue;
     let line;
     try { line = JSON.parse(raw); } catch { continue; }
-    const at = line && line.event === 'run-end' ? Date.parse(line.at || '') : NaN;
+    const at = line && line.event === 'run-end' && !(clean && line.stoppedAt) ? Date.parse(line.at || '') : NaN;
     if (Number.isFinite(at) && (last === null || at > last)) last = at;
   }
   return last;

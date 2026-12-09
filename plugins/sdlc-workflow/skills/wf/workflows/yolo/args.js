@@ -47,6 +47,9 @@
 //   delegate      (optional, default false) the person delegated the intent-bearing decisions
 //                 of this run: a stage settles each by its recommended option and records it
 //                 with --by delegate, and the run asks nothing
+//   ship          (optional, default false) the person's ship-unattended yes of this run: a slug
+//                 run that ends clean runs a ship agent (merge and release) in place of the route
+//                 to /wf ship; the hard stops of ship still stop it
 //   host          (optional, default 'claude') the host that runs this script: 'claude' (the
 //                 Workflow tool), 'pi' (pi-subagents' workflow runner) or 'codex' (wf.mjs drive)
 //   agentSlots    (optional, default 6) the agents that may run at once. No launch passes it
@@ -77,6 +80,8 @@ const WALK = slice ? `slice:${slice}` : 'all'
 // The steering vetoes that an earlier stop showed the person (outcome.steeringShown of that run).
 const SHOWN_STEERING = new Set((Array.isArray(OPT.steeringShown) ? OPT.steeringShown : []).map(String))
 const DELEGATE = OPT.delegate === true
+// The person's yes, asked at the start of this run, that a clean run ships on its own: merge and release.
+const SHIP = OPT.ship === true
 // Overlapping work in slug mode. Each one keeps the order of the slices; none changes a gate.
 const PLAN_AHEAD = OPT.planAhead !== false
 const VERIFY_BEHIND = OPT.verifyBehind !== false

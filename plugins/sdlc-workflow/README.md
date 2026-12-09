@@ -67,7 +67,7 @@ The lifecycle has nine stages. Each stage writes its part of the workflow's reco
 
 `state.yaml` and `meta.yaml` hold the index of the workflow.
 
-You can also type plain words: `/wf keep going on export` or `/wf how do I ship a hotfix`. `/wf` shows the command it would run and runs it after your yes. `/wf status` shows every workflow and the next command for each. `/wf yolo <slug>` drives the lifecycle on any host and stops before ship. For small work, `/wf intake fix <description>` runs a compressed entry; the command page lists the lanes.
+You can also type plain words: `/wf keep going on export` or `/wf how do I ship a hotfix`. `/wf` shows the command it would run and runs it after your yes. `/wf status` shows every workflow and the next command for each. `/wf yolo <slug>` drives the lifecycle on any host and stops before ship, unless you say yes at its start that a clean run ships on its own. For small work, `/wf intake fix <description>` runs a compressed entry; the command page lists the lanes.
 
 ## Design
 

@@ -10,6 +10,9 @@
  * - `checkout` is a checkout of the repo of the project: the same git common dir as `cwd`.
  * - The effects that cannot be taken back ask the person, because a permission rule cannot name
  *   an argument of wf_act: a merge, a push or a post to GitHub, a migration, a server install.
+ *   One exception: an agent of a yolo run runs ship merge and ship finish with no prompt while the
+ *   person's ship-unattended yes of this run is live for the slug (the person said yes at the
+ *   start of the run).
  *
  * - A call that passes writes its caller row (lib/mcp-callers.mjs): the server reads from it who
  *   calls, the main session or an agent, in place of what the arguments say.
@@ -18,7 +21,7 @@
  * Exports `run(input)` for the folded `pre-tool-use-all` entry.
  */
 import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { blockToolCall, isEntry, runStandalone } from '../lib/hook-runner.mjs';
 import { askBeforeToolCall } from '../lib/hook-utils.mjs';
 import { writeCaller } from '../lib/mcp-callers.mjs';
@@ -31,6 +34,28 @@ export const ASK_OPS = {
   'campaign built': 'no-push', 'campaign done': 'no-push', 'campaign merge': 'no-push', 'campaign migrate': 'dry-run', 'records migrate': null,
   'design server install': null, 'design server uninstall': null, modernize: 'check',
 };
+
+// The operations that the ship agent of a yolo run may run with no prompt, under the person's yes.
+export const UNATTENDED_SHIP_OPS = Object.freeze(['ship merge', 'ship finish']);
+
+/**
+ * True when every asking operation of the call is a ship operation, the caller is an agent, and
+ * the person's ship-unattended yes of the current run is live for the slug of the call: the
+ * same steer that the driver read at its start. Anything else asks.
+ */
+export async function unattendedShip(input, asking) {
+  const ti = input?.tool_input ?? {};
+  if (!input?.agent_id || !asking.length || !asking.every((op) => UNATTENDED_SHIP_OPS.includes(op))) return false;
+  const slug = typeof ti.slug === 'string' ? ti.slug.trim() : '';
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(slug)) return false;
+  try {
+    const [{ resolveProjectRoot }, { workflowsRoot }, { shipUnattendedIn }] = await Promise.all([
+      import('../lib/project-root.mjs'), import('../lib/records-root.mjs'), import('../lib/decisions.mjs'),
+    ]);
+    const root = resolveProjectRoot(resolve(input?.cwd ?? process.cwd()));
+    return Boolean(shipUnattendedIn(join(workflowsRoot(root), slug)));
+  } catch { return false; }
+}
 
 const block = (why) => { process.stderr.write(`wf: blocked. ${why}\n`); blockToolCall(); };
 const hasPerson = (v) => v === 'person' || (Array.isArray(v) && v.some((e) => e && typeof e === 'object' && e.by === 'person'));
@@ -68,7 +93,7 @@ export async function run(input) {
     // A short name that can mean several operations asks when any of them asks: the check fails closed.
     const { opCandidates } = await import('../mcp/tools.mjs');
     const asking = opCandidates('wf_act', ti.op).filter((op) => op in ASK_OPS && !(ASK_OPS[op] && ti[ASK_OPS[op]]));
-    if (asking.length) {
+    if (asking.length && !(await unattendedShip(input, asking))) {
       askBeforeToolCall(`wf_act ${asking.join(' or ')} cannot be taken back: it changes what other people see (a merge, a push, GitHub, a migration or a server install).`);
     }
   }

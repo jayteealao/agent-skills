@@ -1,10 +1,11 @@
 export const meta = {
   name: 'wf-yolo',
-  description: 'Autonomous SDLC lifecycle driver. Drives an already-intaked slug through plan→implement→verify→review. Each stage agent gets a brief built by code (the stage card, the slice, the plan section, the decisions in scope), settles implementation detail itself, and returns an intent-bearing decision as a question: the run stops, the main session asks and records the answer, and the next run carries it. Stops before ship. Runs on Claude Code (Workflow), pi (SubagentWorkflow) and Codex (wf.mjs drive).',
+  description: 'Autonomous SDLC lifecycle driver. Drives an already-intaked slug through plan→implement→verify→review. Each stage agent gets a brief built by code (the stage card, the slice, the plan section, the decisions in scope), settles implementation detail itself, and returns an intent-bearing decision as a question: the run stops, the main session asks and records the answer, and the next run carries it. Stops before ship, unless the person said yes at the start that a clean run ships on its own (merge and release). Runs on Claude Code (Workflow), pi (SubagentWorkflow) and Codex (wf.mjs drive).',
   phases: [
     { title: 'Orient', detail: 'read 00-index + roster; resolve scope, file convention, branch posture (create/switch dedicated), resume point' },
     { title: 'Drive', detail: 'sequential plan→implement→verify[→review] per slice; questions stop the run' },
     { title: 'Review', detail: 'default: parallel per-dimension scouts + a refuter for every finding, merged into the findings ledger (reviewFanout: false opts out)' },
+    { title: 'Ship', detail: 'only with a ship-unattended yes of the person for this run: one agent ships a clean run; a hard stop routes to /wf ship' },
   ],
 }
 // Built from skills/wf/workflows/yolo/ by `npm run generate` (scripts/build-drivers.mjs): edit the modules, not this file.
@@ -640,6 +641,9 @@ const issueQuestionKey = (key) => `issue-${key}`;
 //   delegate      (optional, default false) the person delegated the intent-bearing decisions
 //                 of this run: a stage settles each by its recommended option and records it
 //                 with --by delegate, and the run asks nothing
+//   ship          (optional, default false) the person's ship-unattended yes of this run: a slug
+//                 run that ends clean runs a ship agent (merge and release) in place of the route
+//                 to /wf ship; the hard stops of ship still stop it
 //   host          (optional, default 'claude') the host that runs this script: 'claude' (the
 //                 Workflow tool), 'pi' (pi-subagents' workflow runner) or 'codex' (wf.mjs drive)
 //   agentSlots    (optional, default 6) the agents that may run at once. No launch passes it
@@ -670,6 +674,8 @@ const WALK = slice ? `slice:${slice}` : 'all'
 // The steering vetoes that an earlier stop showed the person (outcome.steeringShown of that run).
 const SHOWN_STEERING = new Set((Array.isArray(OPT.steeringShown) ? OPT.steeringShown : []).map(String))
 const DELEGATE = OPT.delegate === true
+// The person's yes, asked at the start of this run, that a clean run ships on its own: merge and release.
+const SHIP = OPT.ship === true
 // Overlapping work in slug mode. Each one keeps the order of the slices; none changes a gate.
 const PLAN_AHEAD = OPT.planAhead !== false
 const VERIFY_BEHIND = OPT.verifyBehind !== false
@@ -1667,6 +1673,22 @@ const CHECKPOINT_RESULT = {
   },
 }
 
+
+// SHIP_RESULT — the unattended ship agent: shipped, or the hard stop that stopped it, with each
+// choice it settled for the person and each step that ran.
+const SHIP_RESULT = {
+  type: 'object',
+  required: ['shipped'],
+  properties: {
+    shipped: { type: 'boolean' },
+    stoppedAt: { type: 'string' },
+    reason: { type: 'string' },
+    choices: { type: 'array', items: { type: 'object', required: ['key', 'answer'], properties: { key: { type: 'string' }, answer: { type: 'string' }, by: { type: 'string' } } } },
+    done: { type: 'array', items: { type: 'string' } },
+    mergeSha: { type: 'string' },
+    releaseTag: { type: 'string' },
+  },
+}
 
 const RUN_END_RESULT = {
   type: 'object',
@@ -4401,6 +4423,49 @@ async function mergeSide(sliceArg, side, withSlice = null, owe = null) {
     { schema: MERGE_RESULT, label: `merge:${sliceArg}`, phase: 'Drive', ...OPUS }
   )
 }
+// --- module: ship ---
+// shipRun() — the person said yes at the start of this run that a clean run ships on its own
+// (the steer ship-unattended): one agent runs /wf ship by its reference, merge and release. It
+// settles each question of ship by a live answer, a standing answer or the recommended option,
+// and stops at the first hard stop, which no steer overrides.
+
+// The stops that end an unattended ship. Each one leaves the route /wf ship <slug>.
+const SHIP_HARD_STOPS = [
+  'ship merge or ship finish refuses (an open runtime-evidence deferral, a dont-ship findings ledger, a handoff that is not ready)',
+  'a merge conflict',
+  'ship merge exits 3 (a merge queue or a required review)',
+  'a red CI check',
+  'a recovery playbook (a failed publish or tag)',
+  'the infra gate: the preview of an apply lists a destroy or a replace',
+]
+
+async function shipRun() {
+  return await spawnAgent(
+    `UNATTENDED SHIP of slug '${slug}'. The person said yes at the start of this run that a clean run ships on ` +
+    `its own: merge and release (their steer ship-unattended). Project root ${projectRoot} is ABSOLUTE; run git ` +
+    `as \`${GIT} …\`. Read ${referenceRoot}/ship.md with ${READ_TOOL} and run /wf ship ${slug} by it exactly, ` +
+    `with its PR phase (handoff.md) and the release that .ai/ship-plan.md describes: the version, the tag, the ` +
+    `publish, and the push of the base after a release.\n\n` +
+    `The person is away, so you never ask. Settle each question of ship in this order: a live answer of this ` +
+    `workflow (${wf(`${WF_CMD} decide answered "${projectRoot}" ${slug} --key <key>`)}), else a standing answer ` +
+    `(${wf(`${WF_CMD} standing check "${projectRoot}" <key>`)}), else the recommended option. That covers the ` +
+    `question round before the run (the version, the rollout, the window, the base push), the plan gates ` +
+    `(ship-plan-gate), the merge (ship-merge), the pre-push checks (pre-push-checks) and the Go/No-Go: Go only ` +
+    `because verify and review of this run ended clean. Record each with ` +
+    `${wf(`${WF_CMD} decide add "${projectRoot}" ${slug} --kind answer --key <key> --stage ship --by delegate --question "<q>" --answer "<a>"`)}, ` +
+    `and return each as one entry of choices. A repo with no remote ships on its local base: ship merge merges ` +
+    `there (ship.md, the verdict local-ready).\n\n` +
+    `HARD STOPS: no steer, standing answer or recommended option overrides them. At the first one, stop, write ` +
+    `the ship run as ship.md says for a paused run (status awaiting-input), and return shipped: false with ` +
+    `stoppedAt and reason:\n- ${SHIP_HARD_STOPS.join('\n- ')}\n` +
+    `Never force a push, never retry a refused merge with another method, and never clear a deferral or a finding ` +
+    `to get past a stop.\n\n` +
+    `Return { shipped, stoppedAt, reason, choices: [{ key, answer, by }], done: [<each step that ran>], mergeSha, releaseTag }.` +
+    steer('context') +
+    heartbeatClause('ship', 'Ship', 'ship', null),
+    { schema: SHIP_RESULT, label: 'ship', phase: 'Ship', ...stageModel('ship') }
+  )
+}
 // --- module: run-end ---
 const CHECKPOINT_EVERY = 3   // the default K
 
@@ -5092,6 +5157,22 @@ const tripwire = clearingTripwire(idx.priorDeferrals)
 if (tripwire) {
   outcome.clearingEventsSatisfied = tripwire
   log(`clearing-event tripwire: ${tripwire.length} open deferral(s) appear ALREADY CLEARED by their recorded clearing-probe (${tripwire.map(t => `${t.slice || '?'}/${t.ac || '?'}`).join(', ')}) — run /wf probe ${slug} to capture the evidence; nothing was cleared automatically`)
+}
+// The person's ship-unattended yes of this run: a slug run that reached its endpoint clean ships
+// on its own. An open deferral or a verify failure is a hard stop of ship: the agent does not start.
+if (SHIP && !outcome.stopped && idx.mode !== 'slice' && outcome.route === `/wf ship ${slug}`) {
+  const held = deferrals.length ? `${deferrals.length} open runtime-evidence deferral(s)` : failures.length ? `${failures.length} verify failure(s)` : null
+  if (held) {
+    outcome.ship = { shipped: false, stoppedAt: 'before-ship', reason: `${held}: a hard stop of ship` }
+    log(`unattended ship not started: ${held}; /wf ship ${slug} once it is cleared`)
+  } else {
+    phase('Ship')
+    log(`yolo → ship ${slug} (the person said yes at the start of this run)`)
+    const sh = (await shipRun()) || { shipped: false, stoppedAt: 'ship', reason: 'the ship agent returned nothing' }
+    outcome.ship = sh
+    if (sh.shipped) outcome.route = `/wf retro ${slug}`
+    else log(`unattended ship stopped at ${sh.stoppedAt || 'ship'}: ${sh.reason || 'no reason given'}; /wf ship ${slug} goes on from there`)
+  }
 }
 // The previous driver's fate rides on the hand-back, so a resuming session
 // never has to guess (and never gets to guess wrong).

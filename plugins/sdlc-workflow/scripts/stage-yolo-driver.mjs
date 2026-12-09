@@ -53,7 +53,9 @@
  * --status running` removes it; `--release` removes it after a launch that failed.
  * `--driver` stages another Workflow script of skills/wf/workflows/ the same
  * way, beside yolo.js. `--slug` adds `delegate`: true when the live `run-decisions`
- * steer of the workflow takes the recommended option, so the launch passes `delegate: true`.
+ * steer of the workflow takes the recommended option, so the launch passes `delegate: true`,
+ * and `ship`: true when the person's `ship-unattended` yes holds for this run, so the launch
+ * passes `ship: true` and does not ask it again.
  *   → {"scriptPath":"…/.scratch/wf/yolo.js","version":"9.154.0","sha256":"…","overwroteHotPatch":false}
  */
 import { isMainModule } from '../lib/proc.mjs';
@@ -69,7 +71,7 @@ import { INDEX_NAME, readDoc, setFields } from '../lib/records.mjs';
 import { compareVersions } from '../lib/wf-shim.mjs';
 
 import { modelsOf } from '../lib/campaign.mjs';
-import { RUN_DECISIONS_KEY, delegatesDecisions, runDelegatedIn } from '../lib/decisions.mjs';
+import { RUN_DECISIONS_KEY, delegatesDecisions, runDelegatedIn, shipUnattendedIn } from '../lib/decisions.mjs';
 import { boundAnswer } from '../lib/standing.mjs';
 import { progressOf, readProgress } from '../lib/progress.mjs';
 import { linkedProject, recordsHome, runDir, workflowDir, workflowsRoot } from '../lib/records-root.mjs';
@@ -510,6 +512,8 @@ export function stageYoloDriver(projectRoot, opts = {}) {
       staged.runDecisions = bound;
       if (bound.source === 'standing') staged.delegate = delegatesDecisions(bound.answer);
     }
+    // The ship question is asked at the start of every run: a yes holds only for this run.
+    staged.ship = Boolean(shipUnattendedIn(workflowDir(projectRoot, opts.slug)));
   }
   // The walk of the last run of the slug (progress.json): a relaunch drives the same slices.
   const walk = opts.slug ? readProgress(workflowDir(projectRoot, opts.slug))?.walk : null;

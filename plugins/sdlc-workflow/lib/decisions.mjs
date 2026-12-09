@@ -38,6 +38,7 @@ import { SLICE_CLOSED } from './enums.mjs';
 import { requirePerson } from './person-proof.mjs';
 import { witnessedEntry } from './answer-witness.mjs';
 import { machineName } from './home.mjs';
+import { lastRunEndAt } from './stop-request.mjs';
 
 export const DECISIONS_FILE = 'decisions.yaml';
 export const KINDS = ['answer', 'steer', 'approval', 'try-out', 'delegate', 'note', 'settled'];
@@ -709,6 +710,44 @@ export function runDelegatedIn(slugDir) {
     // Only the person, or a standing answer of the person, lets a run settle the decisions of the person.
     return Boolean(entry) && (personHere(entry) || settledByStanding(entry.by)) && delegatesDecisions(entry.answer);
   } catch { return false; }
+}
+
+// ---------------------------------------------------------------- ship unattended
+
+/**
+ * The key of the person's steer that lets one yolo run ship on its own when it ends clean: merge
+ * and release. It is asked at the start of every run and is not a standing key: it holds for the
+ * run that it was given for, until that run reaches its endpoint.
+ */
+export const SHIP_UNATTENDED_KEY = 'ship-unattended';
+
+/** The question that the launch of a yolo run asks, with the run-decisions question. */
+export const SHIP_UNATTENDED_QUESTION = 'When the run is clean, may it ship on its own, merge and release?';
+
+/** The 2 answers of the ship-unattended question. */
+export const SHIP_UNATTENDED_OPTIONS = ['Yes, merge and release when clean', 'No, stop before ship'];
+
+/** True when a ship-unattended answer is a plain yes. Any negation, stop or condition is a no. */
+export function shipsUnattended(answer) {
+  const a = String(answer ?? '').trim().toLowerCase().replace(/[\s.!]+$/, '').replace(/\s+/g, ' ');
+  if (a === SHIP_UNATTENDED_OPTIONS[0].toLowerCase()) return true;
+  if (/\b(no|not|never|stop|wait|unless|except|only|if|but|don'?t)\b|n't\b/.test(a)) return false;
+  return /^(yes|ship|merge and release)\b/.test(a);
+}
+
+/**
+ * The person's live ship-unattended yes for the current run of a workflow folder, or null. The
+ * yes counts when it was recorded after the last end of a run that reached its endpoint: a run
+ * that stopped for a question or a gate and is launched again keeps it; the next run asks again.
+ */
+export function shipUnattendedIn(slugDir) {
+  try {
+    const entry = answeredBy(decisionsOf(slugDir), SHIP_UNATTENDED_KEY);
+    if (!entry || entry.kind !== 'steer' || !personHere(entry) || !shipsUnattended(entry.answer)) return null;
+    const ended = lastRunEndAt(join(slugDir, '.driver-journal.jsonl'), { clean: true });
+    const at = Date.parse(entry.at ?? '');
+    return ended === null || (Number.isFinite(at) && at > ended) ? entry : null;
+  } catch { return null; }
 }
 
 // ---------------------------------------------------------------- text

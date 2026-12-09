@@ -1,5 +1,5 @@
 ---
-description: Autonomous lifecycle driver, on Claude Code, Codex and pi. Runs each stage as a sub-agent of the host's workflow runtime and resolves each stage gate by a written Autonomous Decision Policy, recording each decision in the artifact. `/wf yolo <slug>` drives every slice, then the final review, and stops before ship; `/wf yolo <slug> <slice>` drives one slice and routes to the next. Writes no artifact of its own; never opens a PR, runs ship or retro, or fixes CI.
+description: Autonomous lifecycle driver, on Claude Code, Codex and pi. Runs each stage as a sub-agent of the host's workflow runtime and resolves each stage gate by a written Autonomous Decision Policy, recording each decision in the artifact. `/wf yolo <slug>` drives every slice, then the final review, and stops before ship unless the person said yes at its start that a clean run ships on its own; `/wf yolo <slug> <slice>` drives one slice and routes to the next. Writes no artifact of its own; never runs retro.
 argument-hint: <slug> [<slice>]
 ---
 
@@ -12,7 +12,7 @@ You are running `/wf yolo`, the autonomous lifecycle driver. It drives a slug fr
 - **A driver, not a stage.** A delegated stage sub-agent writes every artifact in `<wf-dir>/`. It follows the stage reference (`plan.md`, `implement.md`, `verify.md`, `review.md`) exactly, with one override: where the reference asks the person, the sub-agent resolves the gate by policy.
 - **The reads are listed.** Each stage prompt names the `## Requires` table of its reference as a checklist, per [_requires.md](_requires.md).
 - **It resolves gates; it does not remove them.** Each quality gate still runs, and yolo supplies the answer and records it. When yolo cannot produce the runtime proof that a criterion needs, it defers that criterion through the `interactive-verification: deferred` hatch of verify. The deferral is recorded, visible, and blocks ship.
-- **It stops before ship.** It never opens a PR and never runs `ship` or `retro`. CI is not in its scope.
+- **It stops before ship, unless the person says yes.** Step 0.5 asks at the start of every run whether a clean run may ship on its own, merge and release. With no yes, it never opens a PR and never runs `ship`. With a yes, a slug run that ends clean runs one ship agent ("Unattended ship" below). It never runs `retro`.
 - **Resume is free.** The artifact trail (`00-index.md` and the numbered files) is the durable record: the driver keeps no state that the records do not hold. A killed run resumes when you start it again: orientation skips each stage that is already terminal-clean (a verify with `result: pass` and `convergence` `not-needed` or `converged`; a review with verdict `ship` or `ship-with-caveats` and no BLOCKER; the rule `/wf status` reads).
 
 # What yolo drives
@@ -23,7 +23,7 @@ yolo drives from `plan` onward. It never runs `intake` (with its shape phase) or
 
 | Mode | `review-scope: per-slice` | `review-scope: slug-wide` |
 |---|---|---|
-| Slug mode, `/wf yolo <slug>`: every slice of the roster, then stop before ship | Each slice runs `plan → implement → verify → review`. The run ends when the review of the last slice is clean. | Each slice runs `plan → implement → verify`. Then the one slug-wide review (`07-review.md` over the branch diff) runs once. |
+| Slug mode, `/wf yolo <slug>`: every slice of the roster, then stop before ship (or ship, on the yes of Step 0.5) | Each slice runs `plan → implement → verify → review`. The run ends when the review of the last slice is clean. | Each slice runs `plan → implement → verify`. Then the one slug-wide review (`07-review.md` over the branch diff) runs once. |
 | Slice mode, `/wf yolo <slug> <slice>`: that slice, then route to the next | `plan → implement → verify → review` for the slice. | `plan → implement → verify`, then stop before review. |
 
 A slice of complexity `xs` or `s` has no separate verify agent. Its implement agent runs `verify.md` in the same session, within the rounds of [_fix-loop.md](_fix-loop.md), and writes the verify record. When that verify does not converge, the run stops. An `m`, `l` or `xl` slice keeps a separate verify agent.
@@ -66,7 +66,11 @@ yolo resolves each stage gate that would ask the person by a written policy: aut
    **Pre-flight and claim.** The script first checks what the run needs (the test runners on the PATH of an agent's shell, the base and branch of the workflow, the records, and `testProfile.preflight`), and refuses with the failing item and its fix. Then it claims the launch for 60 seconds: a staging of another session in that window stops with "resumed by another session". Start no driver then.
 
    **A work packet keeps its plugin version.** For a workflow with `origin-packet`, the first staging records `plugin-version` in the index, and each later staging copies the driver of that version, from a copy in `~/.sdlc/plugin-pins/`. The JSON then holds `pin`. Use `pin.skillDir` as `<skill-dir>`, and `<pin.skillDir>/reference` as `referenceRoot`, for the rest of the run. When `pin.newer` is set, tell the person that version `<newer>` is installed and applies at the next packet. When `pin.pinLost` is set, tell the person that the copy of that version was gone, so the packet now runs the installed version. Only the person moves a running packet to the installed version: ask them, record their words as a steer with the key `plugin-version` by the person (an answer picked in the question tool: `wf_decide` `decide add` with `by: "person"`; an answer typed in the chat: `wf_person` `decide add`), then stage again with `--repin`. That steer is the proof, and it moves the packet once. When the script fails, follow the failure rule of [_host-invocation.md](_host-invocation.md), and stop.
-5. **Ask how the run settles the person's decisions.** The question follows "Standing answers" of [_gate-question.md](_gate-question.md). Ask only when the staging result has no `runDecisions` (the workflow's live steer, else the project's standing answer). When another workflow of this project holds a `run-decisions` steer, put that answer first. Ask one question with the host question tool ([_gate-question.md](_gate-question.md)): "When the run reaches a decision of yours, should it stop and wait, or take the recommended option and show you each one at the end?" The options are "Stop and wait for me" and "Take the recommended option and show me each one at the end". Record the answer as a standing steer:
+5. **Ask how the run settles the person's decisions, and whether it ships.** Ask both in one call of the host question tool ([_gate-question.md](_gate-question.md)), each only when it is due:
+   - **Run decisions.** It follows "Standing answers" of [_gate-question.md](_gate-question.md). Ask only when the staging result has no `runDecisions` (the workflow's live steer, else the project's standing answer). When another workflow of this project holds a `run-decisions` steer, put that answer first. The question: "When the run reaches a decision of yours, should it stop and wait, or take the recommended option and show you each one at the end?" The options are "Stop and wait for me" and "Take the recommended option and show me each one at the end".
+   - **Ship.** In slug mode only, ask when the staging result has `ship: false`: "When the run is clean, may it ship on its own, merge and release?" The options are "Yes, merge and release when clean" and "No, stop before ship". It is asked at the start of every run and has no standing answer: a yes holds for this run only, through its relaunches, until the run reaches its endpoint. Record it as a steer with `--key ship-unattended`, as below, and pass `ship: true` in Step 1 on a yes (or when the staging result has `ship: true`).
+
+   Record the run-decisions answer as a standing steer:
 
    ```
    node "<skill-dir>/scripts/wf.mjs" decide add "<projectRoot>" <slug> --kind steer --key run-decisions --by person --question "<the question>" --answer "<the answer>"
@@ -91,6 +95,7 @@ Workflow({
     recordsRoot:   "<recordsRoot>",  // from Step 0.4: the folder of the records
     answered:      [ … ],           // a relaunch after questions only — see Questions
     delegate:      true,            // delegate mode only — omit otherwise
+    ship:          true,            // the ship yes of Step 0.5 only — omit otherwise
     reviewFindings: true,           // the review-findings mode of the campaign walk only (campaign.md, the action `fix-run`) — omit otherwise
     fidelityMissing: [ … ]          // the args.fidelityMissing of a campaign launch-driver only — omit otherwise
     // reviewFanout (on): omit unless the person asks
@@ -138,6 +143,18 @@ A stage agent never asks the person: it holds each intent-bearing decision with 
 2. Write the patch down at `.ai/patches/<date>-<symbol>.md` in the repo you work on: the diff, the symptom, and the file and symbol that it targets.
 3. Record it against the plugin dev tree: a task, an issue, or a note. In the dev tree, the source of the driver is the modules under `skills/wf/workflows/yolo/`. `npm run generate` builds `yolo.js` from them, so a fix to `yolo.js` alone is lost.
 
+# Unattended ship
+
+With the ship yes of Step 0.5, a slug run that reaches its endpoint clean runs one ship agent in place of the route to `/wf ship`. It runs [ship.md](ship.md) with the release of the ship plan: version, tag, publish, and the base push after a release. It settles each question of ship by a live answer, else a standing answer, else the recommended option, and records each `--by delegate`: the pre-run round, `ship-plan-gate`, the Go/No-Go (Go only because verify and review ended clean), `ship-merge` and `pre-push-checks`. A repo with no remote finishes on its local base. While the yes is live, the guard of the wf tools lets the run's agents call `ship merge` and `ship finish` with no prompt.
+
+**Hard stops.** No steer, standing answer or recommended option overrides them. The ship agent stops at the first one, writes the ship run as paused, and the route is `/wf ship <slug>`:
+- `ship merge` or `ship finish` refuses: an open runtime-evidence deferral, a `dont-ship` ledger, or a handoff that is not ready (an open deferral or a verify failure stops it before it starts);
+- a merge conflict;
+- exit 3 of `ship merge` (a merge queue or a required review);
+- a red CI;
+- a recovery playbook (a failed publish or tag);
+- the infra gate: the preview of an apply lists a destroy or a replace.
+
 # Step 2 — Hand back to the user
 
 When the workflow completes, end the watch per [yolo/_commentary.md](yolo/_commentary.md). Then read the returned `outcome` and write a chat summary. Lead with a short narrative paragraph, in prose with no bullets: which stages ran, the load-bearing decisions of each, the autonomous calls of the driver, and why the run ended. Then the anchors:
@@ -163,7 +180,8 @@ Next: <outcome.route — the routing command>
 | The run ended at | `Next` |
 |---|---|
 | The endpoint, slice mode | The next slice of the roster: `/wf yolo <slug> <next-slice>`. After the last slice: `/wf yolo <slug>` (slug-wide) or `/wf ship <slug>` (per-slice). |
-| The endpoint, slug mode | `/wf ship <slug>`. |
+| The endpoint, slug mode | `/wf ship <slug>`. With `outcome.ship.shipped`: `/wf retro <slug>`. |
+| The ship agent stopped (`outcome.ship.shipped` is false) | The hard stop (`outcome.ship.stoppedAt`, `reason`) and what already ran (`done`), then `/wf ship <slug>`. |
 | A hard stop | The gate that fired and the command that resolves it, then `/wf yolo <slug> [<slice>]` to resume. |
 | A stop request (`stoppedAt` is `stop-request`) | Where the run stopped, then `outcome.route`. |
 | Questions (`outcome.questions` is not empty) | Ask them and relaunch per [Questions](yolo/_questions.md#questions--the-stop-that-waits-for-the-person). Do not wait for the person to type the command. |
@@ -177,4 +195,4 @@ Rules of the hand-back:
 - When `outcome.runtimeEvidenceDeferrals` is not empty, say that `/wf ship` refuses until each deferral is cleared.
 - Report what ran. Do not imply that the workflow is further along than the artifacts show.
 - State the fate of the previous driver; do not infer it. When `outcome.priorDriver` says presumed dead, say presumed dead, and since when.
-- When the outcome has a field of [yolo/_handback.md](yolo/_handback.md) (a charter checkpoint, substantive failures, reconciled or contested decisions, clearing events, errors, deferral pressure, questions, delegate decisions, accepted or standing-settled items), read that file and write its line and its rule.
+- When the outcome has a field of [yolo/_handback.md](yolo/_handback.md) (a charter checkpoint, substantive failures, reconciled or contested decisions, clearing events, errors, deferral pressure, questions, delegate decisions, accepted or standing-settled items, an unattended ship), read that file and write its line and its rule.

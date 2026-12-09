@@ -515,7 +515,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
         <div class="spans">
           <div class="span des">human-only</div>
           <div class="span drv">yolo drives these</div>
-          <div class="span you">yours: drivers stop before ship</div>
+          <div class="span you">yours: drivers stop before ship unless you say yes</div>
         </div>
       </div>
       <div class="cmds" data-group="stage"></div>
@@ -1626,7 +1626,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
       d: "Drives the running app, not the code, and compares what it observes with the acceptance criteria. sweep checks the whole user surface against the criteria, the charter and nine classes of surface defect. As the first word, sweep runs on any repo with no workflow at all.",
       w: ["slice-probe-<descriptor>.yaml#slice", ".ai/surface-sweep-<date>.md"], n: "the routed fixes", t: "runtime check app works manual qa smoke" },
     { g: "drive", id: "yolo", name: "yolo", b: ["stop"], syn: ["yolo <slug> [<slice>]"],
-      d: "Runs the stages of a started workflow one after another: per slice, plan, implement, verify and review. It settles each implementation detail by a written decision policy and records every decision. A decision that touches intent is held as a question to you: the stage waits, and goes on with your answer. With a slice, it drives that slice only. It never opens a PR. Yolo refuses a workflow whose design is not confirmed, analysis workflows, task workflows and prototypes.",
+      d: "Runs the stages of a started workflow one after another: per slice, plan, implement, verify and review. It settles each implementation detail by a written decision policy and records every decision. A decision that touches intent is held as a question to you: the stage waits, and goes on with your answer. With a slice, it drives that slice only. At the start of each run it asks whether a clean run may ship on its own, merge and release; with no yes, it never opens a PR. A merge conflict, a red CI, an open deferral, a failed publish or an infra destroy still stops it. Yolo refuses a workflow whose design is not confirmed, analysis workflows, task workflows and prototypes.",
       w: [".driver-journal.jsonl"], n: "ship <slug>", t: "autonomous unattended driver run all stages automatic" },
     { g: "drive", id: "campaign", name: "campaign", b: ["gate"], syn: ["campaign <slug>", "campaign <slug> change [what to look at]   # change the list while it runs"],
       d: "Builds the ordered list of work packets that a brainstorm or an ideate pick wrote, one at a time, on one branch. For each work packet it slices, runs yolo, asks you about each changed decision, and pauses for a try-out when you can try it. The PR of the list opens as a draft after the first work packet, so CI runs at the end of each one. When the list is done, you hand off one PR for the whole list, or one PR per work packet when the ship plan asks for stacked PRs (gh-stack). One command resumes at any point. With change, an agent audits the list and proposes one set of changes to its packets and slices, which you apply with one answer.",
@@ -1769,7 +1769,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
     ["Typos get a suggestion, never a guess", "Any key that names a missing slug offers the nearest match and asks. It never runs on a guess.", ""],
     ["A slug cannot be a command word", "A new workflow cannot be named after a key, a sub-key or a mode word, such as fix or status. status flags an old slug with such a name.", ""],
     ["Quote to force the default flow", "When your description starts with a mode word, put it in quotes so intake reads it as one description.", ""],
-    ["Drivers stop before ship", "yolo and loop goal never open a PR or release. Ship is always your call.", "warn"],
+    ["Drivers stop before ship", "loop goal never opens a PR or releases. yolo ships only on the yes it asks for at the start of each run, and still stops at a conflict, a red CI or a failed release.", "warn"],
     ["The optimize driver is Claude Code only", "On Codex and pi, loop optimize arms loop goal, which runs the loop one action for each turn.", ""],
     ["Human gates stay human", "The design stage, task authorization for shared or irreversible actions, and the end of a brainstorm wait for you. No policy answers them.", "warn"],
     ["Nothing is overwritten", "Re-runs merge findings, snapshot evidence and add files. Close deletes no artifact, branch or PR.", ""],

@@ -187,3 +187,40 @@ test('--slug: the run-decisions answer of the launch sets delegate', async () =>
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('--slug: the ship-unattended yes holds for one run, until a run reaches its endpoint', async () => {
+  const { addDecision, SHIP_UNATTENDED_KEY, SHIP_UNATTENDED_OPTIONS, SHIP_UNATTENDED_QUESTION } = await import('../../lib/decisions.mjs');
+  const root = scratchRepo();
+  const dir = join(root, '.ai', 'workflows', 'demo');
+  mkdirSync(dir, { recursive: true });
+  const journal = join(dir, '.driver-journal.jsonl');
+  const end = (ms, stoppedAt = null) => writeFileSync(journal, `${JSON.stringify({ event: 'run-end', at: new Date(Date.now() + ms).toISOString(), ...(stoppedAt ? { stoppedAt } : {}) })}\n`, { flag: 'a' });
+  const say = (answer, by = 'person') => addDecision(dir, { by, kind: 'steer', key: SHIP_UNATTENDED_KEY, question: SHIP_UNATTENDED_QUESTION, answer });
+  try {
+    assert.equal(stageYoloDriver(root, { slug: 'demo' }).ship, false, 'no answer: the launch asks');
+    say(SHIP_UNATTENDED_OPTIONS[1]);
+    assert.equal(stageYoloDriver(root, { slug: 'demo' }).ship, false, 'a no: the run stops before ship');
+    say(SHIP_UNATTENDED_OPTIONS[0]);
+    assert.equal(stageYoloDriver(root, { slug: 'demo' }).ship, true);
+    end(1000, 'questions');
+    assert.equal(stageYoloDriver(root, { slug: 'demo' }).ship, true, 'a run that stopped and is launched again keeps the yes');
+    end(2000);
+    assert.equal(stageYoloDriver(root, { slug: 'demo' }).ship, false, 'after a run reached its endpoint, the next run asks again');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the ship-unattended yes is the person\'s: an agent\'s yes does not ship', async () => {
+  const { addDecision, SHIP_UNATTENDED_KEY, SHIP_UNATTENDED_OPTIONS, SHIP_UNATTENDED_QUESTION, shipUnattendedIn } = await import('../../lib/decisions.mjs');
+  const root = scratchRepo();
+  const dir = join(root, '.ai', 'workflows', 'demo');
+  mkdirSync(dir, { recursive: true });
+  try {
+    addDecision(dir, { by: 'stage', kind: 'steer', key: SHIP_UNATTENDED_KEY, question: SHIP_UNATTENDED_QUESTION, answer: SHIP_UNATTENDED_OPTIONS[0] });
+    assert.equal(shipUnattendedIn(dir), null);
+    assert.equal(stageYoloDriver(root, { slug: 'demo' }).ship, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

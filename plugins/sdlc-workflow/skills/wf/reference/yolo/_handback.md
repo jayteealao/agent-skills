@@ -14,6 +14,7 @@ Delegate decisions: <omit when not delegate mode | the numbered list of the end 
 Accepted verify items: <omit when absent | outcome.acceptedResiduals: one line each — the slice, the item, the decision that accepted it, and what the review did with its residual finding>
 Settled by a standing answer: <omit when absent | the entries that decide list --by standing prints: one line each — the question and the standing answer that settled it>
 Contested decisions: <omit when absent | outcome.decisionDigest.contested: one line each — the slice, the stage and the doubtful decision that the stage settled because it can be undone inside the packet>
+Ship: <omit when absent | outcome.ship: shipped (merge-sha, release tag) or the hard stop and its reason; then each step of done, and each choice of choices — the key, the answer, and who settled it>
 ```
 
 Rules of these lines:

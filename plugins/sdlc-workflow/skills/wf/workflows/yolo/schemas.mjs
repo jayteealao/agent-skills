@@ -624,6 +624,22 @@ export const CHECKPOINT_RESULT = {
 }
 
 
+// SHIP_RESULT — the unattended ship agent: shipped, or the hard stop that stopped it, with each
+// choice it settled for the person and each step that ran.
+export const SHIP_RESULT = {
+  type: 'object',
+  required: ['shipped'],
+  properties: {
+    shipped: { type: 'boolean' },
+    stoppedAt: { type: 'string' },
+    reason: { type: 'string' },
+    choices: { type: 'array', items: { type: 'object', required: ['key', 'answer'], properties: { key: { type: 'string' }, answer: { type: 'string' }, by: { type: 'string' } } } },
+    done: { type: 'array', items: { type: 'string' } },
+    mergeSha: { type: 'string' },
+    releaseTag: { type: 'string' },
+  },
+}
+
 export const RUN_END_RESULT = {
   type: 'object',
   required: ['ended'],

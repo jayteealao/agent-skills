@@ -627,6 +627,22 @@ if (tripwire) {
   outcome.clearingEventsSatisfied = tripwire
   log(`clearing-event tripwire: ${tripwire.length} open deferral(s) appear ALREADY CLEARED by their recorded clearing-probe (${tripwire.map(t => `${t.slice || '?'}/${t.ac || '?'}`).join(', ')}) — run /wf probe ${slug} to capture the evidence; nothing was cleared automatically`)
 }
+// The person's ship-unattended yes of this run: a slug run that reached its endpoint clean ships
+// on its own. An open deferral or a verify failure is a hard stop of ship: the agent does not start.
+if (SHIP && !outcome.stopped && idx.mode !== 'slice' && outcome.route === `/wf ship ${slug}`) {
+  const held = deferrals.length ? `${deferrals.length} open runtime-evidence deferral(s)` : failures.length ? `${failures.length} verify failure(s)` : null
+  if (held) {
+    outcome.ship = { shipped: false, stoppedAt: 'before-ship', reason: `${held}: a hard stop of ship` }
+    log(`unattended ship not started: ${held}; /wf ship ${slug} once it is cleared`)
+  } else {
+    phase('Ship')
+    log(`yolo → ship ${slug} (the person said yes at the start of this run)`)
+    const sh = (await shipRun()) || { shipped: false, stoppedAt: 'ship', reason: 'the ship agent returned nothing' }
+    outcome.ship = sh
+    if (sh.shipped) outcome.route = `/wf retro ${slug}`
+    else log(`unattended ship stopped at ${sh.stoppedAt || 'ship'}: ${sh.reason || 'no reason given'}; /wf ship ${slug} goes on from there`)
+  }
+}
 // The previous driver's fate rides on the hand-back, so a resuming session
 // never has to guess (and never gets to guess wrong).
 if (priorDriver) outcome.priorDriver = priorDriver
