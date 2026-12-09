@@ -57,7 +57,7 @@ artifact lets `/wf review` and `/wf ship` see exactly what design augmentations 
 - **The person opens no record.** The summary holds every fact that the person needs to decide the next step: what was approved, what stays open, and each check cause that the person accepted, as a count.
 - **Artifacts.** Comma-separate the `<wf-dir>/` paths written (build runs list the
   whole span; the design stage lists `.ai/design/screens/` as one entry). No-slug standalone reports may write `"none"` if nothing persisted.
-- **Next** is "Type `/wf <key> <args>`.", or `Done`. The table of `design.md` Step 2 gives it for each job. The design stage writes the step that `wf_person { "op": "design approve" }` (CLI: `wf.mjs design approve`) printed.
+- **Next** is "Type `/wf <key> <args>`.", or `Done`. The table of `design.md` Step 2 gives it for each job. The design stage writes the step that `design approve` printed.
 - If the command reference defines its own "Chat return contract", treat that as the *content*
   spec — pick the load-bearing fields and keep it compact.
 - Framing rules — narrative definition, "return only" caveat, internal audience, always-emit — are single-sourced in [_chat-return.md](../_chat-return.md); apply them here.

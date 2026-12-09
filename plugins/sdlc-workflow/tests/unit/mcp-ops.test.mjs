@@ -136,6 +136,7 @@ test('a fix command of wf.mjs becomes the tool call that does the same', () => {
   assert.deepEqual(callOfCommand('wf.mjs status C:/p'), { tool: 'wf_context', arguments: { op: 'status' } });
   assert.deepEqual(callOfCommand('wf.mjs decide hold . demo --key db --question "Which db?" --stage plan'), { tool: 'wf_decide', arguments: { op: 'decide hold', slug: 'demo', key: 'db', question: 'Which db?', stage: 'plan' } });
   assert.deepEqual(fixOf('fix.who: agent\nfix.do: List the workflows.\nfix: wf.mjs status .'), { who: 'agent', do: 'List the workflows.', command: 'wf.mjs status .' });
+  assert.equal(callOfCommand('wf.mjs design approve C:/p demo'), null, 'the picked Approve proves design approve: its retry is no wf_person call');
 });
 
 test('every caller but the person runs with WF_ACTOR, so the person-only guards refuse it', () => {

@@ -11,7 +11,7 @@ You are running `/wf design`. It has four jobs: the design stage of a workflow, 
 - Only the person approves a design. A script takes the approval from the answer event of the person.
 - Draw each screen that changes on the design surface. Check the screens, get the approval, and write the visual contract `02c-craft.md`.
 - Do not decide a visual question for the person.
-- Done when every changed screen is approved and the main session's `wf_person { "op": "design approve" }` (CLI: `wf.mjs design approve`) recorded the approval.
+- Done when every changed screen is approved and the main session ran `design approve` ([design/stage.md](design/stage.md) Step 6), which proves the approval by the person's picked `Approve` in the answer log. Use `wf_person { "op": "design approve" }` only when there is no picked answer, so the person is asked once.
 
 ## Requires
 
@@ -156,7 +156,7 @@ Write `Next` as "Type `/wf <key> <args>`." The person runs the key. Do not write
 
 | After | `Next` |
 |---|---|
-| the stage, an import | the step that `wf_person { "op": "design approve" }` (CLI: `wf.mjs design approve`) printed |
+| the stage, an import | the step that `design approve` printed |
 | a stop before the approval | "Type `/wf design <slug>`." |
 | amend | the first plan to revisit ([design/amend.md](design/amend.md)) |
 | the move pass | the `next-invocation` of `00-index.md` |

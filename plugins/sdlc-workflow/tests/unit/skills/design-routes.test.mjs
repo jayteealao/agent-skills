@@ -31,3 +31,13 @@ test('the import reads a canvas link with the read tool of the host table', () =
   assert.match(ref('design/import.md'), /row "Canvas link"/);
   assert.match(ref('_host-surfaces.md'), /^\| Canvas link \(`\/wf design import`\) \| The read tool of a design-canvas MCP server/m);
 });
+
+test('the approval is recorded by design approve from the picked Approve; wf_person only with no picked answer', () => {
+  for (const p of ['design.md', 'design/_lane.md', 'design/_output.md', 'design/stage.md']) {
+    for (const line of ref(p).split('\n').filter((l) => l.includes('wf_person { "op": "design approve" }'))) {
+      assert.match(line, /only when there is no picked answer/, `${p}: ${line.slice(0, 120)}`);
+    }
+  }
+  assert.match(ref('design.md'), /main session ran `design approve`/);
+  assert.match(ref('design/_lane.md'), /record the approval with `design approve` from the picked `Approve`/);
+});

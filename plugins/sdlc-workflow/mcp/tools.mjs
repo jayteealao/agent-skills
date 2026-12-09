@@ -211,6 +211,9 @@ export function callOfCommand(command) {
   const words = [...m[1].matchAll(/"([^"]*)"|(\S+)/g)].map((x) => x[1] ?? x[2]);
   const c = callOf(words);
   if (!c) return null;
+  // design approve proves itself from the person's picked Approve: its retry is the command line
+  // in the main session, not wf_person, so the person is not asked a second time.
+  if (c.op === 'design approve') return null;
   const row = registry().get(c.op);
   const { root, ...fields } = c.fields;
   return row ? { tool: row.tool, arguments: { op: c.op, ...fields } } : null;
