@@ -96,7 +96,7 @@ Write the draft `<wf-dir>/.draft/04c-experiment.md` with the frontmatter and the
 
 # Step 3 — Update `00-index.md` augmentations registry
 
-Get the index with `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> index`), then add or update the `augmentations:` list. Set the whole list with `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": "augmentations=<list>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index augmentations=<list>`):
+Get the index with `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> index`), then add the entry with `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": "augmentations+={type: experiment, artifact: 04c-experiment.md, status: ready, created-at: <timestamp>}" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index "augmentations+={type: experiment, artifact: 04c-experiment.md, status: ready, created-at: <timestamp>}"`):
 
 ```yaml
 augmentations:
@@ -106,13 +106,11 @@ augmentations:
     created-at: <timestamp>
 ```
 
-If `augmentations:` already exists (from a prior augmentation), append to the list. Do not overwrite existing entries.
+When the list already has an `experiment` entry (a run again), do not add a second one: set its fields with `record set index 'augmentations[<n>].status=ready'`, with `<n>` the place of the entry. `+=` keeps the entries of the other augmentations.
 
-# Step 4 — Hand off to user
+# Step 4 — The summary line
 
-Return per [_chat-return.md](../_chat-return.md). Lead with the narrative (section *The narrative*), then the structured anchors below.
-
-Emit a compact chat summary:
+This runs inside plan, so it gives no hand-off of its own. Plan's return carries one line of it (`experiment: <type>, flag <flag-name>, split <ratio>`), and no `Next:` line: plan's route stands. Implement and verify read `04c-experiment.md`, not this summary. The fields of that line:
 
 ```
 experiment complete: <slug>
@@ -124,7 +122,6 @@ Primary metric: <name>
 Guardrails: <comma-separated list>
 Flag framework: <detected | "none — env var recommended">
 Instrumentation: <present | "MISSING — author the instrument augmentation (shape/plan) before shipping">
-Next: /wf implement <slug> — build the flag scaffold per §6
 Artifact: <wf-dir>/04c-experiment.md
 ```
 

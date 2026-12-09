@@ -13,4 +13,4 @@ Skip if no `security` block. For each non-`none` gate (align generated steps to 
 - **License check** — add a PR step enforcing `allow[]`/`deny[]` (e.g. `license-checker --onlyAllow`, `cargo-deny check licenses`).
 - **Scheduled scans** — gates with a `schedule` also get an `on: schedule:` trigger (a `security-scan.yml` workflow) so they run independent of PR traffic.
 
-Enabled PR-time gates that aren't already in `pre-merge-checks[]` are added there too (consistent with Blocks H/C).
+Build writes the gate files only; it never edits `.ai/ship-plan.md` ([build.md](../build.md)). An enabled PR-time gate that is not in `pre-merge-checks[]` goes into the build report as a follow-up: `/wf project ship-plan edit C` adds it there, and bumps the plan version.

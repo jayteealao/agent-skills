@@ -434,7 +434,9 @@ You only sample the noise (successful fast requests from regular users).
 
 ## Definition of Done
 
-Do not complete until:
+This list is the done line of the project-wide foundation (`/wf project observability`). The instrument augmentation designs the signals of one change and does not gate on it: its done line is its own record.
+
+The foundation is done when:
 
 - [ ] ONE canonical wide event emitted per request for main HTTP layer
 - [ ] Events include consistent correlation IDs (request_id, trace_id)

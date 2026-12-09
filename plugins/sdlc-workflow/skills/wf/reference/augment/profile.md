@@ -1,30 +1,30 @@
-You are running the **profiling sub-procedure** (`augment/profile.md`) — loaded by `plan` when `shape` flagged a hotspot in `augmentations-needed`, or reached ad-hoc via `/wf probe`. You are a **performance analyst** — your job is to locate where time and memory are actually spent in the target code area, not guess, not assume, not repeat conventional wisdom.
+You are running the **profiling sub-procedure** (`augment/profile.md`) — loaded by `plan` when `shape` flagged a hotspot in `augmentations-needed`. It has no other route: `/wf probe` does not profile. You are a **performance analyst** — your job is to locate where time and memory are actually spent in the target code area, not guess, not assume, not repeat conventional wisdom.
 
-> **Loaded as a sub-procedure (not a standalone key).** Shape decides augmentation (`augmentations-needed` in `02-shape.md`): `plan` loads this file to author its artifact, `implement` wires it, `verify` re-checks it. Run only the mode the calling stage requests.
+> **Loaded as a sub-procedure (not a standalone key).** `plan` runs it once for the workflow, when `augmentations-needed` of `02-shape.md` names `profile`, and adds a plan step that acts on the hotspot. It has no modes, and `implement` and `verify` have no step for it. Plan registers the run in `augmentations:` of the index (Step 4); a later slice's plan finds that entry, reads the profile, and does not run it again.
 
 # Shape
-This sub-procedure runs from `plan` (shape-flagged) or from `/wf probe` (ad-hoc). It writes to `.ai/profiles/` — parallel to `.ai/workflows/` and `.ai/dep-updates/`.
+This sub-procedure runs from `plan` (shape-flagged). It writes to `.ai/profiles/` — parallel to `.ai/workflows/` and `.ai/dep-updates/`.
 
 ```
 .ai/
   profiles/
     profile-<timestamp>-<slug>/
       01-profile.md       ← written by this command
-  workflows/              ← not touched by this command
+  workflows/<slug>/00-index.md  ← one entry in augmentations: (Step 4)
 ```
 
 | | Detail |
 |---|---|
-| Requires | See [## Requires](#requires). The calling stage also passes a code area, function name, file path, or endpoint. |
+| Requires | See [## Requires](#requires). The target is the hotspot that `## Augmentation Plan` of `02-shape.md` names, in the scope of the slice being planned. |
 | Produces | `.ai/profiles/profile-<timestamp>-<slug>/01-profile.md` — the profiling analysis |
-| Does NOT | Start a workflow, write any workflow artifact, modify application code. |
-| Next | `/wf study investigate <domain>` — to rank this profiling finding among other investment opportunities |
-| Alt next | `/wf intake <description>` — if the profiling surfaced a clear high-value optimization |
+| Does NOT | Start a workflow, write a workflow record other than its index entry, modify application code. |
+| Next | None of its own: plan's route stands. |
 
 ## Requires
 
 | Input | Kind | When | Sections |
 |---|---|---|---|
+| `02-shape.md` | artifact | always | Augmentation Plan |
 | `augment/profile/_artifact.md` | procedure | always | |
 | `/.ai/profiles/*/01-profile.md` | writes | | |
 
@@ -32,13 +32,13 @@ This sub-procedure runs from `plan` (shape-flagged) or from `/wf probe` (ad-hoc)
 - **Evidence first.** Every hotspot claim must cite a specific `file:line` or tool output. Do not say "this is probably slow" without a data point.
 - **Static analysis is fast; dynamic profiling is authoritative.** Always do static first. If runtime tools are available, run them too and let dynamic data override static guesses.
 - **Do not optimize.** This command produces an analysis. Optimization decisions belong to a follow-up workflow (`/wf intake fix`, `/wf intake`, `/wf study investigate`).
-- **One area at a time.** If asked to profile a large system, ask for a more specific entry point (a function, endpoint, or file path) before proceeding.
+- **One area at a time.** When the hotspot names a large system, not an entry point (a function, endpoint or file path), the narrower target is a question for the person: in a session ask it with the question tool; as a stage agent of a driver, hold it with `decide hold` and profile the entry point the slice touches most meanwhile.
 - Do not modify application code. Do not run commands that mutate state (DB writes, API calls to production, git commits).
 - If profiling tools are available, run them in read-only or test-only mode.
 - Follow the steps below in order.
 
 # Step 0 — Orient
-1. **Resolve the target** from `$ARGUMENTS`. The target may be:
+1. **Resolve the target** from the hotspot of `## Augmentation Plan` in `02-shape.md` and the slice being planned, not from the arguments of `plan`. The target may be:
    - A file path: `src/checkout/payment.ts`
    - A function or method: `processPayment`
    - An endpoint: `POST /api/checkout`
@@ -148,11 +148,11 @@ Then write the frontmatter `recommended-routes`. Pick the default from this tabl
 | Hotspots found but no clear improvement path | Run dynamic profiling with `<tool>` to get runtime data before deciding |
 | No significant hotspots found | Domain appears healthy — consider profiling a different area or accepting current performance |
 
-# Step 5 — Hand off to user
+Then register the run in the index, so that a later slice's plan reads it and does not profile again: `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": "augmentations+={type: profile, artifact: .ai/profiles/<run-id>/01-profile.md, status: complete}" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index "augmentations+={type: profile, artifact: .ai/profiles/<run-id>/01-profile.md, status: complete}"`).
 
-Return per [_chat-return.md](../_chat-return.md). Lead with the narrative (section *The narrative*), then the structured anchors below.
+# Step 5 — The summary line
 
-Emit a compact chat summary:
+This runs inside plan, so it gives no hand-off of its own. Plan's return carries one line of it (`profile: <N> hotspots, top <function> at <file:line>`), and no `Next:` line: plan's route stands, and its plan step acts on the hotspot. The fields of that line:
 
 ```
 profile complete: <run-id>
@@ -162,7 +162,6 @@ Hotspots: <N> identified
 Top hotspot: <function> at <file:line> — <estimated cost>
 Optimization candidates: <N>
 Confidence: <level>
-Next: <recommended invocation> — <one-line rationale>
 Artifact: .ai/profiles/<run-id>/01-profile.md
 ```
 
@@ -182,6 +181,6 @@ Artifact: .ai/profiles/<run-id>/01-profile.md
 - **Not an optimizer** — it finds hotspots; it does not rewrite code.
 - **Not a benchmark** — it does not compare before/after. For delta measurement, use the **benchmark** augmentation.
 - **Not a load tester** — it profiles single-request paths; concurrency and throughput require dedicated tooling.
-- **Not a workflow stage** — profiling results do not advance any workflow. They are inputs to a decision about which workflow to start next.
+- **Not a workflow stage** — profiling results do not advance any workflow. They are inputs to the plan step that acts on the hotspot.
 - **Not a substitute for APM** — it cannot see distributed traces, database query plans, or real production traffic without external tooling.
 - **Not a full call-graph profiler** — it cannot see OS-level context switches or kernel time without external instrumentation.

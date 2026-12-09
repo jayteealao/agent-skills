@@ -28,7 +28,7 @@ existing-workflow/
 | Updates | `00-index.md` — adds entry to `augmentations:` list |
 | Does NOT | Write application code, modify the plan, or advance the workflow stage. |
 | When to run | After the shape phase of `/wf intake` and before or during `/wf implement`. Running during implement is fine — `/wf implement` reads this file as additional context. |
-| Next | `/wf implement <slug>` (if not already running), or continue the existing implement stage. |
+| Next | None of its own: plan's route stands. |
 
 ## Requires
 
@@ -61,7 +61,7 @@ You are an **observability architect**, not an implementer.
    - This is the set of files the instrumentation must cover.
 
 # Step 1 — Observability gap analysis
-Launch both sub-agents in parallel. Do not proceed to write the plan until both complete.
+Run sub-agent 1, then sub-agent 2: sub-agent 2 takes the dark paths and the framework that sub-agent 1 returns. Do not write the plan until both complete.
 
 ### research sub-agent 1 — Current instrumentation inventory
 
@@ -117,7 +117,7 @@ Write the draft `<wf-dir>/.draft/04b-instrument.md` with the frontmatter and the
 
 # Step 3 — Update `00-index.md` augmentations registry
 
-Get the index with `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> index`), then add or update the `augmentations:` list. Set the whole list with `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": "augmentations=<list>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index augmentations=<list>`):
+Get the index with `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> index`), then add the entry with `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": "augmentations+={type: instrument, artifact: 04b-instrument.md, status: ready, created-at: <timestamp>}" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index "augmentations+={type: instrument, artifact: 04b-instrument.md, status: ready, created-at: <timestamp>}"`):
 
 ```yaml
 augmentations:
@@ -127,13 +127,11 @@ augmentations:
     created-at: <timestamp>
 ```
 
-If `augmentations:` already exists (from a prior augmentation on this workflow), append to the list. Do not overwrite existing entries.
+When the list already has an `instrument` entry (a run again), do not add a second one: set its fields with `record set index 'augmentations[<n>].status=ready'`, with `<n>` the place of the entry. `+=` keeps the entries of the other augmentations.
 
-# Step 4 — Hand off to user
+# Step 4 — The summary line
 
-Return per [_chat-return.md](../_chat-return.md). Lead with the narrative (section *The narrative*), then the structured anchors below.
-
-Emit a compact chat summary:
+This runs inside plan, so it gives no hand-off of its own. Plan's return carries one line of it (`instrument: <N> dark paths, <N> signals`), and no `Next:` line: plan's route stands. Implement and verify read `04b-instrument.md`, not this summary. The fields of that line:
 
 ```
 instrument complete: <slug>
@@ -142,7 +140,6 @@ Dark paths found: <N>
 Signals designed: <N> (<log/metric/trace/error breakdown>)
 PII warnings: <none | N fields require redaction — see §4>
 Framework: <detected>
-Next: /wf implement <slug> — instrumentation plan will be read as additional context
 Consider: the experiment augmentation (shape decides it; plan writes 04c-experiment.md) to design a controlled rollout for this change
 Artifact: <wf-dir>/04b-instrument.md
 ```

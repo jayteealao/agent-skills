@@ -20,6 +20,7 @@ audits:
   B-pipeline:   <compliant | fixed | missing | skipped>
   C-backend:    <compliant | fixed | missing | skipped>
   D-dashboards: <compliant | fixed | missing | skipped>
+  E-objectives: <compliant | fixed | missing | skipped | n/a>   # n/a: no objectives
 backend-applied: <yes | printed | skipped | failed | n/a>
 dashboards-published: <yes | printed | skipped | failed | n/a>
 deps-to-install:

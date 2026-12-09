@@ -34,9 +34,11 @@ recommended-routes:
 
 ## Benchmark Targets
 
-| Target | Type | File:line | Framework | Command |
-|--------|------|-----------|-----------|---------|
-| `<function/endpoint>` | cpu/memory/throughput/latency/load | `path:line` | `<framework>` | `<command>` |
+| Target | Slice | Type | File:line | Framework | Command |
+|--------|-------|------|-----------|-----------|---------|
+| `<function/endpoint>` | `<slice-slug>` | cpu/memory/throughput/latency/load | `path:line` | `<framework>` | `<command>` |
+
+A later slice adds its rows here and to the sections below; it keeps the rows that are there.
 
 ## Baseline Results
 
@@ -70,7 +72,7 @@ If any targets failed:
 
 ## Compare Step 4 — comparison data
 
-Add a `## Comparison Results` section to the existing `05c-benchmark.md`. Do not overwrite baseline data.
+Add the rows of this slice to `## Comparison Results` of the existing `05c-benchmark.md` (the first compare adds the section). Do not overwrite baseline data or the rows of an earlier slice.
 
 Update frontmatter to add:
 ```yaml
@@ -88,15 +90,15 @@ next-command: wf-verify                      # also set next-invocation and reco
 
 ## Comparison Results
 
-| Target | Baseline median | Compare median | Delta | Delta% | Alloc delta% | Verdict |
-|--------|----------------|---------------|-------|--------|--------------|---------|
-| `<target>` | `<X>ms` | `<X>ms` | `<±X>ms` | `<±X>%` | `<±X>%` | ✓ improvement / ✓ no change / ⚠ regression |
+| Target | Slice | Baseline median | Compare median | Delta | Delta% | Alloc delta% | Verdict |
+|--------|-------|----------------|---------------|-------|--------|--------------|---------|
+| `<target>` | `<slice-slug>` | `<X>ms` | `<X>ms` | `<±X>ms` | `<±X>%` | `<±X>%` | ✓ improvement / ✓ no change / ⚠ regression |
 
 **Regression summary** (only if regressions found):
 
 | Target | Delta% | Likely cause | Recommendation |
 |--------|--------|-------------|----------------|
-| `<target>` | `+X%` | `<one-line: e.g., "new validation loop added in step 3 of plan">` | `<one-line: profile this target via `/wf probe` or the `augment/profile.md` sub-procedure, or accept if within acceptable range>` |
+| `<target>` | `+X%` | `<one-line: e.g., "new validation loop added in step 3 of plan">` | `<one-line: profile this target in a slice whose shape names `profile`, or accept if within acceptable range>` |
 
 **Tripwires** (warn-and-continue — do not refuse to complete the comparison):
 

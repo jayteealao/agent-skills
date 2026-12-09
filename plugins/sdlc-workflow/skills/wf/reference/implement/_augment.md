@@ -16,6 +16,6 @@ For each entry of the `augmentations:` list of `00-index.md`, do what its type s
 | `tune` | `05d-tune.md` | Run the rounds of `augment/tune.md`: one lever per round, the harness as a slice check after the round's step, until the target is met, the budget is spent, or the number stalls. |
 
 **Start a tune loop yourself** when a slice check of the plan is a measured number and the first run misses it:
-1. Write the draft of `05d-tune.md` per `augment/tune.md`, with the metric, the target and the harness of that step, and run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`) per [../_records.md](../_records.md).
+1. Write the draft of `05d-tune.md` per `augment/tune.md`, with the metric, the target and the harness of that step in a section for this slice (when the record exists, add the section and keep the others), and run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`) per [../_records.md](../_records.md).
 2. Register it in the `augmentations:` list of the index with `type: tune`: `record set "<root>" <slug> index "augmentations+={type: tune, artifact: 05d-tune.md, status: in-progress}"` (the status of the entry: `augment/tune.md`).
 3. Run the rounds.

@@ -82,8 +82,8 @@ pipeline, and the release-relevant codebase** — through one point of view. Fin
 
 **Default (no lens token) — full parallel fan-out.** Dispatch one read-only sub-agent per lens (all seven), per [_subagents.md](../_subagents.md):
 
-- **Effort tier, set explicitly** — children must not inherit an expensive parent configuration; [_subagents.md](../_subagents.md) maps each tier to the host's model pin. **high**
-  effort for the causal-reasoning lenses `plan-soundness`, `release-safety`, `ci-correctness`, and
+- **Effort tier, set explicitly** — children must not inherit an expensive parent configuration; [_subagents.md](../_subagents.md) maps each tier to the host's model pin. **medium**
+  effort, as the observability audit uses, for the causal-reasoning lenses `plan-soundness`, `release-safety`, `ci-correctness`, and
   `secrets-and-permissions`; **low** for `supply-chain`, `rollback-realism`, and `version-integrity`.
 - `description: "audit-<lens>"`.
 - prompt = the lens's row question expanded into its concrete checklist + the parsed plan + the workflow index

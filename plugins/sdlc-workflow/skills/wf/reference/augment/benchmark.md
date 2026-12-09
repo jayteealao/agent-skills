@@ -23,8 +23,10 @@ existing-workflow/
 
 **Mode (set by the calling stage, not by the invocation):**
 - auto-detect — if no `05c-benchmark.md` exists → baseline; if a baseline exists with no comparison → compare
-- baseline — `plan` loads this file in baseline mode before implement (re-baseline after a major change). Plan runs once per slice, and `05c-benchmark.md` is one per slug: when it exists already, a later slice adds its own targets to the baseline and keeps the numbers that are there. It never runs the baseline again over a record that has a comparison.
-- compare — `verify` loads this file in compare mode after implement
+- baseline — `plan` loads this file in baseline mode before implement (re-baseline after a major change). Plan runs once per slice, and `05c-benchmark.md` is one per slug: when it exists already, a later slice adds its own targets to the baseline and keeps the numbers that are there. It never measures again a target that has a comparison.
+- compare — `verify` loads this file in compare mode after implement, for the targets of its slice
+
+**Per slice.** Each target row names its slice (`Slice` column). The plan of each slice adds its targets and sets the index entry back to `mode: baseline`, `status: ready`; the verify of that slice compares them and sets `mode: compare`, `status: complete`. So implement and verify of every slice find a baseline entry, not only the first.
 
 | | Detail |
 |---|---|
@@ -32,8 +34,7 @@ existing-workflow/
 | Produces | `05c-benchmark.md` (baseline run) or updated `05c-benchmark.md` (compare run) |
 | Updates | `00-index.md` — adds entry to `augmentations:` list (baseline), sets its `mode: compare` and `status: complete` (compare) |
 | Does NOT | Write application code, modify the plan, or advance the workflow stage. |
-| Next (baseline) | `/wf implement <slug>` |
-| Next (compare) | `/wf verify <slug>` — comparison data is available as additional context |
+| Next | None of its own: the calling stage's route stands. |
 
 ## Requires
 
@@ -62,8 +63,8 @@ You are a **performance analyst**, not an optimizer.
    - If the calling stage names a mode, use it: `plan` names `baseline`, `verify` names `compare`.
    - If no mode is named → auto-detect:
      - No `05c-benchmark.md` (`record get` exits 1) → baseline mode.
-     - `05c-benchmark.md` exists with `mode: baseline` and no `comparison:` block → compare mode.
-     - `05c-benchmark.md` exists with both baseline and comparison → WARN: "Benchmark already has baseline and comparison data; the calling stage must name `baseline` or `compare`. Stopping." Stop.
+     - `05c-benchmark.md` has a target of this slice with no row in `## Comparison Results` → compare mode.
+     - Every target of this slice has a comparison → WARN: "Benchmark already has baseline and comparison data for this slice; the calling stage must name `baseline` or `compare`. Stopping." Stop.
 3. **Use the workflow context.** `02-shape.md` names the performance-sensitive areas. The plan files name the files and functions that change. In compare mode, `05c-benchmark.md` names the exact targets to run again.
 
 # Load targets
@@ -124,7 +125,7 @@ Write the draft `<wf-dir>/.draft/05c-benchmark.md` with the baseline frontmatter
 
 Add the entry to the index: `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": "augmentations+={type: benchmark, artifact: 05c-benchmark.md, mode: baseline, status: ready, created-at: <timestamp>}" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index "augmentations+={type: benchmark, artifact: 05c-benchmark.md, mode: baseline, status: ready, created-at: <timestamp>}"`).
 
-`mode` is the run kind (`baseline` or `compare`), and `status` is the completion (`ready`, then `complete`). When `augmentations:` already has a benchmark entry (from a prior run), set its fields with `record set index 'augmentations[<n>].mode=baseline'` (with `<n>` the place of the entry) rather than add a second one.
+`mode` is the run kind (`baseline` or `compare`), and `status` is the completion (`ready`, then `complete`). When `augmentations:` already has a benchmark entry (an earlier slice or run), set its fields with `record set index 'augmentations[<n>].mode=baseline' 'augmentations[<n>].status=ready'` (with `<n>` the place of the entry) rather than add a second one.
 
 # ━━━━━━━━━━━━━━━━━━━━━━
 # COMPARE MODE
@@ -133,7 +134,7 @@ Add the entry to the index: `wf_run { "op": "record set", "slug": "<slug>", "nam
 ## Compare Step 1 — Read baseline
 
 Read `05c-benchmark.md` in full with `wf_read { "slug": "<slug>", "items": [{ "op": "record get", "name": "05c-benchmark.md" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <slug> 05c-benchmark.md`). Extract:
-- All targets from "## Benchmark Targets" — these are the only targets to measure.
+- The targets of this slice from "## Benchmark Targets" that have no comparison row yet — these are the only targets to measure.
 - All commands from "## Measurement Commands" — run these exactly as recorded.
 - All baseline numbers from "## Baseline Results".
 
@@ -156,22 +157,23 @@ For each measured target, calculate:
 
 ## Compare Step 4 — Update `05c-benchmark.md` with comparison data
 
-Add the `## Comparison Results` section with `record edit`, and the comparison frontmatter with `record set`, per [benchmark/_artifact.md](benchmark/_artifact.md) → *Compare Step 4*. Do not overwrite baseline data. Then set the benchmark entry of the index: `record set index 'augmentations[<n>].mode=compare' 'augmentations[<n>].status=complete'`.
+Add the rows of this slice to `## Comparison Results` (the section on the first compare) with `record edit`, and the comparison frontmatter with `record set`, per [benchmark/_artifact.md](benchmark/_artifact.md) → *Compare Step 4*. Do not overwrite baseline data. Then set the benchmark entry of the index: `record set index 'augmentations[<n>].mode=compare' 'augmentations[<n>].status=complete'`.
 
-# Hand off to user (both modes)
+# The summary line (both modes)
 
-**Baseline mode summary.** Return per [_chat-return.md](../_chat-return.md). Lead with the narrative (section *The narrative*), then the structured anchors:
+This runs inside a stage (plan for the baseline, verify for the compare), so it gives no hand-off of its own. The stage's return carries one line of it (`benchmark: <N> targets, <N> regressions`), and no `Next:` line: the stage's route stands. The fields of that line:
+
+**Baseline mode.**
 ```
 benchmark baseline complete: <slug>
 Language: <language>, framework: <framework>
 Targets measured: <N> (<N> failed)
 Branch: <branch> @ <commit>
-Next: /wf implement <slug> — baseline is recorded
 Re-baseline: re-run `plan` (it re-authors the baseline), or load this file in baseline mode
 Artifact: <wf-dir>/05c-benchmark.md
 ```
 
-**Compare mode summary.** Return per [_chat-return.md](../_chat-return.md). Lead with the narrative (section *The narrative*), then the structured anchors:
+**Compare mode.**
 ```
 benchmark compare complete: <slug>
 Targets compared: <N>
@@ -179,7 +181,6 @@ Regressions: <N> (<list target names>) | none
 Improvements: <N> (<list target names>) | none
 Largest delta: <target> <±X%>
 Tripwires: <none | comma-separated>
-Next: /wf verify <slug> — comparison data available as context
 Artifact: <wf-dir>/05c-benchmark.md
 ```
 
@@ -189,7 +190,7 @@ If regressions found, prefix compare summary with:
 
 # What this sub-procedure is NOT
 
-- **Not a profiler** — The benchmark augmentation measures aggregate time and allocations at the function/endpoint level. For flamegraphs and call-graph analysis, use the `augment/profile.md` sub-procedure (or `/wf probe` for ad-hoc).
+- **Not a profiler** — The benchmark augmentation measures aggregate time and allocations at the function/endpoint level. For flamegraphs and call-graph analysis, use the `augment/profile.md` sub-procedure: `plan` runs it when `augmentations-needed` of `02-shape.md` names `profile`. `/wf probe` does not profile.
 - **Not a soak or capacity test** — a `load` target runs for minutes against a local service. It finds a regression under load; it does not size production or find a leak that takes hours.
 - **Not a CI gate** — it is a developer workflow tool. Integrating benchmark regression detection into CI is a separate infrastructure concern.
-- **Not a profiling substitute** — if a regression is found but the cause is unclear, run the `augment/profile.md` sub-procedure (or `/wf probe`) to find the hotspot before attempting to fix it.
+- **Not a profiling substitute** — if a regression is found but the cause is unclear, find the hotspot before you fix it: the slice that fixes it names `profile` in `augmentations-needed`, and its plan runs `augment/profile.md`.

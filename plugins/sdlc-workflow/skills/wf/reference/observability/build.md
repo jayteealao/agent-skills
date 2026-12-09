@@ -61,13 +61,13 @@ missing** — code, pipeline, backend, and dashboards — under strict no-overwr
 1. Parse `$ARGUMENTS` for `--dry-run`. If present, run all audit steps and produce the full gap report but write
    nothing. Label every planned change `[DRY RUN — not written]`.
 2. **Read `.ai/observability.md`.** Stop if missing: *"No observability contract found at `.ai/observability.md`.
-   Run `/wf project observability init` first."* Parse Blocks A–H (+ `additional-contracts[]`) into memory. Note
+   Run `/wf project observability init` first."* Parse Blocks A–H, the `objectives:` list (when present) and `additional-contracts[]` into memory. Note
    `plan-version` and `provisioning.ceiling`.
 3. **Read `.ai/ship-plan.md` if present** — for env → endpoint mapping and deploy target, to make IaC concrete.
 4. **Index the repo's current observability surface** (a focused re-run of `init`'s Step 1, but comparing against
    the contract, not from scratch): for each unit in Block B, detect whether the schema module, sampling fn, emit
    hook, redaction, and tests already exist; whether the Block-E pipeline config exists; whether the Block-F
-   backend/IaC files exist; whether the Block-G dashboards exist. Build a `unit/target → present?` index.
+   backend/IaC files exist; whether the Block-G dashboards exist; and for each journey of `objectives:`, whether its alert rules and its runbook exist. Build a `unit/target → present?` index.
 
 ---
 
@@ -93,6 +93,11 @@ Do the backend/IaC files the contract implies exist (compose stack / Helm / Terr
 For each Block-G analysis: does a dashboard-as-code file exist that queries the schema for it?
 - **Missing:** the analysis is specified but nothing dashboards it.
 
+## Audit E — Objectives (`objectives:`, when present)
+For each journey: does an alert rule exist for each of its `alerts`, in the backend's format, on its `sli`, and does its `runbook` file exist?
+- **Missing:** an alert or the runbook of a journey has no file.
+- **Non-compliant:** an alert rule exists but its condition differs from `when`, or it pages when `page` is false.
+
 ---
 
 # Step 2 — Gap report + confirmation
@@ -110,6 +115,7 @@ Provisioning ceiling: <ceiling>   Backend: <platform>   Units: <N>
 | B     | pipeline: otel-collector                 | MISSING       | Create otel-collector-config.yaml               |
 | C     | backend: self-hosted-grafana (emit-iac)  | MISSING       | Write docker-compose + Grafana provisioning     |
 | D     | dashboards: 3 analyses                    | MISSING       | Write 3 Grafana dashboard JSON files            |
+| E     | objectives: checkout (2 alerts, runbook)  | MISSING       | Write 2 burn-rate rules + runbook stub          |
 ```
 
 Then confirm (as a gate question per [_gate-question.md](../_gate-question.md)): **Implement all** · **Select items** (choose which gaps to close
@@ -153,7 +159,7 @@ Skip if the Block-E transport is Compliant. Write the transport's config as file
 
 ---
 
-# Step 5 — Implement classes 3–4: backend/IaC + dashboards (Audits C + D — gated)
+# Step 5 — Implement classes 3–4: backend/IaC + dashboards (Audits C, D and E — gated)
 
 **Respect `provisioning.ceiling` (Block H) at every step.**
 
@@ -174,6 +180,11 @@ backend's dialect:
 - Vendor → the vendor dashboard JSON/API payload.
 Files by default. Publishing to a live backend (Grafana API, Datadog dashboard API) is **confirm-gated** with a
 print-only fallback.
+
+## 5c — Alert rules and runbooks (class 4, Audit E)
+For each Missing or Non-compliant journey of `objectives:`, write the alert rules of its `alerts` (burn-rate rules on
+its `sli` and `target`, in the backend's own format) and a `docs/runbooks/<journey>.md` stub when its `runbook` file
+does not exist (no overwrite). Loading the rules into a live backend is confirm-gated, as 5b is.
 
 ## The gate (classes 3–4, whenever a remote/billable step is reached)
 Show the current-vs-desired diff / plan and the exact command, then ask this gate question ([_gate-question.md](../_gate-question.md)) and WAIT:

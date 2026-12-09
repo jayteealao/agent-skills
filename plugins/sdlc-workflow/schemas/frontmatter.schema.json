@@ -1982,7 +1982,7 @@
         "provisioning-ceiling": { "type": "string" },
         "files-created": { "$ref": "#/$defs/stringArray" },
         "files-patched": { "$ref": "#/$defs/stringArray" },
-        "audits": { "type": "object", "description": "Per output-class verdict: A-emit-layer / B-pipeline / C-backend / D-dashboards → compliant | fixed | missing | skipped." },
+        "audits": { "type": "object", "description": "Per output-class verdict: A-emit-layer / B-pipeline / C-backend / D-dashboards / E-objectives → compliant | fixed | missing | skipped (E: n/a without objectives)." },
         "backend-applied": { "type": "string", "description": "yes | printed | skipped | failed | n/a." },
         "dashboards-published": { "type": "string", "description": "yes | printed | skipped | failed | n/a." },
         "deps-to-install": { "type": "array" },

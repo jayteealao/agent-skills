@@ -21,7 +21,7 @@ You are running the **tune sub-procedure**: a bounded loop that moves one measur
 
 # The tune record
 
-`05d-tune.md` holds one loop. Its frontmatter:
+`05d-tune.md` is one record for the workflow, with one section for each slice that runs a loop. Its frontmatter holds the loop of the latest slice:
 
 ```yaml
 ---
@@ -43,7 +43,7 @@ updated-at: "<iso-8601>"
 ---
 ```
 
-The body has `## Baseline` (the harness output on the code before the first round), `## Rounds` and `## Result`. `## Rounds` is a table with one row per round:
+The body has one `## Loop: <slice-slug>` section per loop. It opens with the loop's metric, target, harness and result, then has `### Baseline` (the harness output on the code before the first round), `### Rounds` and `### Result`. A later slice adds its section and sets the frontmatter to its own loop; it never removes or rewrites the section of an earlier slice. `### Rounds` is a table with one row per round:
 
 | Round | Lever | Change | Number | Delta | Commit |
 |---|---|---|---|---|---|
@@ -64,7 +64,7 @@ Write the record as the draft `<wf-dir>/.draft/05d-tune.md`, then run `wf_run { 
 
 # Plan: the feasibility spike
 
-Before the slice is planned in full, run the harness once on the current code and write `## Baseline`. Then try the most promising lever once, without a commit, and record whether the number moved. Set `mode: spike`. When no lever moves the number, say so in the plan `## Risks / Watchouts`: the target may need a change of approach, and that is a question for the person.
+Before the slice is planned in full, run the harness once on the current code and write `### Baseline` of the slice's section. Then try the most promising lever once, without a commit, and record whether the number moved. Set `mode: spike`. When no lever moves the number, say so in the plan `## Risks / Watchouts`: the target may need a change of approach, and that is a question for the person.
 
 Then add the entry to the index: `wf_run { "op": "record set", "slug": "<slug>", "name": "index", "path": "augmentations+={type: tune, artifact: 05d-tune.md, status: ready, created-at: <timestamp>}" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record set "<root>" <slug> index "augmentations+={type: tune, artifact: 05d-tune.md, status: ready, created-at: <timestamp>}"`). When a `tune` entry exists, leave it. Verify finds the harness to run again through this entry.
 
@@ -72,8 +72,8 @@ Then add the entry to the index: `wf_run { "op": "record set", "slug": "<slug>",
 
 # Implement: the rounds
 
-Set `mode: rounds`. Run the rounds by the rules above, inside the implement time box. Each round is a plan step that only writes: its commit gets `step done`, and its measurement is a slice check after the step (`step check --run "<the harness>"`). When the loop stops, write `## Result`, set `result:`, and set `mode: complete`.
+Set `mode: rounds`. Run the rounds by the rules above, inside the implement time box. Each round is a plan step that only writes: its commit gets `step done`, and its measurement is a slice check after the step (`step check --run "<the harness>"`). When the loop stops, write `### Result` of the slice's section, set `result:`, and set `mode: complete`.
 
 # Verify: the harness again
 
-Run the harness on the final commit. The number must be inside the target range when `result: met`. A number outside the range is a failure of the acceptance criterion, not a deferral.
+Run the harness of the slice's section on the final commit. The number must be inside the target range of that section when its result is `met`. A number outside the range is a failure of the acceptance criterion, not a deferral.

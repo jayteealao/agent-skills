@@ -45,7 +45,7 @@ A table of what to add:
 
 | File | Function/path | Signal type | Signal name | Key fields | Rationale |
 |------|--------------|-------------|-------------|------------|-----------|
-| `path/to/file.ts` | `functionName()` | log | `payment_processed` | `user_id`, `amount_cents`, `provider`, `duration_ms` | Verify payment outcome in production |
+| `path/to/file.ts` | `functionName()` | log | `payment_processed` | `user.id`, `amount_cents`, `provider`, `duration_ms` | Verify payment outcome in production |
 
 ## 3. Signal designs
 
@@ -56,7 +56,7 @@ For each signal in the plan, the exact shape of the event/log/metric. Use the de
 // In path/to/file.ts — functionName()
 logger.info({
   event: 'payment_processed',
-  user_id: redact(user.id),   // hashed — PII
+  'user.id': redact(user.id), // hashed — PII
   amount_cents: payment.amount,
   provider: payment.provider,
   duration_ms: endTime - startTime,
@@ -70,7 +70,7 @@ logger.info({
 // In path/to/handler.go — ProcessPayment()
 log.Info().
     Str("event", "payment_processed").
-    Str("user_id", hashUserID(userID)).
+    Str("user.id", hashUserID(userID)).
     Int64("amount_cents", payment.Amount).
     Str("provider", payment.Provider).
     Int64("duration_ms", elapsed.Milliseconds()).

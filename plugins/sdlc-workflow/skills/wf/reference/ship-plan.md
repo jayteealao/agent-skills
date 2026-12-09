@@ -40,7 +40,7 @@ The first token of `$ARGUMENTS` (after `project ship-plan` is stripped by `wf/SK
 Usage:
   /wf project ship-plan init [--from-template <kind>]   Author the project-level .ai/ship-plan.md (one-time per repo).
   /wf project ship-plan build [--dry-run]               Audit the repo against the plan; create missing files, patch non-compliant ones.
-  /wf project ship-plan edit                            Amend one block of an existing plan (A–K, or an additional-contract id).
+  /wf project ship-plan edit [<block>]                  Amend one block of an existing plan (A–K, or an additional-contract id).
   /wf project ship-plan audit [<lens> | triage]         Read-only soundness audit of the plan, its built pipeline, and the release-relevant codebase; writes findings to .ai/ship-plan-audit.md and routes each to its fixer. Fixes nothing itself.
 
 Which would you like to run?
