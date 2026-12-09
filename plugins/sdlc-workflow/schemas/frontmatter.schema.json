@@ -2698,6 +2698,7 @@
           }
         },
         "guard": { "type": "object", "required": ["command"], "properties": { "command": { "type": "string", "minLength": 1 } } },
+        "results": { "enum": ["unchanged", "may-change", null], "description": "unchanged: the guard proves every result unchanged, so a paired trial that passes it needs only min-gain. may-change: results may change; the person accepts the change once, at finish. Absent: every trial needs max(min-gain, 2 x noise)." },
         "holdout": {
           "type": ["object", "null"],
           "properties": {

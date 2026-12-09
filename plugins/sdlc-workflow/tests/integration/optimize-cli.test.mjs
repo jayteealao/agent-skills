@@ -1625,3 +1625,26 @@ test('a commit hook that refuses every trial commit stops the loop after two tri
     rmSync(parent, { recursive: true, force: true });
   }
 });
+
+test('a paired gain of 3% under a noise of 4%: kept as exact with results: unchanged, reverted otherwise', () => {
+  const { parent, root, wt } = makeRepo();
+  try {
+    respec(root, 'at: ["0%"]', 'at: []', '  min-gain: 0\n', '  min-gain: 2%\n  paired: true\n');
+    assert.equal(run(root, 'baseline').ok, true);
+    const state = readStateOf(root);
+    state.baseline.pairedNoise = 4;
+    writeStateOf(root, state);
+    const plain = step(root, wt, 'h1', 97).t;
+    assert.equal(plain.verdict, 'reverted', JSON.stringify(plain));
+    assert.equal(plain.threshold, 8, 'the full bar: 2 x the paired noise');
+    respec(root, 'guard:\n', 'results: unchanged\nguard:\n');
+    const exact = step(root, wt, 'h2', 97).t;
+    assert.equal(exact.verdict, 'kept', JSON.stringify(exact));
+    assert.equal(exact.threshold, 2, 'the exact bar: min-gain, 2% of 100');
+    const trials = ledger(root).filter((l) => l.event === 'trial');
+    assert.deepEqual(trials.map((l) => l.exact), [undefined, true]);
+    assert.equal(run(root, 'status').baseline.thresholdNow.value, 1.94, 'status shows the exact bar of the best');
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});

@@ -68,6 +68,7 @@ import {
   instrumentOf, warningsOf, pushNoise, holdoutKind, countDryRound, dryRoundsOf, parseAmount, amountOf, parseDuration,
   nextSteps, reuseText, mechanismReport, sumMechanismReports, mechanismTable, trunkLineage,
   STYLE_SUBJECTS, commitStyleOf, commitStyleFor, trialSubject, typedSubject, TYPED_SUBJECT, thresholdNow,
+  exactAlways,
 } from '../lib/optimize.mjs';
 import { appendStep, commitIdentity, readSteps } from '../lib/steps.mjs';
 import { workflowDir, workflowsRoot } from '../lib/records-root.mjs';
@@ -417,11 +418,13 @@ function pairedBlock(spec, a, b, n) {
  * Judge a committed change that passed the guard: the metric, the keep rule and the confirm run.
  * It fills `line` and returns { verdict, extra }. With paired measurement on, each block runs the
  * reference (the best of the lane) and the trial in turns; otherwise the trial runs alone and is
- * compared with the best value.
+ * compared with the best value. `exact`: the guard proved the change leaves every result unchanged,
+ * so a paired trial needs only min-gain (lib/optimize.mjs keepThreshold).
  */
-function judge(root, state, spec, wt, env, best, line) {
+function judge(root, state, spec, wt, env, best, line, exact = false) {
   // One noise floor for the whole trial. Each block of the trial adds its own sample for the trials after it.
   const noise = noiseFor(spec, state);
+  if (spec.results) line.exact = exact;
   if (pairedActive(spec, state)) {
     const ref = ensureRef(root, state, spec, best.commit);
     if (!ref.ok) return { verdict: 'crashed', extra: { reason: ref.error, output: ref.output } };
@@ -435,7 +438,7 @@ function judge(root, state, spec, wt, env, best, line) {
     line.delta = first.median;
     line.paired = { ref: first.ref, gains: first.gains };
     pushNoise(state, first.gains);
-    let d = pairedDecision({ spec, best: best.value, noise, gains: first.gains });
+    let d = pairedDecision({ spec, best: best.value, noise, gains: first.gains, exact });
     line.threshold = d.threshold;
     if (d.needConfirm) {
       const c = pairedBlock(spec, A, B, spec.metric.repeat);
@@ -443,7 +446,7 @@ function judge(root, state, spec, wt, env, best, line) {
       line.confirm = c.cand;
       Object.assign(line.paired, { confirmRef: c.ref, confirmGains: c.gains });
       pushNoise(state, c.gains);
-      d = pairedDecision({ spec, best: best.value, noise, gains: first.gains, confirm: c.gains });
+      d = pairedDecision({ spec, best: best.value, noise, gains: first.gains, confirm: c.gains, exact });
       if (d.kept) {
         line.median = median([...first.cand, ...c.cand]);
         line.delta = median([...first.gains, ...c.gains]);
@@ -460,14 +463,14 @@ function judge(root, state, spec, wt, env, best, line) {
   line.median = m.median;
   line.delta = gainOf(spec.metric.direction, best.value, m.median);
   pushNoise(state, m.values);
-  let d = keepDecision({ spec, best: best.value, noise, first: m.median });
+  let d = keepDecision({ spec, best: best.value, noise, first: m.median, exact });
   line.threshold = d.threshold;
   if (d.needConfirm) {
     const c = measure(spec, wt, spec.metric.repeat, undefined, undefined, env);
     if (c.timeout || c.crashed) return { verdict: c.timeout ? 'timeout' : 'crashed', extra: { reason: 'the confirm run failed', output: c.output } };
     line.confirm = c.values;
     pushNoise(state, c.values);
-    d = keepDecision({ spec, best: best.value, noise, first: m.median, confirm: c.median });
+    d = keepDecision({ spec, best: best.value, noise, first: m.median, confirm: c.median, exact });
     if (d.kept) {
       line.median = median([...m.values, ...c.values]);
       line.delta = gainOf(spec.metric.direction, best.value, line.median);
@@ -486,6 +489,8 @@ function judge(root, state, spec, wt, env, best, line) {
 function runAblation(root, slug, state, spec) {
   checkout(root, state, state.trunk);
   const threshold = keepThreshold(spec, state.best.value, noiseFor(spec, state));
+  // A keep that was proven exact is weak only when its removal costs no more than min-gain.
+  const exactThreshold = keepThreshold(spec, state.best.value, noiseFor(spec, state), { exact: true });
   const results = readResults(root, slug);
   const commits = git(root, ['rev-list', '--first-parent', '--reverse', `${state.baseCommit}..${state.best.commit}`]).out.split(/\r?\n/).filter(Boolean);
   const final = { cwd: state.worktree, env: envOf(state, spec) };
@@ -493,8 +498,9 @@ function runAblation(root, slug, state, spec) {
   for (const commit of commits) {
     const parents = git(root, ['rev-list', '--parents', '-n', '1', commit]).out.split(' ').length - 1;
     const subject = git(root, ['log', '-1', '--format=%s', commit]).out;
-    const trial = results.find((x) => x.event === 'trial' && x.commit === commit)?.trial ?? null;
-    const c = { commit, subject, trial, gain: null };
+    const row = results.find((x) => x.event === 'trial' && x.commit === commit);
+    const trial = row?.trial ?? null;
+    const c = { commit, subject, trial, gain: null, ...(exactAlways(spec) || row?.exact === true ? { exact: true } : {}) };
     changes.push(c);
     const ref = ensureRef(root, state, spec, state.best.commit);
     if (!ref.ok) { Object.assign(c, { verdict: 'not checked', reason: ref.error }); continue; }
@@ -508,10 +514,11 @@ function runAblation(root, slug, state, spec) {
     const blk = pairedBlock(spec, { cwd: ref.worktree, env: refEnvOf(state, spec) }, final, spec.metric.repeat);
     if (blk.timeout || blk.crashed) { Object.assign(c, { verdict: 'not checked', reason: `the metric ${blk.timeout ? 'timed out' : 'did not print a number'}` }); continue; }
     c.gain = blk.median;
-    c.verdict = ablationVerdict(c.gain, threshold);
+    c.verdict = ablationVerdict(c.gain, c.exact ? exactThreshold : threshold);
   }
-  const ablation = { at: nowIso(), threshold, changes };
-  appendResult(root, slug, { event: 'ablate', threshold, changes: changes.map(({ commit, trial, gain, verdict }) => ({ commit, trial, gain, verdict })) });
+  const lower = exactThreshold < threshold && changes.some((c) => c.exact) ? { exactThreshold } : {};
+  const ablation = { at: nowIso(), threshold, ...lower, changes };
+  appendResult(root, slug, { event: 'ablate', threshold, ...lower, changes: changes.map(({ commit, trial, gain, verdict, exact }) => ({ commit, trial, gain, verdict, ...(exact ? { exact } : {}) })) });
   return ablation;
 }
 
@@ -785,7 +792,7 @@ function baseline(root, slug) {
   const state = newState({ slug, worktree: wt, baseCommit: base.out, values: m.values, holdoutValue: holdout, startedAt: nowIso(), slugBranch, pairedNoise, holdoutNoise, commitStyle });
   state.buildDir = build.buildDir ?? null;
   // Every value here is of one code state, so equal values and the gaps between them show the resolution of the metric.
-  const instrument = instrumentOf([...m.values, ...(aa ? [...aa.ref, ...aa.cand] : [])], keepThreshold(spec, state.baseline.median, pairedNoise ?? state.baseline.noise), spec.metric.coarseSteps);
+  const instrument = instrumentOf([...m.values, ...(aa ? [...aa.ref, ...aa.cand] : [])], keepThreshold(spec, state.baseline.median, pairedNoise ?? state.baseline.noise, { exact: exactAlways(spec) }), spec.metric.coarseSteps);
   if (instrument) state.baseline.instrument = instrument;
   appendResult(root, slug, { event: 'baseline', commit: base.out, values: m.values, ...(m.samples ? { samples: m.samples } : {}), median: state.baseline.median, noise: state.baseline.noise, holdout, ...(holdoutNoise !== null ? { holdoutNoise } : {}), ...(aa ? { pairedNoise, aa: aa.gains } : {}), ...(instrument ? { instrument } : {}) });
   saveState(root, slug, state);
@@ -1172,12 +1179,18 @@ function trial(root, slug, id, f) {
     line.guard = g.code === 0 ? 'pass' : 'fail';
     if (g.timedOut) return finish('timeout', { reason: 'the guard timed out', output: tail(g.stdout + g.stderr) });
     if (g.code !== 0) return finish('reverted', { reason: `the guard failed (exit ${g.code})`, output: tail(g.stdout + g.stderr) });
-    const j = judge(root, state, spec, wt, env, best, line);
+    const exact = exactAlways(spec);
+    const j = judge(root, state, spec, wt, env, best, line, exact);
     line.ms = Date.now() - t0;
     if (j.verdict !== 'kept') return finish(j.verdict, j.extra);
     const kept = { commit: line.commit, value: line.median, trial: n, reachedAt: n };
     if (isTrunk) state.best = kept;
-    else { branch.best = kept; branch.keeps++; }
+    else {
+      // A branch whose every keep is exact takes the exact bar at the merge step and the prune.
+      branch.exact = (branch.keeps === 0 || branch.exact === true) && exact;
+      branch.best = kept;
+      branch.keeps++;
+    }
     state.counters.keeps++;
     return finish('kept');
   } catch (e) {
@@ -1209,7 +1222,7 @@ function roundOpen(root, slug) {
   // Each branch starts at its own hot spot of the profile.
   const prof = readProfile(root, slug);
   if (prof?.entries?.length) {
-    const seeds = seedsOf(prof.entries, readIdeas(root, slug), state.best.value, keepThreshold(spec, state.best.value, noiseFor(spec, state)), branches.length);
+    const seeds = seedsOf(prof.entries, readIdeas(root, slug), state.best.value, keepThreshold(spec, state.best.value, noiseFor(spec, state), { exact: exactAlways(spec) }), branches.length);
     branches.forEach((b, i) => { if (seeds[i]) b.seed = seeds[i]; });
   }
   if (ensureBuildDir(state, spec)) saveState(root, slug, state);
@@ -1281,7 +1294,7 @@ function prune(root, slug) {
   }
   const prof = readProfile(root, slug);
   const used = new Set(r.branches.filter((x) => !x.pruned).map((x) => x.seed).filter(Boolean));
-  const seeds = prof?.entries?.length ? seedsOf(prof.entries, readIdeas(root, slug), leader.best.value, keepThreshold(spec, leader.best.value, noiseFor(spec, state)), r.branches.length + 1) : [];
+  const seeds = prof?.entries?.length ? seedsOf(prof.entries, readIdeas(root, slug), leader.best.value, keepThreshold(spec, leader.best.value, noiseFor(spec, state), { exact: exactAlways(spec) }), r.branches.length + 1) : [];
   const seed = seeds.find((x) => x && !used.has(x)) ?? null;
   r.branches.push({ k, name, worktree, best: { ...leader.best, reachedAt: 0 }, trials: 0, keeps: 0, limit: left, forkedFrom: leader.name, ...(seed ? { seed } : {}) });
   appendResult(root, slug, { event: 'prune', round: r.n, branch: b.name, into: name, from: leader.name, trials: left, ...(seed ? { seed } : {}) });
@@ -1547,7 +1560,7 @@ function mergeTrial(root, slug, f) {
   line.guard = g.code === 0 ? 'pass' : 'fail';
   if (g.timedOut) return done('timeout', { reason: 'the guard timed out', output: tail(g.stdout + g.stderr) });
   if (g.code !== 0) return done('reverted', { reason: `the guard failed (exit ${g.code})`, output: tail(g.stdout + g.stderr) });
-  const j = judge(root, state, spec, wt, env, best, line);
+  const j = judge(root, state, spec, wt, env, best, line, exactAlways(spec));
   line.ms = Date.now() - t0;
   if (j.verdict !== 'kept') return done(j.verdict, j.extra);
   state.best = { commit: line.commit, value: line.median, trial: n, reachedAt: n };
@@ -1702,7 +1715,7 @@ function finish(root, slug, f) {
       '', '## Kept Changes', '', changesTable(changes, unit), '',
       '## Kept Trials', '', keptTable(kept, spec), '',
       ...(state.ablation ? ['## Ablation', '',
-        `Each kept change, reverted alone on the final code and measured in pairs against it. A change whose removal costs no more than ${state.ablation.threshold}${unit} is weak; decide at verify whether it stays.`, '',
+        `Each kept change, reverted alone on the final code and measured in pairs against it. A change whose removal costs no more than ${state.ablation.threshold}${unit}${state.ablation.exactThreshold !== undefined ? ` (${state.ablation.exactThreshold}${unit} for a change proven exact)` : ''} is weak; decide at verify whether it stays.`, '',
         ablationTable(state.ablation, spec), ''] : []),
       '## Search Mechanisms', '',
       'The trials, keeps, kept gain and measurement time of each way the loop searched. A kept change counts for one mechanism: a keep of a round winner counts for its branch (round, seed, or prune when a prune forked it).', '',
