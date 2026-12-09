@@ -35,7 +35,7 @@ You are running `/wf verify`, stage 6 of 9. You check one slice against every ac
 
 ## Requires
 
-Mode `user-observable`: the slice has a user-observable AC (the Step 7 partition). Mode `deferral`: `00-index.md` has an open `runtime-evidence-deferrals` entry for any slice, or Step 7 takes the deferral path. Mode `augment`: `02c-craft.md` exists, or `augmentations:` is not empty. Mode `independent`: the workflow is a `refactor`, the slice has the tag `behavior-preserving`, the plan has `## Properties`, or the person asked for mutants. Mode `performance`: the workflow has the `benchmark` augmentation, or the slice has a performance acceptance criterion. Mode `freshness`: a test failure occurred, the plan is older than 14 days, or the slice changes an integration point with an external API or schema ([verify/_sub-agents.md](verify/_sub-agents.md) has both triggers).
+Mode `user-observable`: the slice has a user-observable AC (the Step 7 partition). Mode `deferral`: `00-index.md` has an open `runtime-evidence-deferrals` entry for any slice, or Step 7 takes the deferral path. Mode `augment`: `02c-craft.md` exists, or `augmentations:` is not empty. Mode `independent`: the workflow is a `refactor`, the slice has the tag `behavior-preserving`, the plan has `## Properties`, or the person asked for mutants. Modes `performance` and `freshness`: the triggers of [verify/_sub-agents.md](verify/_sub-agents.md).
 
 | Input | Kind | When | Sections |
 |---|---|---|---|

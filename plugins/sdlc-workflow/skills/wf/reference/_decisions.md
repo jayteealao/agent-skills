@@ -47,7 +47,7 @@ The kind of a common word:
 
 ### Picked or typed
 
-The proof of the person, the one rule. An entry by the person, a steer, an approval, a `--replaces` and a `decide end` of the person's entry need proof:
+Each write by the person needs proof:
 - Picked in the question tool (an answer or a steer): `decide add` with `by: person` and the question as asked; the answer log proves it.
 - Typed in the chat, an approval, a `replaces`, a `decide end`: `wf_person` in the main session, which the host confirms. A sub-agent holds the question with `decide hold`.
 
