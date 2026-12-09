@@ -43,8 +43,9 @@ function jsonOf(v) {
 }
 
 /**
- * One hook payload → `{ tool, questions: [{ question, header, answer }] }`, or null when the
- * payload is not an answer event. A question that has no answer is left out.
+ * One hook payload → `{ tool, questions: [{ question, header, answer, options? }] }`, or null when
+ * the payload is not an answer event. A question that has no answer is left out. `options` holds
+ * the labels of the options offered, so a reader can tell a picked label from the person's own text.
  */
 export function answerEventOf(payload) {
   const tool = payload?.tool_name ?? payload?.toolName;
@@ -62,7 +63,8 @@ export function answerEventOf(payload) {
     if (a === undefined && q.id != null) a = answers[q.id];
     if (a && typeof a === 'object' && !Array.isArray(a)) a = a.answers ?? a.answer ?? a.selected;
     const answer = text(a);
-    if (answer) questions.push({ question, header: text(q.header) || null, answer });
+    const options = (Array.isArray(q.options) ? q.options : []).map((o) => text(o?.label ?? o)).filter(Boolean);
+    if (answer) questions.push({ question, header: text(q.header) || null, answer, ...(options.length ? { options } : {}) });
   }
   return questions.length ? { tool, questions } : null;
 }

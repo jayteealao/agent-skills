@@ -40,7 +40,7 @@ const contextOf = (stdout) => String(stdout).split(/\r?\n/).filter((l) => l.trim
 
 test('the answer log takes request_user_input and request_user_input_async, and nothing else', () => {
   for (const tool of ['request_user_input', 'request_user_input_async']) {
-    assert.deepEqual(answerEventOf(codexPayload(tool, '.')), { tool, questions: [{ question: 'Which database?', header: 'DB', answer: 'Postgres' }] });
+    assert.deepEqual(answerEventOf(codexPayload(tool, '.')), { tool, questions: [{ question: 'Which database?', header: 'DB', answer: 'Postgres', options: ['Postgres', 'SQLite'] }] });
   }
   assert.equal(answerEventOf(codexPayload('request_user_input_later', '.')), null);
   assert.equal(answerEventOf({ ...codexPayload('Bash', '.') }), null);

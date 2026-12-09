@@ -31,6 +31,20 @@ export function isConsentQuestion(text, slug) {
   return new RegExp(`(?:^|[^a-z0-9_-])${escapeRe(String(slug).toLowerCase())}(?:$|[^a-z0-9_-])`).test(t);
 }
 
+const HEDGE = /\b(but|only|except|unless|ask|before|not|until|first)\b/i;
+
+/**
+ * Whether an answer is a yes without a condition. A picked "Yes — <the step>" option gives the
+ * consent: the step's own words are not a hedge. The hedge words are tested only on the person's
+ * own text: the text after the picked label, or the whole answer when it is free text.
+ */
+export function isConsentYes(answer, options = []) {
+  const a = norm(answer);
+  if (!/^yes\b/i.test(a)) return false;
+  const label = (options ?? []).map(norm).filter((l) => /^yes\b/i.test(l) && a.startsWith(l)).sort((x, y) => y.length - x.length)[0];
+  return !HEDGE.test(label ? a.slice(label.length) : a);
+}
+
 /** The list workflow of a work packet workflow, from its `origin-packet` path, or null. */
 export function listOf(index) {
   const m = /(?:^|\/)([^/]+)\/work\/[^/]+\.md$/.exec(String(index?.['origin-packet'] ?? '').replace(/\\/g, '/'));
@@ -88,7 +102,7 @@ export function grantConsent(projectRoot, slug, { since = null, now = new Date()
   const answer = findAnswer(projectRoot, (text) => isConsentQuestion(text, slug), { since: from, ...bound });
   if (!answer) return { ok: false, reason: 'no answer event for the consent question', question };
   // A yes with a condition ("yes, but ask me before implement") is not the consent.
-  if (!/^\s*yes\b/i.test(answer.answer) || /\b(but|only|except|unless|ask|before|not|until|first)\b/i.test(answer.answer)) return { ok: false, reason: `the person answered: ${answer.answer}`, question };
+  if (!isConsentYes(answer.answer, answer.options)) return { ok: false, reason: `the person answered: ${answer.answer}`, question };
   const consent = { granted: true, by: 'person', at: now.toISOString().replace(/\.\d{3}Z$/, 'Z'), answer: answer.answer, 'answered-at': answer.at, host: answer.host };
   setFields(dir, INDEX_NAME, { [CONSENT_FIELD]: consent });
   return { ok: true, consent };

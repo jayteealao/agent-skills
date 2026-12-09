@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { answerEventOf, appendAnswerEvent, answersPath, findAnswer } from '../../../lib/answers.mjs';
-import { checkConsent, consentQuestion, grantConsent, revokeConsent } from '../../../lib/consent.mjs';
+import { checkConsent, consentQuestion, grantConsent, isConsentYes, revokeConsent } from '../../../lib/consent.mjs';
 import { diskFacts, dispatch, dispatchLine } from '../../../lib/dispatch.mjs';
 import { loadRegistry } from '../../../lib/registry.mjs';
 import { actAsPerson } from '../../helpers/person.mjs';
@@ -163,6 +163,29 @@ test('consent: after a revoke, the old yes does not grant it again; a new yes do
     appendAnswerEvent(root, answerEventOf(claudeAnswer(consentQuestion('list'), 'Yes, again')), t('2026-10-25T10:05:00Z'));
     assert.equal(grantConsent(root, 'list').ok, true);
     assert.equal(checkConsent(root, 'list').ok, true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('consent: a picked "Yes — <step>" option gives it; hedge words count only in what the person wrote', () => {
+  const opts = ['Yes — run the tests first', 'No — I type each command'];
+  assert.equal(isConsentYes('Yes — run the tests first', opts), true, 'the picked label');
+  assert.equal(isConsentYes('Yes — run the tests first, but ask me before implement', opts), false, 'a hedge after the label');
+  assert.equal(isConsentYes('Yes, but ask me before implement', opts), false, 'free text');
+  assert.equal(isConsentYes('Yes — run the tests first'), false, 'without the options it is free text');
+  assert.equal(isConsentYes('No — I type each command', opts), false);
+  const root = project({ list: 'status: active' });
+  try {
+    const picked = (answer) => ({
+      tool_name: 'AskUserQuestion',
+      tool_input: { questions: [{ question: consentQuestion('list'), header: 'Consent', options: opts.map((label) => ({ label })) }] },
+      tool_response: { answers: { [consentQuestion('list')]: answer } },
+    });
+    appendAnswerEvent(root, answerEventOf(picked('Yes, but ask me before implement')), { now: new Date('2026-10-25T10:00:00Z'), ...ON });
+    assert.equal(grantConsent(root, 'list').ok, false, 'typed free text with a hedge');
+    appendAnswerEvent(root, answerEventOf(picked('Yes — run the tests first')), { now: new Date('2026-10-25T10:01:00Z'), ...ON });
+    assert.equal(grantConsent(root, 'list').ok, true, 'the picked option');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
