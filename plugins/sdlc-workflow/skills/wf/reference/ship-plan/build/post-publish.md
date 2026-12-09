@@ -46,6 +46,10 @@ Skip if `plan.rollback-mechanism` ∈ {`feature-flag-off`, `git-revert`, `halt-r
 
 > **A `workflow_dispatch` workflow cannot be dispatched from the branch that creates it.** GitHub only exposes `workflow_dispatch` for workflows registered on the **default branch**. A recovery workflow added by a PR returns `HTTP 404: workflow not found on the default branch` until that PR merges — so the escape hatch is unavailable to the very PR that builds it. This is not a bug to work around; it is a property to disclose. Whenever this step (or any step here) generates a `workflow_dispatch` workflow, **state in the plan and in the PR body that it becomes usable only after the first merge**, and name the pre-merge fallback for the failure it recovers from (a local command, a temporary record-mode commit, an admin-run job). One branch added a purpose-built golden-recovery workflow specifically to recover from golden drift, then could not dispatch it, and resolved the drift with a throwaway commit instead.
 
+**The workflow runs the plan's own command.** Its rollback step is Block E `rollback-cmd`, never a command of its own. When `rollback-cmd` is empty, write no rollback workflow: record audit I as `skipped` and add one line to `open-items` of the compliance artifact: "no rollback command; the rollback workflow is not generated". Once `rollback-cmd` is filled in the plan, the next build writes the workflow.
+
+**Two versions, named for what they do.** `bad-version` is the release to withdraw. `target-version` is the release to restore; when it is empty, it is the release before `bad-version`. `rollback-cmd` reads them as `$BAD_VERSION` and `$TARGET_VERSION`. The workflow never deletes a release, and it never changes the release of `target-version`.
+
 If `.github/workflows/rollback.yml` does not exist, create it:
 
 ```yaml
@@ -54,9 +58,12 @@ name: Rollback
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Version to roll back to (e.g. 1.2.2)'
+      bad-version:
+        description: 'The release to withdraw (e.g. 1.2.3)'
         required: true
+      target-version:
+        description: 'The release to restore (e.g. 1.2.2); empty = the release before bad-version'
+        required: false
       reason:
         description: 'Reason for rollback'
         required: true
@@ -73,36 +80,61 @@ jobs:
         with:
           fetch-depth: 0
 
-<derive steps from plan.rollback-mechanism:>
-
-# gh-release-yank:
-      - name: Yank GitHub release
+      - name: Resolve the versions
+        id: versions
+        env:
+          BAD_INPUT: ${{ inputs.bad-version }}
+          TARGET_INPUT: ${{ inputs.target-version }}
         run: |
-          gh release delete "v${{ inputs.version }}" --yes --cleanup-tag
-          echo "Yanked v${{ inputs.version }}"
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BAD="${BAD_INPUT#v}"
+          TARGET="${TARGET_INPUT#v}"
+          if [ -z "$TARGET" ]; then
+            TARGET=$(git tag --list 'v*' --sort=-v:refname | sed 's/^v//' \
+              | awk -v bad="$BAD" 'found { print; exit } $0 == bad { found = 1 }')
+          fi
+          if [ -z "$TARGET" ]; then
+            echo "No release before v$BAD: give target-version"
+            exit 1
+          fi
+          if [ "$TARGET" = "$BAD" ]; then
+            echo "target-version is the release to withdraw"
+            exit 1
+          fi
+          echo "bad=$BAD" >> "$GITHUB_OUTPUT"
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+          echo "Withdraw v$BAD, restore v$TARGET"
 
-# redeploy-prior:
-      - name: Redeploy prior version
-        run: <plan.ci-pipeline.publish-cmd — substitute version with inputs.version>
+      - name: Roll back (the plan's rollback-cmd)
+        run: <plan.rollback-cmd, as the plan writes it>
         env:
+          BAD_VERSION: ${{ steps.versions.outputs.bad }}
+          TARGET_VERSION: ${{ steps.versions.outputs.target }}
 <for each secret in plan.ci-pipeline.required-secrets[]:>
           <NAME>: ${{ secrets.<NAME> }}
 
-# blue-green-switch:
-      - name: Switch traffic to prior slot
+<then the step of plan.rollback-mechanism, when it has one:>
+
+# gh-release-yank: withdraw the GitHub release of bad-version only
+      - name: Mark the bad release withdrawn
         run: |
-          # TODO: implement blue-green switch for version ${{ inputs.version }}
-          # Derive from plan publish-cmd and infra configuration
-          echo "Switch to prior slot — implement this step"
+          TITLE=$(gh release view "v$BAD_VERSION" --json name --jq .name)
+          gh release edit "v$BAD_VERSION" --prerelease --title "$TITLE (withdrawn)"
+          echo "Withdrew v$BAD_VERSION; v$TARGET_VERSION is unchanged"
+        env:
+          BAD_VERSION: ${{ steps.versions.outputs.bad }}
+          TARGET_VERSION: ${{ steps.versions.outputs.target }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 # Any mechanism: record the rollback
       - name: Record rollback
+        env:
+          REASON: ${{ inputs.reason }}
         run: |
-          echo "Rolled back to ${{ inputs.version }}: ${{ inputs.reason }}" \
+          echo "Withdrew ${{ steps.versions.outputs.bad }}, restored ${{ steps.versions.outputs.target }}: $REASON" \
             >> .rollback-history.txt || true
 ```
+
+`redeploy-prior` and `blue-green-switch` add no step: their `rollback-cmd` is the redeploy of `$TARGET_VERSION` or the switch to its slot.
 
 # Step 7 — Implement: runbook stubs (Audit J)
 

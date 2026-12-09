@@ -47,12 +47,18 @@ propagation-window-max-minutes: 10
 poll-interval-seconds: 30
 
 rollout-strategy: immediate
-rollback-mechanism: gh-release-yank
+rollback-mechanism: gh-release-yank   # marks the bad GitHub release withdrawn; never deletes it
 rollback-time-estimate-min: 5
-rollback-cmd: ""
-rollback-verify-cmd: ""
-prior-artifact-retention: ""
-irreversible-steps: []
+rollback-cmd: |
+  npm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"
+  PKG=$(node -p "require('./package.json').name")
+  npm dist-tag add "$PKG@$TARGET_VERSION" latest
+  npm deprecate "$PKG@$BAD_VERSION" "withdrawn: use $TARGET_VERSION"
+rollback-verify-cmd: |
+  PKG=$(node -p "require('./package.json').name")
+  test "$(npm view "$PKG" dist-tags.latest)" = "$TARGET_VERSION"
+prior-artifact-retention: "every published version stays installable"
+irreversible-steps: ["a published npm version cannot be unpublished or republished"]
 db-migrations-reversible: n/a
 
 recovery-playbooks:
@@ -140,4 +146,4 @@ security:
 
 - npm propagation is fast (typically <1 minute) but the unpkg/jsdelivr CDN mirrors lag a few minutes. The `fresh-resolve` check goes through the registry directly.
 - npm provenance (`--provenance`) requires publishing from GitHub Actions with `id-token: write`. Drop the flag if you publish from elsewhere.
-- npm allows version yanks via `npm deprecate` but does NOT allow republishing the same version after a yank. The rollback strategy here assumes "publish a fix release" rather than literal removal.
+- npm does not unpublish a version for good, and never lets the same version be published again. So a rollback removes nothing: `rollback-cmd` points the `latest` dist-tag back at `$TARGET_VERSION` and runs `npm deprecate` on `$BAD_VERSION`, and `gh-release-yank` marks the bad GitHub release withdrawn (a prerelease, "withdrawn" in its title). The fix ships as a new release.

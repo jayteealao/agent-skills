@@ -43,6 +43,8 @@ deps-to-install:                       # dev-deps the generated config reference
   - { name: "<package>", reason: "<commitlint / husky / lint-staged / etc.>", command: "<install cmd>" }
 gates-to-activate:                     # gates scaffolded inert (Step 17.7) — the pipeline goes live per-gate via these, never as a build side effect
   - { gate: "<SDLC_GATE_NAME>", blocked-on: "<the missing infrastructure>", activation: "gh variable set SDLC_GATE_<NAME> --body true (after <provisioning step>)" }
+open-items:                            # what build could not generate from the plan, one line each
+  - "<e.g. no rollback command; the rollback workflow is not generated>"
 routing: <committed | sliced | left-uncommitted>   # Step 18.5 outcome
 uncommitted-outputs: [<paths — only when routing: left-uncommitted>]
 validation:
@@ -89,6 +91,10 @@ For each of the three gated mutations, give the status and — when `printed`/`f
 
 ## Validation
 <yaml-syntax, actionlint, and config-syntax results per file>
+
+## Open items
+
+Each `open-items:` line, with the plan field that closes it.
 
 ## Gates scaffolded inert
 

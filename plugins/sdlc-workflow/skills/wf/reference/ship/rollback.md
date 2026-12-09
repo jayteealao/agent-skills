@@ -41,8 +41,8 @@ row **reversible** or **irreversible**:
 | Forward action (from the run record) | Reversal | Class |
 |---|---|---|
 | Merge to `<base-branch>` (`merge-sha`) | `git revert -m 1 <merge-sha>` (or plain `git revert` for squash/rebase merges) on `<base-branch>`, pushed as a normal commit — never a history rewrite | reversible |
-| Tag + release (`release-tag`) | Yank or mark the release superseded (`gh release edit <tag> --prerelease` / delete the release, keep or delete the tag per plan convention) | reversible-with-residue (clones that fetched the tag keep it) |
-| Deploy to `<environment>` | `rollback-cmd` when the plan defines it; else redeploy the prior artifact (`prior-version`) via the plan's deploy pipeline — check `prior-artifact-retention` still covers it | reversible |
+| Tag + release (`release-tag`) | Mark the release withdrawn: `gh release edit <tag> --prerelease --title "<title> (withdrawn)"`. Never delete it or its tag | reversible-with-residue (clones that fetched the tag keep it) |
+| Deploy to `<environment>` | `rollback-cmd` when the plan defines it, with `$BAD_VERSION` = `version` and `$TARGET_VERSION` = `prior-version`; else redeploy the prior artifact (`prior-version`) via the plan's deploy pipeline — check `prior-artifact-retention` still covers it | reversible |
 | Post-release version bump (`post-release-bump-sha`) | **Normally not reverted** — forward-fix the version instead (a reused version string poisons caches and registries). Record why when you do revert it. | policy: forward-fix |
 | Published packages / registry artifacts | Most registries won't unpublish — surface as **mitigation**: publish a superseding patch, deprecate the bad version (`npm deprecate` etc.) | irreversible |
 | DB migrations | Reversible only if `db-migrations-reversible: true` and a down-migration exists; otherwise irreversible — mitigation per Block F playbooks | depends |
@@ -65,8 +65,10 @@ options:
 multiSelect: false
 ```
 
-On **No-Go**: still write the artifact (Step 4) with `go-nogo: no-go`, `status: aborted`, zero
-steps executed — the authored runbook is itself valuable. Stop after writing.
+On **No-Go**: write the record only (Step 4.1) with `go-nogo: no-go`, `status: aborted`, zero
+steps executed, and the person's reason for stopping in `reason` — the authored runbook is itself
+valuable. Nothing was reversed, so skip the stamps of Steps 4.2–4.3 and the comms of Step 5: the
+release stays live and unstamped, and a later rollback of it is still open. Stop after writing.
 
 # Step 3 — Execute + verify
 
@@ -109,17 +111,22 @@ refs:
 Body: the executed
 runbook table with per-row evidence, `## Irreversible Steps & Mitigations`, and `## Verification`.
 
-2. **Stamp the original run** `09-ship-run-<run-id>.md` in one call:
+Read `status` of the record you just wrote before you stamp. Steps 4.2 and 4.3 run only when it is
+`complete` (a Go whose rows ran and whose verification did not fail). On `aborted` (a No-Go),
+`awaiting-input` or `failed`, the release was not rolled back: skip 4.2–4.3, do 4.4 only.
+
+2. **Stamp the original run** (only on `status: complete`) `09-ship-run-<run-id>.md` in one call:
    `record set "<root>" <slug> 09-ship-run-<run-id>.md rolled-back=true "rollback-sha=<revert commit sha>"
    "rollback-reason=<reason>" rollback-artifact=09-rollback-<run-id>.md status=rolled-back`.
    `updated-at` moves by itself.
-3. **Update the `09-ship-runs.md` index row** for the run: get the record, set the row's status to
+3. **Update the `09-ship-runs.md` index row** (only on `status: complete`) for the run: get the record, set the row's status to
    `rolled-back`, write the draft of `09-ship-runs.md` and put it.
 4. Add the new record to `workflow-files`:
    `record set "<root>" <slug> index workflow-files+=09-rollback-<run-id>.md`.
 
 # Step 5 — Comms (offer, don't send)
 
+Only after a rollback with `status: complete`: a No-Go reversed nothing, so there is no notice to draft.
 Offer the announce phase scoped to a **rollback notice**: `/wf ship <slug> announce` with the
 rollback context (audience likely differs from the ship announcement — often ops/eng rather than
 users). The outward notice speaks product language — what changed for whom and what happens next —
