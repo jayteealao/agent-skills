@@ -5,6 +5,7 @@
 import { readManifest } from './design-surface.mjs';
 import { listVersions } from './design-versions.mjs';
 import { readRules, ruleLine } from './project-rules.mjs';
+import { clip } from './output-budget.mjs';
 import { frontmatterOfDoc } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
 
@@ -53,6 +54,9 @@ export function planDriftLines(drift) {
     const what = drift.design.changed.length ? `; changed: ${drift.design.changed.join(', ')}` : '';
     out.push(`- The person approved the design again after this plan (${drift.design.versions.join(', ')})${what}. Build to the newest approved pages that \`design approved\` prints, and first bring the steps of the plan to them.`);
   }
-  for (const r of drift.rules) out.push(`- The project rule ${ruleLine(r)} was added after this plan. Check each step of the plan against it, and change the plan where it breaks the rule, before you build.`);
+  // A rule by its key and the start of its text, several by their keys: the brief lists each whole rule under its rules already.
+  const whole = '(the whole rule: ## Rules, steers and notes, or rule list)';
+  if (drift.rules.length === 1) out.push(`- The project rule ${clip(ruleLine(drift.rules[0]), 200)} was added after this plan ${whole}. Check each step of the plan against it, and change the plan where it breaks the rule, before you build.`);
+  else if (drift.rules.length) out.push(`- The project rules ${drift.rules.map((r) => `[${r.key}]`).join(', ')} were added after this plan ${whole}. Check each step of the plan against each one, and change the plan where it breaks a rule, before you build.`);
   return out;
 }

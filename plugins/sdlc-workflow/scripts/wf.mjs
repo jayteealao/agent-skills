@@ -4352,6 +4352,15 @@ async function runMain(cmd, pos, opt) {
         const [root, slug, stage, slice] = pos;
         if (!root || !slug || !stage) throw usage('brief: <root> <slug> <stage> are required');
         const b = buildBrief({ projectRoot: resolve(root), referenceRoot: REFERENCE_ROOT, slug, stage, slice: slice ?? null, wfCli: join(PLUGIN_ROOT, 'skills', 'wf', 'scripts', 'wf.mjs') });
+        // A brief past its bound is logged: a warning here, and a line of the driver journal while a run drives.
+        if (b.over) {
+          const said = `the brief of ${stage}${slice ? ` ${slice}` : ''} was ${b.over.size} characters, over its bound of ${b.over.bound}${b.over.cut.length ? `: cut ${b.over.cut.join(', ')}, each with the read of its whole` : ''}; it is ${b.over.after} characters`;
+          process.stderr.write(`wf.mjs: ${said}\n`);
+          const journal = journalPath(resolve(root), slug);
+          if (process.env.SDLC_MCP_READ !== '1' && existsSync(journal)) {
+            try { appendJournalLine(journal, null, { ...waitingAgent(journal, stage, slice ?? null), event: 'brief-over', fields: JSON.stringify({ size: b.over.size, bound: b.over.bound, after: b.over.after, cut: b.over.cut }) }); } catch { /* the log never stops a brief */ }
+          }
+        }
         // The JSON is the text and what is missing; --full adds each part on its own.
         if (opt.json) out(opt.full ? b : { text: b.text, missing: b.missing }); else process.stdout.write(b.text);
         return 0;

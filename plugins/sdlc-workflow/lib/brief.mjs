@@ -15,7 +15,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import { decisionShort, decisionsOf, liveDecisions, wholeAnswerAt } from './decisions.mjs';
-import { fitLines } from './output-budget.mjs';
+import { clip, fitLines } from './output-budget.mjs';
 import { planDrift, planDriftLines } from './plan-drift.mjs';
 import { readRules, ruleCheckLine, ruleLine } from './project-rules.mjs';
 import { STAGE_SUITES, SUITES, budgetLine, checkLimit, profileLines, readProfile, timeBox } from './test-profile.mjs';
@@ -360,34 +360,76 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
     } catch { diffText = null; }
   }
   const parts = { card, slice: sliceText, plan: planText, tests: testsText, rules: rulesText, decisions: decisionsText, context: contextText, ...(diffText ? { diff: diffText } : {}) };
+  // A section that the bound may cut names `where`: the read of its whole text. A section with no
+  // `where` binds the stage (what to act on, the rules, the card) and is never cut.
+  const sec = (heading, text, where = null) => ({ heading, text, where });
+  const recordRead = (name) => `record get ${slug} ${name.replace(/\.md$/, '')}`;
   // The order is the order of what binds: what to act on first, then what the stage must obey
   // (most specific first), then how the stage works, then the work, then the background, and last
   // the answers already given, which the agent looks up when a question comes up.
   const sections = [
     // Act first: what other agents and stages left for this slice.
-    ...(posts.length ? [`## Messages for this slice\n\nPosted by other agents of the run (wf.mjs talk). A message informs or requests; it does not bind. Act on each one or reply with your reason, and close it when it is handled.\n\n${posts.join('\n')}`] : []),
-    ...(forwarded.length ? [`## Red tests that the implement sent to this verify\n\nThe implement ran out of fix rounds and sent these forward with its class of each (own bug / claim re-read for the new play / carry). Rule on each one as on any red of your run: fix it, re-read the claim for the intended play, or carry it to the slice that owns its code.\n\n${forwarded.join('\n')}`] : []),
-    ...(unmet.length ? [`## Checks that the implement left not met\n\nRule on each one: fix it, or record why it stands. A delegate decision never waives it.\n\n${unmet.join('\n')}`] : []),
-    ...(carried.length ? [`## Carried reds\n\nA red carried in is owed: this slice fixes it and records it met with step check, and its verify does not pass before. A red carried out is fixed by the slice that it names. A red at the base was red before this slice started. An owed pass is a check of an earlier slice that passed at its verified head before a merge: run only the gap (a covered suite reuses its receipt; --unchanged when no code changed since that head); a red there came after that head, and this stage fixes it.${stage === 'review' ? ' Record an owed pass on the slice that owes it. A change in the code of a carried red that leaves it red, or worse, is a finding.' : ''}\n\n${carried.join('\n')}`] : []),
-    ...(placed.length ? [`## Packet findings of this slice\n\nThe slice stage placed these audit findings on this slice: the plan covers each one, and verify checks it. Read the whole finding with findings list --source packet --full.\n\n${placed.join('\n')}`] : []),
-    ...(drift.length ? [`## Changed since the plan\n\nThis plan was written before these. Bring the plan to them first, then build.\n\n${drift.join('\n')}`] : []),
+    ...(posts.length ? [sec('Messages for this slice', `Posted by other agents of the run (wf.mjs talk). A message informs or requests; it does not bind. Act on each one or reply with your reason, and close it when it is handled.\n\n${posts.join('\n')}`)] : []),
+    ...(forwarded.length ? [sec('Red tests that the implement sent to this verify', `The implement ran out of fix rounds and sent these forward with its class of each (own bug / claim re-read for the new play / carry). Rule on each one as on any red of your run: fix it, re-read the claim for the intended play, or carry it to the slice that owns its code.\n\n${forwarded.join('\n')}`)] : []),
+    ...(unmet.length ? [sec('Checks that the implement left not met', `Rule on each one: fix it, or record why it stands. A delegate decision never waives it.\n\n${unmet.join('\n')}`)] : []),
+    ...(carried.length ? [sec('Carried reds', `A red carried in is owed: this slice fixes it and records it met with step check, and its verify does not pass before. A red carried out is fixed by the slice that it names. A red at the base was red before this slice started. An owed pass is a check of an earlier slice that passed at its verified head before a merge: run only the gap (a covered suite reuses its receipt; --unchanged when no code changed since that head); a red there came after that head, and this stage fixes it.${stage === 'review' ? ' Record an owed pass on the slice that owes it. A change in the code of a carried red that leaves it red, or worse, is a finding.' : ''}\n\n${carried.join('\n')}`)] : []),
+    ...(placed.length ? [sec('Packet findings of this slice', `The slice stage placed these audit findings on this slice: the plan covers each one, and verify checks it. Read the whole finding with findings list --source packet --full.\n\n${placed.join('\n')}`)] : []),
+    ...(drift.length ? [sec('Changed since the plan', `This plan was written before these. Bring the plan to them first, then build.\n\n${drift.join('\n')}`)] : []),
     // What binds the stage.
-    `## Rules, steers and notes\n\n${rulesText ?? 'None in this scope.'}`,
-    `## Card\n\n${card ?? `(none: reference/${stage}.md has no ## ${CARD_HEADING})`}`,
-    ...(onShortBase(stage, shortBase) ? [`## Short base\n\n${shortBaseText(referenceRoot)}`] : []),
+    sec('Rules, steers and notes', rulesText ?? 'None in this scope.'),
+    sec('Card', card ?? `(none: reference/${stage}.md has no ## ${CARD_HEADING})`),
+    ...(onShortBase(stage, shortBase) ? [sec('Short base', shortBaseText(referenceRoot))] : []),
     // The work.
-    `## ${slice ? `Slice ${slice}` : 'Workflow'}\n\n${sliceText ?? '(none)'}`,
-    ...(want ? [`## Plan\n\n${planText ?? '(none)'}`] : []),
-    ...(diffText ? [`## Diff\n\n${diffText}`] : []),
-    ...(suites ? [`## Tests\n\n${testsText ?? '(no test profile)'}`] : []),
+    sec(slice ? `Slice ${slice}` : 'Workflow', sliceText ?? '(none)', sliceText ? (slice ? recordRead(`03-slice-${slice}.md`) : `${recordRead('02-shape.md')} --section "Acceptance Criteria"`) : null),
+    ...(want ? [sec('Plan', planText ?? '(none)', planText ? `${recordRead(`04-plan-${slice}.md`)} --section "<the heading>"` : null)] : []),
+    ...(diffText ? [sec('Diff', diffText)] : []),
+    ...(suites ? [sec('Tests', testsText ?? '(no test profile)', testsText ? 'profile show' : null)] : []),
     // The background, and the answers already given.
-    `## Context\n\n${contextText}`,
-    `## Decisions\n\n${decisionsText ? `${answeredRule}\n\n${decisionsText}` : 'No live decisions in this scope.'}`,
-    ...(missing.length ? [`## Missing\n\n${missing.map((m) => `- ${m}`).join('\n')}`] : []),
+    sec('Context', contextText, `${refBase}/_source-modes.md, and requires ${slug} ${stage}`),
+    sec('Decisions', decisionsText ? `${answeredRule}\n\n${decisionsText}` : 'No live decisions in this scope.', decisionsText ? listRead(null) : null),
+    ...(missing.length ? [sec('Missing', missing.map((m) => `- ${m}`).join('\n'))] : []),
   ];
-  const headings = sections.map((s) => s.slice(3, s.indexOf('\n'))).join(', ');
-  const size = sections.join('\n\n').length + head.length;
+  const over = boundSections(sections, head.length);
+  const blocks = sections.map((s) => `## ${s.heading}\n\n${s.text}`);
+  const headings = sections.map((s) => s.heading).join(', ');
+  const size = blocks.join('\n\n').length + head.length;
   const guide = `This brief is ${size} characters, in this order: ${headings}. It comes whole: read all of it before you act. What binds comes first.`;
-  const text = [head, guide, ...sections].join('\n\n');
-  return { text: `${text}\n`, parts, missing };
+  const text = [head, guide, ...blocks].join('\n\n');
+  return { text: `${text}\n`, parts, missing, ...(over ? { over: { ...over, after: text.length + 1 } } : {}) };
+}
+
+/**
+ * The bound of a brief, in characters. A stage agent starts from its brief, so the brief stays
+ * near this size: past it, the sections that name the read of their whole text are cut, the
+ * largest first, and each cut ends in the marker of that read. What binds the stage is never cut,
+ * so a brief whose binding sections alone pass the bound stays over it; the bound is logged then too.
+ */
+export const BRIEF_BOUND = 8_000;
+/** The fewest characters that a cut section keeps. */
+export const BRIEF_PART_MIN = 1_200;
+
+/**
+ * Cut the sections that may be cut until the brief fits BRIEF_BOUND, in place. Returns null when
+ * the brief was within the bound, else `{ bound, size, cut }`: the size before the cuts and the
+ * headings of the sections that were cut.
+ */
+export function boundSections(sections, headLength = 0, bound = BRIEF_BOUND) {
+  const total = () => headLength + 200 + sections.reduce((n, s) => n + s.heading.length + s.text.length + 7, 0);
+  const size = total();
+  if (size <= bound) return null;
+  const cuttable = sections.filter((s) => s.where && s.text.length > BRIEF_PART_MIN);
+  // The room that the cuttable sections share: the bound less everything that is not cut.
+  let room = Math.max(0, bound - (size - cuttable.reduce((n, s) => n + s.text.length, 0)));
+  // Fill from the smallest: a section under its fair share keeps all of it, and gives the rest to the larger ones.
+  const cut = [];
+  const bySize = [...cuttable].sort((a, b) => a.text.length - b.text.length);
+  bySize.forEach((s, i) => {
+    const share = Math.max(BRIEF_PART_MIN, Math.floor(room / (bySize.length - i)));
+    if (s.text.length > share) {
+      s.text = clip(s.text, share, s.where);
+      cut.push(s.heading);
+    }
+    room = Math.max(0, room - Math.min(s.text.length, share));
+  });
+  return { bound, size, cut: sections.filter((s) => cut.includes(s.heading)).map((s) => s.heading) };
 }
