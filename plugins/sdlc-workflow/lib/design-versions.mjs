@@ -1,7 +1,7 @@
 // The versions of a design: the pages of a workflow as they stood, kept in the records.
 //
 // A round is a draft on the way to a decision. The design stage saves one after each decision
-// round, and the workflow close deletes them. An approved version is the decision that the build
+// round, and the workflow close moves them to its history. An approved version is the decision that the build
 // works against, and it stays. Only `approveDesign` makes one, from the answer event of the
 // person. Rounds are numbered under the version that they lead to: after v2, the work is
 // v3-r1, v3-r2.
@@ -413,7 +413,7 @@ export function restoreVersion(root, slug, id, { now = new Date(), commit = true
 export function dropRounds(root, slug) {
   const bad = workflowProblem(root, slug);
   if (bad) throw refuse(bad.reason, bad.fix);
-  if (!closed(root, slug)) throw refuse(`${slug} is open: only a closed workflow drops its rounds`, agentFix('Leave the rounds of an open workflow. The close of the workflow deletes them.'));
+  if (!closed(root, slug)) throw refuse(`${slug} is open: only a closed workflow drops its rounds`, agentFix('Leave the rounds of an open workflow. The close of the workflow moves them to its history.'));
   const dir = join(versionsDir(root, slug), 'rounds');
   if (!existsSync(dir)) return false;
   withDesignLock(versionsDir(root, slug), () => rmSync(dir, { recursive: true, force: true }));

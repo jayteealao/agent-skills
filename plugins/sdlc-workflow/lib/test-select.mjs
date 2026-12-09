@@ -28,6 +28,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { isProseFile, runningStage } from './suite-runs.mjs';
 import { workflowDir } from './records-root.mjs';
+import { readSteps } from './steps.mjs';
 
 const git = (root, args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 const slash = (p) => String(p ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
@@ -224,16 +225,10 @@ export function affectedTests(root, files, { profile = {} } = {}) {
   return { runner, command: null, scope: [], why: NO_NARROWER, unknown: true };
 }
 
-// The first step commit of a slice: its first done row with a sha.
+// The first step commit of a slice: its first done row with a sha. The rows of a complete slice
+// move to the steps history once the store is large, so read both (readSteps).
 function firstStepSha(dir, slice) {
-  const file = join(dir, 'steps.jsonl');
-  if (!existsSync(file)) return null;
-  const rows = [];
-  for (const l of readFileSync(file, 'utf8').split(/\r?\n/)) {
-    if (!l.trim()) continue;
-    try { const r = JSON.parse(l); if (r.slice === slice) rows.push(r); } catch { /* torn */ }
-  }
-  return rows.find((r) => r.event === 'done' && r.sha)?.sha ?? null;
+  return readSteps(dir).find((r) => r.slice === slice && r.event === 'done' && r.sha)?.sha ?? null;
 }
 
 /**

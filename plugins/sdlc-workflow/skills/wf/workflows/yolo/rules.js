@@ -11,10 +11,9 @@ const CONTROL_FILE_RULE =
   `merges the change in one step, so it loses no field of another writer. Write a draft of the whole index only ` +
   `for a list change with text entries: get the index with ${wf(`${REC('get')} index`)} IMMEDIATELY before you write ` +
   `the draft ${DRAFT_DIR}/00-index.md, and run ${wf(`${REC('put')} 00-index.md`)} at once. ` +
-  `Re-read INDEX.md IMMEDIATELY before every edit of it — never edit from a copy you read earlier in this agent. If an ` +
-  `edit is rejected as modified-since-read, that means the other writer moved: re-read, re-derive your change ` +
-  `against the NEW content, and retry ONCE. Never force a stale string through, and never rewrite the whole file ` +
-  `to dodge the conflict.`
+  `Never edit ${RECORDS_ROOT}/INDEX.md: the scripts rebuild it. If a write of the index is rejected as ` +
+  `modified-since-read, the other writer moved: get the index again, re-derive your change against the NEW ` +
+  `content, and retry ONCE. Never force a stale write through.`
 
 
 
@@ -24,9 +23,10 @@ const CONTROL_FILE_RULE =
 // already committed, so the agent never stops for context; logs go to files.
 const LOG_DIR = `${projectRoot}/.ai/run/logs`
 const CONTEXT_RULE =
-  `\n\nCONTEXT. Never stop, hard-stop or hand work back because you think your context is filling up. ` +
+  `\n\nCONTEXT. Never stop or hard-stop because you think your context is filling up. ` +
   `The host compacts your conversation when it is full, and you continue after it; each step you commit is ` +
-  `kept. Stop only for the reasons that the stage reference gives.`
+  `kept. Stop only for the reasons that the stage reference gives. The one way to pass work on for a fresh ` +
+  `context is the FRESH CONTEXT hand-over, when your prompt gives it.`
 const OUTPUT_RULE =
   `\n\nCOMMAND OUTPUT. Keep build and test logs out of your context. Run a suite of the test profile with ` +
   `${wf(`${WF_CMD} profile run "${projectRoot}" <suite>`)} or ${wf(`${WF_CMD} receipt`)}: each writes the output to a log ` +

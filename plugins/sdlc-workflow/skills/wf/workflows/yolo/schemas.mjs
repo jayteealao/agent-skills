@@ -289,7 +289,9 @@ export const STAGE_RESULT = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['decision'],
+        // class is required (rules.js, _decision-classes.md): an unstamped decision cost a corrective
+        // classify agent (verify.mjs classifyDecisions), which now serves results of older drivers only.
+        required: ['decision', 'class'],
         properties: {
           decision: { type: 'string' },
           class: { enum: ['implementation-detail', 'intent-bearing'] },

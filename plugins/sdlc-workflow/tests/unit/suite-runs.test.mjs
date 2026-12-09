@@ -11,6 +11,7 @@ import path from 'node:path';
 import { coveredAt, failedTests, noteWholeRun, closeWholeRuns, wholeRunsOf, wholeSuiteOf, writeSuiteReceipt, runningStage } from '../../lib/suite-runs.mjs';
 import { affectedTests, runnerOf, suiteEnv } from '../../lib/test-select.mjs';
 import { bareSuiteChecks } from '../../lib/slice-checks.mjs';
+import { STEPS_HISTORY_FILE } from '../../lib/steps.mjs';
 import { suiteCountVerdict } from '../../hooks/suite-count.mjs';
 
 function repo(files = { 'a.js': 'export const a = 1;\n' }, profile = { fast: { command: 'npm test', estimateSeconds: 1 } }) {
@@ -178,6 +179,20 @@ test('suiteEnv: the base is the commit before the first step of the slice, and t
     assert.equal(env.SDLC_BASE, before);
     assert.deepEqual(env.SDLC_CHANGED_FILES.split('\n'), ['b.js', 'c.js']);
     assert.equal(suiteEnv(r.root).SDLC_BASE, r.head(), 'no slice: the base is HEAD');
+  } finally { r.done(); }
+});
+
+test('suiteEnv: a complete slice whose step rows moved to the history still finds its first step', () => {
+  const r = repo();
+  try {
+    const before = r.head();
+    const step = r.commit('b.js', 'b\n');
+    r.write('.ai/workflows/demo/steps.jsonl', '');
+    const rows = [{ slice: 'api', event: 'done', step: 1, sha: step }, { slice: 'api', event: 'complete' }];
+    r.write(`.ai/workflows/demo/${STEPS_HISTORY_FILE}`, rows.map((x) => `${JSON.stringify(x)}\n`).join(''));
+    const env = suiteEnv(r.root, { slug: 'demo', slice: 'api' });
+    assert.equal(env.SDLC_BASE, before);
+    assert.deepEqual(env.SDLC_CHANGED_FILES.split('\n'), ['b.js']);
   } finally { r.done(); }
 });
 

@@ -35,7 +35,7 @@ Use this method when the tokens do not yet hold the palette, or when a role is m
 5. **The dosage.** Give each color its share of the surface from the strategy.
 6. **The test.** Cover the name of the product. When the palette alone could belong to any product of the category, go back to step 2 with more specific materials.
 
-Write the result into `DESIGN.md` as token roles, and run `wf_query { "op": "design tokens" }` (CLI: `wf.mjs design tokens`). Use the color space of the project. For a new palette, prefer a perceptual space such as OKLCH, and reduce chroma as lightness nears black or white.
+Write the result into `DESIGN.md` as token roles, and run `wf_run { "op": "design tokens" }` (CLI: `wf.mjs design tokens`). Use the color space of the project. For a new palette, prefer a perceptual space such as OKLCH, and reduce chroma as lightness nears black or white.
 
 ## Build roles, not swatches
 
@@ -64,7 +64,7 @@ Give each job a role, and make each role a token:
 | The check says | Do |
 |---|---|
 | `contrast`: text under its minimum | Change the token of the text or of its ground, so that every use is fixed. Do not patch one element. On a colored ground, take secondary text from the hue of the ground ([_craft-floor.md](_craft-floor.md) rules 1 and 16). |
-| `token`: a color that is not a token, with the nearest token named | Use the named token. When no token has the job, add a role to `DESIGN.md` and run `wf_query { "op": "design tokens" }` (CLI: `wf.mjs design tokens`). |
+| `token`: a color that is not a token, with the nearest token named | Use the named token. When no token has the job, add a role to `DESIGN.md` and run `wf_run { "op": "design tokens" }` (CLI: `wf.mjs design tokens`). |
 | `token`: a custom property that is not a token | Move it to `DESIGN.md` as a role, or to `components.css` when it belongs to one component. |
 
 ## Verify

@@ -448,8 +448,8 @@ export function selfVerifyClause(sliceArg, idx, deferCmd) {
   return `\n\nSELF VERIFY (slice '${sliceArg}' is complexity xs or s, so no separate verify agent runs). After the ` +
     `test receipt, run the verify stage for slice '${sliceArg}' in this session: run ${wf(`${WF_CMD} brief "${projectRoot}" ${slug} verify ${sliceArg}`)}, then read ${referenceRoot}/verify.md IN FULL and follow it ` +
     `VERBATIM: the AC gate, the runtime checks with the evidence reuse of verify/_runtime-evidence.md, the deferral ` +
-    `rules, and the verify record 06-verify-${sliceArg}.md. When the verify fails, fix the code as a new step, ` +
-    `commit it, and verify again: at most 2 verify rounds.` + settledItemsClause(sliceArg) +
+    `rules, and the verify record 06-verify-${sliceArg}.md. When the verify fails, fix the code in a fix commit ` +
+    `(no plan step: implement/_steps.md), and verify again: at most 2 verify rounds.` + settledItemsClause(sliceArg) +
     (DELEGATE ? delegateAcceptClause(sliceArg, 'on your second verify round, in a delegate run', idx.reviewScope) : '') +
     reChallengeClause(idx.priorDeferrals, deferCmd) +
     sliceStatusClause(sliceArg) +

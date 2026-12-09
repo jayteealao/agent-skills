@@ -28,6 +28,7 @@ Three rules hold in every step:
    | `review`: changed screens wait for the review team | Follow [review-team.md](review-team.md), then run `design next` again. |
    | the screens are ready for the approval question | Continue at Step 5. |
    | the contract is written and the approval is not recorded | Continue at Step 6, item 2. |
+   | `adjust`: the person asked for a change, not an approval | Do the `Adjust` row of Step 5, item 4, with the answer as the change request. |
    | the design is approved | With a move in the invocation, follow [move-pass.md](move-pass.md). With none, tell the person what is approved, in the stop message form, with the next step that the action prints. |
    | the design is reopened | Follow [amend.md](amend.md). |
 

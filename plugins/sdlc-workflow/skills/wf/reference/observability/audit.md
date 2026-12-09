@@ -26,7 +26,7 @@ code, present in the repo, and useless when you page someone at 2am. `audit` is 
 
 # What this command does NOT do
 
-- It does **not** edit `.ai/observability.md` — amend it by hand. It reports what to change and routes there.
+- It does **not** edit `.ai/observability.md` — `/wf project observability edit` amends it. It reports what to change and routes there.
 - It does **not** create, patch, or provision anything — that is `/wf project observability build`.
 - It does **not** re-run the deep code-correctness sweep. Its codebase lens is scoped to the **observability
   surface** (dark paths, schema consistency, PII in events, sampling). For a general bug-hunt it points at

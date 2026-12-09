@@ -832,10 +832,9 @@ const CONTROL_FILE_RULE =
   `merges the change in one step, so it loses no field of another writer. Write a draft of the whole index only ` +
   `for a list change with text entries: get the index with ${wf(`${REC('get')} index`)} IMMEDIATELY before you write ` +
   `the draft ${DRAFT_DIR}/00-index.md, and run ${wf(`${REC('put')} 00-index.md`)} at once. ` +
-  `Re-read INDEX.md IMMEDIATELY before every edit of it — never edit from a copy you read earlier in this agent. If an ` +
-  `edit is rejected as modified-since-read, that means the other writer moved: re-read, re-derive your change ` +
-  `against the NEW content, and retry ONCE. Never force a stale string through, and never rewrite the whole file ` +
-  `to dodge the conflict.`
+  `Never edit ${RECORDS_ROOT}/INDEX.md: the scripts rebuild it. If a write of the index is rejected as ` +
+  `modified-since-read, the other writer moved: get the index again, re-derive your change against the NEW ` +
+  `content, and retry ONCE. Never force a stale write through.`
 
 
 
@@ -845,9 +844,10 @@ const CONTROL_FILE_RULE =
 // already committed, so the agent never stops for context; logs go to files.
 const LOG_DIR = `${projectRoot}/.ai/run/logs`
 const CONTEXT_RULE =
-  `\n\nCONTEXT. Never stop, hard-stop or hand work back because you think your context is filling up. ` +
+  `\n\nCONTEXT. Never stop or hard-stop because you think your context is filling up. ` +
   `The host compacts your conversation when it is full, and you continue after it; each step you commit is ` +
-  `kept. Stop only for the reasons that the stage reference gives.`
+  `kept. Stop only for the reasons that the stage reference gives. The one way to pass work on for a fresh ` +
+  `context is the FRESH CONTEXT hand-over, when your prompt gives it.`
 const OUTPUT_RULE =
   `\n\nCOMMAND OUTPUT. Keep build and test logs out of your context. Run a suite of the test profile with ` +
   `${wf(`${WF_CMD} profile run "${projectRoot}" <suite>`)} or ${wf(`${WF_CMD} receipt`)}: each writes the output to a log ` +
@@ -1242,7 +1242,9 @@ const STAGE_RESULT = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['decision'],
+        // class is required (rules.js, _decision-classes.md): an unstamped decision cost a corrective
+        // classify agent (verify.mjs classifyDecisions), which now serves results of older drivers only.
+        required: ['decision', 'class'],
         properties: {
           decision: { type: 'string' },
           class: { enum: ['implementation-detail', 'intent-bearing'] },
@@ -2633,8 +2635,8 @@ function selfVerifyClause(sliceArg, idx, deferCmd) {
   return `\n\nSELF VERIFY (slice '${sliceArg}' is complexity xs or s, so no separate verify agent runs). After the ` +
     `test receipt, run the verify stage for slice '${sliceArg}' in this session: run ${wf(`${WF_CMD} brief "${projectRoot}" ${slug} verify ${sliceArg}`)}, then read ${referenceRoot}/verify.md IN FULL and follow it ` +
     `VERBATIM: the AC gate, the runtime checks with the evidence reuse of verify/_runtime-evidence.md, the deferral ` +
-    `rules, and the verify record 06-verify-${sliceArg}.md. When the verify fails, fix the code as a new step, ` +
-    `commit it, and verify again: at most 2 verify rounds.` + settledItemsClause(sliceArg) +
+    `rules, and the verify record 06-verify-${sliceArg}.md. When the verify fails, fix the code in a fix commit ` +
+    `(no plan step: implement/_steps.md), and verify again: at most 2 verify rounds.` + settledItemsClause(sliceArg) +
     (DELEGATE ? delegateAcceptClause(sliceArg, 'on your second verify round, in a delegate run', idx.reviewScope) : '') +
     reChallengeClause(idx.priorDeferrals, deferCmd) +
     sliceStatusClause(sliceArg) +
@@ -2932,7 +2934,7 @@ function resumeAfterHandover(handover, label, sliceArg) {
     `Go on from its place; do not start the stage again. ` +
     (sliceArg ? `Read the steps it recorded: ${wf(`${WF_CMD} step where "${projectRoot}" ${slug} ${sliceArg}`)}. ` : '') +
     `Read the stage record as it stands. Start at the first step that is not done; never redo a done step or ` +
-    `undo its commit.${handover.notes ? ` Its notes: ${String(handover.notes).slice(0, 4000)}` : ''}\n`
+    `undo its commit.${handover.notes ? ` Its notes: ${String(handover.notes).slice(0, 4000)}${String(handover.notes).length > 4000 ? ` [cut at 4000 of ${String(handover.notes).length} characters: the stage record and the recorded steps hold the rest]` : ''}` : ''}\n`
 }
 
 async function runStageOnce(stage, sliceArg, idx, extra = {}) {

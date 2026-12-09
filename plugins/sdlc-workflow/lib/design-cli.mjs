@@ -7,7 +7,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { findAnswer } from './answers.mjs';
-import { approvalQuestion, approveDesign, lastApprovalAnswer, resnapThreadFix, systemStay, waiveCause, waiveCommand, waiversOf } from './design-approve.mjs';
+import { approvalQuestion, approveDesign, isApproval, lastApprovalAnswer, resnapThreadFix, systemStay, waiveCause, waiveCommand, waiversOf } from './design-approve.mjs';
 import { browserCandidates, noBrowserReason } from './design-browser.mjs';
 import { checkBrowsers, cohesionLines, failureGroups, failureLines, libraryLines, partialLines, runChecks } from './design-check.mjs';
 import { framedLines, framedPages } from './design-embed.mjs';
@@ -297,11 +297,13 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
   const mark = [f.contract?.['answered-at'], lastApprovalAnswer(root, slug)].filter((t) => t && Number.isFinite(Date.parse(t))).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
   const answer = findAnswer(root, approvalQuestion(slug), { since: mark });
   const fresh = answer && (!mark || Date.parse(answer.at) > Date.parse(mark)) && (!f.newest || Date.parse(answer.at) >= Date.parse(f.newest.at));
-  if (fresh && /^\s*approve\b/i.test(answer.answer)) {
+  // Only the Approve option approves: "Approve, but ..." is a change request (design/stage.md).
+  if (fresh && isApproval(answer.answer)) {
     if (!f.contract) return step('contract', 'the person approved the screens, and 02c-craft.md is not written: write it from design/contract.md and put it with record put, then run design approve');
     return step('approve', 'the person approved the screens, and the approval is not recorded', { command: `wf.mjs design approve ${R} ${slug}` });
   }
-  if (f.contract && !approved && fresh) return step('approve', '02c-craft.md is written, and the approval is not recorded', { command: `wf.mjs design approve ${R} ${slug}` });
+  // Any other fresh answer is an Adjust: its text is the change request (design/stage.md Step 5).
+  if (fresh) return step('adjust', `the person asked for a change, not an approval: "${answer.answer}"`, { command: `wf.mjs design round ${R} ${slug}`, do: 'Change the screens the request names, record each change with decide add --stage design, save a round with the command, then run design next again (design/stage.md Step 5, the Adjust row).' });
   // The board-wide notes go into the approval question: the person decides over them.
   const board = f.board?.length ? { board: f.board, do: `Show the person each board line in the stop message, and name their count in the description of Approve ("${f.board.length} board note(s)"). A decision not applied is drawn and saved as a round before the question.` } : {};
   if (f.restored) return step('ask', `restored: ${versionName(f.restored.restored)} is back on the surface as ${versionName(f.restored.id)}, and a restore is no approval: ask for approval again`, { ask: approvalQuestion(slug), restored: f.restored.restored, ...board });

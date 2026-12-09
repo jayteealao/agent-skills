@@ -294,3 +294,12 @@ test('verifyResultProblems: a pass that a mock rung, an unmet AC or a deferred c
   assert.equal(verifyResultProblems({ result: 'pass', 'metric-acceptance-met': 1, 'metric-acceptance-total': 2 }).length, 1);
   assert.equal(verifyResultProblems({ result: 'pass', 'interactive-verification': 'deferred' }).length, 1);
 });
+
+test('the verify reference writes metric-acceptance-mock-rung where verifyResultProblems reads it: the verify record', async () => {
+  const { readFileSync } = await import('node:fs');
+  const text = readFileSync(new URL('../../skills/wf/reference/verify/_artifact.md', import.meta.url), 'utf8');
+  const line = text.split('\n').find((l) => l.includes('metric-acceptance-mock-rung'));
+  assert.ok(line, 'the reference names the field');
+  assert.match(line, /the verify record gets `metric-acceptance-mock-rung` in its frontmatter/);
+  assert.doesNotMatch(line, /`00-index\.md` gets[^.]*metric-acceptance-mock-rung/);
+});

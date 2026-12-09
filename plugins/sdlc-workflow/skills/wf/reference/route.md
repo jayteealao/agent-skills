@@ -80,7 +80,7 @@ Never read a file under `docs/site/`. The reference files are what the keys run,
 - Help is read-only. It writes nothing and asks no question, except for a task question.
 - Name the source file of each fact in the answer.
 - When the question asks how to do a task ("how do I ship a hotfix"), end the answer with the command and the confirm question of Step 5.
-- End with the Step 2 summary of `SKILL.md`: the first line is `wf help: <topic>`, and `Artifacts:` is `none`.
+- End with the Step 4 summary of `SKILL.md`: the first line is `wf help: <topic>`, and `Artifacts:` is `none`.
 
 ## Not this mode
 

@@ -22,7 +22,7 @@ const ROWS = {
   wf_query: `help | describe | skill-dir | target | cost | stamp | doctor | base check | slice-files | ship facts | defer check | progress show | progress evidence
     | profile show | profile timebox | profile hooks | profile covered | profile affected | consent check | standing suggest | standing list | standing check
     | rule list | rule candidates | rule audit | carried list | records status | records images | records rewrite list | records rewrite check | records rewrite verify | records parked | records parked show | board digest | page brief | page check | gh status | talk resources | talk jobs
-    | design next | design status | design doctor | design list | design tokens | design components | design versions | design approved
+    | design next | design status | design doctor | design list | design tokens import | design components | design versions | design approved
     | design state | design refs check | design capture-path | design server status | design server url | record evidence | report list | report show
     | packet scope | solutions match | docs-drift check | obligation list | flaky list | change show`,
   wf_run: `record put | record draft | record edit | record set | record stage-done | record migrate | findings add | findings set | findings place | packet fold
@@ -31,7 +31,7 @@ const ROWS = {
     | page put | profile set | profile record | profile budget | index
     | design init | design foundation | design component add | design component link | design component remove | design component spec
     | design components scan | design components none | design components verify | design screen add | design screen remove | design screen rename
-    | design explore add | design tokens import | design track | design review-done | design round | design restore | design rounds drop
+    | design explore add | design tokens | design track | design review-done | design round | design restore | design rounds drop
     | design viewports | design areas | design refs add | design comments reply | design comments add | design migrate
     | obligation add | obligation link | obligation satisfy | obligation extend | obligation trigger | flaky quarantine`,
   wf_step: 'step start | step done | step check | step stop | step retry | step complete',

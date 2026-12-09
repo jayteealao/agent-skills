@@ -38,7 +38,7 @@ Then run the re-check, the convergence and the commit below as usual. Put the fi
 | `metric-issues-found-final == 0`, and no `Escalate` decision | `converged` | `pass`, unless a deferral keeps it at `partial`. |
 | `metric-issues-found-final > 0`, or any `Escalate` decision | `escalated` | The verdict of the gate over the state after the fixes: `fail`, `partial` or `blocked-runtime-evidence-missing`. |
 
-When the loop escalates, the routes offer Option B and Option C, and the loop never runs again by itself. `## Issues Found` lists each issue that is still broken, with its triage decision: `Skip`, `Escalate`, or a `Fix` that the sub-agent could not resolve.
+When the loop escalates, the routes offer Option B and Option D, and the loop never runs again by itself. `## Issues Found` lists each issue that is still broken, with its triage decision: `Skip`, `Escalate`, or a `Fix` that the sub-agent could not resolve.
 
 **Commit.**
 

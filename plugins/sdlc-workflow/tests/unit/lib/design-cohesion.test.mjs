@@ -125,6 +125,28 @@ test('design next shows the board and a decision that no page holds yet with the
   } finally { p.done(); }
 });
 
+test('design next: "Approve, but ..." is a change request, with or without the contract written; "Approve" approves', async () => {
+  const p = await project();
+  try {
+    assert.equal((await design(['screen', 'add', p.root, 'basket'], { json: true, workflow: 'w1' })).code, 0);
+    writeFileSync(screenFile(p.root, 'basket'), page('<h1>Basket</h1>'));
+    passed(p.root, ['basket']);
+    assert.equal((await design(['review-done', p.root, 'w1'])).code, 0);
+    assert.equal((await design(['round', p.root, 'w1'])).code, 0);
+    const answer = (text, ms) => appendAnswerEvent(p.root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion('w1'), header: 'Design', answer: text }] }, { session: TEST_SESSION, now: new Date(Date.now() + ms) });
+    answer('Approve, but make the header smaller', 10_000);
+    let n = (await design(['next', p.root, 'w1'])).out;
+    assert.equal(n.step, 'adjust', JSON.stringify(n));
+    assert.match(n.why, /make the header smaller/);
+    writeFileSync(join(p.dir, '02c-craft.md'), '---\nschema: sdlc/v1\ntype: design-contract\nslug: w1\n---\n# Contract\n');
+    n = (await design(['next', p.root, 'w1'])).out;
+    assert.equal(n.step, 'adjust', 'a written contract does not turn a change request into an approval');
+    answer('Approve', 20_000);
+    n = (await design(['next', p.root, 'w1'])).out;
+    assert.equal(n.step, 'approve', JSON.stringify(n));
+  } finally { p.done(); }
+});
+
 test('resolving a review thread stamps the fixed screen in the review, and a thread of a person stamps nothing', async () => {
   const p = await project();
   try {

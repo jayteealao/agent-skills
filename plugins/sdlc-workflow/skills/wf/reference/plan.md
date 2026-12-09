@@ -46,6 +46,7 @@ You are running `/wf plan`, stage 4 of 9. It writes a step-by-step plan per slic
 | `augment/benchmark.md` | procedure | mode:benchmark | |
 | `augment/profile.md` | procedure | mode:profile | |
 | `augment/tune.md` | procedure | mode:tune | |
+| `augment/codemod.md` | procedure | mode:codemod | |
 | `04-plan-<slice>.md` | writes | | |
 | `04-plan.md` | writes | | |
 

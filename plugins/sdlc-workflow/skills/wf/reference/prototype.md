@@ -115,7 +115,7 @@ End with the dispatcher's summary block (SKILL.md Step 4). `Next` is `/wf loop p
 
 ## Exit
 
-Only the person ends a prototype. Run `exit <slug> park|graduate|close` with the person's choice:
+Only the person ends a prototype. After the person's answer, the main session runs `wf_person { "op": "prototype exit", "slug": "<slug>", … }` with the person's choice (the `exit <slug> park|graduate|close` of the prototype script refuses an agent):
 
 - **park**: the prototype stays open. The branch and the worktree stay.
 - **graduate**: `01-prototype.md` becomes the brief. The script prints `/wf intake <idea> from <slug>`; give it to the person. The POC branch stays as the reference implementation.

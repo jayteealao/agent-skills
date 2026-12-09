@@ -57,6 +57,10 @@ test('the sibling scripts have their operations too, each with one tool', () => 
   assert.equal(registry().get('campaign next').tool, 'wf_run');
   assert.equal(registry().get('campaign skip').tool, 'wf_person');
   assert.equal(registry().get('optimize trial').tool, 'wf_job');
+  // design tokens writes the token files of the product; design tokens import only prints.
+  assert.equal(registry().get('design tokens').tool, 'wf_run');
+  assert.equal(registry().get('design tokens import').tool, 'wf_query');
+  assert.match(refusal('wf_query', 'design tokens', {}), /belongs to wf_run/);
   assert.equal(refusal('wf_query', 'campaign write', { 'dry-run': true }), null, 'a dry run is a read');
   // A plain word of a form is filled by the call; a list of words is its type.
   assert.deepEqual(argvOf('orchestrate path', { root: '.', slug: 's', reason: 'r' }), ['orchestrate', 'path', '.', 's', 'up', '--reason', 'r']);

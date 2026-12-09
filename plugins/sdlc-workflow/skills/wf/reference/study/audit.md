@@ -160,7 +160,7 @@ The ledger on disk is the state. A killed run resumes when you run `/wf study au
 - **The concern names a specific symptom** ("X is broken after Y"): this is `rca`. Offer to reroute before Step 1.
 - **The concern is a yes/no question** about the system: `discover`. Offer to reroute.
 - **The concern presumes the problem and wants approaches:** `investigate`. Offer to reroute.
-- **The concern names no surface at all:** list candidate subsystems, and have the person pick (Step 1, item 4). `audit` is not a whole-repo sweep.
+- **The concern names no surface at all:** list candidate subsystems, and have the person pick (Step 1, item 5). `audit` is not a whole-repo sweep.
 - **Zero findings:** a valid result. Write the artifact, so that the next audit knows what was covered.
 
 # What this command is NOT
