@@ -132,6 +132,17 @@ test('the reference: at most two slices, escalation at a third, and the default 
   assert.match(questions, /at most two slices/);
 });
 
+test('the reference: with no remote the small path offers the local finish, and a No says where the commits are', () => {
+  const small = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'reference', 'intake', 'small.md'), 'utf8');
+  const step4 = /# Step 4[\s\S]*?(?=\n# Step 5)/.exec(small)?.[0] ?? '';
+  assert.match(step4, /\*\*No remote\*\*[^\n]*"op": "ship merge"/, 'with no remote, ship merge finishes on the local base');
+  assert.match(step4, /On the checked-out branch, ask nothing/, 'no PR question with no remote');
+  assert.match(step4, /The commits are on `small\/<slug>`, not on `<base>`\. To merge them: `git switch <base>` and `git merge small\/<slug>`/);
+  const handoff = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'reference', 'handoff', '_small.md'), 'utf8');
+  const noRemote = handoff.indexOf('With no remote');
+  assert.ok(noRemote > -1 && noRemote < handoff.indexOf('git log origin/<base>'), 'the no-remote skip comes before the commands that need origin');
+});
+
 test('the changed default has its proof row, and the router corpus holds the path phrases', () => {
   assert.ok(PROOF_SETTINGS.includes('intake.smallPath'));
   assert.deepEqual(lintProofs(pluginRoot).filter((f) => f.message.includes('intake.smallPath')), []);

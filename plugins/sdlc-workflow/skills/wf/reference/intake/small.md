@@ -70,9 +70,11 @@ Ask one gate question per [_gate-question.md](../_gate-question.md). The questio
 > - **No — keep the commit (Recommended):** the workflow closes now.
 > - **Yes — open a PR:** review runs next, then ship.
 
+**No remote** (`git remote` prints nothing): a PR cannot open. On the checked-out branch, ask nothing: the answer is No. On `small/<slug>`, ask "The change is <N> commit(s) on `small/<slug>`, and the repo has no remote. Merge them into `<base>`?" with **Merge into `<base>` (Recommended):** run `wf_act { "op": "ship merge", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" ship merge "<root>" <slug>`), which merges, deletes the branch and marks the workflow shipped, then `record set "<root>" <slug> index "next-invocation=Done"`; and **No — keep them on `small/<slug>`**, which is the No below. Either answer records `pr-wanted=false`. A refused merge stops with its reason.
+
 Record the answer with `decide add --stage intake --key pr-wanted` per [_decisions.md](../_decisions.md). Then set `pr-wanted` in the note with `record set "<root>" <slug> 01-small.md pr-wanted=<true|false> status=complete`.
 
-- **No:** run `record set "<root>" <slug> index status=closed close-reason=completed closed-at=<now> "next-invocation=Done"`. The workflow is closed.
+- **No:** run `record set "<root>" <slug> index status=closed close-reason=completed closed-at=<now> "next-invocation=Done"`. The workflow is closed. On `small/<slug>`, run `git switch <base>` and tell the person where the commits are: "The commits are on `small/<slug>`, not on `<base>`. To merge them: `git switch <base>` and `git merge small/<slug>`."
 - **Yes:** run `record set "<root>" <slug> index progress.review=not-started progress.ship=not-started current-stage=review stage-number=7 "next-invocation=/wf review <slug>"`. Review and ship treat the workflow as one slice named `<slug>`, and `01-small.md` is its plan, implement and verify record. When the commits are on the base branch, the PR phase of ship moves them to a new branch first ([handoff.md](../handoff.md) Step 0, item 3b).
 
 # Step 5 — Return
