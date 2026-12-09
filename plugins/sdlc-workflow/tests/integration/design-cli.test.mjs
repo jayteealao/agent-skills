@@ -535,7 +535,7 @@ test('design next names the command of a skip, and its gate is the rule of the p
     writeFileSync(join(p.dir, '02-shape.md'), '---\nschema: sdlc/v1\ntype: shape\nslug: w1\nstatus: complete\n---\n# Shape\n');
     let n = (await design(['next', p.root, 'w1'])).out;
     assert.equal(n.step, 'no-design');
-    assert.match(n.command, /^wf\.mjs record set .* w1 index progress\.design=skipped design-skip-reason=/);
+    assert.match(n.command, /^wf\.mjs record set .* w1 index ux-impact=none progress\.design=skipped design-skip-reason=/);
     assert.match(n.do, /ux-impact=<visual\|flow\|new-surface>/);
     assert.deepEqual([n.gate.needed, n.gate.settled, n.gate.refusal], [false, true, null]);
     writeFileSync(join(p.dir, '00-index.md'), INDEX('ux-impact: visual\n'));
@@ -543,5 +543,18 @@ test('design next names the command of a skip, and its gate is the rule of the p
     assert.deepEqual([n.gate.needed, n.gate.settled, n.gate.route], [true, false, '/wf design w1']);
     assert.match(n.gate.refusal, /02c-craft\.md is missing/);
     assert.match((await design(['next', p.root, 'w1'], {})).out, /^gate: Design is needed for 'w1'/m);
+  } finally { p.done(); }
+});
+
+test('the skip command of a workflow with no ux-impact passes the guard of the record write', async () => {
+  const p = project({ index: INDEX() });
+  try {
+    writeFileSync(join(p.dir, '02-shape.md'), '---\nschema: sdlc/v1\ntype: shape\nslug: w1\nstatus: complete\n---\n# Shape\n');
+    const n = (await design(['next', p.root, 'w1'])).out;
+    assert.equal(n.step, 'no-design');
+    const words = [...n.command.replace(/^wf\.mjs /, '').replace('<the person\'s reason>', 'no screen changes').matchAll(/(\S+?="[^"]*"|\S+)/g)].map((m) => m[1].replace(/"/g, ''));
+    const r = spawnSync(process.execPath, [WF, ...words], { encoding: 'utf8', env: { ...process.env, WF_ACTOR: '', WF_PERSON_PROOF: '', CLAUDECODE: '1' } });
+    assert.equal(r.status, 0, r.stderr || r.stdout);
+    assert.equal((await design(['next', p.root, 'w1'])).out.step, 'skipped');
   } finally { p.done(); }
 });

@@ -250,7 +250,7 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
   if (!designNeeded(f.index, Boolean(frontmatterOfDoc(f.dir, '02b-design.md')))) {
     return step('no-design', `ux-impact is ${f.index['ux-impact'] ?? 'not set'}: the workflow changes nothing that a person sees`, {
       ask: `The workflow ${slug} has ux-impact ${f.index['ux-impact'] ?? 'none'}. Does it change what a person sees (visual, flow or new-surface), or does the design stage stay skipped?`,
-      command: `wf.mjs record set ${R} ${slug} index progress.design=skipped design-skip-reason="<the person's reason>"`,
+      command: `wf.mjs record set ${R} ${slug} index ux-impact=none progress.design=skipped design-skip-reason="<the person's reason>"`,
       do: `On skip, run the command. On design, run wf.mjs record set ${R} ${slug} index ux-impact=<visual|flow|new-surface>, then run design next again.`,
     });
   }
