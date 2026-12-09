@@ -36,6 +36,7 @@ ship-plan-version-before-after: "<N>→<M>"   # amended-inline only
 head-sha-at-start: "<sha>"                  # evidence fields are set as steps complete; absent = not yet run
 pre-flight-status: <pass | warn | fail>
 publish-dry-run-passed: <true | false | skipped>
+infra-destroy: <none | apply | stop>   # Step 5.0; absent when no infrastructure applies
 release-commits-sha: "<the branch tip that Step 1.6 pushed, or empty>"
 release-commits-ci: <green | red | timed-out | skipped>   # Step 1.6; skipped when 1.3 and 1.5 made no commit
 merge-sha: "<sha or empty>"

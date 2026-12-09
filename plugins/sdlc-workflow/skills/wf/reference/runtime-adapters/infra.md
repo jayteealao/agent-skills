@@ -2,7 +2,7 @@
 
 The registry ([../runtime-adapters.md](../runtime-adapters.md)) selects this adapter. [_protocols.md](_protocols.md) owns the enumeration and perturbation rules; this file gives only the steps of this platform.
 
-Infrastructure code has no screen, and its real run changes shared systems. This adapter is **read-only**: it gathers dry-run evidence (a plan, rendered manifests, policy and cost reports) and never applies, deploys, imports, or changes remote state. An `apply`, and the gate on a destroy or a replace, belong to ship (`ship/_release.md` and Block E of the ship-plan), never to verify or probe. Drift between the code and the live system is a health sweep, not a verify step.
+Infrastructure code has no screen, and its real run changes shared systems. This adapter is **read-only**: it gathers dry-run evidence (a plan, rendered manifests, policy and cost reports) and never applies, deploys, imports, or changes remote state. An `apply`, and the gate on a destroy or a replace (`## Ship gate` below), belong to ship, never to verify or probe. Drift between the code and the live system is a health sweep, not a verify step.
 
 ## Bootstrap
 1. **Find the tool** — Terraform or OpenTofu: `*.tf` and `.terraform.lock.hcl`; Pulumi: `Pulumi.yaml`; Helm: `Chart.yaml`; plain Kubernetes: manifests with `apiVersion:` and `kind:`; Kustomize: `kustomization.yaml`.
@@ -23,7 +23,7 @@ Infrastructure code has no screen, and its real run changes shared systems. This
 
 ## Observe
 - **The plan summary** — the counts to add, change and destroy, per environment.
-- **Destroy and replace** — every resource that the plan destroys or replaces (`"actions"` holds `delete`), by address. Each is listed for ship's gate; verify never decides it.
+- **Destroy and replace** — every resource that the plan destroys or replaces (`"actions"` holds `delete`), by address. Each is listed for ship's gate (`## Ship gate`); verify never decides it.
 - **Rendered output** — the schema errors of kubeconform, and the policy violations with their rule ids.
 - **Cost delta** — the monthly change per environment, when measured.
 
@@ -35,6 +35,14 @@ Watch for `fabricated-value` (a default that hides a missing input) and `branch-
 ## Tear down
 - Delete the local `.terraform/` and plan files that this run made outside the evidence folder. Nothing remote was created.
 
+## Ship gate
+Ship runs this gate before any apply (Step 5.0 of [../ship/_release.md](../ship/_release.md)). For each environment that the release applies, run the preview of its stack, save the output as `<env>.preview.txt` in the evidence folder, and match the destroy pattern: `rg -n -A3 -e '<pattern>' <env>.preview.txt`. Each hit names a resource that the apply destroys or replaces. A stack with no pattern has no machine-readable preview: the gate asks on every apply of it, and the question says why.
+
+- **Terraform / OpenTofu** — preview: `terraform plan -input=false -no-color -var-file=<env>.tfvars` (`tofu plan …`); destroy pattern: `# \S+ (will be destroyed|must be replaced)`
+- **Pulumi** — preview: `pulumi preview --json --stack <stack>`; destroy pattern: `"op":\s*"(delete|replace|create-replacement|delete-replaced)"`
+- **Helm** — preview: `helm diff upgrade <release> <chart> -f values-<env>.yaml --no-color` (the helm-diff plugin; without it Helm has no pattern); destroy pattern: `has been removed:`
+- **Kubernetes / Kustomize** — preview: `kubectl diff -k <overlay>` (or `-f <dir>`); destroy pattern: none, because `kubectl diff` does not list what an apply prunes or replaces
+
 ## Evidence layout
 ```
 <evidence-dir>/
@@ -42,9 +50,10 @@ Watch for `fabricated-value` (a default that hides a missing input) and `branch-
   <env>.plan.txt           # the human-readable plan summary
   <env>.policy.txt         # conftest, checkov, tfsec or trivy output
   <env>.cost.txt           # infracost diff, or "not measured"
+  <env>.preview.txt        # ship only: the preview that the destroy gate matched
   destroy-replace.txt      # every destroy or replace, by address (empty when none)
 ```
 
 ## Remediation hints
 - No plan credentials → "Add a read-only role for plans to the project's docs, or accept static checks (validate, lint, render, policy) as the evidence."
-- A plan that destroys or replaces → "Not a verify failure: ship's gate (Block E of the ship-plan) asks the person before any apply."
+- A plan that destroys or replaces → "Not a verify failure: ship's destroy gate asks the person before any apply."

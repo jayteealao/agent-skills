@@ -1233,6 +1233,7 @@
           "description": "Verdict of the shared ship-plan readiness pre-check in the PR phase of ship (handoff step 6.7, _ship-plan-readiness.md). A written ship run only ever carries `ok` or `acknowledged` — a `missing`/`drift`/cancel outcome STOPs before the 13-step sequence, so no run artifact is written. Absent on runs predating the pre-check → treat as `skipped`."
         },
         "pre-flight-status": { "enum": ["pass", "warn", "fail"] },
+        "infra-destroy": { "enum": ["none", "apply", "stop"] },
         "publish-dry-run-passed": {
           "oneOf": [
             { "type": "boolean" },

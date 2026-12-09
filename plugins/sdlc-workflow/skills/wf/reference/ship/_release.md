@@ -85,6 +85,8 @@ Step 4 only reads, so it is safe to run again.
 
 ## Step 5 — Go/No-Go
 
+5.0 **Destroy gate** (the release applies infrastructure; skip it when `infra-destroy` is set). Run `## Ship gate` of [infra.md](../runtime-adapters/infra.md). No hit: record `infra-destroy: none`. A hit, or a stack with no pattern: ask one gate question, "The apply destroys or replaces: <list>. Apply?", options `Apply` and `Stop`, and record it with `decide add --key infra-destroy --by person`. `Stop` is a No-go. With no person to answer, a hit stops the run (`status: awaiting-input`): no steer answers it.
+
 Skip this step when `go-nogo` is already set. Ask a gate question per [_gate-question.md](../_gate-question.md), header "Go/No-Go", question "Based on readiness, dry-run, and freshness, what is the go/no-go decision?", with the options `Go` (proceed with merge and deployment; all checks pass), `Conditional go` (proceed with caveats, recorded below) and `No-go` (do not merge; return to fix blockers). On `no-go`, set `status: complete` and `go-nogo: no-go`, skip Steps 6–10, and write the run artifact (Step 13). The PR stays open.
 
 ## Step 6 — Merge (when `plan.ship-meaning` includes merging and `go-nogo` is not `no-go`)
