@@ -1,7 +1,7 @@
 // lib/brief.mjs and `wf.mjs brief`: the brief of a stage agent, built from the records.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -179,6 +179,30 @@ test('a brief over its bound cuts the parts that name their whole, keeps what bi
     // The steer binds the stage: it is never cut.
     assert.match(b.text, /Keep the list order stable\./);
     assert.match(b.text, /- Red before green\.\n- One commit per step\./);
+    // The guide does not say the brief is whole when a part of it was cut.
+    assert.match(b.text, /It comes whole except the cuts it marks: read all of it/);
+  } finally { f.done(); }
+});
+
+test('a brief within its bound says it comes whole, with no word of cuts', () => {
+  const f = fixture();
+  try {
+    const b = buildBrief({ projectRoot: f.root, referenceRoot: f.ref, slug: 'demo', stage: 'implement', slice: 'api' });
+    assert.match(b.text, /It comes whole: read all of it/);
+  } finally { f.done(); }
+});
+
+test('the cut of a workflow section names the record its text came from', () => {
+  const f = fixture();
+  try {
+    // No shape: the criteria come from the success criteria of the intake.
+    rmSync(path.join(f.dir, '02-shape.md'));
+    const lines = Array.from({ length: 400 }, (_, i) => `- Criterion ${i}: the list shows row ${i} in order.`).join('\n');
+    writeFileSync(path.join(f.dir, '01-intake.md'), `---\ntype: intake\n---\n## Success Criteria\n\n${lines}\n`);
+    const b = buildBrief({ projectRoot: f.root, referenceRoot: f.ref, slug: 'demo', stage: 'plan', bound: 6000 });
+    assert.ok(b.over?.cut.includes('Workflow'), JSON.stringify(b.over));
+    assert.match(b.text, /record get demo 01-intake --section "Success Criteria"/);
+    assert.doesNotMatch(b.text, /record get demo 02-shape/);
   } finally { f.done(); }
 });
 
@@ -223,11 +247,28 @@ test('the bound is 30000 characters, and an implement brief keeps its whole plan
   } finally { f.done(); }
 });
 
-test('the context names the sections of the stage reference and of each procedure by their lines, and says to read them once', () => {
+test('a brief over its bound is logged in the driver journal, also when the MCP server reads it', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.dir, '04-plan-api.md'), `---\ntype: plan\n---\n## Step-by-Step Plan\n\n${'1. a step of the plan\n'.repeat(700)}\n## Handover\n\n${'a line of the handover\n'.repeat(700)}\n## Slice Checks\n\n${'a check of the slice\n'.repeat(700)}\n`);
+    const journal = path.join(f.dir, '.driver-journal.jsonl');
+    writeFileSync(journal, '');
+    const r = spawnSync(process.execPath, [path.join(pluginRoot, 'scripts', 'wf.mjs'), 'brief', f.root, 'demo', 'implement', 'api'], { encoding: 'utf8', env: { ...process.env, SDLC_MCP_READ: '1' } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /over its bound of 30000/);
+    const lines = readFileSync(journal, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    assert.equal(lines.filter((l) => l.event === 'brief-over').length, 1, JSON.stringify(lines));
+  } finally { f.done(); }
+});
+
+test('the context says to read the stage reference whole and a procedure by its sections, once', () => {
   const f = fixture();
   try {
     const b = buildBrief({ projectRoot: f.root, referenceRoot: f.ref, slug: 'demo', stage: 'implement', slice: 'api' });
-    assert.match(b.parts.context, /The sections of .*\/implement\.md, by line: Card 3-7; Requires 8-\d+\./);
+    // The steps of a stage reference sit under its `#` headings: a map of its `##` sections would skip them.
+    assert.match(b.parts.context, /Read the stage reference .*\/implement\.md whole\./);
+    assert.doesNotMatch(b.parts.context, /The sections of .*implement\.md, by line/);
+    assert.match(b.parts.context, /Read a named section of a procedure file by its lines/);
     assert.match(b.parts.context, /A file that this session already holds whole, and that did not change, is not read again\./);
     assert.deepEqual(sectionLinesOf(path.join(f.ref, 'implement.md')).map((s) => s.heading), ['Card', 'Requires']);
   } finally { f.done(); }

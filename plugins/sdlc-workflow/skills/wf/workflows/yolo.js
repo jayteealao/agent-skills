@@ -2518,7 +2518,7 @@ function answeredClause(a, stage, sliceArg = null) {
   if (!a) return ''
   const by = a.by || 'person'
   // A long question or answer is cut at 600 characters, with the marker of the read of the whole.
-  const whole = (x) => (x.key ? `decide answered --key ${x.key}` : x.id ? `decide list --full, ${x.id}` : 'the decision store')
+  const whole = (x) => (x.key ? `decide answered --key ${x.key}` : x.id ? `decide list --id ${x.id} --full` : 'the decision store')
   const quote = (s, x) => JSON.stringify(clip(String(s || ''), 600, whole(x)))
   const head = a.all
     ? `\n\nANSWERED QUESTIONS (MANDATORY). The last run of this stage stopped on ${a.all.length} questions. The ` +
@@ -3331,7 +3331,7 @@ async function planFreshness(sliceArg, since = null) {
     (since ? `0. Run ${wf(`${WF_CMD} slice-files "${projectRoot}" ${slug} ${sliceArg} ${since} --json`)}. Slice '${since}' was built after ` +
       `this plan was written. When the output has "known": true and an empty "shared" list, the two slices change no ` +
       `common file: return stale: [] at once, and skip the steps below.\n` : '') +
-    `1. Read the plan IN FULL with \`${REC('get', `04-plan-${sliceArg}.md`)}\`. Its frontmatter carries ` +
+    `1. Read the plan IN FULL with \`${REC('get', `04-plan-${sliceArg}.md --full`)}\`. Its frontmatter carries ` +
     `\`files:\` and \`edges:\`.\n` +
     `2. Find the commits since the plan was last written: \`${GIT} log --oneline <the last commit ` +
     `that changed ${WF_DIR}/slice-${sliceArg}.yaml>..HEAD\`, or the last 20 commits ` +

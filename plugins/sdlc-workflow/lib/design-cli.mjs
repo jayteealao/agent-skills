@@ -227,7 +227,7 @@ export function boardFacts(root, screens, checks, newest) {
   const workflows = [...new Set(screens.flatMap((s) => s.workflows ?? []))];
   const open = designDecisions(root, workflows).filter((d) => d.at && Date.parse(d.at) > since)
     .map((d) => {
-      const at = `decide list --full of ${d.workflow}, ${d.id}`;
+      const at = `decide list ${d.workflow} --id ${d.id} --full`;
       return `decision not applied: ${d.workflow}: ${clip(d.question ?? d.id ?? '', 120, at)}${d.answer ? ` → ${clip(d.answer, 160, at)}` : ''} (after the newest round: draw it, then save a round)`;
     });
   return [...cohesionLines(checks?.cohesion, keys), ...open];

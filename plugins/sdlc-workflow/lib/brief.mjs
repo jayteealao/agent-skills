@@ -46,7 +46,7 @@ export const BRIEF_RULE_MIN = 200;
 export const BRIEF_ANSWER = 160;
 
 /** One line of a decision in a brief: the line of a list, with the answer cut to 160 characters and the read of the whole answer. */
-export const briefLine = (e) => decisionShort(e, { answer: BRIEF_ANSWER, where: wholeAnswerAt });
+export const briefLine = (e, slug = null) => decisionShort(e, { answer: BRIEF_ANSWER, where: (x) => wholeAnswerAt(x, slug) });
 
 export const CARD_HEADING = 'Card';
 // A section longer than this is cut, and the brief names the file to read for the rest.
@@ -153,15 +153,17 @@ function procedureLines(projectRoot, referenceRoot, slug, stage, slice) {
   } catch { return []; }
 }
 
-/** The `##` sections of the stage reference with their lines, as one line; null when it has none. */
+/**
+ * The read of the stage reference, as one line; null when it is missing. The reference is read
+ * whole: its steps sit under its `#` headings, past the `##` sections that a line map would name.
+ */
 function referenceMapLine(referenceRoot, stage) {
-  const map = sectionLinesOf(join(referenceRoot, `${stage}.md`));
-  if (!map?.length) return null;
-  return `The sections of ${String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '')}/${stage}.md, by line: ${map.map((s) => `${s.heading.replace(/`/g, '')} ${s.from}-${s.to}`).join('; ')}.`;
+  if (!existsSync(join(referenceRoot, `${stage}.md`))) return null;
+  return `Read the stage reference ${String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '')}/${stage}.md whole.`;
 }
 
-/** How a stage reads the files that its brief names: the parts it needs, once. */
-export const READ_ONCE = 'Read a named section by its lines (the offset and limit of the file-read tool), not the whole file. A file that this session already holds whole, and that did not change, is not read again.';
+/** How a stage reads the files that its brief names: the stage reference whole, a procedure by its sections, once. */
+export const READ_ONCE = 'Read a named section of a procedure file by its lines (the offset and limit of the file-read tool), not the whole file. A file that this session already holds whole, and that did not change, is not read again.';
 
 /** The card of a stage reference, or null when the reference has none. */
 export function cardOf(referenceRoot, stage) {
@@ -217,6 +219,8 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   if (!card) missing.push(`the ## ${CARD_HEADING} section of reference/${stage}.md`);
 
   let sliceText = null;
+  // The record and section that the text of a workflow with no slice came from: its cut names that read.
+  let sliceFrom = null;
   if (slice) {
     const name = `03-slice-${slice}.md`;
     const text = doc(name);
@@ -229,8 +233,9 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
     }
   } else {
     for (const name of ['02-shape.md', '01-intake.md']) {
-      const s = sectionOf(doc(name), name === '02-shape.md' ? 'Acceptance Criteria' : 'Success Criteria');
-      if (s) { sliceText = `### Acceptance Criteria (${name})\n\n${capped(s, rel(name))}`; break; }
+      const heading = name === '02-shape.md' ? 'Acceptance Criteria' : 'Success Criteria';
+      const s = sectionOf(doc(name), heading);
+      if (s) { sliceText = `### Acceptance Criteria (${name})\n\n${capped(s, rel(name))}`; sliceFrom = { name, heading }; break; }
     }
   }
 
@@ -296,7 +301,7 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   const line = (e) => {
     const f = e.kind === 'steer' ? folded(e) : null;
     const tag = e.listOf ? `[list ${e.listOf}] ` : '';
-    return f ? `- ${tag}${e.id}${e.key ? ` [${e.key}]` : ''} (folded into ${f}: its words are there)` : `- ${tag}${briefLine(e)}`;
+    return f ? `- ${tag}${e.id}${e.key ? ` [${e.key}]` : ''} (folded into ${f}: its words are there)` : `- ${tag}${briefLine(e, slug)}`;
   };
   // The entries that fit, chosen in the order of priority and printed in the order of their ids.
   const fit = (entries, budget) => {
@@ -418,7 +423,7 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
     sec('Card', card ?? `(none: reference/${stage}.md has no ## ${CARD_HEADING})`),
     ...(onShortBase(stage, shortBase) ? [sec('Short base', shortBaseText(referenceRoot))] : []),
     // The work.
-    sec(slice ? `Slice ${slice}` : 'Workflow', sliceText ?? '(none)', sliceText ? (slice ? recordRead(`03-slice-${slice}.md`) : `${recordRead('02-shape.md')} --section "Acceptance Criteria"`) : null),
+    sec(slice ? `Slice ${slice}` : 'Workflow', sliceText ?? '(none)', sliceText ? (slice ? recordRead(`03-slice-${slice}.md`) : `${recordRead(sliceFrom.name)} --section "${sliceFrom.heading}"`) : null),
     ...(want ? [sec('Plan', planText ?? '(none)', planText && stage !== 'implement' ? `${recordRead(`04-plan-${slice}.md`)} --section "<the heading>"` : null)] : []),
     ...(diffText ? [sec('Diff', diffText)] : []),
     ...(suites ? [sec('Tests', testsText ?? '(no test profile)', testsText ? 'profile show' : null)] : []),
@@ -431,7 +436,7 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   const blocks = sections.map((s) => `## ${s.heading}\n\n${s.text}`);
   const headings = sections.map((s) => s.heading).join(', ');
   const size = blocks.join('\n\n').length + head.length;
-  const guide = `This brief is ${size} characters, in this order: ${headings}. It comes whole: read all of it before you act. What binds comes first.`;
+  const guide = `This brief is ${size} characters, in this order: ${headings}. It comes whole${over?.cut?.length ? ' except the cuts it marks' : ''}: read all of it before you act. What binds comes first.`;
   const text = [head, guide, ...blocks].join('\n\n');
   return { text: `${text}\n`, parts, missing, ...(over ? { over: { ...over, after: text.length + 1 } } : {}) };
 }

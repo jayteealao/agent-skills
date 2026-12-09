@@ -113,13 +113,19 @@ export function absoluteLinks(text, base = DESIGN_REF) {
 /** A design reference as the audit agent reads it: its links absolute. */
 const readRef = (name) => absoluteLinks(readText(join(DESIGN_REF, name)));
 
-/** The whole contract of a workflow: its fields and its body. Empty when it has none. */
-function contractText(root, workflow) {
+/**
+ * The whole contract of a workflow: its fields and its body, and `where`, the file (and section of
+ * a YAML record) that holds it. Null when it has none.
+ */
+function contractOf(root, workflow) {
   const dir = workflow ? workflowDir(root, workflow) : null;
   const doc = dir && existsSync(dir) ? readDoc(dir, '02c-craft.md') : null;
-  if (!doc) return '';
+  if (!doc) return null;
   const fields = Object.keys(doc.frontmatter ?? {}).length ? `---\n${stringify(doc.frontmatter).trimEnd()}\n---\n` : '';
-  return `${fields}${doc.body ?? ''}`;
+  const text = `${fields}${doc.body ?? ''}`;
+  if (!text) return null;
+  const file = String(doc.path ?? join(dir, '02c-craft.md')).replace(/\\/g, '/');
+  return { text, where: doc.section ? `${file}, section ${doc.section}` : file };
 }
 
 /** The platforms of the platform map, each with the file of its forms. */
@@ -138,7 +144,7 @@ export function platformMap(platforms, read = readRef) {
 /** The instructions of the agent: the rules, the platform map, the screens and the contract. */
 export function auditPrompt(root, { workflow = null } = {}) {
   const screens = listScreens(root, { workflow }).filter((s) => s.exists);
-  const contract = contractText(root, workflow);
+  const contract = contractOf(root, workflow);
   const keys = new Set(screens.map((s) => s.key));
   const measuredCut = clipList((readChecks(root)?.failures ?? []).filter((f) => keys.has(f.screen)), MAX_MEASURED, `design check holds them all, in ${checksPath(root)}`);
   const measured = measuredCut.items;
@@ -181,7 +187,7 @@ export function auditPrompt(root, { workflow = null } = {}) {
       ...(measuredCut.cut ? [`- ${measuredCut.cut}`] : []),
       '',
     ] : []),
-    ...(contract ? ['## The visual contract of the workflow (`02c-craft.md`)', '', clip(contract, MAX_CONTRACT, `the whole contract is ${join(workflowDir(root, workflow), '02c-craft.md')}`), ''] : []),
+    ...(contract ? ['## The visual contract of the workflow (`02c-craft.md`)', '', clip(contract.text, MAX_CONTRACT, `the whole contract is ${contract.where}`), ''] : []),
     '## The audit rules (`design/audit.md`)',
     '',
     readRef('audit.md'),

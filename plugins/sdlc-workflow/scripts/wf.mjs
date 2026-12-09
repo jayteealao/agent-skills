@@ -4367,7 +4367,8 @@ async function runMain(cmd, pos, opt) {
           const said = `the brief of ${stage}${slice ? ` ${slice}` : ''} was ${b.over.size} characters, over its bound of ${b.over.bound}${b.over.cut.length ? `: cut ${b.over.cut.join(', ')}, each with the read of its whole` : ''}; it is ${b.over.after} characters`;
           process.stderr.write(`wf.mjs: ${said}\n`);
           const journal = journalPath(resolve(root), slug);
-          if (process.env.SDLC_MCP_READ !== '1' && existsSync(journal)) {
+          // The journal is the local log of the run, not a record: a read of the MCP server logs it too.
+          if (existsSync(journal)) {
             try { appendJournalLine(journal, null, { ...waitingAgent(journal, stage, slice ?? null), event: 'brief-over', fields: JSON.stringify({ size: b.over.size, bound: b.over.bound, after: b.over.after, cut: b.over.cut }) }); } catch { /* the log never stops a brief */ }
           }
         }

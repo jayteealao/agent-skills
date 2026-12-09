@@ -17,6 +17,7 @@ import { writeChecks } from '../../lib/design-records.mjs';
 import { DIGEST_TRIALS, buildDigest, newState, parseSpec } from '../../lib/optimize.mjs';
 import { jobFile, writeJob } from '../../lib/jobs.mjs';
 import { workflowDir } from '../../lib/records-root.mjs';
+import { writeDoc } from '../../lib/records.mjs';
 import { callTool } from '../../mcp/tools.mjs';
 import { answeredClause } from '../../skills/wf/workflows/yolo/prompts.mjs';
 import { shellText } from '../../skills/wf/workflows/yolo/run-end.mjs';
@@ -41,8 +42,12 @@ test('a brief line cuts a long answer with the marker and the read of the whole 
   assert.match(line, /\[cut at 160 of 1499 characters: decide answered --key db\]/);
   assert.doesNotMatch(line, /…/);
   assert.equal(briefLine({ id: 'D-2', key: 'db', kind: 'steer', by: 'person', answer: 'short' }).includes('[cut'), false);
-  assert.equal(wholeAnswerAt({ id: 'L:D-3', key: 'k', listOf: 'list-1' }), 'decide list --full of list-1');
-  assert.equal(wholeAnswerAt({ id: 'D-4' }), 'decide list --full, D-4');
+  // Each pointer is a real command form of decide.
+  assert.equal(wholeAnswerAt({ id: 'list-1:D-3', key: 'k', listOf: 'list-1' }), 'decide list list-1 --id D-3 --full');
+  assert.equal(wholeAnswerAt({ id: 'D-4' }), 'decide list --id D-4 --full');
+  assert.equal(wholeAnswerAt({ id: 'D-4' }, 'demo'), 'decide list demo --id D-4 --full');
+  // A key of one slice names its slice: another slice's entry of the key does not answer it.
+  assert.equal(wholeAnswerAt({ id: 'D-6', key: 'db', scope: { slice: 'api' } }, 'demo'), 'decide answered demo --key db --slice api');
   // A short line with no place keeps its ellipsis.
   assert.match(decisionShort({ id: 'D-5', kind: 'decision', by: 'person', answer: LONG }), /…/);
 });
@@ -55,7 +60,7 @@ test('the fidelity evidence cuts a long steer at 400 with the marker', () => {
     addDecision(dir, { by: 'person', kind: 'steer', key: 'style', answer: LONG, scope: { slice: 'api' } });
     const e = fidelityEvidence(root, 'demo', 'api');
     assert.equal(e.binding.steers.length, 1);
-    assert.match(e.binding.steers[0], /\[cut at 400 of 1499 characters: decide answered --key style\]/);
+    assert.match(e.binding.steers[0], /\[cut at 400 of 1499 characters: decide answered demo --key style --slice api]/);
   } finally { done(); }
 });
 
@@ -70,8 +75,8 @@ test('the decision-not-applied line of the approval question marks its cuts', ()
     const line = lines.find((l) => l.startsWith('decision not applied'));
     assert.ok(line, lines.join('\n'));
     const id = (e.entry ?? e).id;
-    assert.ok(line.includes(`[cut at 120 of ${'Which hero? '.length + 1499} characters: decide list --full of w1, ${id}]`), line);
-    assert.ok(line.includes(`[cut at 160 of 1499 characters: decide list --full of w1, ${id}]`), line);
+    assert.ok(line.includes(`[cut at 120 of ${'Which hero? '.length + 1499} characters: decide list w1 --id ${id} --full]`), line);
+    assert.ok(line.includes(`[cut at 160 of 1499 characters: decide list w1 --id ${id} --full]`), line);
   } finally { done(); }
 });
 
@@ -91,6 +96,20 @@ test('the audit prompt counts the measured failures it left out and marks a cut 
   } finally { done(); }
 });
 
+test('the cut contract of a workflow of the YAML layout names its file and section', () => {
+  const { root, done } = tmp('audit-yaml');
+  try {
+    initSurface(root);
+    addScreen(root, 'basket', { title: 'Basket', workflow: 'w1' });
+    const dir = workflowDir(root, 'w1');
+    mkdirSync(dir, { recursive: true });
+    writeDoc(dir, '02c-craft.md', { frontmatter: { type: 'craft' }, body: `${'x'.repeat(30 * 1024)}\n` });
+    const p = auditPrompt(root, { workflow: 'w1' });
+    assert.match(p, /\[cut at 24576 of \d+ characters: the whole contract is .*\/design\.yaml, section craft\]/);
+    assert.doesNotMatch(p, /the whole contract is [^\]]*02c-craft\.md/);
+  } finally { done(); }
+});
+
 test('the optimize digest marks the older trials it left out and keeps every failed idea of the lane', () => {
   const { spec } = parseSpec({ objective: 'cut the time', 'confirmed-by': 'p', metric: { command: 'node m.js', direction: 'lower', repeat: 3, 'min-gain': '2%' }, guard: { command: 'npm test' }, 'allowed-paths': ['src/**'] });
   const state = newState({ slug: 's', worktree: '/wt', baseCommit: 'c0', values: [100, 100, 100], startedAt: new Date().toISOString() });
@@ -103,6 +122,13 @@ test('the optimize digest marks the older trials it left out and keeps every fai
   assert.equal(d.failedCut, undefined);
   const few = buildDigest({ spec, specProse: '', state, results: results.slice(0, 3), lane: 'trunk' });
   assert.equal(few.trialsCut, undefined);
+  // The ideas of the ledger: the newest stay, and a marker counts the older ones.
+  const ideas = { next: 46, ideas: Array.from({ length: 45 }, (_, i) => ({ id: `I-${i + 1}`, target: `t${i}`, family: 'f', status: 'open', trials: [] })) };
+  const withIdeas = buildDigest({ spec, specProse: '', state, results, lane: 'trunk', ideas });
+  assert.equal(withIdeas.ideas.length, 40);
+  assert.equal(withIdeas.ideas[0].id, 'I-6');
+  assert.match(withIdeas.ideasCut, /^\[5 of 45 left out: optimize\/ideas\.json/);
+  assert.equal(few.ideasCut, undefined);
 });
 
 test('a job log over the text limit starts with the marker and names the log file', async () => {

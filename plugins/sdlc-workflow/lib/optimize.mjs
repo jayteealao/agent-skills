@@ -30,6 +30,8 @@ export const VERDICTS = Object.freeze(['kept', 'reverted', 'rejected', 'crashed'
 export const MERGE_MODES = Object.freeze(['consider', 'off']);
 /** The digest shows at most this many trials. */
 export const DIGEST_TRIALS = 20;
+/** The newest ideas of the ledger that a digest shows; a marker counts the older ones. */
+export const DIGEST_IDEAS = 40;
 
 export const DEFAULT_SPEC = Object.freeze({
   repeat: 5,
@@ -1066,6 +1068,8 @@ export function buildDigest({ spec, specProse, state, results, lane, solutions =
   const best = laneBest(state, isBranch ? lane : state.trunk);
   const threshold = best ? keepThreshold(spec, best.value, noiseFor(spec, state), { exact: exactAlways(spec) }) : null;
   const brief = (r) => ({ trial: r.trial, hypothesis: r.hypothesis?.text ?? '', verdict: r.verdict, median: r.median, delta: r.delta });
+  // The newest ideas of the ledger, and the marker of the older ones.
+  const ideasShown = clipList(ideas?.ideas ?? [], DIGEST_IDEAS, 'optimize/ideas.json of the workflow holds every idea', { fromEnd: true });
   return {
     lane: isBranch ? lane : 'trunk',
     flushed: !!isBranch,
@@ -1081,7 +1085,8 @@ export function buildDigest({ spec, specProse, state, results, lane, solutions =
     threshold,
     trials: trials.map(brief),
     ...(shown.cut ? { trialsCut: shown.cut } : {}),
-    ideas: ideas ? ideas.ideas.slice(-40).map((i) => ({ id: i.id, target: i.target, family: i.family, status: i.status, claim: i.claim ?? null, pooled: i.pooled })) : [],
+    ideas: ideasShown.items.map((i) => ({ id: i.id, target: i.target, family: i.family, status: i.status, claim: i.claim ?? null, pooled: i.pooled })),
+    ...(ideasShown.cut ? { ideasCut: ideasShown.cut } : {}),
     profile: profile?.entries ? profileView(profile.entries, best?.value ?? state.baseline.median, threshold) : null,
     failed: failed.items,
     ...(failed.cut ? { failedCut: failed.cut } : {}),

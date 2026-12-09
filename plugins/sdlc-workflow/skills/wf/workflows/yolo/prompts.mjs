@@ -219,7 +219,7 @@ export function answeredClause(a, stage, sliceArg = null) {
   if (!a) return ''
   const by = a.by || 'person'
   // A long question or answer is cut at 600 characters, with the marker of the read of the whole.
-  const whole = (x) => (x.key ? `decide answered --key ${x.key}` : x.id ? `decide list --full, ${x.id}` : 'the decision store')
+  const whole = (x) => (x.key ? `decide answered --key ${x.key}` : x.id ? `decide list --id ${x.id} --full` : 'the decision store')
   const quote = (s, x) => JSON.stringify(clip(String(s || ''), 600, whole(x)))
   const head = a.all
     ? `\n\nANSWERED QUESTIONS (MANDATORY). The last run of this stage stopped on ${a.all.length} questions. The ` +

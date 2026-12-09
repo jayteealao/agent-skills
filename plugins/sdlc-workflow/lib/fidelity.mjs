@@ -100,7 +100,7 @@ export function fidelityEvidence(projectRoot, slug, slice, { checkout = null } =
   // What binds the slice: its steers and notes, every live steer, and the project rules with their checks.
   const live = liveDecisions(decisionsOf(dir), { slice });
   const binding = {
-    steers: live.filter((e) => e.kind === 'steer' || e.kind === 'note').map((e) => decisionShort(e, { answer: 400, where: wholeAnswerAt })),
+    steers: live.filter((e) => e.kind === 'steer' || e.kind === 'note').map((e) => decisionShort(e, { answer: 400, where: (x) => wholeAnswerAt(x, slug) })),
     rules: readRules(projectRoot, { slug }).map((r) => ({ rule: ruleLine(r), ...(ruleCheckLine(r) ? { check: ruleCheckLine(r) } : {}) })),
   };
 
@@ -117,7 +117,7 @@ export function fidelityEvidence(projectRoot, slug, slice, { checkout = null } =
     reads: {
       diff: base ? `git -C "${cwd.replace(/\\/g, '/')}" diff ${base.slice(0, 12)}..HEAD -- <files>` : null,
       commit: 'git -C "<checkout>" show <sha>',
-      plan: `wf_read { "slug": "${slug}", "items": [{ "op": "record get", "name": "04-plan-${slice}" }] }`,
+      plan: `wf_read { "slug": "${slug}", "items": [{ "op": "record get", "full": true, "name": "04-plan-${slice}" }] }`,
     },
   };
 }

@@ -4,6 +4,8 @@
 // stage cannot write by its word: the commit that the checkout is on, the results of the slice
 // checks that wf saw, and the entries of the decision store.
 import { spawnSync } from 'node:child_process';
+import { basename } from 'node:path';
+import { clip } from './output-budget.mjs';
 import { decisionsOf, liveDecisions, settledByStanding } from './decisions.mjs';
 import { INDEX_NAME, frontmatterOfDoc } from './records.mjs';
 import { REVIEW_TARGET, carriedInto, isPass, readCarried, settleCommand } from './carried-reds.mjs';
@@ -184,8 +186,11 @@ export function forwardedTests(dir, slice) {
 }
 
 export function deferredToVerifyLines(dir, slice) {
+  // A long reason is cut with the marker of the read of the whole one.
+  const index = frontmatterOfDoc(dir, INDEX_NAME) ?? {};
+  const at = `record get ${basename(dir)} ${stageFileOf(dir, '05-implement', slice, index).replace(/\.md$/, '')} --field red-tests`;
   return forwardedEntries(dir, slice)
-    .map((e) => `- ${String(e.test)}${e.class ? ` (${e.class})` : ''}${e.reason ? ` — ${String(e.reason).replace(/\s+/g, ' ').slice(0, 300)}` : ''}`);
+    .map((e) => `- ${String(e.test)}${e.class ? ` (${e.class})` : ''}${e.reason ? ` — ${clip(String(e.reason).replace(/\s+/g, ' '), 300, at)}` : ''}`);
 }
 
 const ACCEPT_BY = (e) => e.by === 'person' || e.by === 'delegate' || settledByStanding(e.by);

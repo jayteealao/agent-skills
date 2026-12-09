@@ -779,8 +779,17 @@ export function decisionShort(e, { answer = SHORT_ANSWER, where = null } = {}) {
   return decisionLine({ ...e, question: e.question ? clip(e.question, SHORT_QUESTION) : e.question, answer: text });
 }
 
-/** The read that gives the whole answer of an entry: its key, or the full list (of the list workflow of a list steer). */
-export const wholeAnswerAt = (e) => (e.listOf ? `decide list --full of ${e.listOf}` : e.key ? `decide answered --key ${e.key}` : `decide list --full, ${e.id}`);
+/**
+ * The read that gives the whole answer of an entry, as a real command form: its key (with its
+ * slice, so another slice's entry of the key does not answer), or the entry by id (in the list
+ * workflow of a list steer). `slug`, when known, names the workflow.
+ */
+export const wholeAnswerAt = (e, slug = null) => {
+  if (e.listOf) return `decide list ${e.listOf} --id ${String(e.id).replace(`${e.listOf}:`, '')} --full`;
+  const at = slug ? ` ${slug}` : '';
+  const slice = typeof e.scope?.slice === 'string' ? ` --slice ${e.scope.slice}` : '';
+  return e.key ? `decide answered${at} --key ${e.key}${slice}` : `decide list${at} --id ${e.id} --full`;
+};
 
 /** The short JSON of an entry: the id, the time, the kind, the key, the answer cut to 120, the scope and who. */
 export function decisionBrief(e) {

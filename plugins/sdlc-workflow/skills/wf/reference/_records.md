@@ -29,7 +29,7 @@ A section keeps the frontmatter and the body of its record, and its record name.
 1. Read the brief of the stage first, when the stage has one (`<wf> brief <root> <slug> <stage> [<slice>]`). It holds the slice, its acceptance criteria and the plan sections that the stage acts on.
 2. For any other record, run `<wf> record get <root> <slug> <name>`. It prints the record as Markdown with its frontmatter. A missing record exits 1 and prints nothing on stdout.
 3. To read one part, add `--section <heading>` (the text under one `##` heading), `--field <path>` (one value, with a path of `record set`, for example `slices[api].status`) or `--outline` (the fields and the `##` headings, with their sizes). Do not pipe `record get` to `sed`, `head` or `grep`.
-4. A record over 20 KB prints its outline. Add `--full` to print all of it.
+4. A record over 8 KB prints its outline. Add `--full` to print all of it.
 5. Run `<wf> record list <root> <slug>` for the names of every record of the workflow, and `<wf> record where` for the place of one.
 
 A `<name>` of `get`, `set`, `edit` and `draft` can leave out `.md`, the number or the slice: `implement-api`, `05-implement` and `implement` name `05-implement-api.md` when no other record fits. When a name fits more than one record, the command lists them and exits 1.
