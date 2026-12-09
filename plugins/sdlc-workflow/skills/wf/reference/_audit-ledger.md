@@ -25,8 +25,9 @@ The citing card owns the lenses, the target examples and the routes (its Step 6)
 
 - **Still present** (same `id`) → keep `status: open`. Set `last-seen` to this run. Refresh the severity and the evidence if they changed.
 - **New** (an id not seen before) → add it with `status: open` and `surfaced-at: <this run>`.
-- **Gone** (a prior `open` or `acknowledged` id that no lens raised this run) → set `status: resolved` and `resolved-at: <this run>`. If the target itself is gone, also resolve it, and note that the target vanished. Never delete a finding without a record.
-- **Acknowledged** findings stay `acknowledged` until they disappear (→ resolved) or the user triages them again (`<audit> triage`).
+- **Gone** (a prior `open` or `acknowledged` id that no lens raised this run, **and whose `lens` ran this run**) → set `status: resolved` and `resolved-at: <this run>`. If the target itself is gone, also resolve it, and note that the target vanished. Never delete a finding without a record.
+- **Not checked** (a prior `open` or `acknowledged` id whose `lens` did not run this run: a single-lens run checks one lens only) → leave it exactly as it is. A lens that did not look cannot clear a finding. Count these in the run's `not-checked`.
+- **Acknowledged** findings stay `acknowledged` until their lens runs and no longer raises them (→ resolved) or the user triages them again (`<audit> triage`).
 - **Accepted** findings (`triage: accept`) keep that field while the id is still present. Step 5 asks only for ids that have no decision yet.
 
 Write the ledger in this shape. The frontmatter holds the machine state. The body tells the story.
@@ -46,6 +47,7 @@ runs:
     plan-version: <v>
     verdict: <...>
     counts: { blocker: <n>, high: <n>, med: <n>, low: <n>, nit: <n> }
+    not-checked: <n>                  # open or acknowledged findings of the lenses that did not run
 findings:
   - id: <lens>:<target-slug>:<issue-slug>
     lens: <lens>
@@ -77,7 +79,10 @@ Name what would actually go wrong, not a checklist. Plain language.>
 - **Route:** `<fixer command>`
 
 ## Resolved this run
-<findings open last run and gone now — id + what it was + resolved-at>
+<findings open last run, of a lens that ran, and gone now — id + what it was + resolved-at>
+
+## Not checked this run
+<single-lens runs only: the count of open findings of the other lenses, by lens, left as they were — "<n> findings of <lens> not checked this run">.
 
 ## Acknowledged (proceeding with known risk)
 <acknowledged findings + the recorded reason>

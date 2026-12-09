@@ -86,7 +86,9 @@ failure-scenario, route }`.
 collect it, then the seventh. Sequential single-lens dispatch is forbidden.
 
 **Single-lens mode** (`$ARGUMENTS` first token is a lens key) — run just that lens inline over the same evidence,
-merging its findings into the ledger exactly as the fan-out does.
+merging its findings into the ledger exactly as the fan-out does. It resolves only findings of its own lens: the
+open findings of the other lenses stay as they are, counted as not checked this run
+([_audit-ledger.md](../_audit-ledger.md), Step 4).
 
 ## Refute-before-report (inside every lens prompt)
 
