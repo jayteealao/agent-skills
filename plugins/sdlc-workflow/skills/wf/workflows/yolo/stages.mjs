@@ -265,6 +265,12 @@ export const SECOND_PASS_INLINE = ` You have no tool that starts a sub-agent: ru
   `your fix commits inline, as "One review round" of review/_stage.md says (the scout, then the refuter; ` +
   `second-pass: inline in ## Coverage).`
 
+// The last verify round that a slice has: a second round, or the only round left of the cap
+// (verify.mjs marks it lastRound). A delegate run accepts what still fails there.
+export function lastVerifyRound(extra = {}) {
+  return (extra.round || 1) >= 2 || extra.lastRound === true
+}
+
 export async function runStageOnce(stage, sliceArg, idx, extra = {}) {
   const sliceClause = sliceArg ? `, slice '${sliceArg}'` : ''
   const roundClause = clauseIn('round', stage) && extra.round > 1
@@ -406,7 +412,7 @@ export async function runStageOnce(stage, sliceArg, idx, extra = {}) {
       promptFedLine(scan.files, `${DRAFT_DIR}/${sliceArg ? `07-review-${sliceArg}.md` : '07-review.md'} (the draft: run ${wf(`${REC('put')}`)} after you write it)`)
     : clauseIn('scan', stage) && extra.ledgerOnly
     ? `\n\nFINDINGS FROM THE WALK. The walk put the defects of a fidelity row or a try-out in the findings ` +
-      `ledger. Skip Steps 1 to 4 of review/_stage.md: scan nothing. Start at Step 4b with the open findings that ` +
+      `ledger. Skip Steps 1 to 4 of review/_stage.md: scan nothing but the second pass over your own fix commits. Start at Step 4b with the open findings that ` +
       `${wf(`${WF_CMD} findings list "${projectRoot}" ${slug} --open`)} prints, and fix them at Step 4c. ` +
       `A finding keyed decision:<key> is a carried decision that the review did not find honored: after its fix, ` +
       `judge its row of ## Decision Fidelity in 07-review.md again, with file:line evidence, against its row of ` +
@@ -440,7 +446,7 @@ export async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     `${referenceRoot}/_records.md.` +
     questionContract(stage, CONTRACT) + (DELEGATE ? delegateClause(stage) : '') + answeredClause(extra.answered, stage, sliceArg) +
     (clauseIn('settledItems', stage) ? settledItemsClause(sliceArg) : '') +
-    (clauseIn('delegateAccept', stage) && DELEGATE && (extra.round || 1) >= 2 ? delegateAcceptClause(sliceArg, undefined, idx.reviewScope) : '') +
+    (clauseIn('delegateAccept', stage) && DELEGATE && lastVerifyRound(extra) ? delegateAcceptClause(sliceArg, undefined, idx.reviewScope) : '') +
     `${roundClause}${probeClause}${reChallenge}${scopeHint}${refreshClause}${aheadClause}${scanClause}${behindClause}${runsClause}${carryClause}` + steer('writer', sliceArg) + handoffClause(stage, sliceArg) + talkClause(stage, sliceArg) +
     requiresClause(`${referenceRoot}/${stage}.md`) + `\n\n` +
     `Operating rules:\n` +

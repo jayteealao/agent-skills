@@ -3050,6 +3050,12 @@ const SECOND_PASS_INLINE = ` You have no tool that starts a sub-agent: run the o
   `your fix commits inline, as "One review round" of review/_stage.md says (the scout, then the refuter; ` +
   `second-pass: inline in ## Coverage).`
 
+// The last verify round that a slice has: a second round, or the only round left of the cap
+// (verify.mjs marks it lastRound). A delegate run accepts what still fails there.
+function lastVerifyRound(extra = {}) {
+  return (extra.round || 1) >= 2 || extra.lastRound === true
+}
+
 async function runStageOnce(stage, sliceArg, idx, extra = {}) {
   const sliceClause = sliceArg ? `, slice '${sliceArg}'` : ''
   const roundClause = clauseIn('round', stage) && extra.round > 1
@@ -3191,7 +3197,7 @@ async function runStageOnce(stage, sliceArg, idx, extra = {}) {
       promptFedLine(scan.files, `${DRAFT_DIR}/${sliceArg ? `07-review-${sliceArg}.md` : '07-review.md'} (the draft: run ${wf(`${REC('put')}`)} after you write it)`)
     : clauseIn('scan', stage) && extra.ledgerOnly
     ? `\n\nFINDINGS FROM THE WALK. The walk put the defects of a fidelity row or a try-out in the findings ` +
-      `ledger. Skip Steps 1 to 4 of review/_stage.md: scan nothing. Start at Step 4b with the open findings that ` +
+      `ledger. Skip Steps 1 to 4 of review/_stage.md: scan nothing but the second pass over your own fix commits. Start at Step 4b with the open findings that ` +
       `${wf(`${WF_CMD} findings list "${projectRoot}" ${slug} --open`)} prints, and fix them at Step 4c. ` +
       `A finding keyed decision:<key> is a carried decision that the review did not find honored: after its fix, ` +
       `judge its row of ## Decision Fidelity in 07-review.md again, with file:line evidence, against its row of ` +
@@ -3225,7 +3231,7 @@ async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     `${referenceRoot}/_records.md.` +
     questionContract(stage, CONTRACT) + (DELEGATE ? delegateClause(stage) : '') + answeredClause(extra.answered, stage, sliceArg) +
     (clauseIn('settledItems', stage) ? settledItemsClause(sliceArg) : '') +
-    (clauseIn('delegateAccept', stage) && DELEGATE && (extra.round || 1) >= 2 ? delegateAcceptClause(sliceArg, undefined, idx.reviewScope) : '') +
+    (clauseIn('delegateAccept', stage) && DELEGATE && lastVerifyRound(extra) ? delegateAcceptClause(sliceArg, undefined, idx.reviewScope) : '') +
     `${roundClause}${probeClause}${reChallenge}${scopeHint}${refreshClause}${aheadClause}${scanClause}${behindClause}${runsClause}${carryClause}` + steer('writer', sliceArg) + handoffClause(stage, sliceArg) + talkClause(stage, sliceArg) +
     requiresClause(`${referenceRoot}/${stage}.md`) + `\n\n` +
     `Operating rules:\n` +
@@ -3443,13 +3449,16 @@ async function verifyRounds(sliceArg, idx, extra, used) {
   const max = Math.max(1, Math.min(2, Number(extra.maxRounds) || 2))
   let last
   let probeCorrection = null   // set when a prior round was clean but its deferrals lacked probe receipts
-  for (let round = 1; round <= max; round++) {
+  // A verify that is clean except for missing probe receipts gets its one corrective re-run even on
+  // the last round of the cap: it is cheap, and it fixes no code.
+  let limit = max
+  for (let round = 1; round <= limit; round++) {
     // Only the first round checks for a stop request: a stop never lands inside the fix loop.
     // The answer goes to every round: a fix round that drops it would undo the person's decision.
     // Round 1 of an xs or s slice is the verify that its implement agent ran in the same session.
     last = round === 1 && extra.first
       ? { stage: 'verify', slice: sliceArg, artifactPath: '', ...extra.first }
-      : (used.n++, await runStage('verify', sliceArg, idx, { round, probeAcs: probeCorrection, stopCheck: round === 1 && !probeCorrection, answered: extra.answered || null, ...(extra.carry ? { carry: extra.carry } : {}) }))
+      : (used.n++, await runStage('verify', sliceArg, idx, { round, lastRound: round === limit, probeAcs: probeCorrection, stopCheck: round === 1 && !probeCorrection, answered: extra.answered || null, ...(extra.carry ? { carry: extra.carry } : {}) }))
     // A null return = the verify subagent was skipped or died on a terminal API
     // error after retries (not a quality failure). Stop cleanly; resume retries it.
     if (!last) return { stage: 'verify', slice: sliceArg, status: 'hard-stop', artifactPath: '', terminal: {}, transient: true, hardStopReason: 'verify did not return (subagent skipped or hit a transient API error) — re-run to retry this slice; resume skips completed stages' }
@@ -3464,7 +3473,7 @@ async function verifyRounds(sliceArg, idx, extra, used) {
       return { ...last, status: 'complete', accepted: true }
     }
     // A first round that stopped for a code reason gets the second fix round.
-    if (round < max && !extra.first && fixRoundLeft(last)) {
+    if (round < limit && !extra.first && fixRoundLeft(last)) {
       log(`verify:${sliceArg} round 1 stopped for a code reason (result=${(last.terminal || {}).result}) — the second fix round runs`)
       continue
     }
@@ -3481,8 +3490,8 @@ async function verifyRounds(sliceArg, idx, extra, used) {
     if (verifyClean(t, last.residual)) {
       // Structurally clean — but the deferral law demands a probe receipt on every deferral
       // (section "Attempt before declare" of verify/_deferrals.md). verifyClean tolerates a missing receipt (the
-      // v9.114 no-hard-gate lesson); probeGaps surfaces it here. First offense with a round
-      // left → ONE corrective re-run that demands the receipt (or the evidence, if the wall
+      // v9.114 no-hard-gate lesson); probeGaps surfaces it here. First offense → ONE corrective
+      // re-run, on the last round of the cap too, that demands the receipt (or the evidence, if the wall
       // fell). Still probe-less after that → hard-stop: the law is not optional, and re-running
       // is cheap because resume skips completed stages.
       const gaps = probeGaps(t, last.residual, notRuntimeAcs(last, idx.priorDeferrals))
@@ -3505,8 +3514,9 @@ async function verifyRounds(sliceArg, idx, extra, used) {
         log(`verify:${sliceArg} the wall probe did not confirm every wall of ${gaps.map(g => g.ac).join(', ')} — the full verify runs again`)
       }
       if (gaps.length) {
-        if (round < max && !probeCorrection) {
+        if (!probeCorrection) {
           probeCorrection = gaps.map(g => g.ac)
+          if (round === limit) limit++
           log(`verify:${sliceArg} clean but ${gaps.length} deferral(s) carry no capability-probe receipt (${probeCorrection.join(', ')}) — one corrective re-run to attach receipts (or produce evidence if the wall fell)`)
           continue
         }
@@ -3527,8 +3537,8 @@ async function verifyRounds(sliceArg, idx, extra, used) {
     if (extra.first) {
       return { ...last, status: 'hard-stop', hardStopReason: `the verify in the implement agent of '${sliceArg}' did not converge after its 2 fix rounds (substantive issues remain)` }
     }
-    if (round === max) {
-      return { ...last, status: 'hard-stop', hardStopReason: `verify did not converge after ${max} autonomous fix round${max === 1 ? '' : 's'} (substantive issues remain)` }
+    if (round >= limit) {
+      return { ...last, status: 'hard-stop', hardStopReason: `verify did not converge after ${round} autonomous fix round${round === 1 ? '' : 's'} (substantive issues remain)` }
     }
   }
   return last
@@ -3927,7 +3937,7 @@ const MAX_ROUTE_BACKS = 2
 const CHAIN_ORDER = ['plan', 'implement', 'verify', 'review']
 
 // The verify agents of one slice in one run, at the tip or behind: two rounds, then one more verify
-// that fixes its reds, and no fourth. A verify behind counts as one round.
+// that fixes its reds, and no fourth. Every verify behind that ran counts as one round, passed or not.
 const VERIFY_ROUND_CAP = 3
 function verifyRoundsLeft(used) {
   return Math.max(0, VERIFY_ROUND_CAP - (Number(used) || 0))
@@ -4215,9 +4225,9 @@ function fidelityMissingOf(opt) {
 }
 
 // The slug-wide review, the run's target after every slice verified. The review runs once: it
-// fixes every finding itself, one step and one commit at a time, and stops. It asks nothing,
-// sends nothing back, and does not scan its own fix commits again; the person runs /wf review
-// again to review further. Returns the slug outcome.
+// fixes every finding itself, one step and one commit at a time, then runs one narrow second
+// pass over its own fix commits, and stops. It asks nothing and sends nothing back; the person
+// runs /wf review again to review further. Returns the slug outcome.
 async function slugWideReview(idx, results) {
   if (STOP_SEEN.reason) {
     return stopOut('stop-request', `${STOP_SEEN.reason} — stopped before the slug-wide review`, { mode: 'slug', reviewScope: 'slug-wide', results, route: `/wf yolo ${slug}` })
@@ -4791,8 +4801,8 @@ if (idx.workflowType === 'update-deps') {
     const fixHere = !passed && fixRoundLeft(raw)
     if (fixHere) log(`the verify of '${p.slice}' that ran behind failed for a code reason (${raw.hardStopReason || (t.result || raw.status)}) — a verify at the tip fixes its reds`)
     else if (!passed) log(`the verify of '${p.slice}' that ran behind did not pass (${raw ? raw.hardStopReason || raw.status : 'no result'}) — it runs again in the main checkout, at the tip`)
-    // A verify behind that did not pass is one of the slice's verify rounds (VERIFY_ROUND_CAP).
-    const v = await driveChain(['verify'], p.slice, idx, { ...(carry ? { carry: fixHere ? { ...carry, fixHere: true } : carry } : {}), ...(fixHere ? { verifyAgain: true } : {}), ...(raw && !passed ? { verifyRoundsBefore: 1 } : {}) })
+    // Every verify behind that ran is one of the slice's verify rounds (VERIFY_ROUND_CAP), passed or not.
+    const v = await driveChain(['verify'], p.slice, idx, { ...(carry ? { carry: fixHere ? { ...carry, fixHere: true } : carry } : {}), ...(fixHere ? { verifyAgain: true } : {}), ...(raw ? { verifyRoundsBefore: 1 } : {}) })
     settledHead = (v && !v.stopped && v.verifyHead) || null
     p.chain.ran.push(...(v.ran || []))
     if (!v.stopped) return null

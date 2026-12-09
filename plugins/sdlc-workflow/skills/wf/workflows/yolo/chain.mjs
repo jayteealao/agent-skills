@@ -11,7 +11,7 @@ export const MAX_ROUTE_BACKS = 2
 export const CHAIN_ORDER = ['plan', 'implement', 'verify', 'review']
 
 // The verify agents of one slice in one run, at the tip or behind: two rounds, then one more verify
-// that fixes its reds, and no fourth. A verify behind counts as one round.
+// that fixes its reds, and no fourth. Every verify behind that ran counts as one round, passed or not.
 export const VERIFY_ROUND_CAP = 3
 export function verifyRoundsLeft(used) {
   return Math.max(0, VERIFY_ROUND_CAP - (Number(used) || 0))
@@ -299,9 +299,9 @@ export function fidelityMissingOf(opt) {
 }
 
 // The slug-wide review, the run's target after every slice verified. The review runs once: it
-// fixes every finding itself, one step and one commit at a time, and stops. It asks nothing,
-// sends nothing back, and does not scan its own fix commits again; the person runs /wf review
-// again to review further. Returns the slug outcome.
+// fixes every finding itself, one step and one commit at a time, then runs one narrow second
+// pass over its own fix commits, and stops. It asks nothing and sends nothing back; the person
+// runs /wf review again to review further. Returns the slug outcome.
 export async function slugWideReview(idx, results) {
   if (STOP_SEEN.reason) {
     return stopOut('stop-request', `${STOP_SEEN.reason} — stopped before the slug-wide review`, { mode: 'slug', reviewScope: 'slug-wide', results, route: `/wf yolo ${slug}` })

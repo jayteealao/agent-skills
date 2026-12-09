@@ -262,3 +262,43 @@ test('a verify given one round runs one agent and reports it', async () => {
   const two = verifyHarness([FAIL_VERIFY(undefined)], null);
   assert.equal((await two.driveVerify('auth', { priorDeferrals: [] })).verifyRounds, 2);
 });
+
+test('a verify on the last round of the cap, clean but for a probe receipt, still gets its corrective re-run', async () => {
+  const fixed = verifyHarness([PARTIAL, CLEAN('verify')], null);
+  const ok = await fixed.driveVerify('auth', { priorDeferrals: [] }, { maxRounds: 1 });
+  assert.deepEqual([fixed.calls.verify, ok.status, ok.verifyRounds], [2, 'complete', 2]);
+  const stuck = verifyHarness([PARTIAL, PARTIAL], null);
+  const stop = await stuck.driveVerify('auth', { priorDeferrals: [] }, { maxRounds: 1 });
+  assert.equal(stuck.calls.verify, 2, 'the stop follows a corrective re-run that ran');
+  assert.match(stop.hardStopReason, /after a corrective re-run/);
+});
+
+test('the last verify round of a slice is marked, so a delegate run accepts there', async () => {
+  const marks = async (maxRounds) => {
+    const seen = [];
+    const { driveVerify } = scope({ wf, log: () => {}, driveWallProbe: async () => null,
+      runStage: async (stage, slice, idx, extra) => { seen.push(extra.lastRound); return FAIL_VERIFY(undefined); } });
+    await driveVerify('auth', { priorDeferrals: [] }, { maxRounds });
+    return seen;
+  };
+  assert.deepEqual(await marks(1), [true]);
+  assert.deepEqual(await marks(2), [false, true]);
+  const { lastVerifyRound } = scope({});
+  assert.equal(lastVerifyRound({ round: 1, lastRound: false }), false, 'a first round with a round left does not accept');
+  assert.equal(lastVerifyRound({ round: 1, lastRound: true }), true, 'the only round left accepts');
+  assert.equal(lastVerifyRound({ round: 2 }), true);
+  const stages = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'workflows', 'yolo', 'stages.mjs'), 'utf8');
+  assert.ok(stages.includes('DELEGATE && lastVerifyRound(extra) ? delegateAcceptClause('));
+});
+
+test('a ledger-only review scans only its own fix commits, in the second pass', () => {
+  const stages = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'workflows', 'yolo', 'stages.mjs'), 'utf8');
+  assert.ok(stages.includes('scan nothing but the second pass over your own fix commits'));
+  assert.ok(!stages.includes('review/_stage.md: scan nothing. Start'));
+});
+
+test('every verify behind that ran counts toward the cap of the slice, passed or not', () => {
+  const main = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'workflows', 'yolo', 'main.js'), 'utf8');
+  assert.ok(main.includes('...(raw ? { verifyRoundsBefore: 1 } : {})'));
+  assert.ok(!main.includes('raw && !passed ? { verifyRoundsBefore'));
+});
