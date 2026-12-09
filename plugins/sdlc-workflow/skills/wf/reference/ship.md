@@ -74,7 +74,7 @@ Apply [_workflow-rules.md](_workflow-rules.md), and these rules of ship:
      | Verdict | Do |
      |---|---|
      | `ready` | Go on. |
-     | `local-ready` | No remote. Push nothing: Step 6 merges into the local base, Step 7 only runs `git tag v<version> <merge-sha>`, and Steps 2, 8, 9 and 10.3 do not run. |
+     | `local-ready` | No remote. Go on by "No remote" of [ship/_release.md](ship/_release.md): no push or `gh` step; Step 6 merges into the local base for every branch strategy, and Step 7 only tags. |
      | `not-applicable` | The PR phase recorded no `pr-number` (`branch-strategy: none`, or `shared` with no PR), so there is no PR to merge. Stop, write no run artifact, and run `record set "<root>" <slug> index next-command=retro "next-invocation=/wf retro <slug>"`. |
      | missing or another value, single slug | Stop with the receipt of the PR phase: "The PR is not ready: readiness-verdict is `<verdict>`. Resolve the blockers above, then type `/wf ship <slug>`." |
      | another value, batch | Stop, and print the roster report (which slugs are ready, from the lead's `branch-slugs` and the state of each slug). Say: "Ship is all-or-nothing per PR. `pr-readiness-verdict` is `<verdict>` — bring every slug ready first: `/wf ship pr#N`." Do not ship the ready subset. |

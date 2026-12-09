@@ -102,3 +102,29 @@ test('findings set: dismissed and kept-by-person need a decision; resolved and r
     assert.equal(r.status, 0, r.stderr);
   } finally { f.done(); }
 });
+
+test('with no remote, ship runs no remote step and Step 6 runs ship merge for every branch strategy', async () => {
+  const { readFileSync } = await import('node:fs');
+  const ref = (p) => readFileSync(path.join(pluginRoot, 'skills', 'wf', 'reference', ...p.split('/')), 'utf8');
+  const release = ref('ship/_release.md');
+  const rule = /## No remote \(`local-ready`\)\n\n([^\n]+)/.exec(release)?.[1] ?? '';
+  for (const skip of ['1.4', '1.6', 'Step 2', 'Steps 8 and 9', '10.3']) assert.ok(rule.includes(skip), `the rule skips ${skip}`);
+  assert.match(rule, /no `git fetch`, `git push` or `gh` command/);
+  const step6 = /## Step 6 [^\n]*\n\n([^\n]+)/.exec(release)?.[1] ?? '';
+  assert.ok(step6.indexOf('whatever the `branch-strategy`') > -1 && step6.indexOf('whatever the `branch-strategy`') < step6.indexOf('skip this step when `branch-strategy` is not `dedicated`'),
+    'the no-remote merge comes before the skip of a branch strategy that is not dedicated');
+  assert.match(release, /With `local-ready`, run only `git tag v<version> <merge-sha>`/);
+  assert.match(ref('ship.md'), /\| `local-ready` \| No remote\. Go on by "No remote" of \[ship\/_release\.md\]/);
+});
+
+test('ship merge and ship finish take --keep-branch as a tool field, and the help says which merge keeps the branch', async () => {
+  const { allOps } = await import('../../lib/ops/forms.mjs');
+  for (const op of ['ship merge', 'ship finish']) {
+    const flags = allOps().get(op).flags.map((f) => f.name);
+    assert.ok(flags.includes('keep-branch'), `${op} takes keep-branch`);
+    assert.ok(!flags.includes('no-ff'), `${op} names no git flag as its own`);
+  }
+  const about = allOps().get('ship merge').about.replace(/\s+/g, ' ');
+  assert.match(about, /a PR merge never deletes the branch/);
+  assert.doesNotMatch(about, /; never deletes the branch/);
+});

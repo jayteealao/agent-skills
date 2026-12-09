@@ -377,8 +377,51 @@ test('wf.mjs ship merge with no remote keeps the stops: a handoff that is not re
     localWorkflow(p.root, 'blocked');
     const r = wfCli('ship', 'merge', p.root, 'demo');
     assert.notEqual(r.status, 0);
-    assert.match(r.stdout + r.stderr, /pr-readiness-verdict: blocked/);
+    assert.match(r.stdout + r.stderr, /no handoff verdict local-ready \(it is blocked\)/);
     assert.notEqual(git(p.root, 'branch', '--list', 'feat/x'), '');
+  } finally { p.done(); }
+});
+
+test('wf.mjs ship merge with no remote and no handoff record merges nothing', () => {
+  const p = localRepo();
+  try {
+    const dir = localWorkflow(p.root, 'local-ready');
+    rmSync(path.join(dir, '08-handoff.md'));
+    const r = wfCli('ship', 'merge', p.root, 'demo');
+    assert.notEqual(r.status, 0);
+    assert.match(r.stdout + r.stderr, /no 08-handoff\.md/);
+    assert.notEqual(git(p.root, 'branch', '--list', 'feat/x'), '', 'the branch is not merged');
+    assert.equal(frontmatterOfDoc(dir, '00-index.md').status, 'active');
+  } finally { p.done(); }
+});
+
+test('wf.mjs ship merge with no remote marks a workflow on its base shipped (branch-strategy shared or none)', () => {
+  const p = localRepo();
+  try {
+    git(p.root, 'switch', '-q', 'main');
+    const dir = localWorkflow(p.root, 'local-ready');
+    writeFileSync(path.join(dir, '00-index.md'), '---\nschema: sdlc/v1\ntype: index\nslug: demo\nstatus: active\nbranch-strategy: shared\nbranch: main\nbase-branch: main\n---\n');
+    const r = wfCli('ship', 'merge', p.root, 'demo');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const index = frontmatterOfDoc(dir, '00-index.md');
+    assert.deepEqual([index.status, index['merge-sha'], index['next-invocation']], ['shipped', git(p.root, 'rev-parse', 'main'), '/wf retro demo']);
+  } finally { p.done(); }
+});
+
+test('wf.mjs ship merge with no remote takes the passed note of the small path in place of a handoff', () => {
+  const p = localRepo();
+  try {
+    const dir = localWorkflow(p.root, 'local-ready');
+    rmSync(path.join(dir, '08-handoff.md'));
+    writeFileSync(path.join(dir, '00-index.md'), '---\nschema: sdlc/v1\ntype: index\nslug: demo\nstatus: active\nworkflow-type: small\nbranch-strategy: dedicated\nbranch: feat/x\nbase-branch: main\n---\n');
+    const note = (result) => writeFileSync(path.join(dir, '01-small.md'), `---\nschema: sdlc/v1\ntype: intake\nslug: demo\nsmall-path: true\nstatus: complete\nresult: ${result}\n---\n`);
+    note('partial');
+    assert.notEqual(wfCli('ship', 'merge', p.root, 'demo').status, 0, 'a partial result is not ready');
+    note('pass');
+    const r = wfCli('ship', 'merge', p.root, 'demo');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(git(p.root, 'show', 'main:x.txt'), 'x');
+    assert.equal(frontmatterOfDoc(dir, '00-index.md').status, 'shipped');
   } finally { p.done(); }
 });
 

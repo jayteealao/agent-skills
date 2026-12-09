@@ -4,6 +4,10 @@ Load this file from [ship.md](../ship.md) when the run sequence starts (`mode:re
 
 Each step can run again on its own: detect the done state before you make the side effect.
 
+## No remote (`local-ready`)
+
+With the verdict `local-ready`, the repo has no remote: run no `git fetch`, `git push` or `gh` command. Skip 1.4, 1.6, Step 2, Steps 8 and 9, and 10.3; the collision check of 1.2 is `git tag -l` alone. Step 6 runs `ship merge` for every branch strategy, and Step 7 only tags the merge locally (no release).
+
 ## Step 1 — Pre-flight
 
 1.1 **The branch and the tree.** Check that you are on `<branch>`, and read `git status --porcelain`. Other sessions leave uncommitted work in the same tree, so a dirty path alone does not stop the ship. Sort each dirty path into a class, and stop only on a path that needs the person:
@@ -91,7 +95,7 @@ Skip this step when `go-nogo` is already set. Ask a gate question per [_gate-que
 
 ## Step 6 — Merge (when `plan.ship-meaning` includes merging and `go-nogo` is not `no-go`)
 
-Skip this step when `branch-strategy` is not `dedicated`. With `local-ready` (no remote), run 6.1 with `merge`, `rebase` and `squash` allowed, `merge` first, then `<wf> ship merge "<root>" <slug> --method <merge-strategy>` (with `--keep-branch` when `branch-after-merge` is `keep`): it merges into the local base, deletes the branch, records `merge-sha` and marks the workflow shipped; skip 6.0, 6.3 and 6.4. Otherwise first check whether the PR is merged: `gh pr view <pr-number> --json state,mergeCommit,mergedAt`. When `state` is `MERGED`, set `merge-sha` to its `mergeCommit.oid`, and go to 6.4: the person or a merge queue merged it, and the local end is still open. On this path, when `branch-after-merge` is not set, run 6.4 with `--keep-branch` and say that the branch stays, because nobody chose to delete it. This endpoint has no `merged` field; asking for one is an error.
+With `local-ready` (no remote), whatever the `branch-strategy`, run 6.1 with `merge`, `rebase` and `squash` allowed, `merge` first, then `<wf> ship merge "<root>" <slug> --method <merge-strategy>` (with `--keep-branch` when `branch-after-merge` is `keep`): it merges into the local base, deletes the branch, records `merge-sha` and marks the workflow shipped; a workflow on the base itself (`none`, or `shared` on the base) has nothing to merge, so 6.1 does not ask and `ship merge` only records the ship. Skip 6.0, 6.3 and 6.4, and record `merge-sha` from its output. Otherwise, skip this step when `branch-strategy` is not `dedicated`, and first check whether the PR is merged: `gh pr view <pr-number> --json state,mergeCommit,mergedAt`. When `state` is `MERGED`, set `merge-sha` to its `mergeCommit.oid`, and go to 6.4: the person or a merge queue merged it, and the local end is still open. On this path, when `branch-after-merge` is not set, run 6.4 with `--keep-branch` and say that the branch stays, because nobody chose to delete it. This endpoint has no `merged` field; asking for one is an error.
 
 6.0 **Check GitHub's own merge gate first**: `gh pr view <pr-number> --json mergeable,mergeStateStatus`. On `BLOCKED` (usually unresolved review threads under `required_conversation_resolution`) or `CONFLICTING`, stop, name the cause, and route back to the thread triage and the rebase of the PR phase.
 
@@ -123,7 +127,7 @@ Skip this step when `branch-strategy` is not `dedicated`. With `local-ready` (no
 
 ## Step 7 — Tag + release (when `plan.ci-pipeline.release-trigger == tag-on-main`, `ship-meaning != merge-only`, and `merge-sha` is set)
 
-Tag only merged work. When `branch-strategy` is not `dedicated`, Step 6 did not run: when a `pr-number` is recorded and `gh pr view <pr-number> --json state,mergeCommit` gives `MERGED`, set `merge-sha` to its `mergeCommit.oid`. With no `merge-sha`, skip Steps 7 and 8, and say that the work is not merged yet.
+Tag only merged work. With `local-ready`, run only `git tag v<version> <merge-sha>` (skip it when the tag exists), record `release-tag`, and go to Step 10: no release, no watch. When `branch-strategy` is not `dedicated` and the repo has a remote, Step 6 did not run: when a `pr-number` is recorded and `gh pr view <pr-number> --json state,mergeCommit` gives `MERGED`, set `merge-sha` to its `mergeCommit.oid`. With no `merge-sha`, skip Steps 7 and 8, and say that the work is not merged yet.
 
 When `git rev-parse "v<version>"` finds the tag, record `release-tag: v<version>` and go to Step 8.
 

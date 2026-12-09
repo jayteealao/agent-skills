@@ -905,10 +905,11 @@
  *             Example: wf.mjs ship ready . demo
  *   ship     merge <root> <slug> [--pr N] [--method merge|rebase|squash] [--print] [--override <id>] [--keep-branch]
  *             merge the PR by --method or else the method of the facts, or print the one
- *             command when a review or a merge queue is in the way (exit 3); never deletes
- *             the branch; refuses a dont-ship ledger, a handoff not ready, and an open deferral
- *             unless --override names a live answer of the person with the key ship-override:<slug>;
- *             a repo with no remote and no PR merges into the local base (merge: --no-ff),
+ *             command when a review or a merge queue is in the way (exit 3); a PR merge never
+ *             deletes the branch (ship finish does); refuses a dont-ship ledger, a handoff not
+ *             ready, and an open deferral unless --override names a live answer of the person
+ *             with the key ship-override:<slug>; a repo with no remote and no PR needs the handoff
+ *             verdict local-ready, merges into the local base (merge makes a merge commit),
  *             deletes the branch (unless --keep-branch) and marks the workflow shipped
  *             Example: wf.mjs ship merge . demo --method rebase
  *   ship     finish <root> <slug> [--keep-branch] [--override <id>]
@@ -3246,7 +3247,16 @@ function shipLocal(projectRoot, slug, index, base, verb, opt) {
     out(opt.json ? { ok: true, local: true, shipped: [slug], mergeSha: index['merge-sha'] } : `${slug} is shipped on the local base (${String(index['merge-sha']).slice(0, 8)})`);
     return 0;
   }
-  const stops = shipStops(join(wfRoot(projectRoot), slug), slug, { override: opt.override ?? null });
+  const slugDir = join(wfRoot(projectRoot), slug);
+  // The local finish needs the proof that the work is ready: the handoff's verdict, or for the
+  // small path the note that stands in for its verify. A missing record is not a pass.
+  const handoff = frontmatterOf(slugDir, '08-handoff.md');
+  const verdict = handoff?.['pr-readiness-verdict'] ?? handoff?.['readiness-verdict'] ?? null;
+  const smallPass = index['workflow-type'] === 'small' && String(frontmatterOf(slugDir, '01-small.md')?.result ?? '') === 'pass';
+  if (!['local-ready', 'ready'].includes(String(verdict ?? '')) && !smallPass) {
+    throw refuse(`ship ${verb}: ${slug} has no handoff verdict local-ready (${verdict ? `it is ${verdict}` : 'no 08-handoff.md'}), so nothing proves it is ready to merge`, agentFix(`Run /wf handoff ${slug} first: with no remote it writes local-ready, then run ship ${verb} again.`));
+  }
+  const stops = shipStops(slugDir, slug, { override: opt.override ?? null });
   if (stops.length) throw refuse(`ship ${verb}: ${slug} is not ready to merge: ${stops.join('; ')}`, agentFix(`Clear each one: fix the BLOCKER findings, run the handoff again, and clear each deferral with its probe (wf.mjs deferrals check). When the person decides to ship with an open deferral, the answer of the person has the key ship-override:${slug}: run ship ${verb} again with --override <its id>.`));
   const r = localFinish(projectRoot, { branch: index.branch, base: base ?? 'main', method: opt.method ? String(opt.method) : 'merge', keepBranch: Boolean(opt['keep-branch']) });
   r.local = true;
