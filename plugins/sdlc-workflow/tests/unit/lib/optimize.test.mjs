@@ -90,7 +90,7 @@ test('a coarse metric keeps no gain of fewer than step-floor steps, and the run 
   assert.match(parseSpec(fm({ metric: { ...fm().metric, 'coarse-steps': -1 } })).errors.join(), /coarse-steps/);
 });
 
-test('the noise floor follows the last blocks of the run, and never falls under the baseline', () => {
+test('the noise floor follows the last blocks of the run, up and down', () => {
   const spec = specOf();
   const state = stateOf();
   state.baseline.noise = 0.04425;
@@ -103,7 +103,7 @@ test('the noise floor follows the last blocks of the run, and never falls under 
   const quiet = stateOf();
   quiet.baseline.noise = 5;
   for (let i = 0; i < 4; i++) pushNoise(quiet, [100, 101, 100]);
-  assert.equal(noiseFor(spec, quiet), 5, 'quiet blocks do not lower the floor');
+  assert.equal(noiseFor(spec, quiet), 0.5, 'quiet blocks lower the floor of a busy baseline');
   for (let i = 0; i < 20; i++) pushNoise(quiet, [100, 100 + i]);
   assert.equal(quiet.noise.samples.length, NOISE_BLOCKS, 'only the last blocks are kept');
   pushNoise(quiet, [7]);

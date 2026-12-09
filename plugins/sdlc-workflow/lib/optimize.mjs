@@ -322,20 +322,29 @@ export function pushNoise(state, values) {
 }
 
 /**
- * The noise that the keep rule of a trial uses. It is the largest of three numbers:
- *   - the noise of the baseline;
- *   - the median noise of the last blocks of the run, so the floor rises when the machine gets
- *     noisier after the baseline. It never falls under the baseline;
- *   - half of `metric.step-floor` steps of a coarse metric. The keep threshold is twice the noise,
- *     so a coarse metric cannot keep a gain of fewer than `step-floor` steps.
+ * The noise that the keep rule of a trial uses:
+ *   - until the run has 3 blocks, the noise of the baseline;
+ *   - from 3 blocks on, the median noise of the last `NOISE_BLOCKS` blocks of the run. The floor
+ *     follows the machine both ways: it rises when the machine gets noisier, and falls when a
+ *     baseline taken on a busy machine was the noisiest moment. A median of several blocks keeps
+ *     one quiet block from moving it;
+ *   - never under half of `metric.step-floor` steps of a coarse metric. The keep threshold is twice
+ *     the noise, so a coarse metric cannot keep a gain of fewer than `step-floor` steps.
  */
 export function noiseFor(spec, state) {
   const base = pairedActive(spec, state) ? state.baseline.pairedNoise : state.baseline.noise;
   const samples = state.noise?.samples ?? [];
-  const run = samples.length >= 3 ? median(samples) : 0;
+  const now = samples.length >= 3 ? median(samples) : base;
   const inst = state.baseline.instrument;
   const floor = inst?.coarse ? ((spec.metric.stepFloor ?? 0) * inst.step) / 2 : 0;
-  return Math.max(base, run, floor);
+  return Math.max(now, floor);
+}
+
+/** The keep bar now: in metric units, and as a share of the best value. */
+export function thresholdNow(spec, state) {
+  const best = state.best?.value ?? state.baseline.median;
+  const value = keepThreshold(spec, best, noiseFor(spec, state));
+  return { value: Number(value.toPrecision(6)), share: best ? Number((value / Math.abs(best)).toPrecision(4)) : null };
 }
 
 /**
@@ -370,6 +379,18 @@ export function warningsOf(spec, state) {
     const unit = spec.metric.unit ? ` ${spec.metric.unit}` : '';
     out.push(`The metric is coarse: its values move in steps of about ${inst.step}${unit}, and the keep threshold is only ${inst.stepsInThreshold} steps wide. `
       + `A kept gain is at least ${spec.metric.stepFloor} steps. Do more work in one metric run, or read a finer counter, to measure smaller gains.`);
+  }
+  // A baseline on a busy machine sets a high keep bar. The loop goes on: the bar follows the run.
+  const med = state?.baseline?.median;
+  const baseNoise = pairedActive(spec, state) ? state.baseline.pairedNoise : state?.baseline?.noise;
+  const minGain = spec.metric.minGain ? amountOf(spec.metric.minGain, med ?? 0) : 0;
+  if (Number.isFinite(med) && med !== 0 && Number.isFinite(baseNoise) && minGain > 0) {
+    const bar = keepThreshold(spec, med, baseNoise);
+    if (bar > 3 * minGain) {
+      const pct = (x) => `${Number(((x / Math.abs(med)) * 100).toPrecision(3))}%`;
+      out.push(`The machine was busy at the baseline: the keep bar is ${pct(bar)} where min-gain is ${pct(minGain)}. `
+        + `Gains under ${pct(bar)} are lost until the machine is quieter; the bar follows the run and falls with it.`);
+    }
   }
   const kind = holdoutKind(spec.metric.command, spec.holdout?.command);
   if (kind === 'same-command') out.push('The holdout command is the metric command. It shows nothing that the metric does not show. Give the holdout other inputs.');

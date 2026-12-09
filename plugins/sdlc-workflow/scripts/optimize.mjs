@@ -67,7 +67,7 @@ import {
   ablationDue, ablationTable, ablationVerdict, nearMisses, normTarget, proposeOvertime, overtimeRefusal, pauseGapMs, tickClock, keepMessage,
   instrumentOf, warningsOf, pushNoise, holdoutKind, countDryRound, dryRoundsOf, parseAmount, amountOf, parseDuration,
   nextSteps, reuseText, mechanismReport, sumMechanismReports, mechanismTable, trunkLineage,
-  STYLE_SUBJECTS, commitStyleOf, commitStyleFor, trialSubject, typedSubject, TYPED_SUBJECT,
+  STYLE_SUBJECTS, commitStyleOf, commitStyleFor, trialSubject, typedSubject, TYPED_SUBJECT, thresholdNow,
 } from '../lib/optimize.mjs';
 import { appendStep, commitIdentity, readSteps } from '../lib/steps.mjs';
 import { workflowDir, workflowsRoot } from '../lib/records-root.mjs';
@@ -638,7 +638,7 @@ function statusOf(root, slug) {
     ...recover,
     ...(blocked ? { finishBlocked: blocked } : {}),
     best: state.best,
-    baseline: { median: state.baseline.median, noise: state.baseline.noise, ...(state.baseline.pairedNoise !== undefined ? { pairedNoise: state.baseline.pairedNoise } : {}), ...(state.baseline.instrument ? { instrument: state.baseline.instrument } : {}), noiseNow: noiseFor(spec, state), ...(state.baseline.holdoutNoise !== undefined ? { holdout: state.baseline.holdout, holdoutNoise: state.baseline.holdoutNoise } : {}) },
+    baseline: { median: state.baseline.median, noise: state.baseline.noise, ...(state.baseline.pairedNoise !== undefined ? { pairedNoise: state.baseline.pairedNoise } : {}), ...(state.baseline.instrument ? { instrument: state.baseline.instrument } : {}), noiseNow: noiseFor(spec, state), thresholdNow: thresholdNow(spec, state), ...(state.baseline.holdoutNoise !== undefined ? { holdout: state.baseline.holdout, holdoutNoise: state.baseline.holdoutNoise } : {}) },
     ...(warningsOf(spec, state).length ? { warnings: warningsOf(spec, state) } : {}),
     counters: state.counters,
     budget: { trials: spec.budget.trials, roundsMax: spec.rounds.at.length + spec.rounds.maxExtra, branches: spec.rounds.branches, width: spec.width },
