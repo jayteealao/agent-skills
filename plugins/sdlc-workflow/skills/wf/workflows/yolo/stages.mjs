@@ -1,4 +1,5 @@
 import { carriedEvidenceClause, questionContract, reChallengeClause, testRunsClause } from '../../../../lib/stage-contract.mjs'
+import { clip } from '../../../../lib/output-budget.mjs'
 // ---------------------------------------------------------------------------
 // orient() — read-only snapshot of the workflow. Resolves mode, review scope,
 // file convention, branch posture, and the per-slice resume point (which stages
@@ -263,7 +264,7 @@ export function resumeAfterHandover(handover, label, sliceArg) {
     `Go on from its place; do not start the stage again. ` +
     (sliceArg ? `Read the steps it recorded: ${wf(`${WF_CMD} step where "${projectRoot}" ${slug} ${sliceArg}`)}. ` : '') +
     `Read the stage record as it stands. Start at the first step that is not done; never redo a done step or ` +
-    `undo its commit.${handover.notes ? ` Its notes: ${String(handover.notes).slice(0, 4000)}${String(handover.notes).length > 4000 ? ` [cut at 4000 of ${String(handover.notes).length} characters: the stage record and the recorded steps hold the rest]` : ''}` : ''}\n`
+    `undo its commit.${handover.notes ? ` Its notes: ${clip(String(handover.notes), 4000, 'the stage record and the recorded steps hold the rest')}` : ''}\n`
 }
 
 // The review writer has no tool that starts a sub-agent: it runs the second pass over its fix

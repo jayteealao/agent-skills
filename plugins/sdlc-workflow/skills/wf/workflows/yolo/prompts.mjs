@@ -1,4 +1,5 @@
 import { holdAndWaitClause, reChallengeClause, sameQuestionClause } from '../../../../lib/stage-contract.mjs'
+import { clip } from '../../../../lib/output-budget.mjs'
 
 // The step record of implement, through `wf.mjs step` (implement/_steps.md). The agent also
 // returns HEAD before and after its work, so the driver sees a route back that made no commit.
@@ -217,17 +218,19 @@ export function preambleClause() {
 export function answeredClause(a, stage, sliceArg = null) {
   if (!a) return ''
   const by = a.by || 'person'
-  const quote = (s) => JSON.stringify(String(s || '').slice(0, 600))
+  // A long question or answer is cut at 600 characters, with the marker of the read of the whole.
+  const whole = (x) => (x.key ? `decide answered --key ${x.key}` : x.id ? `decide list --full, ${x.id}` : 'the decision store')
+  const quote = (s, x) => JSON.stringify(clip(String(s || ''), 600, whole(x)))
   const head = a.all
     ? `\n\nANSWERED QUESTIONS (MANDATORY). The last run of this stage stopped on ${a.all.length} questions. The ` +
       `answers are in the decision store: ` +
-      a.all.map((x, i) => `(${i + 1}) ${quote(x.question)} (key ${x.key || '?'}${x.id ? `, ${x.id}` : ''}, by ` +
-        `${x.by || 'person'}): ${quote(x.answer)}`).join('; ') +
+      a.all.map((x, i) => `(${i + 1}) ${quote(x.question, x)} (key ${x.key || '?'}${x.id ? `, ${x.id}` : ''}, by ` +
+        `${x.by || 'person'}): ${quote(x.answer, x)}`).join('; ') +
       `. Settle each stopped decision by its answer, and record each as a decision with class 'intent-bearing', ` +
       `the answer quoted, and the person or delegate that answered it as by. Do not ask them again.`
-    : `\n\nANSWERED QUESTION (MANDATORY). The last run of this stage stopped on a question: ${quote(a.question)} ` +
+    : `\n\nANSWERED QUESTION (MANDATORY). The last run of this stage stopped on a question: ${quote(a.question, a)} ` +
       `(key ${a.key || '?'}). The answer, by ${by}, is in the decision store${a.id ? ` as ${a.id}` : ''}: ` +
-      `${quote(a.answer)}. Settle the stopped decision by this answer, and record it as a decision with class ` +
+      `${quote(a.answer, a)}. Settle the stopped decision by this answer, and record it as a decision with class ` +
       `'intent-bearing', the answer quoted, and by: '${by}'. Do not ask it again.`
   return head +
     (stage === 'verify'

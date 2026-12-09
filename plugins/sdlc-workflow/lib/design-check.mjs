@@ -1605,6 +1605,8 @@ export function failureLines(failures) {
 export function partialLines({ truncated = {}, notices = [] } = {}) {
   const cutLines = Object.entries(truncated).map(([check, n]) => (check === 'interaction'
     ? `not shown: ${n} control(s) over the cap of ${MAX_CONTROLS} for a load had no hover, press and focus check`
+    : check === 'library'
+    ? `not shown: ${n} more library failure(s) over the cap of ${MAX_CAUSES} causes for a component: fix those shown and check again for the rest`
     : `not shown: ${n} more ${check} failure(s) of causes that the list already names, or over ${MAX_CAUSES} causes for a screen`));
   const byKind = new Map();
   for (const n of notices) byKind.set(n.kind, [...(byKind.get(n.kind) ?? []), n]);

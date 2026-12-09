@@ -445,6 +445,86 @@ function reChallengeClause(priorDeferrals, deferCmd) {
     `no longer stands must be verified now (produce the evidence and clear the deferral); a wall that still ` +
     `stands gets a FRESH probe receipt on this run's deferral — never the old reason copied forward.`
 }
+// --- module: lib/output-budget.mjs ---
+// The size of what a wf read returns. A read gives a summary by default and the whole on
+// `--full`; JSON carries no null or empty field. These helpers keep each output inside its budget.
+
+/** The value with every null, undefined, empty string, empty array and empty object field dropped, at every depth. */
+function compact(v) {
+  if (Array.isArray(v)) return v.map(compact);
+  if (!v || typeof v !== 'object' || v instanceof Date) return v;
+  const out = {};
+  for (const [k, x] of Object.entries(v)) {
+    const c = compact(x);
+    if (c === null || c === undefined || c === '') continue;
+    if (Array.isArray(c) && !c.length) continue;
+    if (c && typeof c === 'object' && !Array.isArray(c) && !(c instanceof Date) && !Object.keys(c).length) continue;
+    out[k] = c;
+  }
+  return out;
+}
+
+/**
+ * The value with every null, undefined and empty string field dropped, at every depth. Empty
+ * arrays and objects stay, so the shape of a result does not change with its content. The JSON
+ * of every wf.mjs output goes through it.
+ */
+function lean(v) {
+  if (Array.isArray(v)) return v.map(lean);
+  if (!v || typeof v !== 'object' || v instanceof Date) return v;
+  const out = {};
+  for (const [k, x] of Object.entries(v)) if (x !== null && x !== undefined && x !== '') out[k] = lean(x);
+  return out;
+}
+
+/** The JSON text of a wf output: lean, on one line. */
+const jsonText = (v) => JSON.stringify(lean(v));
+
+/**
+ * A text cut to `n` characters. With no `where`, whitespace runs become one space and a cut ends
+ * in an ellipsis. With `where`, the place that holds the whole text (a decision key, a record, a
+ * file), the text keeps its lines and a cut ends in `[cut at <n> of <total> characters: <where>]`;
+ * with `{ fromEnd: true }` the last `n` characters stay and the marker comes first.
+ */
+function clip(text, n, where, { fromEnd = false } = {}) {
+  if (where == null) {
+    const s = String(text ?? '').replace(/\s+/g, ' ').trim();
+    return s.length > n ? `${s.slice(0, Math.max(0, n - 1)).trimEnd()}…` : s;
+  }
+  const s = String(text ?? '');
+  if (s.length <= n) return s;
+  return fromEnd
+    ? `[cut to the last ${n} of ${s.length} characters: ${where}] ${s.slice(-n)}`
+    : `${s.slice(0, n)} [cut at ${n} of ${s.length} characters: ${where}]`;
+}
+
+/**
+ * The first `n` items of a list (the last with `{ fromEnd: true }`), and the marker of what was
+ * left out (null when nothing was): `[<left> of <total> left out: <where>]`.
+ */
+function clipList(items, n, where, { fromEnd = false } = {}) {
+  const list = [...(items ?? [])];
+  const left = list.length - n;
+  if (left <= 0) return { items: list, cut: null };
+  return { items: fromEnd ? list.slice(left) : list.slice(0, n), cut: `[${left} of ${list.length} left out: ${where}]` };
+}
+
+/**
+ * The lines that fit in `budget` characters, in their order, and how many did not. With
+ * `{ fromEnd: true }` the last lines are kept (the newest of a list in the order of writing).
+ */
+function fitLines(lines, budget, { fromEnd = false } = {}) {
+  const list = fromEnd ? [...lines].reverse() : [...lines];
+  const kept = [];
+  let used = 0;
+  for (const l of list) {
+    if (used + l.length + 1 > budget) break;
+    kept.push(l);
+    used += l.length + 1;
+  }
+  if (fromEnd) kept.reverse();
+  return { lines: kept, more: lines.length - kept.length };
+}
 // --- module: lib/review-method.mjs ---
 // The method of a review scout, and the tiers of its refuters. One source for the two prompts: the
 // scout prompt of review/_dispatch.md Step 3 holds SCOUT_METHOD and SCOUT_COVERAGE word for word
@@ -2415,17 +2495,19 @@ function preambleClause() {
 function answeredClause(a, stage, sliceArg = null) {
   if (!a) return ''
   const by = a.by || 'person'
-  const quote = (s) => JSON.stringify(String(s || '').slice(0, 600))
+  // A long question or answer is cut at 600 characters, with the marker of the read of the whole.
+  const whole = (x) => (x.key ? `decide answered --key ${x.key}` : x.id ? `decide list --full, ${x.id}` : 'the decision store')
+  const quote = (s, x) => JSON.stringify(clip(String(s || ''), 600, whole(x)))
   const head = a.all
     ? `\n\nANSWERED QUESTIONS (MANDATORY). The last run of this stage stopped on ${a.all.length} questions. The ` +
       `answers are in the decision store: ` +
-      a.all.map((x, i) => `(${i + 1}) ${quote(x.question)} (key ${x.key || '?'}${x.id ? `, ${x.id}` : ''}, by ` +
-        `${x.by || 'person'}): ${quote(x.answer)}`).join('; ') +
+      a.all.map((x, i) => `(${i + 1}) ${quote(x.question, x)} (key ${x.key || '?'}${x.id ? `, ${x.id}` : ''}, by ` +
+        `${x.by || 'person'}): ${quote(x.answer, x)}`).join('; ') +
       `. Settle each stopped decision by its answer, and record each as a decision with class 'intent-bearing', ` +
       `the answer quoted, and the person or delegate that answered it as by. Do not ask them again.`
-    : `\n\nANSWERED QUESTION (MANDATORY). The last run of this stage stopped on a question: ${quote(a.question)} ` +
+    : `\n\nANSWERED QUESTION (MANDATORY). The last run of this stage stopped on a question: ${quote(a.question, a)} ` +
       `(key ${a.key || '?'}). The answer, by ${by}, is in the decision store${a.id ? ` as ${a.id}` : ''}: ` +
-      `${quote(a.answer)}. Settle the stopped decision by this answer, and record it as a decision with class ` +
+      `${quote(a.answer, a)}. Settle the stopped decision by this answer, and record it as a decision with class ` +
       `'intent-bearing', the answer quoted, and by: '${by}'. Do not ask it again.`
   return head +
     (stage === 'verify'
@@ -2945,7 +3027,7 @@ function resumeAfterHandover(handover, label, sliceArg) {
     `Go on from its place; do not start the stage again. ` +
     (sliceArg ? `Read the steps it recorded: ${wf(`${WF_CMD} step where "${projectRoot}" ${slug} ${sliceArg}`)}. ` : '') +
     `Read the stage record as it stands. Start at the first step that is not done; never redo a done step or ` +
-    `undo its commit.${handover.notes ? ` Its notes: ${String(handover.notes).slice(0, 4000)}${String(handover.notes).length > 4000 ? ` [cut at 4000 of ${String(handover.notes).length} characters: the stage record and the recorded steps hold the rest]` : ''}` : ''}\n`
+    `undo its commit.${handover.notes ? ` Its notes: ${clip(String(handover.notes), 4000, 'the stage record and the recorded steps hold the rest')}` : ''}\n`
 }
 
 // The review writer has no tool that starts a sub-agent: it runs the second pass over its fix
@@ -4365,9 +4447,11 @@ async function charterCheckpoint(idx, throughSlice, { charterTouched = true } = 
 // the run-end line with the stop and its reason. The `end` command appends nothing when the run has a run-end line
 // after its last agent, so the main session's own `end` after the Workflow returns is harmless, and it writes the
 // line when this agent could not.
-function shellText(s) {
-  const t = String(s ?? '').replace(/\s+/g, ' ').replace(/[`$"\\]/g, "'").slice(0, 300)
-  return '"' + t + '"'
+// shellText is one double-quoted shell word of at most 300 characters; with `where`, a cut ends in
+// the marker that names where the whole text is.
+function shellText(s, where = null) {
+  const t = String(s ?? '').replace(/\s+/g, ' ').replace(/[`$"\\]/g, "'")
+  return '"' + (where ? clip(t, 300, where) : t.slice(0, 300)) + '"'
 }
 async function runEnd(stoppedAt = null, reason = null, progress = null, bugs = []) {
   const endCmd = `node "${WATCH}" end "${projectRoot}" ${slug} --run ${shellText(RUN_ID)} --agent run-end` +
@@ -4384,7 +4468,7 @@ async function runEnd(stoppedAt = null, reason = null, progress = null, bugs = [
     `2. Run ${wf(`${progressCmd}`)}. It writes where the run stands.\n` +
     `3. Run ${wf(`${worktreeCmd}`)}. It removes the copies of the repo that the stages left in .scratch/worktrees/${slug}/. ` +
     `When it exits 1, put each \`kept\` line of its output in worktreesKept. Then run ${wf(`${WF_CMD} talk jobs "${projectRoot}" ${slug} --stop`)}: it ends the long commands that the stages left running.\n` +
-    (bugs.length ? `4. The run stopped on a fault of wf. File each as a report of wf: ${bugs.map(b => wf(`${WF_CMD} report add "${projectRoot}" ${slug} --kind bug --stage ${b.stage} --title ${shellText(b.title)} --body ${shellText(`${b.stage}${b.slice ? ':' + b.slice : ''}: ${b.body}`)}`)).join('; ')}. A failed report does not change ended.\n` : '') +
+    (bugs.length ? `4. The run stopped on a fault of wf. File each as a report of wf: ${bugs.map(b => wf(`${WF_CMD} report add "${projectRoot}" ${slug} --kind bug --stage ${b.stage} --title ${shellText(b.title)} --body ${shellText(`${b.stage}${b.slice ? ':' + b.slice : ''}: ${b.body}`, 'the wfBugs of the outcome of the run hold the whole text')}`)).join('; ')}. A failed report does not change ended.\n` : '') +
     `Return { ended: true } when the commands of steps 1 and 2 exit 0, else { ended: false }. Step 3 does not change ended.` +
     heartbeatClause('run-end', 'Drive', 'run-end', null),
     { schema: RUN_END_RESULT, label: 'run-end', phase: 'Drive', ...HAIKU } // mechanical bookkeeping; pinned per _subagents.md

@@ -1,3 +1,4 @@
+import { clip } from '../../../../lib/output-budget.mjs'
 export const CHECKPOINT_EVERY = 3   // the default K
 
 // charterCheckpoint() — every K slices, a cheap read-only subagent reads the charter
@@ -35,9 +36,11 @@ export async function charterCheckpoint(idx, throughSlice, { charterTouched = tr
 // the run-end line with the stop and its reason. The `end` command appends nothing when the run has a run-end line
 // after its last agent, so the main session's own `end` after the Workflow returns is harmless, and it writes the
 // line when this agent could not.
-export function shellText(s) {
-  const t = String(s ?? '').replace(/\s+/g, ' ').replace(/[`$"\\]/g, "'").slice(0, 300)
-  return '"' + t + '"'
+// shellText is one double-quoted shell word of at most 300 characters; with `where`, a cut ends in
+// the marker that names where the whole text is.
+export function shellText(s, where = null) {
+  const t = String(s ?? '').replace(/\s+/g, ' ').replace(/[`$"\\]/g, "'")
+  return '"' + (where ? clip(t, 300, where) : t.slice(0, 300)) + '"'
 }
 export async function runEnd(stoppedAt = null, reason = null, progress = null, bugs = []) {
   const endCmd = `node "${WATCH}" end "${projectRoot}" ${slug} --run ${shellText(RUN_ID)} --agent run-end` +
@@ -54,7 +57,7 @@ export async function runEnd(stoppedAt = null, reason = null, progress = null, b
     `2. Run ${wf(`${progressCmd}`)}. It writes where the run stands.\n` +
     `3. Run ${wf(`${worktreeCmd}`)}. It removes the copies of the repo that the stages left in .scratch/worktrees/${slug}/. ` +
     `When it exits 1, put each \`kept\` line of its output in worktreesKept. Then run ${wf(`${WF_CMD} talk jobs "${projectRoot}" ${slug} --stop`)}: it ends the long commands that the stages left running.\n` +
-    (bugs.length ? `4. The run stopped on a fault of wf. File each as a report of wf: ${bugs.map(b => wf(`${WF_CMD} report add "${projectRoot}" ${slug} --kind bug --stage ${b.stage} --title ${shellText(b.title)} --body ${shellText(`${b.stage}${b.slice ? ':' + b.slice : ''}: ${b.body}`)}`)).join('; ')}. A failed report does not change ended.\n` : '') +
+    (bugs.length ? `4. The run stopped on a fault of wf. File each as a report of wf: ${bugs.map(b => wf(`${WF_CMD} report add "${projectRoot}" ${slug} --kind bug --stage ${b.stage} --title ${shellText(b.title)} --body ${shellText(`${b.stage}${b.slice ? ':' + b.slice : ''}: ${b.body}`, 'the wfBugs of the outcome of the run hold the whole text')}`)).join('; ')}. A failed report does not change ended.\n` : '') +
     `Return { ended: true } when the commands of steps 1 and 2 exit 0, else { ended: false }. Step 3 does not change ended.` +
     heartbeatClause('run-end', 'Drive', 'run-end', null),
     { schema: RUN_END_RESULT, label: 'run-end', phase: 'Drive', ...HAIKU } // mechanical bookkeeping; pinned per _subagents.md

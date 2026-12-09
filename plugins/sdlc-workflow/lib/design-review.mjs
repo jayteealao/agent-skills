@@ -12,13 +12,14 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:f
 import { join, resolve } from 'node:path';
 import { componentFile, componentSpec, componentsUsed, word } from './design-components.mjs';
 import {
-  isReviewThread, readChecks, readComments, readReviewStamp, reviewPacketsDir, writeReviewStamp,
+  checksPath, isReviewThread, readChecks, readComments, readReviewStamp, reviewPacketsDir, writeReviewStamp,
 } from './design-records.mjs';
 import { pageFingerprint } from './design-state.mjs';
 import { COMPONENTS_FILE, LAYOUT_SHEET, TOKENS_JSON, listScreens, readManifest, screenFile, surfaceDir, undrawnScreen } from './design-surface.mjs';
 import { agentFix, refuse } from './fix.mjs';
 import { requirePerson } from './person-proof.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
+import { clipList } from './output-budget.mjs';
 import { ENV_RULES } from './skill-dir.mjs';
 
 export const REVIEW_SCHEMA = 'sdlc/design-review/v1';
@@ -29,7 +30,7 @@ export const PACKET_MAX = 20_000;
 /** The most check failures of one screen in a packet: the reviewer leaves them out, so their count is enough past this. */
 const MAX_PACKET_FAILURES = 30;
 /** The fields of a packet, in its table of contents. */
-const PACKET_FIELDS = 'screens[] (key, title, file: the page, states, components[] (key, page: the component page that holds its spec), failures, openThreads), library, viewports, tokens, layout, componentsCss, rules, post';
+const PACKET_FIELDS = 'screens[] (key, title, file: the page, states, components[] (key, page: the component page that holds its spec), failures, failuresCut: the count left out, openThreads), library, viewports, tokens, layout, componentsCss, rules, post';
 const HISTORY = 20;
 const nowIso = (d = new Date()) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
@@ -99,12 +100,12 @@ function packetScreen(root, s, fingerprint, failures, library) {
   });
   const seen = new Set();
   const own = failures.filter((f) => f.screen === s.key).map((f) => ({ check: f.check, message: f.message, selector: f.selector ?? null }))
-    .filter((f) => { const k = `${f.check}|${f.message}|${f.selector}`; if (seen.has(k)) return false; seen.add(k); return true; })
-    .slice(0, MAX_PACKET_FAILURES);
+    .filter((f) => { const k = `${f.check}|${f.message}|${f.selector}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  const cut = clipList(own, MAX_PACKET_FAILURES, `design check holds them all, in ${checksPath(root)}`);
   const openThreads = readComments(root, s.key).threads.filter((t) => t.open).map((t) => ({
     id: t.id, author: t.comments[0]?.author ?? 'someone', text: String(t.comments[0]?.text ?? '').slice(0, 300), selector: t.anchor?.selector ?? null,
   }));
-  return { key: s.key, title: s.title ?? s.key, file: screenFile(root, s.key), fingerprint, states: s.states, components, failures: own, openThreads };
+  return { key: s.key, title: s.title ?? s.key, file: screenFile(root, s.key), fingerprint, states: s.states, components, failures: cut.items, ...(cut.cut ? { failuresCut: cut.cut } : {}), failureCount: own.length, openThreads };
 }
 
 /** The command form that a reviewer posts a finding with. */
@@ -137,7 +138,7 @@ export function reviewPack(root, slug, { size = REVIEW_SIZE, now = new Date() } 
     const used = new Set(batch.flatMap((s) => s.components.map((c) => c.key)));
     return {
       // The table of contents first: the fields of the packet and a line per screen.
-      contents: { fields: PACKET_FIELDS, screens: batch.map((s) => ({ key: s.key, components: s.components.length, failures: s.failures.length, threads: s.openThreads.length })) },
+      contents: { fields: PACKET_FIELDS, screens: batch.map((s) => ({ key: s.key, components: s.components.length, failures: s.failureCount, threads: s.openThreads.length })) },
       schema: REVIEW_SCHEMA, slug, packet: 0, at,
       screens: batch,
       library: library.map((c) => (used.has(c.key) ? c : { key: c.key, title: c.title })),

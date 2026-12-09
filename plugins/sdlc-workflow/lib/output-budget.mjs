@@ -32,10 +32,33 @@ export function lean(v) {
 /** The JSON text of a wf output: lean, on one line. */
 export const jsonText = (v) => JSON.stringify(lean(v));
 
-/** A text cut to `n` characters, with an ellipsis when it was cut; whitespace runs become one space. */
-export function clip(text, n) {
-  const s = String(text ?? '').replace(/\s+/g, ' ').trim();
-  return s.length > n ? `${s.slice(0, Math.max(0, n - 1)).trimEnd()}…` : s;
+/**
+ * A text cut to `n` characters. With no `where`, whitespace runs become one space and a cut ends
+ * in an ellipsis. With `where`, the place that holds the whole text (a decision key, a record, a
+ * file), the text keeps its lines and a cut ends in `[cut at <n> of <total> characters: <where>]`;
+ * with `{ fromEnd: true }` the last `n` characters stay and the marker comes first.
+ */
+export function clip(text, n, where, { fromEnd = false } = {}) {
+  if (where == null) {
+    const s = String(text ?? '').replace(/\s+/g, ' ').trim();
+    return s.length > n ? `${s.slice(0, Math.max(0, n - 1)).trimEnd()}…` : s;
+  }
+  const s = String(text ?? '');
+  if (s.length <= n) return s;
+  return fromEnd
+    ? `[cut to the last ${n} of ${s.length} characters: ${where}] ${s.slice(-n)}`
+    : `${s.slice(0, n)} [cut at ${n} of ${s.length} characters: ${where}]`;
+}
+
+/**
+ * The first `n` items of a list (the last with `{ fromEnd: true }`), and the marker of what was
+ * left out (null when nothing was): `[<left> of <total> left out: <where>]`.
+ */
+export function clipList(items, n, where, { fromEnd = false } = {}) {
+  const list = [...(items ?? [])];
+  const left = list.length - n;
+  if (left <= 0) return { items: list, cut: null };
+  return { items: fromEnd ? list.slice(left) : list.slice(0, n), cut: `[${left} of ${list.length} left out: ${where}]` };
 }
 
 /**

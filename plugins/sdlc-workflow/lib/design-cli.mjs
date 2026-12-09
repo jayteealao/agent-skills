@@ -32,6 +32,7 @@ import { Refusal, agentFix, asFix, failureOf, fixLines, personFix, refuse } from
 import { INDEX_NAME, frontmatterOfDoc } from './records.mjs';
 import { linkedProject, workflowDir, workflowsRoot } from './records-root.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
+import { clip } from './output-budget.mjs';
 
 /**
  * Every form of `wf.mjs design`: its words, what it does, and one example. The usage text, the
@@ -220,12 +221,15 @@ function designFacts(root, slug) {
  * disagreements of the stored check that touch these screens, and each live design decision of a
  * workflow of these screens that came after the newest round, so no page holds it yet.
  */
-function boardFacts(root, screens, checks, newest) {
+export function boardFacts(root, screens, checks, newest) {
   const keys = screens.map((s) => s.key);
   const since = newest?.at ? Date.parse(newest.at) : 0;
   const workflows = [...new Set(screens.flatMap((s) => s.workflows ?? []))];
   const open = designDecisions(root, workflows).filter((d) => d.at && Date.parse(d.at) > since)
-    .map((d) => `decision not applied: ${d.workflow}: ${String(d.question ?? d.id ?? '').slice(0, 120)}${d.answer ? ` → ${String(d.answer).slice(0, 160)}` : ''} (after the newest round: draw it, then save a round)`);
+    .map((d) => {
+      const at = `decide list --full of ${d.workflow}, ${d.id}`;
+      return `decision not applied: ${d.workflow}: ${clip(d.question ?? d.id ?? '', 120, at)}${d.answer ? ` → ${clip(d.answer, 160, at)}` : ''} (after the newest round: draw it, then save a round)`;
+    });
   return [...cohesionLines(checks?.cohesion, keys), ...open];
 }
 

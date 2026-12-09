@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process';
 
 import { sectionOf } from './brief.mjs';
-import { decisionShort, decisionsOf, liveDecisions } from './decisions.mjs';
+import { decisionShort, decisionsOf, liveDecisions, wholeAnswerAt } from './decisions.mjs';
 import { readRules, ruleCheckLine, ruleLine } from './project-rules.mjs';
 import { readDoc } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
@@ -100,7 +100,7 @@ export function fidelityEvidence(projectRoot, slug, slice, { checkout = null } =
   // What binds the slice: its steers and notes, every live steer, and the project rules with their checks.
   const live = liveDecisions(decisionsOf(dir), { slice });
   const binding = {
-    steers: live.filter((e) => e.kind === 'steer' || e.kind === 'note').map((e) => decisionShort(e, { answer: 400 })),
+    steers: live.filter((e) => e.kind === 'steer' || e.kind === 'note').map((e) => decisionShort(e, { answer: 400, where: wholeAnswerAt })),
     rules: readRules(projectRoot, { slug }).map((r) => ({ rule: ruleLine(r), ...(ruleCheckLine(r) ? { check: ruleCheckLine(r) } : {}) })),
   };
 

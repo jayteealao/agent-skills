@@ -18,6 +18,7 @@ import { READ_TOOLS, TOOLS, opsOfTool, readFlagsOf, refusal, registry } from '..
 import { entriesOf } from '../lib/answer-witness.mjs';
 import { SESSION_ENV, mintHostProof } from '../lib/person-proof.mjs';
 import { boundActor } from '../lib/mcp-callers.mjs';
+import { clip } from '../lib/output-budget.mjs';
 import { fileURLToPath } from 'node:url';
 
 // The folder of the plugin that this server runs from.
@@ -681,7 +682,7 @@ function jobVerb(verb, args, ctx) {
     if (verb === 'logs') {
       const j = jobState(root, slug, String(args.job));
       const t = tailOf(j.log, Math.min(Number(args.lines ?? 200), 2000));
-      return { ok: true, data: { job: j.id, state: j.state, size: t.size, tail: t.tail.slice(-TEXT_LIMIT) }, warnings: [], next: [] };
+      return { ok: true, data: { job: j.id, state: j.state, size: t.size, tail: clip(t.tail, TEXT_LIMIT, `the whole log is ${j.log}`, { fromEnd: true }) }, warnings: [], next: [] };
     }
     const stopped = stopJob(root, slug, String(args.job));
     return { ok: true, data: stopped ? jobView(stopped) : { job: String(args.job), note: 'the job was not running' }, warnings: [], next: [] };

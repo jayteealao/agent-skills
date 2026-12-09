@@ -132,6 +132,8 @@ test('a failure with no move prints what to do; the cut and the notices print on
   assert.match(partial[1], /^not shown: 12 control\(s\) over the cap of \d+ for a load/);
   assert.equal(partial[2], 'not measured: text over an image (5 element(s)) — pay, basket');
   assert.deepEqual(partialLines(), []);
+  // The library cap is per component, not per screen.
+  assert.deepEqual(partialLines({ truncated: { library: 4 } }), [`not shown: 4 more library failure(s) over the cap of ${MAX_CAUSES} causes for a component: fix those shown and check again for the rest`]);
 });
 
 test('a raw length: tokens, 0, units of the viewport, %, fr, hairlines and keywords pass; calc() passes when each length inside it does', () => {

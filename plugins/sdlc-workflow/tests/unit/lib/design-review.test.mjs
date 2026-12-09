@@ -100,6 +100,11 @@ test('review-pack of 40 screens with many failures and threads writes packets th
     assert.ok(sizes.every((n) => n <= PACKET_MAX), `packet sizes ${sizes.join(', ')}`);
     const all = r.packets.flatMap((f) => JSON.parse(readFileSync(f, 'utf8')).screens.map((s) => s.key));
     assert.deepEqual(all.sort(), [...keys].sort(), 'every changed screen is in one packet');
+    // The failures over the cap of a screen are counted, and the contents count them before the cut.
+    const first = JSON.parse(readFileSync(r.packets[0], 'utf8'));
+    assert.equal(first.screens[0].failures.length, 30);
+    assert.match(first.screens[0].failuresCut, /^\[10 of 40 left out: design check holds them all, in .*checks\.json\]$/);
+    assert.equal(first.contents.screens[0].failures, 40);
   } finally { done(); }
 });
 

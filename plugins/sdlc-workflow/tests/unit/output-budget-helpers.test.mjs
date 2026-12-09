@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import * as budget from '../../lib/output-budget.mjs';
 import { clip, compact, fitLines, jsonText, lean } from '../../lib/output-budget.mjs';
 
-test('the module exports the five helpers and nothing else', () => {
-  assert.deepEqual(Object.keys(budget).sort(), ['clip', 'compact', 'fitLines', 'jsonText', 'lean']);
+test('the module exports the six helpers and nothing else', () => {
+  assert.deepEqual(Object.keys(budget).sort(), ['clip', 'clipList', 'compact', 'fitLines', 'jsonText', 'lean']);
   for (const name of Object.keys(budget)) assert.equal(typeof budget[name], 'function', name);
 });
 
@@ -32,6 +32,20 @@ test('clip folds whitespace and cuts with an ellipsis inside the limit', () => {
   assert.equal(cut, 'abcdef…');
   assert.ok(cut.length <= 8);
   assert.equal(clip(null, 5), '');
+});
+
+test('clip with a place marks the cut with its size and where the whole text is', () => {
+  assert.equal(clip('a\nb', 10, 'the record'), 'a\nb', 'a short text stays as it is, lines and all');
+  assert.equal(clip('abcdefghij', 4, 'decide answered --key k'), 'abcd [cut at 4 of 10 characters: decide answered --key k]');
+  assert.equal(clip('abcdefghij', 4, 'the log', { fromEnd: true }), '[cut to the last 4 of 10 characters: the log] ghij');
+});
+
+test('clipList keeps the first items and counts what it left out', () => {
+  const { clipList } = budget;
+  assert.deepEqual(clipList([1, 2, 3, 4], 2, 'the store'), { items: [1, 2], cut: '[2 of 4 left out: the store]' });
+  assert.deepEqual(clipList([1, 2], 2, 'the store'), { items: [1, 2], cut: null });
+  assert.deepEqual(clipList(null, 2, 'x'), { items: [], cut: null });
+  assert.deepEqual(clipList([1, 2, 3], 1, 'the log', { fromEnd: true }), { items: [3], cut: '[2 of 3 left out: the log]' });
 });
 
 test('fitLines keeps the lines that fit, from the start or from the end, and counts the rest', () => {

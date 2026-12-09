@@ -16,9 +16,10 @@ import { externalCostRow, runCli, buildClaudeArgs } from '../skills/consult/scri
 import { modelsOf } from './campaign.mjs';
 import { appendCostRow } from './cost-ledger.mjs';
 import { failureLines, openBrowser, selectorRect, surfaceViewports } from './design-check.mjs';
-import { readChecks } from './design-records.mjs';
+import { checksPath, readChecks } from './design-records.mjs';
 import { KEY_RE, STATES, listScreens, readManifest, screenRel, screenUrl, writeJson } from './design-surface.mjs';
 import { sdlcHomeDir } from './home.mjs';
+import { clip, clipList } from './output-budget.mjs';
 import { pidAlive } from './proc.mjs';
 import { INDEX_NAME, frontmatterOfDoc, readDoc } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
@@ -115,7 +116,8 @@ export function auditPrompt(root, { workflow = null } = {}) {
   const screens = listScreens(root, { workflow }).filter((s) => s.exists);
   const contract = workflow && existsSync(workflowDir(root, workflow)) ? readDoc(workflowDir(root, workflow), '02c-craft.md')?.body ?? '' : '';
   const keys = new Set(screens.map((s) => s.key));
-  const measured = (readChecks(root)?.failures ?? []).filter((f) => keys.has(f.screen)).slice(0, MAX_MEASURED);
+  const measuredCut = clipList((readChecks(root)?.failures ?? []).filter((f) => keys.has(f.screen)), MAX_MEASURED, `design check holds them all, in ${checksPath(root)}`);
+  const measured = measuredCut.items;
   const platforms = auditPlatforms(root, { workflow, screens });
   const columns = platforms.map((p) => PLATFORM_COLUMNS[p]).join(' and ');
   return [
@@ -150,9 +152,10 @@ export function auditPrompt(root, { workflow = null } = {}) {
       '`wf design check` measured these failures on the screens. Do not report them again. When the built code has the same fault, report it at its file and line.',
       '',
       ...failureLines(measured).map((l) => `- ${l}`),
+      ...(measuredCut.cut ? [`- ${measuredCut.cut}`] : []),
       '',
     ] : []),
-    ...(contract ? ['## The visual contract of the workflow (`02c-craft.md`)', '', contract.slice(0, MAX_CONTRACT), ''] : []),
+    ...(contract ? ['## The visual contract of the workflow (`02c-craft.md`)', '', clip(contract, MAX_CONTRACT, `the whole contract is ${join(workflowDir(root, workflow), '02c-craft.md')}`), ''] : []),
     '## The audit rules (`design/audit.md`)',
     '',
     readText(join(DESIGN_REF, 'audit.md')),

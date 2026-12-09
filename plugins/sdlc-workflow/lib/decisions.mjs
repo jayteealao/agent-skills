@@ -719,10 +719,19 @@ export const SHORT_ANSWER = 120;
 /** The characters of the question in a short line. */
 export const SHORT_QUESTION = 100;
 
-/** The line of decisionLine with the question cut to 100 characters and the answer to `answer` (120); safe as a map callback. */
-export function decisionShort(e, { answer = SHORT_ANSWER } = {}) {
-  return decisionLine({ ...e, question: e.question ? clip(e.question, SHORT_QUESTION) : e.question, answer: clip(e.answer, answer) });
+/**
+ * The line of decisionLine with the question cut to 100 characters and the answer to `answer` (120);
+ * safe as a map callback. With `where` (a text, or a function of the entry), a cut answer ends in the
+ * cut marker that names where the whole answer is.
+ */
+export function decisionShort(e, { answer = SHORT_ANSWER, where = null } = {}) {
+  const at = typeof where === 'function' ? where(e) : where;
+  const text = at ? clip(String(e.answer ?? '').replace(/\s+/g, ' ').trim(), answer, at) : clip(e.answer, answer);
+  return decisionLine({ ...e, question: e.question ? clip(e.question, SHORT_QUESTION) : e.question, answer: text });
 }
+
+/** The read that gives the whole answer of an entry: its key, or the full list (of the list workflow of a list steer). */
+export const wholeAnswerAt = (e) => (e.listOf ? `decide list --full of ${e.listOf}` : e.key ? `decide answered --key ${e.key}` : `decide list --full, ${e.id}`);
 
 /** The short JSON of an entry: the id, the time, the kind, the key, the answer cut to 120, the scope and who. */
 export function decisionBrief(e) {

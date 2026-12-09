@@ -14,7 +14,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
-import { decisionShort, decisionsOf, liveDecisions } from './decisions.mjs';
+import { decisionShort, decisionsOf, liveDecisions, wholeAnswerAt } from './decisions.mjs';
 import { fitLines } from './output-budget.mjs';
 import { planDrift, planDriftLines } from './plan-drift.mjs';
 import { readRules, ruleCheckLine, ruleLine } from './project-rules.mjs';
@@ -45,8 +45,8 @@ export const BRIEF_RULE_MIN = 200;
 /** The characters of the answer in one line of a brief. */
 export const BRIEF_ANSWER = 160;
 
-/** One line of a decision in a brief: the line of a list, with the answer cut to 160 characters. */
-export const briefLine = (e) => decisionShort(e, { answer: BRIEF_ANSWER });
+/** One line of a decision in a brief: the line of a list, with the answer cut to 160 characters and the read of the whole answer. */
+export const briefLine = (e) => decisionShort(e, { answer: BRIEF_ANSWER, where: wholeAnswerAt });
 
 export const CARD_HEADING = 'Card';
 // A section longer than this is cut, and the brief names the file to read for the rest.

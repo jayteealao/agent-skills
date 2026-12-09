@@ -15,6 +15,7 @@
 // Basins in Autoresearch Agents", arXiv 2610.07447.
 
 import { agentFix } from './fix.mjs';
+import { clipList } from './output-budget.mjs';
 
 export const SPEC_FILE = '02-optimize-spec.md';
 /**
@@ -942,7 +943,7 @@ export function profileView(entries, best, threshold) {
  * The trunk sees its trials since `digestFrom`, and the trials of the branch that
  * last won a round: the history from before that fork is flushed.
  */
-export function digestTrials(results, state, lane) {
+export function digestTrials(results, state, lane, limit = DIGEST_TRIALS) {
   const trials = results.filter((r) => r.event === 'trial');
   const isBranch = lane && lane !== 'trunk' && lane !== state.trunk;
   let mine;
@@ -955,7 +956,7 @@ export function digestTrials(results, state, lane) {
     mine = trials.filter((r) => (r.branch === null && r.trial > from.trial)
       || (from.round !== null && r.round === from.round && (r.branch === from.branch || (merged.includes(r.branch) && r.verdict === 'kept'))));
   }
-  return mine.slice(-DIGEST_TRIALS);
+  return mine.slice(-limit);
 }
 
 /**
@@ -964,7 +965,11 @@ export function digestTrials(results, state, lane) {
  */
 export function buildDigest({ spec, specProse, state, results, lane, solutions = [], ideas = null, profile = null }) {
   const isBranch = lane && lane !== 'trunk' && lane !== state.trunk;
-  const trials = digestTrials(results, state, lane);
+  // The newest trials, and the marker of the older ones; the failed list counts every trial of the lane.
+  const seen = digestTrials(results, state, lane, Infinity);
+  const shown = clipList(seen, DIGEST_TRIALS, 'optimize/results.jsonl of the workflow holds every trial', { fromEnd: true });
+  const trials = shown.items;
+  const failed = clipList(seen.filter((r) => r.verdict !== 'kept').map((r) => r.hypothesis?.text ?? '').filter(Boolean), 3 * DIGEST_TRIALS, 'optimize/results.jsonl of the workflow holds every trial', { fromEnd: true });
   const best = laneBest(state, isBranch ? lane : state.trunk);
   const threshold = best ? keepThreshold(spec, best.value, noiseFor(spec, state)) : null;
   const brief = (r) => ({ trial: r.trial, hypothesis: r.hypothesis?.text ?? '', verdict: r.verdict, median: r.median, delta: r.delta });
@@ -981,9 +986,11 @@ export function buildDigest({ spec, specProse, state, results, lane, solutions =
     paired: pairedActive(spec, state),
     threshold,
     trials: trials.map(brief),
+    ...(shown.cut ? { trialsCut: shown.cut } : {}),
     ideas: ideas ? ideas.ideas.slice(-40).map((i) => ({ id: i.id, target: i.target, family: i.family, status: i.status, claim: i.claim ?? null, pooled: i.pooled })) : [],
     profile: profile?.entries ? profileView(profile.entries, best?.value ?? state.baseline.median, threshold) : null,
-    failed: trials.filter((r) => r.verdict !== 'kept').map((r) => r.hypothesis?.text ?? '').filter(Boolean),
+    failed: failed.items,
+    ...(failed.cut ? { failedCut: failed.cut } : {}),
     solutions: isBranch ? [] : solutions,
     worktree: laneWorktree(state, isBranch ? lane : state.trunk),
     branch: isBranch ? lane : state.trunk,
