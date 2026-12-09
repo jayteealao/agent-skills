@@ -149,7 +149,7 @@ Wait for all scouts to complete before proceeding.
 
 First drop each finding that has no `scenario`, and count them: the review file gives the count. A finding with no failure path is not a finding.
 
-Every other finding gets refuters before it enters the ledger, by the tiers of the Step 3b prompt of [_dispatch.md](_dispatch.md): a group of up to 4 BLOCKER and HIGH findings gets two refuters at **high** effort, one from each angle, and a group of up to 4 findings at MED or below gets one refuter on Sonnet (the `medium` tier; the yolo driver runs it at high effort). A BLOCKER or HIGH finding falls only when both of its refuters refute it. All refuters run in parallel, at most N at a time (the N of your brief, 6 when it names none). A refuted finding keeps the refuter's reason as `refuted`. A refuter that returns no verdict for a finding leaves the finding standing. When the run prompt passes findings that a driver already refuted, skip this step.
+Every other finding gets refuters before it enters the ledger, by the tiers of the Step 3b prompt of [_dispatch.md](_dispatch.md): a group of up to 4 BLOCKER and HIGH findings gets two refuters at **high** effort, one from each angle, and a group of up to 4 findings at MED or below gets one refuter at the **medium** tier (the yolo driver runs it at high effort). A BLOCKER or HIGH finding falls only when both of its refuters refute it. All refuters run in parallel, at most N at a time (the N of your brief, 6 when it names none). A refuted finding keeps the refuter's reason as `refuted`. A refuter that returns no verdict for a finding leaves the finding standing. When the run prompt passes findings that a driver already refuted, skip this step.
 
 # Step 4: Merge into the ledger
 

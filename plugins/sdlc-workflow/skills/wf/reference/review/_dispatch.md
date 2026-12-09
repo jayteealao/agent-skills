@@ -99,7 +99,7 @@ The files that no transform commit touched stay in the work packet in full. Name
 A refuter gets the findings with their scenarios, not the scout's reasoning. The number of refuters grows with the severity:
 
 - **BLOCKER and HIGH:** two refuters at **high** effort for each group of up to 4 such findings, each from one angle. Angle 1: "Look upstream: find the guard, the caller or the type that keeps the failing input or interleaving from reaching this code." Angle 2: "Run the scenario in your head line by line at HEAD: show where it does not happen as written." A finding stands when either refuter cannot refute it. It falls only when both refute it, and its `refuted` reason joins the two reasons.
-- **MED, LOW and NIT:** one refuter on Sonnet (the `medium` tier of [_subagents.md](../_subagents.md)) for each group of up to 4 findings. The yolo driver runs it at high effort.
+- **MED, LOW and NIT:** one refuter at the **medium** tier of [_subagents.md](../_subagents.md) for each group of up to 4 findings. The yolo driver runs it at high effort.
 
 ```
 Try to refute each finding below against the code at HEAD. A finding is refuted when the code
