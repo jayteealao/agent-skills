@@ -21,7 +21,7 @@
 4. Accept a correct patch: merge the branch under a worktree host, or leave the edit in the working tree under a partition host. When two patches change the same lines, merge one, then dispatch the other again against the merged state; only that pair runs one after the other.
 5. Discard a wrong patch (under a partition host, by the revert rule of [_workflow-rules.md](../_workflow-rules.md)), and record `COULD NOT FIX: <reason>`. That issue counts toward `convergence: escalated`.
 
-**No sub-agent tool.** When you have no tool that starts a sub-agent, you are the fix agent. Do not stop, and do not escalate because of the missing tool. Take the issues triaged `Fix` one after another, never in parallel. For each one:
+**No sub-agent tool** ([_subagents.md](../_subagents.md) "No sub-agent tool"): you are the fix agent, and you do not escalate because of the missing tool. Take the issues triaged `Fix` one after another, never in parallel. For each one:
 1. Fill the prompt of [_fix-prompt.md](../_fix-prompt.md) for the issue, as you would for a sub-agent, and follow it yourself: the minimal patch for this one issue, the method of the suggested fix, and its check command run to an exit status.
 2. Check your own patch against the issue and the method, per [_fix-loop.md](../_fix-loop.md) rule 5. A patch that fails its check command, or that deviates from an explicit prohibition, is reverted by the revert rule of [_workflow-rules.md](../_workflow-rules.md) and recorded `COULD NOT FIX: <reason>`. Do not improve it with a second patch.
 3. Write `Method: as-prescribed | deviated` on the issue's row of `## Verify-Owned Fixes`.

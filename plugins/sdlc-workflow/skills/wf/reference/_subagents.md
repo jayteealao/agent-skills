@@ -79,6 +79,10 @@ pass** is one wave of them.
 - **Steering rows travel with the child.** Inject the live `steer` entries
   in scope into every child prompt — see [_decisions.md](_decisions.md).
 
+## No sub-agent tool
+
+When a step dispatches a sub-agent and you have no tool that starts one (a stage agent of `/wf yolo` has none), do not stop and do not skip the step. Run the sub-agent's prompt yourself, one child after another, within its limits: read only the inputs it would get, and write only what it may write. A fresh-context check (a refuter, a contract check) reads its inputs again and judges against them, not against what you remember of the build. Record `inline` where the step says.
+
 ## Claude Code
 
 - **Dispatch call:** the `Agent` tool, one call per child; independent children in one message run concurrently.
