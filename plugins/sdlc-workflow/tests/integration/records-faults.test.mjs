@@ -179,6 +179,11 @@ test('a live branch that came after the move is named by the dispatch and the re
     const other = cli('dispatch', a.root, '--host', 'claude', '--', 'status');
     assert.doesNotMatch(other.stdout, /records: stop/, 'a read goes on');
     assert.match(cli('records', 'status', a.root, '--problems').stdout, /live/);
+    // A commit of the folder is refused, and the warning shows the dry run of the move first: the move waits for the person's yes.
+    const warned = [];
+    setFields(workflowDir(a.root, 'w1'), INDEX_NAME, { 'current-stage': 'verify' });
+    assert.equal(commitWorkflow(a.root, 'w1', 'x', { push: false, warn: (l) => warned.push(l) }).commit, null);
+    assert.match(warned.join('\n'), /live branch.*records migrate --dry-run first.*records migrate only after their yes/);
     assert.equal(git(a.clone, 'for-each-ref', '--format=%(refname)', 'refs/heads/live'), 'refs/heads/live/notes/w1', 'nothing moved it');
   } finally { w.done(); }
 });

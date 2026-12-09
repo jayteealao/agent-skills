@@ -223,6 +223,12 @@ test('renderAgentsBlock / renderImportBlock are stable strings', () => {
   equal(renderImportBlock().includes('@AGENTS.md'), true);
 });
 
+test('the kernel says both ways the words of the person are recorded: picked in the question tool, or typed in the chat', () => {
+  const body = renderAgentsBlock().replace(/\s+/g, ' ');
+  match(body, /picked in the question tool is recorded with `decide add --by person` and the question as asked/);
+  match(body, /typed in the chat goes through `wf_person`/);
+});
+
 test('an AGENTS.md that exists but cannot be read is left as it is, never replaced by the fence', () => {
   const dir = tempDir();
   try {

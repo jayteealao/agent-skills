@@ -399,7 +399,11 @@ test('a token, component, layout or library failure blocks the approval: design 
     assert.equal(n.step, 'fix', JSON.stringify(n));
     assert.equal(n.question, undefined, 'no approval question while a system failure stays');
     assert.deepEqual(n.blocking, ['#aa0000', 'button/no-spec']);
-    assert.match(n.do, /design waive .* w1 --cause/);
+    // A waive is the person's: the agent asks, and the waive runs through wf_person, never as the agent's command.
+    assert.match(n.do, /ask the person one question/);
+    assert.match(n.do, /through wf_person: wf_person \{ "op": "design waive", "slug": "w1", "cause": "<cause>"/);
+    assert.match(n.do, /\(CLI: wf\.mjs design waive .* w1 --cause/);
+    assert.doesNotMatch(n.command, /design waive/);
     assert.ok(n.groups.some((g) => g.check === 'library'), 'the library items are among the groups');
 
     const unknown = await design(['waive', p.root, 'w1'], { json: true, cause: '#123456', reason: 'r' });

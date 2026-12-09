@@ -22,7 +22,7 @@ import { workflowsRoot } from './records-root.mjs';
 
 // Bump when the kernel body changes. A newer version replaces an older fence in
 // place (version-gate, mirrors the render `.last-render` PLUGIN_VERSION idea).
-export const KERNEL_VERSION = 2;
+export const KERNEL_VERSION = 3;
 
 const FENCE = 'sdlc:wf-rules';
 const IMPORT_FENCE = 'sdlc:wf-rules-import';
@@ -47,8 +47,10 @@ function kernelBody() {
     '- Ground facts in real source instead of guessing: reach for **study-sources** before asserting',
     '  how a library, framework, SDK, or API actually behaves.',
     '- Durable per-workflow constraints (vetoes, preferences) go in `.ai/workflows/<slug>/decisions.yaml`',
-    '  as `steer` entries, written only by `wf.mjs decide add --kind steer`. A rule for every workflow of the',
-    '  project is a project rule, written only by `wf.mjs rule add` on the person\'s words.',
+    '  as `steer` entries by the person. A steer or an answer that the person picked in the question tool is',
+    '  recorded with `decide add --by person` and the question as asked (`wf_decide` on Claude); one typed in the',
+    '  chat goes through `wf_person` in the main session. A rule for every workflow of the project is a project',
+    '  rule, written only by `rule add` (`wf_person` on Claude) on the person\'s words.',
   ].join('\n');
 }
 

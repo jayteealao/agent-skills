@@ -43,9 +43,15 @@ The kind of a common word:
 - `rule add|list|end|candidates|adopt`: a rule of the whole project.
 - A hand-off for another slice is a `talk post` ([_talk.md](_talk.md)).
 
-**The writes of the person** go through `wf_person` in the main session: a steer (`wf_person { "op": "decide add", "slug": "<slug>", "kind": "steer", "by": "person", "answer": "<exact words>" }`, with `replaces` when it replaces a live one), an approval (`"kind": "approval", "key": "<decision key>", "answer": "approved"`) and a try-out (`"kind": "try-out", "key": "try-out", "answer": "works|fails"`).
+**The writes of the person** that the answer log cannot prove go through `wf_person` in the main session: a steer (`wf_person { "op": "decide add", "slug": "<slug>", "kind": "steer", "by": "person", "answer": "<exact words>" }`, with `replaces` when it replaces a live one), an approval (`"kind": "approval", "key": "<decision key>", "answer": "approved"`) and a try-out (`"kind": "try-out", "key": "try-out", "answer": "works|fails"`).
 
-**Proof of the person.** An entry by the person, a steer, an approval, a `--replaces` and a `decide end` of an entry by the person need proof, checked for each entry: a `wf_person` call that the host confirmed, or an answer that this session picked in the question tool (`by: person` and the question as asked). With neither, the write is refused, and an entry with no `by` is by `stage`. In the main session, an answer that the person typed in the chat, a steer and an approval go to `wf_person`; a sub-agent never calls it.
+### Picked or typed
+
+The proof of the person, the one rule. An entry by the person, a steer, an approval, a `--replaces` and a `decide end` of the person's entry need proof:
+- Picked in the question tool (an answer or a steer): `decide add` with `by: person` and the question as asked; the answer log proves it.
+- Typed in the chat, an approval, a `replaces`, a `decide end`: `wf_person` in the main session, which the host confirms. A sub-agent holds the question with `decide hold`.
+
+With neither, the write is refused; an entry with no `by` is by `stage`.
 
 ## The contract every stage honors
 

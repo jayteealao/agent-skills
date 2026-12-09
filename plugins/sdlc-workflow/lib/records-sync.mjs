@@ -451,7 +451,7 @@ function commitLocked(home, paths, message) {
   for (const p of paths) {
     const rel = String(p).replace(/\\/g, '/').replace(/\/+$/, '');
     // A folder that still has a live branch of an older version waits for the move of that branch.
-    if (sha(home, `${LIVE_PREFIX}${rel}`)) throw refuse(`${rel} still has a live branch; run wf.mjs records migrate`, agentFix('Move the live branches with records migrate, then run the command again.', 'wf.mjs records migrate <root>'));
+    if (sha(home, `${LIVE_PREFIX}${rel}`)) throw refuse(`${rel} still has a live branch of an older version, so its commits are refused: show the person wf.mjs records migrate --dry-run first, and run wf.mjs records migrate only after their yes`,agentFix('Run the dry run of the move first and show the person what it lists: the move takes the copy of each live branch. Ask the person; the move is theirs to start.', 'wf.mjs records migrate <root> --dry-run', 'On a yes, run wf.mjs records migrate <root>, then run the command again.'));
     const onDisk = existsSync(join(home, rel));
     if (!onDisk && !gitIn(home, ['ls-files', '--', rel]).stdout) continue;
     // A file that stays out of the commits is not even hashed: the add and the commit skip it.

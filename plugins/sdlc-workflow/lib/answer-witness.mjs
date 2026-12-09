@@ -1,9 +1,9 @@
 // An entry by the person that the host's question tool proves. The PostToolUse hook of
 // AskUserQuestion (request_user_input on Codex) logs each answer of the person in answers.jsonl
-// (lib/answers.mjs). A decide add of the main session that records such an answer, with the
-// question that was asked and the option the person picked, needs no second ask: the host already
-// asked the person. wf_person stays for what the log cannot prove: an answer typed in the chat, a
-// steer, an approval. An entry may name the event by the witness id `A-<n>` that the hook gave
+// (lib/answers.mjs). A decide add of the main session that records such an answer or steer, with
+// the question that was asked and the option the person picked, needs no second ask: the host
+// already asked the person. wf_person stays for what the log cannot prove: an answer or a steer
+// typed in the chat, an approval (reference/_decisions.md, Picked or typed). An entry may name the event by the witness id `A-<n>` that the hook gave
 // back; matching the question text stays as the fallback.
 import { WITNESS_ID, norm, readAnswerEvents } from './answers.mjs';
 

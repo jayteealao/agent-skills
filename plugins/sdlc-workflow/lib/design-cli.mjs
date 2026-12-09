@@ -7,7 +7,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { findAnswer } from './answers.mjs';
-import { approvalQuestion, approveDesign, isApproval, lastApprovalAnswer, resnapThreadFix, systemStay, waiveCause, waiveCommand, waiversOf } from './design-approve.mjs';
+import { approvalQuestion, approveDesign, isApproval, lastApprovalAnswer, resnapThreadFix, systemStay, waiveAsk, waiveCause, waiversOf } from './design-approve.mjs';
 import { browserCandidates, noBrowserReason } from './design-browser.mjs';
 import { checkBrowsers, cohesionLines, failureGroups, failureLines, libraryLines, partialLines, runChecks } from './design-check.mjs';
 import { framedLines, framedPages } from './design-embed.mjs';
@@ -275,7 +275,7 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
   // screens that changed since the last review; their threads then go as every comment goes.
   const review = () => step('review', `${f.review.changed.length} screen(s) changed since the last review: ${f.review.changed.join(', ')}; reviewer agents judge what the check cannot`, {
     command: `wf.mjs design review-pack ${R} ${slug}`, screens: f.review.changed,
-    do: `Give each packet that review-pack prints to one reviewer agent, wait for all of them, then run wf.mjs design review-done ${R} ${slug}. Fix each thread of a review, then resolve it with design comments reply --resolve: the resolve stamps the fix, so it starts no new review. When the person wants no further review, they waive it: wf.mjs design waive ${R} ${slug} --review --reason "<why>".`,
+    do: `Give each packet that review-pack prints to one reviewer agent, wait for all of them, then run wf.mjs design review-done ${R} ${slug}. Fix each thread of a review, then resolve it with design comments reply --resolve: the resolve stamps the fix, so it starts no new review. ${waiveAsk(root, slug, { review: true })}`,
   });
   if (f.failures.length || stay.library.length) {
     const library = stay.library.map((i) => ({ screen: null, viewport: null, state: null, selector: null, ...i, move: null }));
@@ -284,7 +284,7 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
     if (stay.causes.length) {
       return step('fix', `the check fails: ${count} failure(s) from ${groups.length} cause(s); ${stay.causes.length} cause(s) of the token, component, layout and library checks block the approval`, {
         groups, blocking: stay.causes, command: check,
-        do: `Repair each cause as its move (design/<move>.md) or its do line says, then run the check again. A token, component, layout or library cause blocks the approval: when the person accepts one as it is, record it with ${waiveCommand(root, slug)}.`,
+        do: `Repair each cause as its move (design/<move>.md) or its do line says, then run the check again. A token, component, layout or library cause blocks the approval until it is repaired or waived. ${waiveAsk(root, slug)}`,
       });
     }
     if (f.review.changed.length) return review();
@@ -303,7 +303,7 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
     return step('approve', 'the person approved the screens, and the approval is not recorded', { command: `wf.mjs design approve ${R} ${slug}` });
   }
   // Any other fresh answer is an Adjust: its text is the change request (design/stage.md Step 5).
-  if (fresh) return step('adjust', `the person asked for a change, not an approval: "${answer.answer}"`, { command: `wf.mjs design round ${R} ${slug}`, do: 'Change the screens the request names, record each change with decide add --stage design, save a round with the command, then run design next again (design/stage.md Step 5, the Adjust row).' });
+  if (fresh) return step('adjust', `the person asked for a change, not an approval: "${answer.answer}"`, { command: `wf.mjs design round ${R} ${slug}`, do: 'Change the screens the request names, record each change with decide add --stage design --by person and the question as asked, save a round with the command, then run design next again (design/stage.md Step 5, the Adjust row).' });
   // The board-wide notes go into the approval question: the person decides over them.
   const board = f.board?.length ? { board: f.board, do: `Show the person each board line in the stop message, and name their count in the description of Approve ("${f.board.length} board note(s)"). A decision not applied is drawn and saved as a round before the question.` } : {};
   if (f.restored) return step('ask', `restored: ${versionName(f.restored.restored)} is back on the surface as ${versionName(f.restored.id)}, and a restore is no approval: ask for approval again`, { ask: approvalQuestion(slug), restored: f.restored.restored, ...board });

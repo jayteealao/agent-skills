@@ -13,6 +13,7 @@ import { diskFacts, dispatch, nextStep } from '../../../lib/dispatch.mjs';
 import { loadRegistry } from '../../../lib/registry.mjs';
 import { frontmatterOfDoc } from '../../../lib/records.mjs';
 import { stageDone, stageFileOf } from '../../../lib/stage-done.mjs';
+import { machineName } from '../../../lib/home.mjs';
 import { planDocOf } from '../../../lib/steps.mjs';
 import { statusBrief, statusOf } from '../../../lib/wf-status.mjs';
 import { judgeLifecycle } from '../../../lib/lifecycle-done.mjs';
@@ -234,5 +235,15 @@ test('a probe whose command the shell does not find is a probe error, not unchan
   const p = project({ '00-index.md': index({ 'runtime-evidence-deferrals': [{ slice: 'api', reason: 'x', 'clearing-probe': 'no-such-command-for-a-probe-xyz', 'cleared-by': null }] }) });
   try {
     assert.equal(checkDeferrals(p.root, 'demo').entries[0].state, 'probe-error');
+  } finally { p.done(); }
+});
+
+test('a skip of a gated stage counts a decision of the person written on this computer, not one a sync brought from another', () => {
+  const p = project({ '00-index.md': index({ 'current-stage': 'design' }) });
+  try {
+    const here = machineName();
+    writeFileSync(path.join(p.dir, 'decisions.yaml'), `last-id: D-2\ndecisions:\n  - { id: D-1, kind: answer, by: person, key: skip-design, answer: "skip it", machine: "${here}-other" }\n  - { id: D-2, kind: answer, by: person, key: skip-design-here, answer: "skip it", machine: "${here}" }\n`);
+    assert.throws(() => stageDone(p.dir, 'demo', 'design', null, { status: 'skipped', reason: 'no screen changes', decision: 'D-1' }), /a live decision of the person; D-1 is not one/);
+    assert.ok(stageDone(p.dir, 'demo', 'design', null, { status: 'skipped', reason: 'no screen changes', decision: 'D-2' }), 'the decision written here proves the skip');
   } finally { p.done(); }
 });

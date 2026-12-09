@@ -107,7 +107,7 @@ options:
 multiSelect: true
 ```
 
-For selected ones: route through the same fix-subagent path, one subagent per selected thread, same as 🔴. For unselected: ask in a freeform chat round whether to **defer** (keep open, add to `triage-deferred-thread-ids`) or **decline** (reply in the thread with a brief decline rationale, then resolve it in step 7).
+For selected ones: route through the same fix-subagent path, one subagent per selected thread, same as 🔴. For unselected: ask one gate question about them per [_gate-question.md](../_gate-question.md) → A list of items: list the unselected threads as one numbered list, and ask "Defer the suggestions not applied now?" with the options "Defer them all (Recommended)" (keep each open, add it to `triage-deferred-thread-ids`) and "Decline some: give their numbers" (reply in each named thread with a brief decline rationale, then resolve it in step 7; the rest are deferred). Record the answer per [_decisions.md](../_decisions.md) → Picked or typed, before step 7: a decline cites its id.
 
 A thread can also be decided outside this table: the person answers it in chat, or a fix for it lands by another path in this run. Treat that thread as one of the table: a fix goes through the fix-subagent path and into `triage-fixed-threads`, and a decline is replied to and resolved in step 7.
 

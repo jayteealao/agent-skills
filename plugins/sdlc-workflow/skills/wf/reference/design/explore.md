@@ -37,7 +37,7 @@ An explore run may link to a workflow: a brainstorm, an intake, or a feature. It
 1. Run `<wf> design server url <root>` (with `--workflow <slug>` when the run links to a workflow). It starts the server when it is stopped, and prints one `computer:` line and one `phone:` line. Send one message: both links, the form, and each sketch with its number and its caption. The sketches are in the Sketches lane, left of the screens. When the person says that the links do not open, run `<wf> design publish <root>` and publish the page with the page tool of the host.
 2. Ask one question, with every option numbered 1 to n in its text. The person picks one number, a mix, another round, or nothing.
 3. Before you make a mix, state which trait you take from which option, for example: "the layout of 2, the type of 3, the color of 1". The person confirms the mix in one answer.
-4. When the explore run links to a workflow, record each pick with `<wf> decide add "<root>" <slug> --stage design --key <key> --answer "<pick>"` per [_decisions.md](../_decisions.md). The design stage reads the picks as its starting direction ([_carried.md](_carried.md)).
+4. When the explore run links to a workflow, record each pick with `<wf> decide add "<root>" <slug> --stage design --key <key> --by person --question "<the question as asked>" --answer "<pick>"` per [_decisions.md](../_decisions.md) → Picked or typed. The design stage reads the picks as its starting direction ([_carried.md](_carried.md)).
 5. After two rounds with no pick, ask the person what is missing before you sketch again.
 
 ## Chat return

@@ -11,7 +11,7 @@ import { readPlan } from './steps.mjs';
 import { bestFirstOf } from './derive.mjs';
 import { syncRosterCopies } from './roster.mjs';
 import { verifyRosterStatus } from './verify-gate.mjs';
-import { decisionsOf } from './decisions.mjs';
+import { decisionsOf, personHere } from './decisions.mjs';
 import { readLedger, unplacedFindings } from './findings.mjs';
 import { DESIGN_UX_IMPACT, PROGRESS_VALUES, SLICE_CLOSED, SLICE_DONE } from './enums.mjs';
 
@@ -187,7 +187,7 @@ export function stageDone(dir, slug, stage, slice = null, { next = null, status 
     if (!String(reason ?? '').trim()) throw new Error('record stage-done: --status skipped needs --reason "<why the stage is skipped>"');
     if (GATED_STAGES.has(stage)) {
       const e = decision ? decisionsOf(dir).find((x) => x.id === decision) : null;
-      if (!e || e['superseded-by'] || e.by !== 'person') throw new Error(`record stage-done: a skip of ${stage} needs --decision <id>, a live decision of the person${decision ? `; ${decision} is not one` : ''}`);
+      if (!e || e['superseded-by'] || !personHere(e)) throw new Error(`record stage-done: a skip of ${stage} needs --decision <id>, a live decision of the person${decision ? `; ${decision} is not one` : ''}`);
     }
   }
   if ((stage === 'implement' || stage === 'verify') && !slice) throw new Error(`record stage-done: ${stage} needs <slice>`);

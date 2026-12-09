@@ -20,6 +20,7 @@ import { designReopened } from './design-lane.mjs';
 import { COMPONENTS_FILE, KEY_RE, DTCG_DIR, LAYOUT_SHEET, MANIFEST_FILE, SCREENS_DIR, SURFACE_REL, TOKENS_FILE, TOKENS_JSON, listScreens, readManifest, screenFile, screenRel, surfaceDir, updateManifest, withDesignLock, writeJson } from './design-surface.mjs';
 import { Refusal, agentFix, personFix, refuse } from './fix.mjs';
 import { answerSession, requirePerson } from './person-proof.mjs';
+import { renderCall } from './ops/render.mjs';
 import { INDEX_NAME, frontmatterOfDoc, setFields } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
 import { stageDone } from './stage-done.mjs';
@@ -152,6 +153,19 @@ export function systemStay(root, slug, keys = []) {
 
 /** The waive command of a workflow, for a fix. */
 export const waiveCommand = (root, slug) => `wf.mjs design waive ${String(root).replace(/\\/g, '/')} ${slug} --cause "<cause>" --reason "<why the person accepts it>"`;
+
+/**
+ * How a waiver reaches the person: a waive is the person's alone, so the agent asks, and the main
+ * session runs the waive through wf_person on a yes. `review` is the waiver of the review team.
+ */
+export function waiveAsk(root, slug, { review = false } = {}) {
+  const R = String(root).replace(/\\/g, '/');
+  const call = review
+    ? `${renderCall('design waive', { slug, review: true, reason: '<why the person wants no further review>' })} (CLI: wf.mjs design waive ${R} ${slug} --review --reason "<why>")`
+    : `${renderCall('design waive', { slug, cause: '<cause>', reason: '<why the person accepts it>' })} (CLI: ${waiveCommand(root, slug)})`;
+  if (review) return `A waiver is the person's alone: when the person wants no further review, the main session records it through wf_person: ${call}.`;
+  return `A waiver is the person's alone: for the causes that cannot be repaired, ask the person one question (_gate-question.md, A list of items; a sub-agent holds it with decide hold) that names each cause, why the check fails it, and the options: repair it, or accept it as it is. For each cause the person accepts, the main session records the waiver through wf_person: ${call}.`;
+}
 
 /**
  * Waive one cause of a system failure for a workflow: the person accepts it as it is. The cause is

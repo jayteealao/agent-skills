@@ -85,6 +85,10 @@ test('a proposal runs the whole set on a copy and leaves every file as it was, .
     const before = tree(w.root);
     const r = proposeSet(w.ctx, SET);
     assert.equal(r.ok, true);
+    // The person's answer runs through wf_person; the command line comes after the call.
+    assert.match(r.approve, /^wf_person \{ "op": "change approve", "slug": "engine", "words": "<the person's words>" \} \(CLI: wf\.mjs change approve .* engine --words/);
+    assert.match(r.leave, /^wf_person \{ "op": "change approve", "slug": "engine", "leave": "<c2,c3>"/);
+    assert.match(r.refuse, /^wf_person \{ "op": "change refuse", "slug": "engine"/);
     assert.deepEqual(tree(w.root), before, 'no record, roster, decision or .old file changed');
     assert.equal(existsSync(path.join(w.eng, '.old')), existsSync(path.join(w.eng, '.old')));
     const [set] = readSets(w.ctx);

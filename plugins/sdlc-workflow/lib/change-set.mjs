@@ -52,6 +52,7 @@ import { limitsOf } from './limits.mjs';
 import { boardApply, readBoard } from './board-ops.mjs';
 import { personOnly } from './actor.mjs';
 import { agentFix, personFix, refuse } from './fix.mjs';
+import { renderCall } from './ops/render.mjs';
 import { INDEX_HISTORY_FILE, appendHistoryNote } from './history.mjs';
 import { afterChange } from './after-change.mjs';
 import { SLICE_DONE } from './enums.mjs';
@@ -178,9 +179,25 @@ export function waitingQuestion(ctx) {
     question: held.length ? `Apply change set ${s.n}: ${s.why}? ${runs}: stop that run after its current agent first, then apply?` : `Apply change set ${s.n}: ${s.why}?`,
     ...(held.length ? { held, stop: held.map((h) => ctx.stop(h.workflow)) } : {}),
     show: ctx.line('show', String(s.n)),
-    approve: ctx.line('approve', '--words', '"<the person\'s words>"'),
-    leave: ctx.line('approve', '--leave', '<c2,c3>', '--words', '"<the person\'s words>"'),
-    refuse: ctx.line('refuse', '--words', '"<the person\'s words>"'),
+    ...personCalls(ctx),
+  };
+}
+
+const WORDS = '<the person\'s words>';
+
+/**
+ * The calls of the person's answer to a waiting set: approve, approve with changes left out, and
+ * refuse. Each is the wf_person call that the main session makes, then the command line after it
+ * for a host with no tool. Only the person's answer runs one.
+ */
+function personCalls(ctx) {
+  const op = (verb) => (ctx.kind === 'list' ? `campaign change ${verb}` : `change ${verb}`);
+  const key = ctx.kind === 'list' ? { source: ctx.slug } : { slug: ctx.slug };
+  const both = (verb, fields, ...rest) => `${renderCall(op(verb), { ...key, ...fields })} (CLI: ${ctx.line(verb, ...rest)})`;
+  return {
+    approve: both('approve', { words: WORDS }, '--words', `"${WORDS}"`),
+    leave: both('approve', { leave: '<c2,c3>', words: WORDS }, '--leave', '<c2,c3>', '--words', `"${WORDS}"`),
+    refuse: both('refuse', { words: WORDS }, '--words', `"${WORDS}"`),
   };
 }
 
@@ -1066,10 +1083,8 @@ export function proposeSet(ctx, input, { why = null, now = nowIso() } = {}) {
   return {
     ok: true, n, changes: changes.length, diff: out.diff, results: out.results, ...(out.warnings.length ? { warnings: out.warnings } : {}), ...(out.pairs.length ? { pairs: out.pairs } : {}),
     ...(held.length ? { held, stop: held.map((h) => ctx.stop(h.workflow)) } : {}),
-    ask: `Show the person the changes and the diff in chat as one numbered list, and ask one question: apply the set, apply it without some changes (name them), or refuse it.${held.length ? ' A running driver holds a slice of the set (held): the answer that applies it first stops that run after its current agent (stop), then applies once the run has ended.' : ''}${out.diff.codeRefs?.refs?.length ? ' The diff names code comments that name a packet that moves or leaves (codeRefs): list them as fixes for the next slice of the packet that takes the work; the set edits no code.' : ''} Until the person answers, nothing changes.`,
-    approve: ctx.line('approve', '--words', '"<the person\'s words>"'),
-    leave: ctx.line('approve', '--leave', '<c2,c3>', '--words', '"<the person\'s words>"'),
-    refuse: ctx.line('refuse', '--words', '"<the person\'s words>"'),
+    ask: `Show the person the changes and the diff in chat as one numbered list, and ask one question: apply the set, apply it without some changes (name them), or refuse it.${held.length ? ' A running driver holds a slice of the set (held): the answer that applies it first stops that run after its current agent (stop), then applies once the run has ended.' : ''}${out.diff.codeRefs?.refs?.length ? ' The diff names code comments that name a packet that moves or leaves (codeRefs): list them as fixes for the next slice of the packet that takes the work; the set edits no code.' : ''} Until the person answers, nothing changes. The answer runs one of approve, leave and refuse through wf_person in the main session (a sub-agent holds the question with decide hold).`,
+    ...personCalls(ctx),
   };
 }
 

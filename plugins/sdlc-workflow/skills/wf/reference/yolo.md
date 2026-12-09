@@ -72,7 +72,7 @@ yolo resolves each stage gate that would ask the person by a written policy: aut
    node "<skill-dir>/scripts/wf.mjs" decide add "<projectRoot>" <slug> --kind steer --key run-decisions --by person --question "<the question>" --answer "<the answer>"
    ```
 
-   Give the question as it was asked: the answer log of this session proves the answer. The newest entry supersedes the answer of an earlier launch. When the answer is "Take the recommended option and show me each one at the end", pass `delegate: true` in Step 1 ([Delegate mode](yolo/_questions.md#delegate-mode)). On Codex, `wf_job { "op": "drive" }` (CLI: `wf.mjs drive`) reads the recorded answer itself.
+   Give the question as it was asked: the answer log of this session proves the answer, so a steer picked in the question tool needs no `wf_person` call ([_decisions.md](_decisions.md) → Picked or typed). The newest entry supersedes the answer of an earlier launch. When the answer is "Take the recommended option and show me each one at the end", pass `delegate: true` in Step 1 ([Delegate mode](yolo/_questions.md#delegate-mode)). On Codex, `wf_job { "op": "drive" }` (CLI: `wf.mjs drive`) reads the recorded answer itself.
 
 # Step 1 — Start the driver
 
@@ -130,7 +130,7 @@ node "<skill-dir>/scripts/wf.mjs" drive "<projectRoot>" <slug> [<slice>] --detac
 
 # Questions — the stop that waits for the person
 
-A stage agent never asks the person: it holds each intent-bearing decision with `decide hold` and waits in `decide wait`. Read [yolo/_questions.md](yolo/_questions.md) when `outcome.questions` is not empty, when a `question` event or a look-in names a held question, or when the run is in delegate mode (Step 0.5). An answer that the person picked in the question tool records with `decide add --by person` and the question as asked; a reversal or an answer typed in the chat goes through `wf_person` in the main session.
+A stage agent never asks the person: it holds each intent-bearing decision with `decide hold` and waits in `decide wait`. Read [yolo/_questions.md](yolo/_questions.md) when `outcome.questions` is not empty, when a `question` event or a look-in names a held question, or when the run is in delegate mode (Step 0.5). An answer that the person picked in the question tool records with `decide add --by person` and the question as asked; a reversal or an answer typed in the chat goes through `wf_person` in the main session ([_decisions.md](_decisions.md) → Picked or typed).
 
 # Hot-patching the driver mid-run
 
