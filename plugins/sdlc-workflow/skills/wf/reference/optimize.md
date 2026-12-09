@@ -72,8 +72,8 @@ CAUTION: do not delete an optimize worktree with a recursive delete. A `node_mod
 
 When your host has the driver (Claude Code only):
 
-1. Stage the driver: `node "<skill-dir>/scripts/stage-yolo-driver.mjs" "<projectRoot>" --driver optimize`. The JSON line holds `scriptPath`.
-2. Launch the driver the same way as [yolo.md](yolo.md) Step 1 launches its driver, with the staged `scriptPath` and the args `{ projectRoot, referenceRoot, slug }`.
+1. Stage the driver: `node "<skill-dir>/scripts/stage-yolo-driver.mjs" "<projectRoot>" --driver optimize`. The JSON line holds `scriptPath` and `models`.
+2. Launch the driver the same way as [yolo.md](yolo.md) Step 1 launches its driver, with the staged `scriptPath` and the args `{ projectRoot, referenceRoot, slug, models }`.
 3. Start the watch and the running commentary per [yolo/_commentary.md](yolo/_commentary.md). The driver journal is `<wf-dir>/.driver-journal.jsonl`.
 4. When the driver returns `stoppedAt: 'agent-ceiling'`, run `status`. One launch covers about 60 trials, so a long run reaches this ceiling with budget left. When `status` shows `running`, launch the driver again from item 1, and do not ask the person: the loop continues from `state.json`.
 5. When the driver returns for any other reason, end the watch and go to Step 4.

@@ -75,7 +75,7 @@
     "models": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The model of each stage agent of the /wf yolo driver. A stage names any model that the host can run: an alias (`opus`, `sonnet`, `haiku`) or a model id, for example `claude-fable-5-1`. A stage that is not named runs on Opus, the default. Read at launch and passed in the driver args.",
+      "description": "The model of each stage agent of the /wf yolo driver, and of each model tier. A stage names any model that the host can run: an alias (`opus`, `sonnet`, `haiku`) or a model id, for example `claude-fable-5-1`. A stage that is not named runs on the opus tier. The keys `opus`, `sonnet` and `haiku` name the model for the work of each tier in the yolo and optimize drivers and the design audit; a tier that is not named runs on its default id. A stage that names an alias follows that tier, so a changed `opus` also moves every stage that is not named. Read at launch and passed in the driver args.",
       "properties": {
         "plan": {
           "type": "string",
@@ -101,6 +101,21 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@[\\]-]*$",
           "description": "The update-deps execution agent (yolo)."
+        },
+        "opus": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@[\\]-]*$",
+          "description": "The opus tier: orient, merge and each stage agent that is not named (plan, implement, verify, the review writer, update-deps) in yolo; the proposer and the profiler in optimize. Default `claude-opus-5-5` on Claude."
+        },
+        "sonnet": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@[\\]-]*$",
+          "description": "The sonnet tier: the checks, scouts, refuters, classifiers and investigators of yolo; the editor and the bookkeeping of optimize; the design audit. Default `claude-sonnet-5-5` on Claude."
+        },
+        "haiku": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@[\\]-]*$",
+          "description": "The haiku tier: the bookkeeping agents of yolo that run fixed commands or copy command output (branch, writeback, run-end, roster, pair, place). Default `claude-haiku-5-5` on Claude."
         }
       }
     },

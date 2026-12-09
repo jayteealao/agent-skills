@@ -1,4 +1,4 @@
-// The design audit of the canvas: one headless, read-only Sonnet agent that runs the Diagnostic
+// The design audit of the canvas: one headless, read-only agent of the sonnet tier that runs the Diagnostic
 // Scan of `design/audit.md` over the screens and the built UI of one repo.
 //
 // The Audit button of the canvas starts it through the design server. The agent reads files and
@@ -13,6 +13,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { isAbsolute, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { externalCostRow, runCli, buildClaudeArgs } from '../skills/consult/scripts/dispatch.mjs';
+import { modelsOf } from './campaign.mjs';
 import { appendCostRow } from './cost-ledger.mjs';
 import { failureLines, openBrowser, selectorRect, surfaceViewports } from './design-check.mjs';
 import { readChecks } from './design-records.mjs';
@@ -54,8 +55,19 @@ export function readAudit(root) {
   return report;
 }
 
+/**
+ * The model of the audit of a repo: `models.sonnet` of its `.ai/sdlc-config.json`, else AUDIT_MODEL,
+ * the default. A tier alias names the default of that tier, which the CLI resolves.
+ */
+export function auditModel(root) {
+  try {
+    const cfg = JSON.parse(readFileSync(join(root, '.ai', 'sdlc-config.json'), 'utf8').replace(/^\uFEFF/, ''));
+    return modelsOf(cfg).sonnet || AUDIT_MODEL;
+  } catch { return AUDIT_MODEL; }
+}
+
 /** The argv of the headless agent: the read-only argv of consult, with the audit model and turns. Paths never go in argv. */
-export const buildAuditArgs = () => buildClaudeArgs({ model: AUDIT_MODEL, maxTurns: MAX_TURNS });
+export const buildAuditArgs = (model = AUDIT_MODEL) => buildClaudeArgs({ model, maxTurns: MAX_TURNS });
 
 const readText = (file) => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
 
@@ -251,16 +263,16 @@ export async function screenRects(root, findings, { browser = undefined } = {}) 
 }
 
 /** Run the agent through the runner of consult. Resolves `{ ok, text, costUsd, usage, error, errorKind }`. */
-export function spawnClaude(prompt, { cwd, timeoutMs = TIMEOUT_MS } = {}) {
-  return runCli('claude', prompt, cwd, { model: AUDIT_MODEL, maxTurns: MAX_TURNS, timeoutMs });
+export function spawnClaude(prompt, { cwd, timeoutMs = TIMEOUT_MS, model = AUDIT_MODEL } = {}) {
+  return runCli('claude', prompt, cwd, { model, maxTurns: MAX_TURNS, timeoutMs });
 }
 
 /** Write the token use of an audit of one workflow as one cost row of that workflow. A run with no usage, or no workflow folder, writes nothing. */
-export function auditCostRow(root, workflow, r, { now = () => new Date() } = {}) {
+export function auditCostRow(root, workflow, r, { now = () => new Date(), model = auditModel(root) } = {}) {
   if (!workflow || !r?.usage) return null;
   const dir = workflowDir(root, workflow);
   if (!existsSync(dir)) return null;
-  const row = externalCostRow([{ provider: 'claude', model: AUDIT_MODEL, ok: true, usage: r.usage }], { slug: workflow, key: 'design-audit', now });
+  const row = externalCostRow([{ provider: 'claude', model, ok: true, usage: r.usage }], { slug: workflow, key: 'design-audit', now });
   if (!row) return null;
   try { appendCostRow(dir, row); } catch { return null; }
   return row;
@@ -274,12 +286,13 @@ export function startAudit(root, { workflow = null, repo = null, now = () => new
   if (workflow !== null && !KEY_RE.test(workflow)) return { started: false, reason: 'a bad workflow' };
   const path = auditPath(root);
   if (running.has(path) || readAudit(root).status === 'running') return { started: false, reason: 'an audit of this repo runs now' };
-  const base = { schema: AUDIT_SCHEMA, repo, workflow, model: AUDIT_MODEL, startedAt: now().toISOString(), serverPid: process.pid };
+  const model = auditModel(root);
+  const base = { schema: AUDIT_SCHEMA, repo, workflow, model, startedAt: now().toISOString(), serverPid: process.pid };
   const report = writeReport(root, { ...base, status: 'running' });
   const done = (async () => {
     try {
-      const r = await run(auditPrompt(root, { workflow }), { cwd: root });
-      auditCostRow(root, workflow, r, { now });
+      const r = await run(auditPrompt(root, { workflow }), { cwd: root, model });
+      auditCostRow(root, workflow, r, { now, model });
       if (!r.ok) return writeReport(root, { ...base, status: 'failed', endedAt: now().toISOString(), error: r.error ?? 'the agent failed' });
       const answer = parseAuditAnswer(r.text);
       if (!answer) return writeReport(root, { ...base, status: 'failed', endedAt: now().toISOString(), costUsd: r.costUsd ?? null, error: 'the agent returned no JSON report' });

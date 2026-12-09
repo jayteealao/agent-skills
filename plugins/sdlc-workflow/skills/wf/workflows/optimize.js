@@ -34,8 +34,16 @@ if (!/^([A-Za-z]:)?[\\/]/.test(referenceRoot) || !/[\\/]reference[\\/]*$/.test(r
 }
 
 // The proposer runs on Opus; the editor and the bookkeeping on Sonnet (the A/B result of 2026-10-16). No haiku.
-const SONNET = { model: 'claude-sonnet-5-5', effort: 'high' }
-const OPUS = { model: 'claude-opus-5-5', effort: 'medium' }
+// The `opus` and `sonnet` keys of the `models` block of .ai/sdlc-config.json (args.models, from the
+// stager) name another model for a tier; a key that names a tier alias keeps that tier's default.
+const MODELS = OPT.models && typeof OPT.models === 'object' && !Array.isArray(OPT.models) ? OPT.models : {}
+const TIER_IDS = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' }
+const tierModel = (name) => {
+  const m = typeof MODELS[name] === 'string' ? MODELS[name].trim() : ''
+  return !m ? TIER_IDS[name] : (TIER_IDS[m] || m)
+}
+const SONNET = { model: tierModel('sonnet'), effort: 'high' }
+const OPUS = { model: tierModel('opus'), effort: 'medium' }
 
 // The folder of the skill, the `<skill-dir>` of every reference. An agent of this run did not
 // load the skill, so every prompt names the folder (call() puts SKILL_DIR_LINE first). The text is

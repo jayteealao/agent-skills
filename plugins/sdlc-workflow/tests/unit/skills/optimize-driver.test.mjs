@@ -81,6 +81,16 @@ test('a branch proposer writes one hypothesis; the trunk proposer writes width h
   assert.ok(calls.filter((c) => c.label.startsWith('edit:')).every((c) => c.model === 'claude-sonnet-5-5' && /The optimize worktree is \/wt/.test(c.prompt)));
 });
 
+test('the opus and sonnet keys of the models block move the proposer and the editor', async () => {
+  const { agent, calls } = fakeLoop();
+  await run({ ...ARGS, models: { sonnet: 'claude-opus-5-5', opus: 'claude-fable-5-1' } }, agent);
+  const proposers = calls.filter((c) => c.label.startsWith('propose:'));
+  assert.ok(proposers.length && proposers.every((c) => c.model === 'claude-fable-5-1'));
+  const edits = calls.filter((c) => c.label.startsWith('edit:'));
+  assert.ok(edits.length && edits.every((c) => c.model === 'claude-opus-5-5'));
+  assert.ok(calls.filter((c) => c.label === 'status').every((c) => c.model === 'claude-opus-5-5'), 'the bookkeeping is on the sonnet tier');
+});
+
 test('the proposer reads only the digest, and never the ledger or the history of other branches', async () => {
   const { agent, calls } = fakeLoop();
   await run(ARGS, agent);

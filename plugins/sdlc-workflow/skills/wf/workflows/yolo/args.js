@@ -96,8 +96,8 @@ if (!/^([A-Za-z]:)?[\\/]/.test(referenceRoot) || !/[\\/]reference[\\/]*$/.test(r
 }
 
 // Model and reasoning effort for every agent() call. Explicit ids, because an alias
-// can lag a new release. OPUS: orient, the plan/implement/verify stages, the
-// review writer, and update-deps exec. HAIKU: the bookkeeping agents, which run
+// can lag a new release; the config may name others (TIER_IDS below). OPUS: orient, the
+// plan/implement/verify stages, the review writer, and update-deps exec. HAIKU: the bookkeeping agents, which run
 // fixed commands or copy data and judge nothing. SONNET: every other agent.
 // On pi and Codex the three tiers name no model: each agent runs on the model of the
 // session (pi) or of the Codex config (Codex), at the tier's effort. The models block
@@ -106,13 +106,22 @@ const tier = (model, effort) => (HOST === 'claude' ? { model, effort } : { effor
 // Codex has no file-read tool: there, one shell command that prints the whole file is the read.
 const READ_TOOL = HOST === 'codex' ? 'one shell command that prints the whole file (`Get-Content -Raw <path>` or `cat <path>`)' : 'the file-read tool'
 const SHELL_READ = HOST === 'codex' ? '' : 'a shell read, '
-const SONNET = tier('claude-sonnet-5-5', 'high')
-const OPUS = tier('claude-opus-5-5', 'medium')
-const HAIKU = tier('claude-haiku-5-5', 'medium')
-// The model of each stage agent comes from the `models` block of .ai/sdlc-config.json,
-// passed in the args. A stage names an alias or any model id that the host can run; an
-// id runs at the effort of Opus. A stage that is not named runs on Opus.
+// The `models` block of .ai/sdlc-config.json, passed in the args. Its keys `opus`, `sonnet` and
+// `haiku` name the model of each tier (on every host); an unnamed tier runs on its default id
+// below (on Claude only). A tier key that names a tier alias runs on that tier's default.
 const MODELS = OPT.models && typeof OPT.models === 'object' ? OPT.models : {}
+const TIER_IDS = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' }
+function tierOf(name, effort) {
+  const m = typeof MODELS[name] === 'string' ? MODELS[name].trim() : ''
+  if (!m || TIER_IDS[m]) return tier(TIER_IDS[m || name], effort)
+  return { model: m, effort }
+}
+const SONNET = tierOf('sonnet', 'high')
+const OPUS = tierOf('opus', 'medium')
+const HAIKU = tierOf('haiku', 'medium')
+// The model of each stage agent comes from the same block. A stage names a tier alias, which
+// follows that tier, or any model id that the host can run; an id runs at the effort of Opus.
+// A stage that is not named runs on the Opus tier.
 const MODEL_ALIASES = { opus: OPUS, sonnet: SONNET, haiku: HAIKU }
 function stageModel(stage) {
   const m = typeof MODELS[stage] === 'string' ? MODELS[stage].trim() : ''

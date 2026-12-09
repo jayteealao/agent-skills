@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 
 import { addScreen, initSurface } from '../../../lib/design-surface.mjs';
 import { writeChecks } from '../../../lib/design-records.mjs';
-import { AUDIT_MODEL, auditPath, auditPlatforms, auditPrompt, buildAuditArgs, normalizeAudit, parseAuditAnswer, platformMap, readAudit, startAudit } from '../../../lib/design-audit.mjs';
+import { AUDIT_MODEL, auditModel, auditPath, auditPlatforms, auditPrompt, buildAuditArgs, normalizeAudit, parseAuditAnswer, platformMap, readAudit, startAudit } from '../../../lib/design-audit.mjs';
 import { readCostRows } from '../../../lib/cost-ledger.mjs';
 
 function repo() {
@@ -35,6 +35,23 @@ test('the agent is Sonnet 5.5 with read tools only, no MCP server and the plan p
   assert.equal(at('--permission-mode'), 'plan');
   assert.ok(args.includes('--strict-mcp-config'));
   assert.ok(!args.some((a) => /Edit|Write|Bash/.test(a)), 'no write tool');
+});
+
+test('models.sonnet of the project config moves the audit agent', async () => {
+  const { root, done } = repo();
+  try {
+    assert.equal(auditModel(root), AUDIT_MODEL, 'no config: the default');
+    mkdirSync(join(root, '.ai'), { recursive: true });
+    writeFileSync(join(root, '.ai', 'sdlc-config.json'), JSON.stringify({ models: { sonnet: 'claude-opus-5-5' } }));
+    assert.equal(auditModel(root), 'claude-opus-5-5');
+    const args = buildAuditArgs(auditModel(root));
+    assert.equal(args[args.indexOf('--model') + 1], 'claude-opus-5-5');
+    let seen = null;
+    const run = async (_p, o) => { seen = o.model; return { ok: true, text: '```json\n{"summary":"ok","findings":[]}\n```' }; };
+    const report = await startAudit(root, { run, rects: async () => {} }).done;
+    assert.equal(seen, 'claude-opus-5-5');
+    assert.equal(report.model, 'claude-opus-5-5');
+  } finally { done(); }
 });
 
 test('the prompt names the screens, carries the audit rules and the platform map, and asks for JSON', () => {
