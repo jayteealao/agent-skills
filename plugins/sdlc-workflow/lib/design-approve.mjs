@@ -34,6 +34,12 @@ export const APPROVE_LABEL = 'Approve';
 /** True when the answer is the Approve option itself. "Approve, but ..." is no approval. */
 export const isApproval = (answer) => norm(answer).toLowerCase() === APPROVE_LABEL.toLowerCase();
 
+/** The option of the approval question that ends the stage with nothing approved. */
+export const STOP_LABEL = 'Stop';
+
+/** True when the answer is the Stop option (end punctuation aside): no change request, no approval. */
+export const isStopAnswer = (answer) => norm(answer).replace(/[.!]+$/, '').toLowerCase() === STOP_LABEL.toLowerCase();
+
 const nowIso = (d) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 function git(root, args) {

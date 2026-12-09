@@ -429,6 +429,18 @@ test('a token, component, layout or library failure blocks the approval: design 
     // The text of design next prints the question as its ask: line, with failures that do not block.
     assert.ok((await design(['next', p.root, 'w1'], {})).out.split('\n').includes(`ask: ${approvalQuestion('w1')}`));
     assert.deepEqual(readManifest(p.root).waivers.map((w) => w.cause), ['#aa0000', 'button/no-spec']);
+    // A Stop ends the stage: it is no change request.
+    const answer = (text, ms) => appendAnswerEvent(p.root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion('w1'), header: 'Design', answer: text }] }, { session: TEST_SESSION, now: new Date(Date.now() + ms) });
+    answer('Stop', 10000);
+    n = (await design(['next', p.root, 'w1'])).out;
+    assert.equal(n.step, 'stopped', JSON.stringify(n));
+    assert.match(n.command, /index status=awaiting-input$/);
+    // A picked Approve over the failures that stay: no second approval question, from next or from check.
+    answer('Approve', 20000);
+    n = (await design(['next', p.root, 'w1'])).out;
+    assert.equal(n.step, 'contract', JSON.stringify(n));
+    assert.equal(n.ask, undefined);
+    assert.equal(checkNext(p.root, 'w1', { ran: true }, { found: [contrast], groups: [{}], blocking: false, again: 'x' }).ask, undefined);
   } finally { p.done(); }
 });
 

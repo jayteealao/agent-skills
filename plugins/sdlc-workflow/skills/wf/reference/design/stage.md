@@ -156,7 +156,7 @@ Take the person through the design in rounds, until the person says that nothing
 ## Step 6 — Write the contract and record the approval
 
 1. Load [contract.md](contract.md). Write the draft of `02c-craft.md` from its template, and put it with `<wf> record put "<root>" <slug>`. Write only the fields of the template: the approval fields belong to the script.
-2. Run `<wf> design approve <root> <slug>`. It reads the answer event of the approval question. On an approval, it commits the screens in the product repo, saves the approved version and one picture of each screen in the records, writes the approval fields into `02c-craft.md`, and sets the index: `progress.design`, `status`, `next-command` and `next-invocation`. It prints the next step.
+2. Run `<wf> design approve <root> <slug>` on the command line, also with the wf tools loaded (`wf_person` would ask the person again). It reads the answer event of the approval question. On an approval, it commits the screens in the product repo, saves the approved version and one picture of each screen in the records, writes the approval fields into `02c-craft.md`, and sets the index: `progress.design`, `status`, `next-command` and `next-invocation`. It prints the next step.
 3. When the command refuses, read its reason:
    - A half-done approval ends when you run the same command again.
    - "System check failures stay": a `token`, `layout`, `component` or `library` failure is not repaired or waived. Repair it per Step 5, item 5, run the check, and ask the approval question again.

@@ -52,9 +52,20 @@ export async function run(input, env = process.env) {
     mkdirSync(dirname(file), { recursive: true });
     appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), op: found.op, agent: input?.agent_type ?? (input?.agent_id ? 'agent' : null), session: input?.session_id ?? null })}\n`);
   } catch { /* the count is a measure, never a gate */ }
-  noteBeforeToolCall(found.call
+  const note = noteOf(found);
+  if (note) noteBeforeToolCall(note);
+}
+
+// The operations whose shell form is the right one: the person's picked answer in the answer log
+// proves them, and their tool (wf_person) would ask the person a second time.
+const SHELL_IS_RIGHT = new Set(['design approve']);
+
+/** The note for a found call, or null when the shell form is the right one. */
+export function noteOf(found) {
+  if (!found || SHELL_IS_RIGHT.has(found.op)) return null;
+  return found.call
     ? `wf: the wf tools do this call without a shell: \`${found.call}\`. Make the next call of wf that way; the shell form is for when the server is down.`
-    : 'wf: the wf tools (wf_context, wf_read, wf_run, …) make the calls of wf without a shell. Use them; the shell form is for when the server is down.');
+    : 'wf: the wf tools (wf_context, wf_read, wf_run, …) make the calls of wf without a shell. Use them; the shell form is for when the server is down.';
 }
 
 if (isEntry('shell-wf-note')) runStandalone('shell-wf-note', run);

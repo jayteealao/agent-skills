@@ -7,7 +7,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { findAnswer } from './answers.mjs';
-import { approvalQuestion, approveDesign, isApproval, lastApprovalAnswer, resnapThreadFix, systemStay, waiveAsk, waiveCause, waiversOf } from './design-approve.mjs';
+import { approvalQuestion, approveDesign, isApproval, isStopAnswer, lastApprovalAnswer, resnapThreadFix, systemStay, waiveAsk, waiveCause, waiversOf } from './design-approve.mjs';
 import { browserCandidates, noBrowserReason } from './design-browser.mjs';
 import { checkBrowsers, cohesionLines, failureGroups, failureLines, libraryLines, partialLines, runChecks } from './design-check.mjs';
 import { framedLines, framedPages } from './design-embed.mjs';
@@ -285,6 +285,7 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
     command: `wf.mjs design review-pack ${R} ${slug}`, screens: f.review.changed,
     do: `Give each packet that review-pack prints to one reviewer agent, wait for all of them, then run wf.mjs design review-done ${R} ${slug}. Fix each thread of a review, then resolve it with design comments reply --resolve: the resolve stamps the fix, so it starts no new review. ${waiveAsk(root, slug, { review: true })}`,
   });
+  let fixing = null;
   if (f.failures.length || stay.library.length) {
     const library = stay.library.map((i) => ({ screen: null, viewport: null, state: null, selector: null, ...i, move: null }));
     const groups = failureGroups([...f.failures, ...library]);
@@ -296,11 +297,16 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
       });
     }
     if (f.review.changed.length) return review();
-    return step('fix', `the check fails: ${count} failure(s) from ${groups.length} cause(s)`, { groups, command: check, do: 'Repair each cause as its move (design/<move>.md) or its do line says, then run the check again. The person may also approve with the failures that stay.', ask: approvalQuestion(slug) });
+    // The person may approve over these failures, but only once no thread is open,
+    // and only when no answer of theirs is waiting to be acted on.
+    const why = `the check fails: ${count} failure(s) from ${groups.length} cause(s)`;
+    const fixDo = 'Repair each cause as its move (design/<move>.md) or its do line says, then run the check again.';
+    if (f.threads.length) return step('fix', why, { groups, command: check, do: fixDo });
+    fixing = { why, groups, command: check, do: `${fixDo} The person may also approve with the failures that stay.` };
   }
   if (f.review.changed.length) return review();
   if (f.threads.length) return step('comments', `${f.threads.length} open comment thread(s) on ${[...new Set(f.threads.map((t) => t.screen))].join(', ')}`, { command: `wf.mjs design comments ${R} --workflow ${slug}` });
-  if (f.unsaved.length) return step('round', `no round holds the pages as they are now: ${f.unsaved.join(', ')}`, { command: `wf.mjs design round ${R} ${slug}` });
+  if (f.unsaved.length && !fixing) return step('round', `no round holds the pages as they are now: ${f.unsaved.join(', ')}`, { command: `wf.mjs design round ${R} ${slug}` });
   // The answer of the person to the approval question, newer than the last approval.
   const mark = [f.contract?.['answered-at'], lastApprovalAnswer(root, slug)].filter((t) => t && Number.isFinite(Date.parse(t))).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
   const answer = findAnswer(root, approvalQuestion(slug), { since: mark });
@@ -310,10 +316,18 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
     if (!f.contract) return step('contract', 'the person approved the screens, and 02c-craft.md is not written: write it from design/contract.md and put it with record put, then run design approve');
     return step('approve', 'the person approved the screens, and the approval is not recorded', { command: `wf.mjs design approve ${R} ${slug}` });
   }
+  // A Stop ends the stage with nothing approved; the next round makes the answer old.
+  if (fresh && isStopAnswer(answer.answer)) {
+    return step('stopped', 'the person answered Stop: the rounds are saved and nothing is approved', {
+      command: `wf.mjs record set ${R} ${slug} index status=awaiting-input`,
+      do: `When the stage has not ended yet, run the command, send the stop message, and end the stage (design/stage.md Step 5, the Stop row). When the person resumes with /wf design ${slug}, run a round (Step 4): its saved round ends the stop.`,
+    });
+  }
   // Any other fresh answer is an Adjust: its text is the change request (design/stage.md Step 5).
   if (fresh) return step('adjust', `the person asked for a change, not an approval: "${answer.answer}"`, { command: `wf.mjs design round ${R} ${slug}`, do: 'Change the screens the request names, record each change with decide add --stage design --by person and the question as asked, save a round with the command, then run design next again (design/stage.md Step 5, the Adjust row).' });
   // The board-wide notes go into the approval question: the person decides over them.
   const board = f.board?.length ? { board: f.board, do: `Show the person each board line in the stop message, and name their count in the description of Approve ("${f.board.length} board note(s)"). A decision not applied is drawn and saved as a round before the question.` } : {};
+  if (fixing) return step('fix', fixing.why, { groups: fixing.groups, command: fixing.command, ...board, do: [fixing.do, board.do].filter(Boolean).join(' '), ask: approvalQuestion(slug) });
   if (f.restored) return step('ask', `restored: ${versionName(f.restored.restored)} is back on the surface as ${versionName(f.restored.id)}, and a restore is no approval: ask for approval again`, { ask: approvalQuestion(slug), restored: f.restored.restored, ...board });
   return step('ask', `the check passes, no thread is open, and ${versionName(f.newest.id)} holds the pages${reopened ? ' of the reopened design' : ''}`, { ask: approvalQuestion(slug), ...board });
 }
@@ -341,10 +355,14 @@ export function designGate(root, slug) {
 export function checkNext(root, slug, r, { found = [], lib = [], groups = [], blocking = false, again }) {
   if (!r.ran) return { ok: true, step: 'browser', why: r.reason, ask: 'No browser can run the screen checks. Install Chrome, Edge or Chromium (or set SDLC_BROWSER) and check again, or go on without the check?' };
   if (found.length || lib.length) {
+    // No approval question while a thread is open or an answer of the person waits to be acted on.
+    const n = slug && frontmatterOfDoc(workflowDir(root, slug), INDEX_NAME) ? designNext(root, slug) : null;
+    const held = n && (['comments', 'review', 'contract', 'approve', 'adjust', 'stopped'].includes(n.step) || (n.step === 'fix' && !n.ask && !n.blocking));
+    const asks = slug && !blocking && !held;
     return {
       ok: true, step: 'fix', why: `the check fails: ${found.length + lib.length} failure(s) from ${groups.length + lib.length} cause(s)`,
       do: `Repair each cause as its move (design/<move>.md) or its do line says, then run the check again.${blocking ? ' A token, component, layout or library cause blocks the approval until it is repaired or the person waives it with design waive.' : ' The person may also approve with the failures that stay.'}`,
-      command: again, ...(slug && !blocking ? { ask: approvalQuestion(slug) } : {}),
+      command: again, ...(asks ? { ask: approvalQuestion(slug) } : {}),
     };
   }
   if (slug && frontmatterOfDoc(workflowDir(root, slug), INDEX_NAME)) return designNext(root, slug);
@@ -729,7 +747,6 @@ async function run(pos, opt, out) {
       // With a workflow, its waivers count.
       const blocking = slug && r.ran ? systemStay(projectRoot, slug).causes.length > 0 : found.some((f) => ['token', 'component', 'layout'].includes(f.check)) || lib.length > 0;
       const again = `wf.mjs design check ${R}${rest.slice(1).map((k) => ` ${k}`).join('')}${slug ? ` --workflow ${slug}` : ''}`;
-      const whole = r.ran && !Object.keys(r.truncated ?? {}).length;
       // The one next action: the stage of the workflow, or what this run asks for.
       const next = checkNext(projectRoot, slug, r, { found, lib, groups, blocking, again });
       const keptScreens = [...new Set((r.failures ?? []).filter((f) => !(r.checked ?? []).includes(f.screen)).map((f) => f.screen))];
@@ -737,7 +754,7 @@ async function run(pos, opt, out) {
         ok: r.ran && !found.length && !lib.length, ran: r.ran, ...(r.ran ? {} : { reason: r.reason, error: r.reason, fix: r.fix }), at: r.at, browser: r.browser ?? null,
         checked: r.checked ?? [], failures: found, library: lib, groups, truncated: r.truncated ?? {}, notices: r.notices ?? [],
         kept: { failures: r.kept ?? 0, screens: keptScreens }, passed: r.passed,
-        ...(slug && !blocking ? { question: approvalQuestion(slug) } : {}), next,
+        ...(slug && next.ask === approvalQuestion(slug) ? { question: approvalQuestion(slug) } : {}), next,
         ...(r.ran && (found.length || lib.length) ? { error: next.why, fix: agentFix(next.do, again) } : {}),
       };
       const lines = failureLines(found);
@@ -745,8 +762,7 @@ async function run(pos, opt, out) {
         r.ran ? `checked ${r.checked.length} screen(s): ${lines.length || lib.length ? `${found.length + lib.length} failure(s) from ${lines.length + lib.length} cause(s)` : 'all pass'}` : `not checked: ${r.reason}`,
         ...lines, ...libraryLines(lib), ...partialLines(r),
         ...(r.kept ? [`other screens: ${r.kept} failure(s) of an earlier check stay (${keptScreens.join(', ')})`] : []),
-        // The approval question, only when nothing fails and everything was checked.
-        ...(slug && r.ran && !found.length && !lib.length && whole && !next.ask && next.step !== 'review' ? [`ask: ${approvalQuestion(slug)}`] : []),
+        // The approval question comes only from the next action, when it is that question.
         ...nextLines(next),
       ].join('\n'));
     }

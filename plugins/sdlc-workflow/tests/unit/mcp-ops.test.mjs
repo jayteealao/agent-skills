@@ -231,6 +231,14 @@ test('the shell note names the exact call of a wf line with a bare path and a mu
   assert.equal(await toolCallOf('echo wf.mjs'), null);
 });
 
+test('the shell note does not send design approve to wf_person: the picked Approve proves it', async () => {
+  const { toolCallOf, noteOf } = await import('../../hooks/shell-wf-note.mjs');
+  const approve = await toolCallOf('node /x/wf.mjs design approve . demo');
+  assert.equal(approve.op, 'design approve');
+  assert.equal(noteOf(approve), null);
+  assert.match(noteOf(await toolCallOf('node /x/wf.mjs decide list . demo')), /wf_read/);
+});
+
 test('the hook refuses wf_person for a sub-agent, and lets the session call it', () => {
   const hook = join(import.meta.dirname, '..', '..', 'hooks', 'pre-tool-use-all.mjs');
   const call = (input) => spawnSync(process.execPath, [hook], { input: JSON.stringify(input), encoding: 'utf8' });
