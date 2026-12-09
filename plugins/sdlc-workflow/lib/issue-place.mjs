@@ -169,7 +169,7 @@ export function placeIssue(inv, { slices = [], reporter = null, reviewOpen = fal
     if (!closed && c?.covers && !full.some((x) => x.slice === s.slice)) failed.push(`'${s.slice}' covers it and has room`);
     if (c && c.covers === false && !str(c.reason)) failed.push(`'${s.slice}' gives no reason that it does not cover it`);
   }
-  const proposal = inv.proposal && str(inv.proposal.slice) && str(inv.proposal.scope) && Array.isArray(inv.proposal.ac) && inv.proposal.ac.length ? inv.proposal : null;
+  const proposal = hasProposal(inv) ? inv.proposal : null;
   if (!proposal) failed.push('no proposal of the new slice (slice, scope, ac)');
   const gate = { pass: failed.length === 0, failed };
   if (gate.pass && allowed(5)) {
@@ -190,7 +190,8 @@ export function placeIssue(inv, { slices = [], reporter = null, reviewOpen = fal
 /** The question to the person about an issue that the placer cannot place. */
 function askOf(inv, reason, missing = [], gate = null) {
   const what = str(inv?.cause?.summary) || str(inv?.observation) || 'an issue that the run found';
-  const options = ['Add a slice in this workflow', 'Leave it to a later packet or workflow', 'Park it'];
+  // "Add a slice" is offered only with a proposal to add: with none, the answer could not be carried out.
+  const options = [...(hasProposal(inv) ? ['Add a slice in this workflow'] : []), 'Leave it to a later packet or workflow', 'Park it'];
   const lead = {
     scope: `The run found an issue outside the confirmed scope of this workflow: ${what}.`,
     incomplete: `The run found an issue that two investigations could not place (${missing.join(', ')}): ${what}.`,
@@ -199,8 +200,15 @@ function askOf(inv, reason, missing = [], gate = null) {
   // "Add a slice" is never recommended without a proposal to add: when the proposal is all the
   // gate lacks, park is the option the code can carry out.
   const onlyProposal = gate && gate.failed.length === 1 && /proposal/.test(gate.failed[0]);
-  const recommended = reason === 'scope' ? options[1] : onlyProposal ? options[2] : options[1];
-  return { reason, question: `${lead} Where does it go?`, options, recommended };
+  const recommended = onlyProposal && reason !== 'scope' ? 'Park it' : 'Leave it to a later packet or workflow';
+  const add = hasProposal(inv) ? '' : ' No slice is proposed for it: to add one, add it yourself (slice add --by person).';
+  return { reason, question: `${lead}${add} Where does it go?`, options, recommended };
+}
+
+/** Whether an investigation proposes a new slice that can be added: a name, a scope and criteria. */
+export function hasProposal(inv) {
+  const p = inv?.proposal;
+  return Boolean(p && str(p.slice) && str(p.scope) && Array.isArray(p.ac) && p.ac.length);
 }
 
 /** One line of a placement, for the talk thread and the log. */

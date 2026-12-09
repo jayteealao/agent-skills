@@ -37,7 +37,7 @@ A stage that is given an issue and cannot take it replies `cannot: <why>` in the
 
 ## Held questions
 
-The question is `issue-<key>` in the decisions. It is a scope decision, so no standing answer settles it, and agreeing with the recommendation before is no permission. A bound the person gives in words ("issues in packet X's files may go to packet X") is a list steer that the person records, with its bound. The options are "Add a slice in this workflow", "Leave it to a later packet or workflow", and "Park it". When the person answers, the next `issue place` applies the answer: a slice from the proposal, the next packet, or a closed thread. In a packet of a list, "a new packet", or a later packet when no packet is next, becomes a proposed packet of the list. The walk never builds a proposed packet. The person confirms it into the list, or drops it ([campaign.md](campaign.md), "Proposed packets").
+The question is `issue-<key>` in the decisions. It is a scope decision, so no standing answer settles it, and agreeing with the recommendation before is no permission. A bound the person gives in words ("issues in packet X's files may go to packet X") is a list steer that the person records, with its bound. The options are "Add a slice in this workflow" (only with a proposal), "Leave it to a later packet or workflow", and "Park it". When the person answers, the next `issue place` applies the answer: a slice from the proposal, the next packet, or a closed thread. In a packet of a list, "a new packet", or a later packet when no packet is next, becomes a proposed packet of the list. The walk never builds a proposed packet. The person confirms it into the list, or drops it ([campaign.md](campaign.md), "Proposed packets").
 
 ## In the digest
 

@@ -213,6 +213,8 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
   const packet = laters[0] ?? null;
   // The second question of a "later packet" answer that no packet clearly fits: which packet.
   const packetKey = `${issueQuestionKey(key)}-packet`;
+  // The question after a new slice was chosen and no investigation proposed one.
+  const sliceKey = `${issueQuestionKey(key)}-slice`;
   // A refusal, or a target that ended without the issue, places it one rung higher.
   const prior = fm.placement ?? null;
   const priorTargetDone = prior?.action === 'deliver' && prior.applied && String(prior.target) !== 'review:slug-wide'
@@ -223,9 +225,11 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
   // An answer that waits for a proposal still counts when the issue is placed again.
   const asked = prior?.status === 'ask' || (prior?.status === 'incomplete' && prior.answer);
   const packetAnswer = asked ? answeredBy(decisions, packetKey) : null;
-  const answer = asked ? (packetAnswer ?? answeredBy(decisions, issueQuestionKey(key))) : null;
+  const sliceAnswer = asked ? answeredBy(decisions, sliceKey) : null;
+  const answer = asked ? (packetAnswer ?? sliceAnswer ?? answeredBy(decisions, issueQuestionKey(key))) : null;
   if (prior?.status === 'ask' && prior.applied && !answer) return { issue: issueId, record, already: true, waiting: issueQuestionKey(key), placement: prior };
   if (prior?.status === 'ask' && prior.applied && prior.ask?.key === packetKey && !packetAnswer) return { issue: issueId, record, already: true, waiting: packetKey, placement: prior };
+  if (prior?.status === 'ask' && prior.applied && prior.ask?.key === sliceKey && !sliceAnswer) return { issue: issueId, record, already: true, waiting: sliceKey, placement: prior };
 
   // The room of each slice and the load of the packet come from the roster, not from the investigation.
   const limits = limitsOf(projectRoot);
@@ -235,11 +239,20 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
   const steps = Number(fm.size?.steps) > 0 ? Number(fm.size.steps) : 0;
   const nextLoad = packet ? packetLoad(projectRoot, packet, limits) : 0;
   const nextPacketFull = packet && nextLoad + steps > limits.budgetSteps ? `it holds ${nextLoad} steps of its budget of ${limits.budgetSteps}` : null;
-  let p = answer ? fromAnswer(fm, answer, states, laters, index, { packetKey, issueText: issue.text, full: (x) => { const load = packetLoad(projectRoot, x, limits); return load + steps > limits.budgetSteps ? `it holds ${load} steps of its budget of ${limits.budgetSteps}` : null; } }) : placeIssue(fm, {
+  let p = answer ? fromAnswer(fm, answer, states, laters, index, { packetKey, sliceKey, issueText: issue.text, full: (x) => { const load = packetLoad(projectRoot, x, limits); return load + steps > limits.budgetSteps ? `it holds ${load} steps of its budget of ${limits.budgetSteps}` : null; } }) : placeIssue(fm, {
     slices: states, reporter: issue.by, reviewOpen, nextPacket: packet?.key ?? null, final, maxSteps: limits.maxSteps,
     room, budget: { steps: size.steps, limit: limits.budgetSteps }, nextPacketFull,
     above: refused && prior?.rung ? prior.rung : 0,
   });
+  // A new slice was chosen, no investigation proposed one, and none is left to run: the person
+  // adds the slice, or sends the issue elsewhere. The run never waits in silence for it.
+  if (p.status === 'incomplete' && answer && final) {
+    const what = String(fm.cause?.summary ?? issue.text).replace(/\s+/g, ' ').slice(0, 200);
+    p = {
+      status: 'ask', rung: null, target: null, action: 'hold', lower: p.lower, gate: null, why: `${p.why}; no investigation is left to propose it`,
+      ask: { key: sliceKey, question: `You chose a new slice for this issue, and no investigation proposed one: ${what}. Add the slice yourself with slice add --by person and park the issue here, or send it elsewhere.`, options: ['Leave it to a later packet or workflow', 'Park it'], recommended: 'Park it' },
+    };
+  }
   const placement = { ...p, at: nowIso(), applied: false, ...(answer ? { answer: answer.id } : {}), ...(prior ? { previous: { rung: prior.rung, target: prior.target } } : {}) };
   setFields(dir, record, { placement });
   if (!apply || p.status === 'incomplete') return { issue: issueId, record, placement, applied: false };
@@ -290,7 +303,7 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
 }
 
 /** The placement that an answer of the person to the held question of an issue gives. */
-function fromAnswer(fm, answer, states, laters, index = {}, { packetKey = null, issueText = '', full = () => null } = {}) {
+function fromAnswer(fm, answer, states, laters, index = {}, { packetKey = null, sliceKey = null, issueText = '', full = () => null } = {}) {
   const a = String(answer.answer ?? '');
   const lower = [{ rung: 'person', failed: `the person answered: ${a}` }];
   const packet = laters[0] ?? null;
@@ -305,6 +318,8 @@ function fromAnswer(fm, answer, states, laters, index = {}, { packetKey = null, 
     return { status: 'placed', rung: null, target: null, action: 'park', why: `the person answered "${a}" (${answer.id})`, lower, gate: null };
   }
   const choice = answerChoice(a);
+  // The answer after a chosen slice that no investigation proposed: the person adds the slice.
+  if (sliceKey && answer.key === sliceKey && choice === 'add') return { status: 'placed', rung: null, target: null, action: 'park', why: `the person adds the slice with slice add --by person (${answer.id})`, lower, gate: null };
   if (choice === 'add') {
     const name = String(fm.proposal?.slice ?? '').trim();
     // The answer stays the person's: with no proposal the thread stays open, and the issue is

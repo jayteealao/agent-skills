@@ -64,5 +64,8 @@ export function deriveFields(name, fm, { stepCount = null, prior = null } = {}) 
   }
   if (/^03-slice-[^.]+\.md$/.test(name) && complexityOf(out['estimated-steps'])) out.complexity = complexityOf(out['estimated-steps']);
   if (PLAN.test(name) && Number.isInteger(stepCount)) out['metric-step-count'] = stepCount;
+  // The placement of an issue is the placer's: a second investigation that puts the record again
+  // keeps it, with the answer of the person that it carries.
+  if (/^05i-issue-.+\.md$/.test(name) && out.placement == null && prior?.placement) out.placement = prior.placement;
   return out;
 }

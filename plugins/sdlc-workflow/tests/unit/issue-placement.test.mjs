@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SLICE_STEP_LIMIT, issueRecordOf, placeIssue, sliceStates } from '../../lib/issue-place.mjs';
 import { INDEX_NAME, frontmatterOfDoc, readDoc, writeDoc } from '../../lib/records.mjs';
+import { deriveFields } from '../../lib/derive.mjs';
 import { issuesOf, post, readTalk } from '../../lib/talk.mjs';
 import { actAsPerson } from '../helpers/person.mjs';
 
@@ -93,7 +94,17 @@ test('with no proposal the placer never recommends "add a slice"', () => {
   assert.deepEqual([p.status, p.rung], ['ask', 7]);
   assert.deepEqual(p.gate.failed, ['no proposal of the new slice (slice, scope, ac)']);
   assert.equal(p.ask.recommended, 'Park it');
+  assert.ok(!p.ask.options.includes('Add a slice in this workflow'), 'no "Add a slice" without a proposal to add');
+  assert.match(p.ask.question, /slice add --by person/);
+  assert.ok(!placeIssue({ ...inv, scope: { inside: false } }, { slices: STATES }).ask.options.includes('Add a slice in this workflow'));
+  assert.ok(placeIssue(base({ scope: { inside: false } }), { slices: STATES }).ask.options.includes('Add a slice in this workflow'));
   assert.ok(proposal);
+});
+
+test('a second investigation that puts the record again keeps its placement', () => {
+  const placement = { status: 'incomplete', answer: 'D-3' };
+  assert.deepEqual(deriveFields('05i-issue-t1.md', { type: 'issue-investigation' }, { prior: { placement } }).placement, placement);
+  assert.equal(deriveFields('05i-issue-t1.md', { placement: { status: 'ask' } }, { prior: { placement } }).placement.status, 'ask');
 });
 
 test('the slug-wide review takes an issue when no slice is left; the next packet before a new one', () => {
@@ -216,6 +227,28 @@ test('an "add a slice" answer with no proposal keeps the thread open until a pro
     const added = JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']).stdout);
     assert.deepEqual([added.placement.action, added.placement.target], ['add', 'cache-key']);
     assert.ok(issuesOf(readTalk(f.dir))[0].closed);
+  } finally { f.done(); }
+});
+
+test('an "add a slice" answer with no proposal and no investigation left asks the person, and their answer places it', () => {
+  const f = fixture();
+  try {
+    const id = post(f.dir, { by: 'implement:a', issue: true, text: 'offline mode drops saves' }).entry.id;
+    const record = issueRecordOf('t1');
+    const { proposal, ...inv } = base({ scope: { inside: false, cites: 'out of scope: offline' } });
+    writeDoc(f.dir, record, { frontmatter: { type: 'issue-investigation', issue: id, ...inv } });
+    run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']);
+    assert.equal(run(['decide', 'add', f.root, 'demo', '--key', 'issue-t1', '--answer', 'Add a slice in this workflow', '--by', 'person']).status, 0);
+    const last = JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--final', '--json']).stdout);
+    assert.deepEqual([last.placement.status, last.placement.ask.key], ['ask', 'issue-t1-slice']);
+    assert.match(last.placement.ask.question, /slice add --by person/);
+    assert.ok(frontmatterOfDoc(f.dir, INDEX_NAME)['open-questions'].some((q) => q.key === 'issue-t1-slice'));
+    assert.equal(JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']).stdout).waiting, 'issue-t1-slice');
+    assert.equal(run(['decide', 'add', f.root, 'demo', '--key', 'issue-t1-slice', '--answer', 'Park it', '--by', 'person']).status, 0);
+    const parked = JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']).stdout);
+    assert.equal(parked.placement.action, 'park');
+    assert.ok(issuesOf(readTalk(f.dir))[0].closed);
+    assert.ok(proposal);
   } finally { f.done(); }
 });
 
