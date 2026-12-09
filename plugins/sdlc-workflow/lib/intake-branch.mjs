@@ -6,6 +6,7 @@
 // like a mode word; then a mode word with no slug; else the default intake.
 import { BUILD_FORMS } from './packets.mjs';
 import { TERMINAL_WORKFLOW_STATUSES } from './workflow-index.mjs';
+import { smallResume } from './small-path.mjs';
 
 /** The entry modes and the maintenance words of intake. */
 export const ENTRY_MODES = ['fix', 'hotfix', 'refactor', 'update-deps', 'adopt', 'optimize', 'simplify', 'task', 'incident'];
@@ -56,8 +57,11 @@ export function intakeBranch(tokens, disk) {
     if (ENTRY_MODES.includes(t1)) return { branch: 'slug-mode', reference: ref(t1), slug: t0, mode: t1, seed: 2, ...(closed ? { closed: true } : {}) };
     if (tokens.length === 1) {
       const type = String(index['workflow-type'] ?? '');
-      // 1a. The small path.
-      if (type === 'small') return { branch: 'small', reference: ref('small'), slug: t0, seed: 1 };
+      // 1a. The small path, at the step and the slice where its note stops.
+      if (type === 'small') {
+        const at = smallResume(fm(t0, '01-small.md'));
+        return { branch: 'small', reference: ref('small'), slug: t0, seed: 1, resume: at.slice ? `${at.step} ${at.slice}` : at.step };
+      }
       const brief = fm(t0, '01-intake.md');
       // 1b. The interview stopped before the brief.
       if (!brief && (!type || type === 'feature')) return { branch: 'resume-brief', reference: ref('default'), slug: t0, seed: 1 };
@@ -95,6 +99,7 @@ export function branchLine(b) {
   if (b.slug) parts.push(`slug=${b.slug}`);
   if (b.mode) parts.push(`mode=${b.mode}`);
   if (b.source) parts.push(`source=${b.source}`);
+  if (b.resume) parts.push(`resume=${b.resume}`);
   if (b.closed) parts.push('closed');
   const lines = [parts.join(' · ')];
   if (b.stop) lines.push(`stop: ${b.stop}`);

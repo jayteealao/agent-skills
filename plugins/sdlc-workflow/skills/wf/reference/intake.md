@@ -71,7 +71,7 @@ Apply `intake/_intake-context.md`: the External Output Boundary and the rules of
 
 Load the reference of the branch in full, and follow it as written: it owns the span of the flow (the stages, the artifact writes and the next step). The rest of `$ARGUMENTS`, after the mode and the slug that the branch took, are its arguments, unchanged.
 
-- **Standalone** (`explicit`, `packet`, `default`): honor each artifact write, branch step and routing rule of the mode. The default intake runs `intake/default.md`, then [shape.md](shape.md) in the same run (or [intake/small.md](intake/small.md) on the small path, which writes `01-small.md`, implements and verifies with one commit on the checked-out branch).
+- **Standalone** (`explicit`, `packet`, `default`): honor each artifact write, branch step and routing rule of the mode. The default intake runs `intake/default.md`, then [shape.md](shape.md) in the same run (or [intake/small.md](intake/small.md) on the small path, which writes `01-small.md`, then implements up to two slices, one commit each, and verifies them; intake takes it with no path question for a well-defined job of up to two slices, never under a driver or for a work packet).
 - **`slug-mode`**: the `_compressed-slice.md` contract overrides each instruction that would create a new workflow, a branch, a top-level `00-index.md`, a standalone `01-<mode>.md` / `hf-*` / `rf-*` artifact, or an off-pipeline companion. Write only the one compressed slice and the additive index updates.
 - **`extension`** and **`maintenance`**: follow the reference as written; the compressed-slice override does not apply.
 

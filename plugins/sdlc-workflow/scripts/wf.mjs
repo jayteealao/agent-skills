@@ -1042,6 +1042,7 @@ import { addRule, adoptRule, endRule, readRules, ruleCandidates, ruleCheckLine, 
 import { SAFE_TOKEN, UNSAFE, diskFacts, dispatch, dispatchLine } from '../lib/dispatch.mjs';
 import { contractsFor, contractsLine, shortBaseOn, talkOpen } from '../lib/contracts.mjs';
 import { branchLine } from '../lib/intake-branch.mjs';
+import { smallPathAt, smallPathLine } from '../lib/small-path.mjs';
 import { checkDeferrals, deferralLine, shipStops } from '../lib/deferrals.mjs';
 import { OPEN_STATUSES, approveFindings, findingsTable, mergeRun, metricsOf, placeFinding, readLedger, setStatus, unplacedFindings, updateLedger, verdictOf, writeLedger } from '../lib/findings.mjs';
 import { touchedSince } from '../lib/findings-evidence.mjs';
@@ -1308,6 +1309,9 @@ async function runDispatch(pos, opt) {
   if (stale.length && !readOnly) closeCheckInBackground(projectRoot);
   // A repo with no .ai/ folder runs the setup before the key. Status and the router only read.
   r.firstRun = Boolean(r.key && r.key !== 'status' && needsSetup(projectRoot));
+  // A new intake: whether a well-defined job of up to two slices takes the small path with no
+  // path question, and the branch its commits go on (lib/small-path.mjs).
+  if (r.key === 'intake' && r.branch && ['default', 'resume-brief'].includes(r.branch.branch)) r.smallPath = smallPathAt(projectRoot, r.branch.branch);
   // The queued GitHub edits and the person's comments on the issue of the workflow come in the
   // background, so the call does not wait on the network.
   if (!readOnly && layer && (target || readOutbox().length)) flushInBackground(target ? [projectRoot, target] : []);
@@ -1319,6 +1323,7 @@ async function runDispatch(pos, opt) {
   if (r.reason) lines.push(`reason: ${r.reason}`);
   if (r.firstInput) lines.push(`first-input: ${r.firstInput}`);
   if (r.branch) lines.push(branchLine(r.branch));
+  if (r.smallPath) lines.push(smallPathLine(r.smallPath));
   lines.push(contractsLine(r.contracts));
   if (r.hostNote) lines.push(`host-note: ${r.hostNote}`);
   if (r.aliasOf) lines.push(`alias-of: ${r.aliasOf}`);

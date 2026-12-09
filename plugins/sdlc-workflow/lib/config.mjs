@@ -44,6 +44,9 @@ export const DEFAULT_SDLC_CONFIG = Object.freeze({
   drive: { detachDefault: false },
   // A stage offers to start or update a project contract in its own gate when it needs one.
   contracts: { offer: false },
+  // How a new intake chooses its path: 'auto' takes the small path for a well-defined job of up
+  // to two slices, with no path question; 'ask' asks the path question every time.
+  intake: { smallPath: 'auto' },
   // Knowledge-compounding corpus (the loop that learns from past work). `.ai/solutions/`
   // is the per-repo corpus. `globalDir` optionally points plan's
   // reuse scan at a USER-LEVEL corpus read alongside it, and gives retro a place to

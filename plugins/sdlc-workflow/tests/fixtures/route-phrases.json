@@ -259,5 +259,9 @@
   { "phrase": "how does our retry decorator in src/util decide the backoff", "route": "/wf study discover", "contrast": ["study-sources", "/wf study discover"] },
   { "phrase": "how does the tenacity library compute the backoff between retries", "route": "study-sources", "contrast": ["study-sources", "/wf study discover"] },
   { "phrase": "why does our wrapper around the payment SDK swallow timeouts", "route": "/wf study discover", "contrast": ["study-sources", "/wf study discover"] },
-  { "phrase": "how does the payment SDK itself report a timeout to callers", "route": "study-sources", "contrast": ["study-sources", "/wf study discover"] }
+  { "phrase": "how does the payment SDK itself report a timeout to callers", "route": "study-sources", "contrast": ["study-sources", "/wf study discover"] },
+  { "phrase": "show the build date in the footer of the about page", "route": "/wf intake", "path": "small" },
+  { "phrase": "add a CSV export to the invoices list, and a download button on the invoice page", "route": "/wf intake", "path": "small" },
+  { "phrase": "add multi-currency support to billing: prices, invoices, refunds and the tax report", "route": "/wf intake", "path": "ask" },
+  { "phrase": "make onboarding better somehow, people seem to drop off", "route": "/wf intake", "path": "ask" }
 ]

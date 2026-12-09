@@ -1217,7 +1217,7 @@ export function lintContractParts(root = PLUGIN_ROOT, parts = CONTRACT_SHARED_PA
   return out;
 }
 
-export const PROOF_SETTINGS = Object.freeze(['route.confirm', 'drive.detachDefault', 'contracts.offer']);
+export const PROOF_SETTINGS = Object.freeze(['route.confirm', 'drive.detachDefault', 'contracts.offer', 'intake.smallPath']);
 export const PROOFS_REL = 'docs/proofs.md';
 
 /**

@@ -22,6 +22,7 @@ import { INDEX_NAME, frontmatterOfDoc, listDocs } from './records.mjs';
 import { limitsOf } from './limits.mjs';
 import { packetSteps, rosterEntries } from './roster.mjs';
 import { SLICE_STAGES, SMALL_STAGE_FILES, STAGE_FILES, stageFileOf } from './stage-done.mjs';
+import { smallSlices } from './small-path.mjs';
 import { gitSteps, lastSlice, planDocOf, readSteps, whereLine, whereOf } from './steps.mjs';
 import { TERMINAL_WORKFLOW_STATUSES, scanWorkflowIndexes } from './workflow-index.mjs';
 import { SLICE_DONE } from './enums.mjs';
@@ -222,7 +223,8 @@ export async function statusOf(root, slug = null, now = Date.now()) {
     const status = !fm ? null : at === files.length - 1 ? fm.status ?? null : 'in-progress';
     return { stage, file: at < 0 ? files[0] ?? null : files[at], files, present: !!fm, status, updatedAt: fm?.['updated-at'] ?? null };
   });
-  const slices = sliceRows(dir);
+  // A small workflow keeps its slices in its one note: each is defined, or complete with its commit.
+  const slices = small ? smallSlices(frontmatterOf(dir, '01-small.md')).map((x) => ({ slice: x.slug, roster: x.status, commit: x.commit, result: null, convergence: null })) : sliceRows(dir);
   const current = small ? '01-small.md' : OLD_STAGE_FILE[summary.stage] ?? stages.find((x) => x.stage === summary.stage)?.file;
   const currentFm = current ? frontmatterOf(dir, current) : null;
   const out = {
