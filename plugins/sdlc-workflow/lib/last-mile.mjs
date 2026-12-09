@@ -8,6 +8,7 @@
 //                 not allow, a stacked plan with no gh-stack, no gh login, and a branch of a
 //                 linked project that adds record files.
 //   finishShip    after the merge: fast-forward the local base, switch to it, delete the branch.
+//   localFinish   a repo with no remote: merge the branch into the local base, delete the branch.
 //
 // Every git and gh call goes through `run(cmd, args, opts)`, so a test passes a fake.
 import { spawnSync } from 'node:child_process';
@@ -81,6 +82,12 @@ export function baseCheck(root, base, { remote = 'origin', run = defaultRun, fas
   return { base, state: 'behind', ahead: 0, behind, stop: false, fastForwarded: true };
 }
 
+/** True when the folder is a git repo without the remote `remote`: it ships on its local base (`localFinish`). */
+export function isLocalRepo(root, { remote = 'origin', run = defaultRun } = {}) {
+  const r = git(run, root, ['remote']);
+  return ok(r) && !r.stdout.split(/\r?\n/).includes(remote);
+}
+
 // ---------------------------------------------------------------- ship facts
 
 const json = (r) => { try { return ok(r) && r.stdout ? JSON.parse(r.stdout) : null; } catch { return null; } };
@@ -152,13 +159,14 @@ function addedRecordFiles(root, base, run) {
 
 // `allowNoPlan` leaves out the no-plan gap: at ship, the missing-plan gate of the PR phase owns a
 // missing plan, and only that gate offers the answer that the release is external.
+// A repo with no remote has no GitHub gaps: it ships on its local base (`localFinish`).
 export function readyGaps(root, { run = defaultRun, base = null, allowNoPlan = false } = {}) {
   const plan = readShipPlan(root);
   const gaps = [];
   if (!plan && !allowNoPlan) gaps.push({ code: 'no-plan', task: 'Write the ship plan: /wf project ship-plan init' });
-  const login = run('gh', ['auth', 'status'], { cwd: root });
-  if (!ok(login)) gaps.push({ code: 'no-gh-login', task: 'Log in to GitHub: gh auth login' });
-  else {
+  const local = isLocalRepo(root, { run });
+  if (!local && !ok(run('gh', ['auth', 'status'], { cwd: root }))) gaps.push({ code: 'no-gh-login', task: 'Log in to GitHub: gh auth login' });
+  else if (!local) {
     const facts = shipFacts(root, base, { run, plan });
     if (!facts.ok) gaps.push({ code: 'no-repo', task: `Give the repo a GitHub remote (${facts.reason})` });
     else {
@@ -166,7 +174,7 @@ export function readyGaps(root, { run = defaultRun, base = null, allowNoPlan = f
       if (facts.planMethod && !facts.planMethodAllowed) gaps.push({ code: 'plan-method-forbidden', task: `The ship plan merges by ${facts.planMethod}, which the repo does not allow (${facts.allowed.join(', ') || 'none'}): run /wf project ship-plan edit` });
     }
   }
-  if (plan && prShapeOf(plan) === 'stacked' && !ok(run('gh', ['stack', '--help'], { cwd: root }))) {
+  if (!local && plan && prShapeOf(plan) === 'stacked' && !ok(run('gh', ['stack', '--help'], { cwd: root }))) {
     gaps.push({ code: 'no-gh-stack', task: 'The ship plan asks for stacked PRs: gh extension install github/gh-stack' });
   }
   // A linked project keeps its records in the records repo: a PR that adds record files would
@@ -228,4 +236,56 @@ export function finishShip(root, { branch, base, pr = null, remote = 'origin', r
     if (ok(still)) steps.push(['delete-remote', ok(git(run, root, ['push', remote, '--delete', branch]))]);
   }
   return { ok: true, steps, base, branch };
+}
+
+/**
+ * The finish of a repo with no remote: merge `branch` into the local `base` by `method` (`merge`
+ * makes a merge commit with --no-ff), stay on the base, and delete the branch with `-d` unless
+ * `keepBranch`. The tree must be clean. A conflict or a refused commit aborts the merge and goes
+ * back to the branch, so nothing changes. A branch that the base already holds merges nothing, and
+ * a workflow on the base itself (`branch-strategy` none or shared) only records the ship.
+ * Returns `{ ok, steps, base, branch, mergeSha }`.
+ */
+export function localFinish(root, { branch, base, method = 'merge', run = defaultRun, keepBranch = false } = {}) {
+  const sha = (ref) => { const r = git(run, root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]); return ok(r) && r.stdout ? r.stdout.trim() : null; };
+  if (!base || !sha(`refs/heads/${base}`)) return { ok: false, reason: `the base branch ${base ?? '(none)'} does not exist here`, fix: personFix('The workflow names no local base branch: the person sets base-branch in its index, then the command runs again.') };
+  if (!MERGE_METHODS.includes(method)) return { ok: false, reason: `${method} is not a merge method (${MERGE_METHODS.join(', ')})`, fix: personFix('Run the merge again with --method merge, rebase or squash.') };
+  const steps = [];
+  if (!branch || branch === base) return { ok: true, steps, base, branch: base, mergeSha: sha(`refs/heads/${base}`), onBase: true };
+  if (!sha(`refs/heads/${branch}`)) return { ok: false, steps, reason: `${branch} does not exist here, so no merge into ${base} can be proven`, fix: personFix(`The branch ${branch} is gone: the person checks that ${base} holds its work, then the command runs again from the base.`) };
+  const dirty = git(run, root, ['status', '--porcelain', '--untracked-files=no']);
+  if (!ok(dirty) || dirty.stdout) return { ok: false, steps, reason: `the tree has uncommitted changes (${dirty.stdout.split(/\r?\n/).slice(0, 3).join(', ')})`, fix: personFix('The checkout has uncommitted changes: the person commits them or sets them aside, then the command runs again. Nothing was merged.') };
+  const from = git(run, root, ['branch', '--show-current']).stdout || null;
+  const back = () => { if (from && from !== base) git(run, root, ['switch', from]); };
+  const within = (a, b) => ok(git(run, root, ['merge-base', '--is-ancestor', a, b]));
+  if (method === 'rebase' && !within(base, branch)) {
+    const rb = git(run, root, ['rebase', base, branch]);
+    if (!ok(rb)) {
+      git(run, root, ['rebase', '--abort']);
+      back();
+      return { ok: false, steps, conflict: true, reason: `${branch} does not rebase onto ${base}: ${rb.stderr || rb.stdout}`, fix: personFix(`${branch} conflicts with ${base}: the person settles the conflict on the branch, then the command runs again. Nothing was merged.`) };
+    }
+    steps.push(['rebase', true]);
+  }
+  const sw = git(run, root, ['switch', base]);
+  if (!ok(sw)) { back(); return { ok: false, steps, reason: `git switch ${base} failed: ${sw.stderr}`, fix: personFix(`The checkout cannot move to ${base}: the person reads what git says and settles it without a stash or a force, then the command runs again.`) }; }
+  if (!within(branch, base)) {
+    const mg = method === 'merge' ? git(run, root, ['merge', '--no-ff', '-m', `Merge branch '${branch}'`, branch])
+      : git(run, root, ['merge', method === 'rebase' ? '--ff-only' : '--squash', branch]);
+    const cm = ok(mg) && method === 'squash' ? git(run, root, ['commit', '-m', `Squash branch '${branch}'`]) : mg;
+    if (!ok(cm)) {
+      // As campaign aborts a merge: unmerged files are a conflict, else a refused commit.
+      const unmerged = git(run, root, ['diff', '--name-only', '--diff-filter=U']).stdout.split(/\r?\n/).filter(Boolean);
+      git(run, root, method === 'squash' ? ['reset', '--merge'] : ['merge', '--abort']);
+      back();
+      return { ok: false, steps, conflict: unmerged.length > 0, unmerged, reason: unmerged.length ? `${branch} conflicts with ${base} in ${unmerged.slice(0, 3).join(', ')}` : `the merge of ${branch} failed: ${cm.stderr || cm.stdout}`, fix: personFix(`The merge of ${branch} into ${base} stopped and was aborted: the person settles it on the branch (a conflict, or a commit hook that refused), then the command runs again.`) };
+    }
+  }
+  steps.push(['merge', true]);
+  const mergeSha = sha('HEAD');
+  if (keepBranch) return { ok: true, steps, base, branch, mergeSha, kept: true };
+  // A squash leaves the branch unmerged in git's eyes: the squash commit just made is the proof.
+  const del = git(run, root, ['branch', method === 'squash' ? '-D' : '-d', branch]);
+  steps.push(['delete-local', ok(del)]);
+  return { ok: true, steps, base, branch, mergeSha, ...(ok(del) ? {} : { kept: true, reason: `git kept ${branch}: ${del.stderr}` }) };
 }

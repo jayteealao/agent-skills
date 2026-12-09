@@ -900,18 +900,21 @@
  *             Example: wf.mjs ship facts . --base main
  *   ship     ready <root> [<slug>] [--allow-no-plan] [--json]
  *             the gaps before ship that a script sees; with a slug, each gap is a person task of
- *             the workflow; exit 1 when there is a gap; --allow-no-plan leaves out the no-plan gap
+ *             the workflow; exit 1 when there is a gap; --allow-no-plan leaves out the no-plan gap;
+ *             a repo with no remote has no GitHub gap and answers local: true
  *             Example: wf.mjs ship ready . demo
- *   ship     merge <root> <slug> [--pr N] [--method merge|rebase|squash] [--print] [--override <id>]
+ *   ship     merge <root> <slug> [--pr N] [--method merge|rebase|squash] [--print] [--override <id>] [--keep-branch]
  *             merge the PR by --method or else the method of the facts, or print the one
  *             command when a review or a merge queue is in the way (exit 3); never deletes
  *             the branch; refuses a dont-ship ledger, a handoff not ready, and an open deferral
- *             unless --override names a live answer of the person with the key ship-override:<slug>
+ *             unless --override names a live answer of the person with the key ship-override:<slug>;
+ *             a repo with no remote and no PR merges into the local base (merge: --no-ff),
+ *             deletes the branch (unless --keep-branch) and marks the workflow shipped
  *             Example: wf.mjs ship merge . demo --method rebase
  *   ship     finish <root> <slug> [--keep-branch] [--override <id>]
  *             after the merge: fast-forward and switch to the base, delete the branch here and
  *             on the remote (unless --keep-branch), and mark the workflow shipped; refuses on
- *             the same stops as ship merge
+ *             the same stops as ship merge; with no remote, the local finish of ship merge
  *             Example: wf.mjs ship finish . demo --keep-branch
  *   drive    <root> <slug> [<slice>] [--answered <file.json>] [--delegate] [--resume <run>]
  *            [--review-findings] [--fidelity-missing <k1,k2>] [--time-box <minutes>] [--detach] [--no-watch] [--json]
@@ -1029,7 +1032,7 @@ import { importComments, listMessages, postMessage, readMessage } from '../lib/m
 import { checkPage, pageBrief, putPage } from '../lib/brainstorm-page.mjs';
 import { modernizeWorkflow } from '../lib/modernize.mjs';
 import { runDesign } from '../lib/design-cli.mjs';
-import { baseCheck, defaultRun, finishShip, mergeCommand, readyGaps, shipFacts } from '../lib/last-mile.mjs';
+import { baseCheck, defaultRun, finishShip, isLocalRepo, localFinish, mergeCommand, readyGaps, shipFacts } from '../lib/last-mile.mjs';
 import { addScratchWorktree, removeScratchWorktrees, leftoverBranches } from '../lib/scratch-worktree.mjs';
 import { fleetReport, fleetText, orderReport, orderText, pairOf, samePlace, sliceFiles } from '../lib/slice-files.mjs';
 import { addDecision, answeredBy, applyTidy, decisionBrief, decisionLine, decisionShort, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
@@ -3182,11 +3185,14 @@ function runShip(pos, opt) {
         fm['person-tasks'] = [...kept, ...tasks];
       });
     }
-    out(opt.json ? { ready: !gaps.length, gaps } : gaps.length ? gaps.map((g) => `gap: ${g.task}`).join('\n') : 'ready: no gap that a script sees');
+    const local = isLocalRepo(projectRoot);
+    out(opt.json ? { ready: !gaps.length, gaps, ...(local ? { local: true } : {}) } : [...gaps.map((g) => `gap: ${g.task}`), ...(gaps.length ? [] : ['ready: no gap that a script sees']), ...(local ? ['local: no remote, so ship merge finishes on the local base'] : [])].join('\n'));
     return gaps.length ? 1 : 0;
   }
   if (!slug) throw usage(`ship ${verb}: <slug> is required`);
   const pr = opt.pr ?? index['pr-number'] ?? null;
+  // A repo with no remote and no PR finishes on its local base: merge, delete the branch, mark shipped.
+  if (!pr && isLocalRepo(projectRoot)) return shipLocal(projectRoot, slug, index, base, verb, opt);
   if (verb === 'merge') {
     if (!pr) throw redo('ship merge: the workflow has no pr-number; pass --pr N', 'Run ship merge again with --pr and the number of the pull request of the workflow.');
     const f = shipFacts(projectRoot, base);
@@ -3212,21 +3218,41 @@ function runShip(pos, opt) {
   const finishStops = shipStops(join(wfRoot(projectRoot), slug), slug, { override: opt.override ?? null });
   if (finishStops.length) throw refuse(`ship finish: ${slug} cannot be marked shipped: ${finishStops.join('; ')}`, agentFix(`Clear each one as for ship merge. When the person decides to ship with an open deferral, the answer of the person has the key ship-override:${slug}: run ship finish again with --override <its id>.`));
   const r = finishShip(projectRoot, { branch: index.branch, base: base ?? 'main', pr, keepBranch: Boolean(opt['keep-branch']) });
-  if (r.ok) {
-    // A batch ship marks every slug of the roster of the handoff that is on the same branch.
-    const roster = frontmatterOf(join(wfRoot(projectRoot), slug), '08-handoff.md')?.['branch-slugs'];
-    const followers = (Array.isArray(roster) ? roster : []).map(String)
-      .filter((s) => s !== slug && frontmatterOf(join(wfRoot(projectRoot), s), INDEX_NAME)?.branch === index.branch);
-    for (const s of [slug, ...followers]) {
-      setFields(join(wfRoot(projectRoot), s), INDEX_NAME, {
-        status: 'shipped', 'close-reason': 'shipped', 'closed-at': nowIso(), 'progress.ship': 'complete',
-        'current-stage': 'ship', 'next-invocation': `/wf retro ${s}`,
-      });
-    }
-    r.shipped = [slug, ...followers];
-  }
+  if (r.ok) r.shipped = markShipped(projectRoot, slug, index);
   out(opt.json ? r : r.ok ? `on ${r.base}; ${r.steps.map(([k, v]) => `${k} ${v ? 'ok' : 'skipped'}`).join(', ')}${r.kept ? `; kept ${r.branch}` : ''}; ${slug} is shipped` : `not finished: ${r.reason}`);
   if (!r.ok && !opt.json) printFix(r.fix ?? personFix('Read the reason above, and settle the branch and its pull request by hand, then run ship finish again.'));
+  return r.ok ? 0 : 1;
+}
+
+// Mark the workflow shipped, and every slug of the roster of its handoff that is on the same
+// branch (a batch ship). `extra` adds fields, such as the merge-sha of a local finish.
+function markShipped(projectRoot, slug, index, extra = {}) {
+  const roster = frontmatterOf(join(wfRoot(projectRoot), slug), '08-handoff.md')?.['branch-slugs'];
+  const followers = (Array.isArray(roster) ? roster : []).map(String)
+    .filter((s) => s !== slug && frontmatterOf(join(wfRoot(projectRoot), s), INDEX_NAME)?.branch === index.branch);
+  for (const s of [slug, ...followers]) {
+    setFields(join(wfRoot(projectRoot), s), INDEX_NAME, {
+      status: 'shipped', 'close-reason': 'shipped', 'closed-at': nowIso(), 'progress.ship': 'complete',
+      'current-stage': 'ship', 'next-invocation': `/wf retro ${s}`, ...extra,
+    });
+  }
+  return [slug, ...followers];
+}
+
+// `ship merge` and `ship finish` in a repo with no remote: the stops of the PR path, then the
+// merge into the local base. A finish after that merge finds the workflow shipped.
+function shipLocal(projectRoot, slug, index, base, verb, opt) {
+  if (index.status === 'shipped' && index['merge-sha']) {
+    out(opt.json ? { ok: true, local: true, shipped: [slug], mergeSha: index['merge-sha'] } : `${slug} is shipped on the local base (${String(index['merge-sha']).slice(0, 8)})`);
+    return 0;
+  }
+  const stops = shipStops(join(wfRoot(projectRoot), slug), slug, { override: opt.override ?? null });
+  if (stops.length) throw refuse(`ship ${verb}: ${slug} is not ready to merge: ${stops.join('; ')}`, agentFix(`Clear each one: fix the BLOCKER findings, run the handoff again, and clear each deferral with its probe (wf.mjs deferrals check). When the person decides to ship with an open deferral, the answer of the person has the key ship-override:${slug}: run ship ${verb} again with --override <its id>.`));
+  const r = localFinish(projectRoot, { branch: index.branch, base: base ?? 'main', method: opt.method ? String(opt.method) : 'merge', keepBranch: Boolean(opt['keep-branch']) });
+  r.local = true;
+  if (r.ok) r.shipped = markShipped(projectRoot, slug, index, { 'merge-sha': r.mergeSha });
+  out(opt.json ? r : r.ok ? `merged ${r.branch} into ${r.base} (${String(r.mergeSha).slice(0, 8)})${r.kept ? `; kept ${r.branch}` : ''}; ${slug} is shipped` : `not merged: ${r.reason}`);
+  if (!r.ok && !opt.json) printFix(r.fix ?? personFix('Read the reason above and settle the branch by hand, then run the command again.'));
   return r.ok ? 0 : 1;
 }
 

@@ -52,6 +52,16 @@ test('ship stops on an open deferral until an answer of the person under ship-ov
   } finally { f.done(); }
 });
 
+test('a handoff of a repo with no remote (local-ready) passes the readiness stop; blocked still stops', () => {
+  const f = fixture();
+  try {
+    for (const [verdict, stops] of [['local-ready', 0], ['ready', 0], ['not-applicable', 0], ['blocked', 1], ['awaiting-input', 1]]) {
+      writeDoc(f.dir, '08-handoff.md', { frontmatter: { schema: 'sdlc/v1', type: 'handoff', slug: 'demo', 'pr-readiness-verdict': verdict } });
+      assert.equal(shipStops(f.dir, 'demo').length, stops, verdict);
+    }
+  } finally { f.done(); }
+});
+
 test('ship finish refuses on the stops of ship merge, and leaves the workflow unshipped', () => {
   const f = fixture();
   try {

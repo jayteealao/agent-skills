@@ -64,6 +64,13 @@ test('with no PR, a branch in the base counts only once implement is complete', 
   assert.equal(mergedReason('/r', { ...fm, progress: { implement: 'complete' } }, { run: fake({ inBase: false }).run }), null);
 });
 
+test('with no remote, a branch merged into the local base counts', () => {
+  const fm = { status: 'active', branch: 'feat/a', 'base-branch': 'main', progress: { implement: 'complete' } };
+  const { run } = fake({ inBase: true });
+  const noRemote = (cmd, args, opts) => (args.includes('refs/remotes/origin/main') ? { status: 1, stdout: '', stderr: '' } : run(cmd, args, opts));
+  assert.match(mergedReason('/r', fm, { run: noRemote }), /feat\/a is in main$/);
+});
+
 test('close writes the close record and the index fields; decline only records the no', () => {
   const root = project({
     a: 'status: active\ncurrent-stage: review\nbranch: feat/a\npr-url: https://x/pull/1\nprogress:\n  intake: complete\n  review: in-progress\nworkflow-files: [01-intake.md]',

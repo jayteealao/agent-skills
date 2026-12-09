@@ -1145,7 +1145,7 @@
           "description": "Every workflow slug whose 00-index.md shares this branch and was in scope for the batch handoff (the roster). Present only when handoff-scope is `branch`."
         },
         "pr-readiness-verdict": {
-          "enum": ["ready", "blocked", "awaiting-input", "not-applicable"],
+          "enum": ["ready", "local-ready", "blocked", "awaiting-input", "not-applicable"],
           "description": "Branch/PR-level readiness = AND across every slug on the branch. Distinct from the per-slug `readiness-verdict`: a slug can be individually ready while the PR is not (a sibling slug's commits are unreviewed). Ship gates on this, not on the per-slug field. Written on the lead slug."
         },
         "pr-title": { "type": "string" },
@@ -1182,7 +1182,7 @@
         "ci-watch-fix-rounds": { "type": "integer", "minimum": 0 },
         "bot-reviews-landed":  { "$ref": "#/$defs/stringArray" },
         "review-settle-elapsed-seconds": { "type": "integer", "minimum": 0 },
-        "readiness-verdict": { "enum": ["ready", "blocked", "awaiting-input", "not-applicable"] },
+        "readiness-verdict": { "enum": ["ready", "local-ready", "blocked", "awaiting-input", "not-applicable"], "description": "`local-ready`: the repo has no remote, so no push and no PR; ship merges into the local base." },
         "triage-iterations":     { "type": "integer", "minimum": 0 },
         "triage-fixes-applied":  { "type": "integer", "minimum": 0 },
         "triage-fixes-skipped":  { "type": "integer", "minimum": 0 },

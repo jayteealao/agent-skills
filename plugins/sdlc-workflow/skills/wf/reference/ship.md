@@ -56,7 +56,7 @@ Apply [_workflow-rules.md](_workflow-rules.md), and these rules of ship:
 1. **Resolve the first positional** (a slug, `pr#N`, a branch name, or none) with `<wf> target "<root>" <arg> --json`, as the PR phase does ([handoff.md](handoff.md) Step 0): `scope: slug` is a single-slug ship, `ship-scope: slug`; `scope: branch` is a batch ship, `ship-scope: branch`; with `ambiguous: true`, ask which of its `slugs`; on an `error`, stop and show it. The roster (`branch-slugs`) is the `slugs` of the output. The lead is the `handoff-lead:` that the PR phase recorded, else the first roster slug in alphabetical order. The lead owns the one `09-ship-run-<run-id>.md`; each follower gets a `shipped-via` pointer. In batch mode the shortcuts `announce` and `rollback` act on the lead's run: one run per branch.
 1.5. **The announce shortcut.** When the second positional is exactly `announce`, load [ship/announce.md](ship/announce.md), run only the announce phase for `<slug>`, and stop. Do not run the run sequence.
 1.6. **The rollback shortcut.** When the second positional is exactly `rollback`, load [ship/rollback.md](ship/rollback.md), run only that phase for `<slug>`, and stop. Do not run the run sequence. The optional third positional is `<run-id>`; the default is the latest run in `09-ship-runs.md` with `status: complete` and a `go-nogo` that is not `no-go`. The rollback phase refuses a paused (`awaiting-input`) run.
-1.7. **The merge facts.** Run `<wf> ship facts "<root>" --base <base-branch> --json`, with the `base-branch` of the index. It reads the rulesets, the branch protection and the merge methods of the repo:
+1.7. **The merge facts.** Skip this item when the repo has no remote (`git remote` lists no `origin`). Otherwise run `<wf> ship facts "<root>" --base <base-branch> --json`, with the `base-branch` of the index. It reads the rulesets, the branch protection and the merge methods of the repo:
    - `method` is the default method of Step 6: the plan's method when the repo allows it, else the first allowed of `merge`, `rebase` and `squash`.
    - `allowed` lists the methods that the person can pick instead.
    - `deleteBranchOnMerge: true`: GitHub deletes the remote branch at the merge, whatever ship does.
@@ -74,6 +74,7 @@ Apply [_workflow-rules.md](_workflow-rules.md), and these rules of ship:
      | Verdict | Do |
      |---|---|
      | `ready` | Go on. |
+     | `local-ready` | The repo has no remote. Go on, and push nothing: Step 6 merges into the local base, Step 7 only runs `git tag v<version> <merge-sha>`, and Steps 2, 8, 9 and 10.3 do not run. |
      | `not-applicable` | The PR phase recorded no `pr-number` (`branch-strategy: none`, or `shared` with no PR), so there is no PR to merge. Stop, write no run artifact, and run `record set "<root>" <slug> index next-command=retro "next-invocation=/wf retro <slug>"`. |
      | missing or another value, single slug | Stop with the receipt of the PR phase: "The PR is not ready: readiness-verdict is `<verdict>`. Resolve the blockers above, then type `/wf ship <slug>`." |
      | another value, batch | Stop, and print the roster report (which slugs are ready, from the lead's `branch-slugs` and the state of each slug). Say: "Ship is all-or-nothing per PR. `pr-readiness-verdict` is `<verdict>` — bring every slug ready first: `/wf ship pr#N`." Do not ship the ready subset. |

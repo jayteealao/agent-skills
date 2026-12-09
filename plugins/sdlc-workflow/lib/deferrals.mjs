@@ -40,7 +40,7 @@ export function shipStops(slugDir, slug, { override = null } = {}) {
   const stops = [];
   if (verdictOf(readLedger(slugDir)) === 'dont-ship') stops.push('the findings ledger says dont-ship: a BLOCKER finding is open');
   const ready = frontmatterOfDoc(slugDir, '08-handoff.md')?.['pr-readiness-verdict'];
-  if (ready && !['ready', 'not-applicable'].includes(String(ready))) stops.push(`the handoff record says pr-readiness-verdict: ${ready}`);
+  if (ready && !['ready', 'local-ready', 'not-applicable'].includes(String(ready))) stops.push(`the handoff record says pr-readiness-verdict: ${ready}`);
   const open = openDeferrals(slugDir);
   if (open.length) {
     const over = override ? liveDecisions(decisionsOf(slugDir)).find((e) => e.id === override) : null;

@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 
-import { baseCheck, finishShip, mergeCommand, readyGaps, shipFacts } from '../../lib/last-mile.mjs';
+import { baseCheck, finishShip, isLocalRepo, localFinish, mergeCommand, readyGaps, shipFacts } from '../../lib/last-mile.mjs';
 import { frontmatterOfDoc } from '../../lib/records.mjs';
 
 const PLUGIN_ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -255,5 +255,141 @@ test('wf.mjs ship finish of a batch marks every roster slug on the branch shippe
     assert.deepEqual([fm('demo').status, fm('demo')['next-invocation']], ['shipped', '/wf retro demo']);
     assert.deepEqual([fm('demo-two').status, fm('demo-two')['next-invocation']], ['shipped', '/wf retro demo-two']);
     assert.equal(fm('elsewhere').status, 'active', 'a slug on another branch is not shipped');
+  } finally { p.done(); }
+});
+
+/** A repo with no remote, with a branch feat/x of one commit cut from main. */
+function localRepo() {
+  const root = tmp('lm-local-');
+  git(root, 'init', '-q', '-b', 'main');
+  git(root, 'config', 'user.email', 't@t');
+  git(root, 'config', 'user.name', 't');
+  writeFileSync(path.join(root, '.gitignore'), '.ai/\n');
+  commit(root, 'a.txt', 'a\n');
+  git(root, 'add', '.gitignore');
+  git(root, 'commit', '-q', '-m', 'ignore');
+  git(root, 'switch', '-q', '-c', 'feat/x');
+  commit(root, 'x.txt', 'x\n');
+  return { root, done: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+const wfCli = (...args) => spawnSync(process.execPath, [path.join(PLUGIN_ROOT, 'scripts', 'wf.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, SDLC_GH_BIN: FAKE_GH } });
+
+function localWorkflow(root, verdict) {
+  const dir = path.join(root, '.ai', 'workflows', 'demo');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, '00-index.md'), '---\nschema: sdlc/v1\ntype: index\nslug: demo\nstatus: active\nbranch: feat/x\nbase-branch: main\n---\n');
+  writeFileSync(path.join(dir, '08-handoff.md'), `---\nschema: sdlc/v1\ntype: handoff\nslug: demo\npr-readiness-verdict: ${verdict}\n---\n`);
+  return dir;
+}
+
+test('ready gaps: a repo with no remote has no GitHub gap, and gh is never called', () => {
+  const p = localRepo();
+  try {
+    assert.equal(isLocalRepo(p.root), true);
+    const run = fakeRun();
+    const noGh = (cmd, args, opts) => { assert.notEqual(cmd, 'gh', `gh ${args.join(' ')} ran`); return run(cmd, args, opts); };
+    assert.deepEqual(readyGaps(p.root, { run: noGh, allowNoPlan: true }), []);
+    assert.deepEqual(readyGaps(p.root, { run: noGh }).map((g) => g.code), ['no-plan']);
+  } finally { p.done(); }
+});
+
+test('local finish: a clean merge makes a merge commit on the base and deletes the branch', () => {
+  const p = localRepo();
+  try {
+    const tip = git(p.root, 'rev-parse', 'feat/x');
+    const r = localFinish(p.root, { branch: 'feat/x', base: 'main' });
+    assert.equal(r.ok, true, r.reason);
+    assert.equal(git(p.root, 'branch', '--show-current'), 'main');
+    assert.equal(r.mergeSha, git(p.root, 'rev-parse', 'main'));
+    assert.equal(git(p.root, 'rev-parse', 'main^2'), tip, 'a --no-ff merge commit holds the branch');
+    assert.equal(git(p.root, 'branch', '--list', 'feat/x'), '');
+  } finally { p.done(); }
+});
+
+test('local finish: a conflict aborts, goes back to the branch, and changes nothing', () => {
+  const p = localRepo();
+  try {
+    git(p.root, 'switch', '-q', 'main');
+    commit(p.root, 'x.txt', 'other\n');
+    const base = git(p.root, 'rev-parse', 'main');
+    git(p.root, 'switch', '-q', 'feat/x');
+    const r = localFinish(p.root, { branch: 'feat/x', base: 'main' });
+    assert.equal(r.ok, false);
+    assert.equal(r.conflict, true);
+    assert.match(r.reason, /conflicts with main in x\.txt/);
+    assert.equal(git(p.root, 'branch', '--show-current'), 'feat/x');
+    assert.equal(git(p.root, 'rev-parse', 'main'), base, 'the base did not move');
+    assert.equal(git(p.root, 'status', '--porcelain'), '', 'no merge is left half done');
+  } finally { p.done(); }
+});
+
+test('local finish: a dirty tree refuses before anything moves', () => {
+  const p = localRepo();
+  try {
+    writeFileSync(path.join(p.root, 'x.txt'), 'changed\n');
+    const r = localFinish(p.root, { branch: 'feat/x', base: 'main' });
+    assert.equal(r.ok, false);
+    assert.match(r.reason, /uncommitted changes/);
+    assert.equal(git(p.root, 'branch', '--show-current'), 'feat/x');
+    assert.notEqual(git(p.root, 'branch', '--list', 'feat/x'), '');
+  } finally { p.done(); }
+});
+
+test('local finish: squash and rebase land the work; a workflow on the base only records', () => {
+  for (const method of ['squash', 'rebase']) {
+    const p = localRepo();
+    try {
+      const r = localFinish(p.root, { branch: 'feat/x', base: 'main', method });
+      assert.equal(r.ok, true, `${method}: ${r.reason}`);
+      assert.equal(git(p.root, 'show', 'main:x.txt'), 'x', method);
+      assert.equal(git(p.root, 'branch', '--list', 'feat/x'), '', method);
+    } finally { p.done(); }
+  }
+  const p = localRepo();
+  try {
+    git(p.root, 'switch', '-q', 'main');
+    const r = localFinish(p.root, { branch: 'main', base: 'main' });
+    assert.deepEqual([r.ok, r.onBase, r.mergeSha], [true, true, git(p.root, 'rev-parse', 'main')]);
+  } finally { p.done(); }
+});
+
+test('wf.mjs ship merge with no remote merges on the local base and records merge-sha; ship finish then stands', () => {
+  const p = localRepo();
+  try {
+    const dir = localWorkflow(p.root, 'local-ready');
+    const ready = wfCli('ship', 'ready', p.root, '--allow-no-plan', '--json');
+    assert.equal(ready.status, 0, ready.stdout + ready.stderr);
+    assert.equal(JSON.parse(ready.stdout).local, true);
+    const r = wfCli('ship', 'merge', p.root, 'demo');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const index = frontmatterOfDoc(dir, '00-index.md');
+    assert.deepEqual([index.status, index.progress?.ship, index['merge-sha']], ['shipped', 'complete', git(p.root, 'rev-parse', 'main')]);
+    assert.equal(git(p.root, 'branch', '--list', 'feat/x'), '');
+    const again = wfCli('ship', 'finish', p.root, 'demo');
+    assert.equal(again.status, 0, again.stdout + again.stderr);
+  } finally { p.done(); }
+});
+
+test('wf.mjs ship merge with no remote keeps the stops: a handoff that is not ready merges nothing', () => {
+  const p = localRepo();
+  try {
+    localWorkflow(p.root, 'blocked');
+    const r = wfCli('ship', 'merge', p.root, 'demo');
+    assert.notEqual(r.status, 0);
+    assert.match(r.stdout + r.stderr, /pr-readiness-verdict: blocked/);
+    assert.notEqual(git(p.root, 'branch', '--list', 'feat/x'), '');
+  } finally { p.done(); }
+});
+
+test('offline is not the same as no remote: an unreachable remote stays a remote', () => {
+  const p = repoPair();
+  try {
+    rmSync(p.bare, { recursive: true, force: true });
+    assert.equal(baseCheck(p.root, 'main').state, 'offline');
+    assert.equal(isLocalRepo(p.root), false);
+    const run = fakeRun();
+    const noLogin = (cmd, args, opts) => (cmd === 'gh' && args[0] === 'auth' ? { status: 1, stdout: '', stderr: 'not logged in' } : run(cmd, args, opts));
+    assert.deepEqual(readyGaps(p.root, { run: noLogin, allowNoPlan: true }).map((g) => g.code), ['no-gh-login'], 'the GitHub gaps still count');
   } finally { p.done(); }
 });
