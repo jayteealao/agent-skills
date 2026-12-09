@@ -5,7 +5,7 @@ export async function pairCheck(a, b) {
     `values of its output, copied as they are. Read no other file. When the command fails, return ` +
     `{ known: false, shared: [] }.` +
     heartbeatClause(`pair:${a}+${b}`, 'Drive', 'pair-check', a),
-    { schema: PAIR_CHECK, label: `pair:${a}+${b}`, phase: 'Drive', ...SONNET }
+    { schema: PAIR_CHECK, label: `pair:${a}+${b}`, phase: 'Drive', ...HAIKU }, // copies command output; Haiku approved 2026-12-09
   )
 }
 // owe: { to, sha, fixCommits } when the verify of the slice passed at sha. After a merge commit or a

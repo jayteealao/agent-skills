@@ -33,7 +33,7 @@ export async function placeIssues(ids, { after, running = [], reviewOpen = false
     `Return { results: [...] } with one entry for each issue: { id, status, rung, target, action, why } from placement of ` +
     `the JSON output, already and waiting when the output has them, and error (the first line of stderr) when the command failed.` +
     heartbeatClause(`place:${after}`, 'Drive', 'place', after),
-    { schema: PLACED, label: `place:${after}`, phase: 'Drive', ...SONNET }
+    { schema: PLACED, label: `place:${after}`, phase: 'Drive', ...HAIKU }, // copies command output; Haiku approved 2026-12-09
   )
 }
 

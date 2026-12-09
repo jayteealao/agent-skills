@@ -603,7 +603,7 @@ export async function rosterNow(afterSlice) {
     `as stop, and its "reason" as stopReason when stop is true. When the command fails, return stop: false.\n` +
     `Read no other file.` +
     heartbeatClause(`roster:${afterSlice}`, 'Drive', 'roster', afterSlice),
-    { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...SONNET }
+    { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...HAIKU }, // copies command output; Haiku approved 2026-12-09
   )
   if (fresh && fresh.stop === true) seeStop(fresh.stopReason)
   return fresh

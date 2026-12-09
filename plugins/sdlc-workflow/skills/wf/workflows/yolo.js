@@ -3274,7 +3274,7 @@ async function rosterNow(afterSlice) {
     `as stop, and its "reason" as stopReason when stop is true. When the command fails, return stop: false.\n` +
     `Read no other file.` +
     heartbeatClause(`roster:${afterSlice}`, 'Drive', 'roster', afterSlice),
-    { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...SONNET }
+    { schema: ROSTER_NOW, label: `roster:${afterSlice}`, phase: 'Drive', ...HAIKU }, // copies command output; Haiku approved 2026-12-09
   )
   if (fresh && fresh.stop === true) seeStop(fresh.stopReason)
   return fresh
@@ -3651,9 +3651,9 @@ async function driveReview(sliceArg, idx, extra = {}) {
   const raw = inScope.filter(hasScenario)
   const noScenario = inScope.length - raw.length
   if (noScenario) log(`review fan-out: ${noScenario} finding(s) with no scenario dropped`)
-  // 2. Refuters by severity. A group of up to REFUTE_GROUP_SIZE BLOCKER and HIGH findings of one
-  //    rubric gets two refuters at high effort, one from each angle: a finding falls only when both
-  //    refute it. A group of the other findings gets one refuter. A refuted finding stays, with the
+  // 2. Refuters by severity, all on Sonnet at high effort (SONNET). A group of up to
+  //    REFUTE_GROUP_SIZE BLOCKER and HIGH findings of one rubric gets two refuters, one from each
+  //    angle: a finding falls only when both refute it. A group of the other findings gets one refuter. A refuted finding stays, with the
   //    reason: the ledger keeps it.
   const withIds = raw.map((f, i) => ({ ...f, id: f && f.id ? `${f.dimension}:${f.id}` : `f${i + 1}`, rubric: f.dimension }))
   const isDeep = (f) => DEEP_REFUTE_SEVERITIES.includes(f.severity)
@@ -3675,7 +3675,7 @@ async function driveReview(sliceArg, idx, extra = {}) {
     }),
     ...refuteGroups(withIds.filter(isDeep)).map((g, gi) => () => Promise.all(REFUTE_ANGLES.map(angle => {
       const label = `${groupLabel(g, gi)}:${angle.key}`
-      return spawnAgent(refutePrompt(g, angle, label), { schema: REFUTE_GROUP, label, phase: 'Review', ...SONNET, effort: 'high' })
+      return spawnAgent(refutePrompt(g, angle, label), { schema: REFUTE_GROUP, label, phase: 'Review', ...SONNET })
     })).then(vs => g.map(f => strip(f, bothRefuted(vs.map(v => verdictOf(v, f.id))))))),
   ]
   const findings = (await parallel(refuteJobs)).filter(Boolean).flat()
@@ -4143,7 +4143,7 @@ async function placeIssues(ids, { after, running = [], reviewOpen = false, final
     `Return { results: [...] } with one entry for each issue: { id, status, rung, target, action, why } from placement of ` +
     `the JSON output, already and waiting when the output has them, and error (the first line of stderr) when the command failed.` +
     heartbeatClause(`place:${after}`, 'Drive', 'place', after),
-    { schema: PLACED, label: `place:${after}`, phase: 'Drive', ...SONNET }
+    { schema: PLACED, label: `place:${after}`, phase: 'Drive', ...HAIKU }, // copies command output; Haiku approved 2026-12-09
   )
 }
 
@@ -4237,7 +4237,7 @@ async function pairCheck(a, b) {
     `values of its output, copied as they are. Read no other file. When the command fails, return ` +
     `{ known: false, shared: [] }.` +
     heartbeatClause(`pair:${a}+${b}`, 'Drive', 'pair-check', a),
-    { schema: PAIR_CHECK, label: `pair:${a}+${b}`, phase: 'Drive', ...SONNET }
+    { schema: PAIR_CHECK, label: `pair:${a}+${b}`, phase: 'Drive', ...HAIKU }, // copies command output; Haiku approved 2026-12-09
   )
 }
 // owe: { to, sha, fixCommits } when the verify of the slice passed at sha. After a merge commit or a

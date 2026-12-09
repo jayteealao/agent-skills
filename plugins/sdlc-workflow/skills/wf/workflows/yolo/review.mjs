@@ -170,9 +170,9 @@ export async function driveReview(sliceArg, idx, extra = {}) {
   const raw = inScope.filter(hasScenario)
   const noScenario = inScope.length - raw.length
   if (noScenario) log(`review fan-out: ${noScenario} finding(s) with no scenario dropped`)
-  // 2. Refuters by severity. A group of up to REFUTE_GROUP_SIZE BLOCKER and HIGH findings of one
-  //    rubric gets two refuters at high effort, one from each angle: a finding falls only when both
-  //    refute it. A group of the other findings gets one refuter. A refuted finding stays, with the
+  // 2. Refuters by severity, all on Sonnet at high effort (SONNET). A group of up to
+  //    REFUTE_GROUP_SIZE BLOCKER and HIGH findings of one rubric gets two refuters, one from each
+  //    angle: a finding falls only when both refute it. A group of the other findings gets one refuter. A refuted finding stays, with the
   //    reason: the ledger keeps it.
   const withIds = raw.map((f, i) => ({ ...f, id: f && f.id ? `${f.dimension}:${f.id}` : `f${i + 1}`, rubric: f.dimension }))
   const isDeep = (f) => DEEP_REFUTE_SEVERITIES.includes(f.severity)
@@ -194,7 +194,7 @@ export async function driveReview(sliceArg, idx, extra = {}) {
     }),
     ...refuteGroups(withIds.filter(isDeep)).map((g, gi) => () => Promise.all(REFUTE_ANGLES.map(angle => {
       const label = `${groupLabel(g, gi)}:${angle.key}`
-      return spawnAgent(refutePrompt(g, angle, label), { schema: REFUTE_GROUP, label, phase: 'Review', ...SONNET, effort: 'high' })
+      return spawnAgent(refutePrompt(g, angle, label), { schema: REFUTE_GROUP, label, phase: 'Review', ...SONNET })
     })).then(vs => g.map(f => strip(f, bothRefuted(vs.map(v => verdictOf(v, f.id))))))),
   ]
   const findings = (await parallel(refuteJobs)).filter(Boolean).flat()
