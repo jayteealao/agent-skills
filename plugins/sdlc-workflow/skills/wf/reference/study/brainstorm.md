@@ -77,9 +77,9 @@ An item has one of six kinds: a **decision**, which the person chose; an **idea*
 
 # Step 0 — Orient
 1. **Resolve the shape** from the instructions:
+   - First token matches a `workflow-type: brainstorm` slug whose index has `status: closed` → STOP, also for `add`, with the message of [brainstorm/_resume.md](brainstorm/_resume.md) ("A closed board").
    - First token matches an existing `workflow-type: brainstorm` slug and the next token is `add` → **quick capture**. Load [brainstorm/_work.md](brainstorm/_work.md) and run its section "Quick capture: `add`" with the remaining text. Skip the loop.
    - The campaign walk migrates an old campaign of this board (`campaign/_migrate.md`) → **regroup**. Load [brainstorm/_work.md](brainstorm/_work.md) and run its section "Regroup" in the walk's session. Skip the loop.
-   - First token matches a `workflow-type: brainstorm` slug whose index has `status: closed` → STOP, with the message of [brainstorm/_resume.md](brainstorm/_resume.md) ("A closed board").
    - First token matches an existing `workflow-type: brainstorm` slug, with no `add` → **resume**: follow [brainstorm/_resume.md](brainstorm/_resume.md) (an `on-resume` run), then go to Step 2. Skip Step 1.
    - The tokens end with `from <ideate-slug>`, and the index of that slug has `workflow-type: ideate` → **seeded from an idea**: follow [brainstorm/_from.md](brainstorm/_from.md) (mode `from`). Then continue as a new topic.
    - Otherwise the tokens are the **topic**; `design` as the first token sets `focus: design`. With no token, STOP and show the forms: `/wf study brainstorm [design] <idea>`, `/wf study brainstorm <brainstorm-slug> [design | add <text>]`, and `/wf study <feature-slug> brainstorm [design] <topic>`. Name the workflow per "New slug" of [_intake-context.md](../intake/_intake-context.md), with the form `brainstorm-<topic-slug>-<YYYYMMDD>`.

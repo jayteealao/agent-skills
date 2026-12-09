@@ -1,10 +1,12 @@
 // The study key: its branch, the old intake forms that moved to it, and the recall of typed words.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { dispatch, nearMiss, nextStep, recall } from '../../lib/dispatch.mjs';
 import { studyBranch } from '../../lib/intake-branch.mjs';
-import { loadRegistry } from '../../lib/registry.mjs';
+import { PLUGIN_ROOT, loadRegistry } from '../../lib/registry.mjs';
 
 const RECORDS = {
   demo: { '00-index.md': { 'workflow-type': 'feature', 'next-invocation': '/wf intake demo brainstorm design' } },
@@ -73,4 +75,13 @@ test('typed words are recalled: case, a retyped /wf, a near sub-key, a slice in 
   assert.equal(nearMiss('pl', ['plan']), null);
   assert.equal(nearMiss('dcos', ['docs']), 'docs', 'two letters swapped is one slip');
   assert.equal(nearMiss('doc', ['docs', 'dog']), null, 'two names within reach: no guess');
+});
+
+test('a closed brainstorm board stops before quick capture: add takes no packet on a closed board', () => {
+  const text = readFileSync(join(PLUGIN_ROOT, 'skills', 'wf', 'reference', 'study', 'brainstorm.md'), 'utf8');
+  const step0 = text.slice(text.indexOf('# Step 0'), text.indexOf('# Step 1'));
+  const closed = step0.indexOf('`status: closed` → STOP');
+  const add = step0.indexOf('the next token is `add` → **quick capture**');
+  assert.ok(closed > 0 && add > 0, 'Step 0 holds both branches');
+  assert.ok(closed < add, 'the closed check comes before quick capture');
 });
