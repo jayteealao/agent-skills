@@ -35,14 +35,17 @@ const HEDGE = /\b(but|only|except|unless|ask|before|not|until|first)\b/i;
 
 /**
  * Whether an answer is a yes without a condition. A picked "Yes — <the step>" option gives the
- * consent: the step's own words are not a hedge. The hedge words are tested only on the person's
- * own text: the text after the picked label, or the whole answer when it is free text.
+ * consent: the step's own words after the dash are not a hedge. The hedge words are tested on the
+ * rest: the label's lead-in before its dash ("Yes, but ask me first" is all lead-in), the text
+ * typed after the picked label, or the whole answer when it is free text.
  */
 export function isConsentYes(answer, options = []) {
   const a = norm(answer);
   if (!/^yes\b/i.test(a)) return false;
   const label = (options ?? []).map(norm).filter((l) => /^yes\b/i.test(l) && a.startsWith(l)).sort((x, y) => y.length - x.length)[0];
-  return !HEDGE.test(label ? a.slice(label.length) : a);
+  if (!label) return !HEDGE.test(a);
+  const dash = /\s[—–-]\s/.exec(label);
+  return !HEDGE.test(dash ? label.slice(0, dash.index) : label) && !HEDGE.test(a.slice(label.length));
 }
 
 /** The list workflow of a work packet workflow, from its `origin-packet` path, or null. */

@@ -175,6 +175,10 @@ test('consent: a picked "Yes — <step>" option gives it; hedge words count only
   assert.equal(isConsentYes('Yes, but ask me before implement', opts), false, 'free text');
   assert.equal(isConsentYes('Yes — run the tests first'), false, 'without the options it is free text');
   assert.equal(isConsentYes('No — I type each command', opts), false);
+  const hedged = ['Yes — run the tests first', 'Yes, but ask me before implement', 'No — I type each command'];
+  assert.equal(isConsentYes('Yes, but ask me before implement', hedged), false, 'an offered label with a hedge in its lead-in');
+  assert.equal(isConsentYes('Yes only for plan — then stop', ['Yes only for plan — then stop']), false, 'a hedge before the dash');
+  assert.equal(isConsentYes('Yes — run the tests first', hedged), true);
   const root = project({ list: 'status: active' });
   try {
     const picked = (answer) => ({
