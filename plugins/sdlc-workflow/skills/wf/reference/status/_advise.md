@@ -1,6 +1,6 @@
 # Status — Advise Mode (`/wf status advise [branch|pr#N | fast]`)
 
-Load this file from `status.md` when Step 0 set advise-mode. It holds the cross-slug sequencing procedure (Steps A1–A5) and the Portfolio Advice render.
+Load this file from `status.md` when Step 0 set advise-mode. It holds the cross-slug sequencing procedure (Steps A1–A6) and the Portfolio Advice render.
 
 Advise answers the question the dashboard **cannot**: given every open workflow, *what should I do
 next, in what order, and what should I stop doing.* It is the portfolio-level counterpart to `/wf

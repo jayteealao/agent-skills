@@ -23,7 +23,7 @@ Extract surface hints from `T` using these heuristics:
 - **Command hints** — words preceded by a CLI prompt indicator (`$ `, `> `, `> npm`, `cargo run`, etc.) or bare command names that match `package.json` `bin` keys. Record as `inferred-surfaces[].kind: command`.
 - **Endpoint hints** — `GET /...`, `POST /...`, `<METHOD> /<path>`. Record as `inferred-surfaces[].kind: endpoint`.
 
-Each inferred surface narrows adapter entry points in Step 4 (route hint → `web` adapter; screen hint → `android`/`ios` navigation flow; etc.).
+Each inferred surface narrows adapter entry points in the drive of Step 5 (route hint → `web` adapter; screen hint → `android`/`ios` navigation flow; etc.).
 
 ### Layer 4 — Ad-hoc criterion
 

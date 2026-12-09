@@ -8,7 +8,7 @@ The dispatch prints `first-run: reference/setup.md` when the repo has no `.ai/` 
 
 ## Step 1 — Read the repo
 
-Read the manifests and the test tooling of the repo, per [intake/default/_stack-fingerprint.md](intake/default/_stack-fingerprint.md). From them, write one line about what the repo is, and estimate the commands of the four suites, per the table of [intake/default.md](intake/default.md) Step 2. Run no suite.
+Read the manifests and the test tooling of the repo, per [intake/default/_stack-fingerprint.md](intake/default/_stack-fingerprint.md). From them, write one line about what the repo is, and estimate the commands of the five suites: the four of the table of [intake/default/_test-profile.md](intake/default/_test-profile.md), plus `golden` when the repo makes golden files again. Run no suite.
 
 Then run `wf_query { "op": "profile hooks" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" profile hooks "<projectRoot>"`). It reads `lefthook.yml`, `.husky/`, `.pre-commit-config.yaml` and `.git/hooks/`, and prints each command of the pre-push and pre-commit hooks, with its file and the suite that runs it. For each `pre-push:` line that says `in no suite`, estimate the time of the command from what it runs: a coverage pass or an end-to-end run takes minutes or hours. Run no hook command. A command that is the same as one of your estimated suite commands is that suite already: do not add it again.
 

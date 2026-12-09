@@ -55,7 +55,7 @@ Explain what motivated this extension — which review finding, retro item, or u
 ## Risks
 - ...
 
-## `03-slice.md` roster entry (Step 5, item 2)
+## `03-slice.md` roster entry (Step 5, item 1)
 
 ```yaml
 - slug: <new-slug>
@@ -66,7 +66,7 @@ Explain what motivated this extension — which review finding, retro item, or u
   extension-round: <N>
 ```
 
-## `03-slice.md` Extension Round section (Step 5, item 4)
+## `03-slice.md` Extension Round section (Step 5, item 3)
 
 ```markdown
 ## Extension Round <N> — <ISO date>

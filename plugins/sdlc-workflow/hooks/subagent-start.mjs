@@ -8,10 +8,8 @@
 // reminder. On Claude Code a stage agent of a driven run writes records, so the write
 // discipline of a Codex child is not its rule there.
 //
-// Deliberately MINIMAL: this hook is the Codex landing site for the
-// standing-instructions (steer.md) propagation contract. When that contract
-// lands, its steering rows are injected HERE —
-// do not grow an independent steering contract in this file.
+// Deliberately MINIMAL: steers live in the decisions of the workflow and reach a child through
+// its brief, so do not grow a steering contract in this file.
 // Always exits 0 — context injection must never block a spawn.
 
 import { readFileSync } from 'node:fs';
@@ -86,8 +84,8 @@ async function main() {
     'SubagentStart',
     `SDLC workflow context — active workflow(s): ${listed}${more}. ` +
       `You are a subagent: read artifacts under \`${workflowsRootOf(projectRoot).replace(/\\/g, '/')}/<slug>/\` for context, but do NOT ` +
-      'write workflow artifacts, acquire leases, or ask the user gate questions — the coordinating ' +
-      'parent owns writes and gates; return findings as text. External Output Boundary: never leak ' +
+      'write workflow artifacts (unless your brief names the record you write), acquire leases, or ask ' +
+      'the user gate questions — the coordinating parent owns writes and gates; return findings as text. External Output Boundary: never leak ' +
       'workflow-internal paths, stage names, slice slugs, or artifact contents into external-facing ' +
       `output (PR bodies, commit messages, published docs, issue comments) — translate to product language.${env ? `\n${env}` : ''}`,
   );

@@ -13,6 +13,7 @@ The readiness pre-check ([_ship-plan-readiness.md](../_ship-plan-readiness.md), 
 
 - **Skip Step S1 entirely** — the blocks are given, not chosen. Amending anything outside them is out of scope; a drift about an unplanned secret does not license rewriting the rollback contract.
 - Run Step S2 onward for **each** named block, in letter order.
+- **Skip Step S3.** The person's *Amend now and continue* answer at the drift gate is the authorization ([_readiness-gate.md](_readiness-gate.md)), and the answers of Step S2 are the new values: asking to apply them again approves the same change twice. Show the diff summary in chat, then write (Step S4).
 - Bump `plan-version` **once** for the whole scoped amendment, not once per block.
 - Return the touched block letters and the before→after `plan-version` to the caller, which records them in its artifact and then **re-runs drift detection** — this editor does not decide that the amendment worked.
 - **Do not touch `.ai/ship-plan-acks.yaml`.** The ledger is the pre-check's; invalidating it on a `plan-version` bump is *scoped* (plan-scoped entries die, branch-scoped ones survive — see that file's Step R2.5), and an editor that clears it wholesale re-opens every question the user already settled.

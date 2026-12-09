@@ -143,7 +143,7 @@ severity-distribution:
   low: <number>
 remediation-state: <none|in-progress|complete|deferred>
 refs:
-  implementation: 05-implement.md
+  implementation: 05-implement-<slice>.md
 next-command: wf-review
 next-invocation: "/wf review <slug>"
 recommended-routes: [{invocation: "/wf review <slug>", reason: "fold the findings into review", default: true}]

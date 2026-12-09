@@ -3999,7 +3999,8 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
     // verify agent, with its own fix round and its own whole runs, fixes the failing items itself
     // (the stage that finds a red fixes it). It starts from this verify. The run stops only when
     // that also fails. A red is never sent back to implement. The verify in an implement agent
-    // (xs or s) is not a verify stage: a failing one gets its verify agent the normal way.
+    // (xs or s) is not a verify stage: no verify agent follows it, and a failing one stops the
+    // run (verify.mjs).
     if (stage === 'verify' && res && !again && !firstVerify && opts.bounded !== true && fixRoundLeft(res)) {
       const at = shaOf(res.headEnd) || implHead || shaOf(entry && entry.lastStepSha) || 'HEAD'
       again = { reason: res.hardStopReason || 'verify did not converge',

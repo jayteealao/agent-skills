@@ -43,7 +43,7 @@ Then do what the citing page says next, for example ask before you go on, or end
 - **Leak guards:** not wired.
 - **Sub-agent context.** The SubagentStart adapter injects the active slugs and stages, the child write discipline, the External Output Boundary reminder, and the rules of the environment.
 - **Progress surface:** the built-in plan tool, for nontrivial work, when available. **Repo guidance:** `AGENTS.md`.
-- **Compaction.** No hook re-reads the control files: the SessionStart adapter returns at once on a compaction. Re-read them yourself.
+- **Compaction.** No hook re-reads the control files: on a compaction the SessionStart adapter only emits the run notice again. Re-read them yourself.
 
 ## pi
 

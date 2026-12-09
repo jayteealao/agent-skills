@@ -282,7 +282,7 @@ export function unmetLines(dir, slice) {
   return checksOf(dir, slice).filter((c) => c.result === 'not-met' && !c.carried?.to).map((c) => `- ${checkLine(c)}`);
 }
 
-/** The fix rounds that a slice may take in one run of its steps before it goes back to plan. */
+/** The fix rounds that a slice may take in one run of its steps. When they run out, the reds go forward to verify as not met. */
 export const MAX_FIX_ROUNDS = 3;
 
 /**

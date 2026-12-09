@@ -23,7 +23,7 @@ The option's description says what the contract is for, in one sentence, and tha
 
 ## Health
 
-Health is offered, never drafted by a stage. `/wf status` shows one hint line when the project has ten workflows or more and no `.ai/health.md`: "This project has <N> workflows: `/wf project health init` sets up the sweeps." `status` stays read-only. Bare `/wf project` offers it in its one question.
+Health is offered, never drafted by a stage. `/wf status` shows one hint line when `contracts.offer` is `true`, the project has ten workflows or more and no `.ai/health.md`: "This project has <N> workflows: `/wf project health init` sets up the sweeps." `status` stays read-only. Bare `/wf project` offers it in its one question.
 
 ## Words
 

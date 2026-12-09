@@ -95,7 +95,7 @@ These run as ordinary dimensions inside the parallel fan-out — reachable ad-ho
 
 ### Raise the effort (named rules)
 
-A rule below that the change meets raises the effort of the review over the tiers of `_stage.md` Step 3: `correctness`, `architecture` and `security` run at **high**, every other selected rubric at **medium**, and each selected rubric reads every section (no `focus:`). Name each rule met in the selection output and in `## Review Scope` of the review record as `effort: raised by <rule>`. The person overrides it in words ("review this light"): record the override with their words (`decide add --key review-effort --by person`), and use the tiers of `_stage.md`. Under `/wf yolo` the driver fixes the model and effort of every scout and refuter, so these rules do not change them there.
+A rule below that the change meets raises the effort of the review over the tiers of `_stage.md` Step 3: `correctness`, `architecture` and `security` run at **high**, every other selected rubric at **medium**, and each selected rubric reads every section (no `focus:`). Name each rule met in the selection output and in `## Review Scope` of the review record as `effort: raised by <rule>`. The person overrides it in words ("review this light"): the main session records the override with their words (`wf_person { "op": "decide add", "key": "review-effort", "by": "person", "answer": "<their words>" }`, per [_decisions.md](../_decisions.md)); then use the tiers of `_stage.md`. Under `/wf yolo` the driver fixes the model and effort of every scout and refuter, so these rules do not change them there.
 
 | Rule | The change |
 |---|---|

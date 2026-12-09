@@ -17,7 +17,7 @@ hotspots-found: <N>
 optimization-candidates: <N>
 confidence: <high|medium|low>
 created-at: <real UTC timestamp per _timestamp.md>
-next-command: wf-intake
+next-command: wf-study
 next-invocation: "/wf study investigate <domain>"
 recommended-routes:            # from profile.md Step 4's table
   - invocation: "/wf study investigate <domain>"

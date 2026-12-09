@@ -139,7 +139,7 @@ severity-distribution:
   low: <number>
   nit: <number>
 refs:
-  implementation: 05-implement.md
+  implementation: 05-implement-<slice>.md
 next-command: wf-review
 next-invocation: "/wf review <slug>"
 recommended-routes: [{invocation: "/wf review <slug>", reason: "fold the findings into review", default: true}]

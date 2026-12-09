@@ -139,7 +139,7 @@ Record the answer as `artifactTracking: "tracked" | "ignored"` in `.ai/sdlc-conf
 
 If, during Steps 2 or 3, the user asks *"what does a typical X plan look like?"* — or if they pick a `template-hint` they're unfamiliar with — open the relevant file under `ship-plan-templates/<kind>.md` and show the seed values as **reference reading**, not a fill-in form.
 
-Templates also exist for stealing single fields. If the user is happy with their Block A but wants the `signing-failure` playbook from `kotlin-maven-central`, pull only that block. Each template carries both a `# Seed values` block (outbound Blocks A–G) and a `# Inbound DX seed values` block (Blocks H–K) — surface whichever half the user is asking about.
+Templates also exist for stealing single fields. If the user is happy with their Block A but wants the `signing-failure` playbook from `kotlin-maven-central`, pull only that block. Each template carries a `# Seed values` block (outbound Blocks A–G) and a `# Inbound DX seed values` block (Blocks H and I, and Block J governance where the template has it). Most templates also carry a `# Security & hardening seed values` block (Block C ci-ergonomics, Block J merge controls, Block K); the mobile and desktop templates do not, so J and K are optional seeds. Surface whichever part the user is asking about.
 
 ---
 

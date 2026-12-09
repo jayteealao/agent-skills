@@ -53,7 +53,7 @@ Skip if `post-publish-checks` is empty.
 - **Missing:** check command does not appear after the publish step.
 
 ## Audit I — Rollback workflow (`plan.rollback-mechanism`)
-Skip if `rollback-mechanism` ∈ {`feature-flag-off`, `git-revert`} — those are manual; no CI workflow is needed.
+Skip if `rollback-mechanism` ∈ {`feature-flag-off`, `git-revert`} — those are manual; no CI workflow is needed. Skip also `halt-rollout`, `pause-phased-release` and `update-feed-revert`: they are actions in the store console or on the update feed, which the recovery playbooks (Audit J) describe, and Step 6 of the build has no workflow steps for them.
 - Does `.github/workflows/rollback.yml` (or equivalent) exist with `on: workflow_dispatch:`?
 - **Missing:** no `workflow_dispatch`-triggered rollback workflow found.
 

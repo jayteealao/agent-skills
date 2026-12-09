@@ -42,7 +42,7 @@ Substitute template variables in `check.cmd`:
 
 # Step 6 — Implement: rollback workflow (Audit I)
 
-Skip if `plan.rollback-mechanism` ∈ {`feature-flag-off`, `git-revert`}.
+Skip if `plan.rollback-mechanism` ∈ {`feature-flag-off`, `git-revert`, `halt-rollout`, `pause-phased-release`, `update-feed-revert`}. The first two are manual; the other three are actions in the store console or on the update feed, which the recovery playbooks of Step 7 describe. The steps below exist only for `gh-release-yank`, `redeploy-prior` and `blue-green-switch`.
 
 > **A `workflow_dispatch` workflow cannot be dispatched from the branch that creates it.** GitHub only exposes `workflow_dispatch` for workflows registered on the **default branch**. A recovery workflow added by a PR returns `HTTP 404: workflow not found on the default branch` until that PR merges — so the escape hatch is unavailable to the very PR that builds it. This is not a bug to work around; it is a property to disclose. Whenever this step (or any step here) generates a `workflow_dispatch` workflow, **state in the plan and in the PR body that it becomes usable only after the first merge**, and name the pre-merge fallback for the failure it recovers from (a local command, a temporary record-mode commit, an admin-run job). One branch added a purpose-built golden-recovery workflow specifically to recover from golden drift, then could not dispatch it, and resolved the drift with a throwaway commit instead.
 

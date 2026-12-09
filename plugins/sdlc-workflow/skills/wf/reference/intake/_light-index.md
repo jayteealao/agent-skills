@@ -52,7 +52,7 @@ updated-at: "<ISO 8601>"
 
 ## Closure
 
-`investigate`, `rca` and `ideate` end with a decision closure: the person picks an option, a route or ideas. The closure records the decision and never starts the successor: it prints the next invocation and stops. A mode reference cites this section and keeps only its own rows and steps.
+`investigate`, `evaluate`, `rca` and `ideate` end with a decision closure: the person picks an option, a route or ideas. The closure records the decision and never starts the successor: it prints the next invocation and stops. A mode reference cites this section and keeps only its own rows and steps.
 
 **Trigger.** In Step 0 of the mode, a token after an existing slug names a choice (an option, a route, or idea ids). Any trailing prose is the decision note. When the index already has `status: closed`, WARN *"Workflow `<slug>` is closed (<choice key>: `<value>`)."* and stop, unless the mode reference says otherwise.
 
