@@ -960,7 +960,8 @@ function saveProfile(root, slug, state, entries, source, ms = null) {
     const d = gitDiff(wt, []);
     if (d) writeFileAtomic(profilePatch(root, slug), d);
   }
-  state.profile = { commit: state.best.commit, at, trial: state.counters.trials, source, entries: entries.length };
+  // The value of the profiled code: a keep that moves the best far from it profiles again.
+  state.profile = { commit: state.best.commit, value: state.best.value, at, trial: state.counters.trials, source, entries: entries.length };
   appendResult(root, slug, { event: 'profile', commit: state.best.commit, source, entries: entries.length, top: entries.slice(0, 5).map((e) => `${e.name} ${Math.round(e.share * 1000) / 10}%`), ...(Number.isFinite(ms) ? { ms } : {}) });
   saveState(root, slug, state);
 }
@@ -986,7 +987,7 @@ function profileRecord(root, slug, f) {
   requireNext(root, slug, 'profile');
   const state = readState(root, slug);
   if (typeof f.skip === 'string' && f.skip.trim()) {
-    state.profile = { commit: state.best.commit, at: nowIso(), trial: state.counters.trials, source: 'skipped', entries: 0, skipped: f.skip.trim() };
+    state.profile = { commit: state.best.commit, value: state.best.value, at: nowIso(), trial: state.counters.trials, source: 'skipped', entries: 0, skipped: f.skip.trim() };
     appendResult(root, slug, { event: 'profile', commit: state.best.commit, source: 'skipped', reason: f.skip.trim() });
     saveState(root, slug, state);
     return { ...optimizeStatus(root, slug), ok: true, skipped: true };

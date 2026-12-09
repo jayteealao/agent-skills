@@ -331,6 +331,15 @@ export const pairOrder = (i) => (i % 2 === 0 ? ['A', 'B'] : ['B', 'A']);
 export const pairedActive = (spec, state) => !!spec.metric.paired && Number.isFinite(state?.baseline?.pairedNoise);
 /** The noise floor follows the last blocks of the run: this many, and not before it has 3. */
 export const NOISE_BLOCKS = 8;
+/** A keep that moved the metric more than this share since the last profile profiles again: the hot spots move. */
+export const REPROFILE_SHIFT = 0.1;
+/** The share that the best moved since the last profile, or null when the profile kept no value (a run from before it did). */
+export function profileShift(state) {
+  const was = state?.profile?.value;
+  const now = state?.best?.value;
+  if (!Number.isFinite(was) || !Number.isFinite(now) || was === 0) return null;
+  return Math.abs(now - was) / Math.abs(was);
+}
 /**
  * Keep the noise sample of one measurement block. Every value of a block is of one code state: the
  * runs of one measurement, or the pair gains of one paired block, whose true gain is one number.
@@ -687,6 +696,9 @@ export function nextAction({ state, spec, now = Date.now(), control = null, toke
     return { state: 'stopped', reason: 'plateau', detail, next: { action: 'person', why: personNext('plateau') } };
   }
   if (spec.holdout && state.counters.sinceCheckpoint >= spec.checkpointEvery) return running({ action: 'checkpoint', why: `${state.counters.sinceCheckpoint} trunk trials since the last checkpoint` });
+  // A large keep moves the hot spots: the next trunk trial starts from a new profile.
+  const shift = spec.profile ? profileShift(state) : null;
+  if (shift !== null && shift > REPROFILE_SHIFT) return running({ action: 'profile', why: `a keep moved the metric ${Math.round(shift * 100)}% since the last profile` });
   // Half a plateau with no keep, and marginal ideas on other targets whose diffs apply together: try them together.
   if (state.counters.streak >= Math.ceil(spec.budget.plateau / 2)) {
     const bundle = tryBundle();
