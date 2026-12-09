@@ -718,8 +718,12 @@ export function designHandler({ repos = readDesignRepos, audit = { start: startA
         try { body = await readBody(req); } catch (e) { return fail(res, 400, e.message); }
         try {
           if (kind === 'comments' && rest.length === 1) {
+            // The author of a reviewer (review:<x>) is for the agents of design comments add: a
+            // person who wrote it on the canvas would make the thread count as a reviewer's.
+            const author = String(body.author ?? 'someone').slice(0, 60);
+            if (/^review:/i.test(author.trim())) return fail(res, 400, `the author ${author} is the name of a reviewer agent: a person comments under a name of their own`);
             // The records commit follows in the background: the answer does not wait for git.
-            const r = addComment(root, rest[0], { thread: body.thread ?? null, text: String(body.text ?? ''), author: String(body.author ?? 'someone').slice(0, 60), anchor: body.anchor ?? null, resolve: body.resolve === true, reopen: body.reopen === true, commit: false });
+            const r = addComment(root, rest[0], { thread: body.thread ?? null, text: String(body.text ?? ''), author, anchor: body.anchor ?? null, resolve: body.resolve === true, reopen: body.reopen === true, commit: false });
             if (r.ok === false) return fail(res, 400, r.reason, r.fix);
             queueCommit(root, `design: a comment on ${rest[0]}`);
             // The answer carries the threads of the screen, so the canvas redraws that screen only.

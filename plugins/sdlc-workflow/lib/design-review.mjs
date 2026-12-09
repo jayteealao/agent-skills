@@ -21,6 +21,7 @@ import { requirePerson } from './person-proof.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { clipList } from './output-budget.mjs';
 import { ENV_RULES } from './skill-dir.mjs';
+import { renderCall } from './ops/render.mjs';
 
 export const REVIEW_SCHEMA = 'sdlc/design-review/v1';
 export const REVIEW_SIZE = 3;
@@ -177,8 +178,9 @@ function readPacket(root, slug, file) {
 /**
  * Record the review: the fingerprint of each screen as the review read it, the time and the
  * threads that reviewers added. With packets, the screens and fingerprints of the packets; with
- * none, the packets of the last review-pack, else the screens changed now (a review with no
- * team). The packets are deleted after.
+ * none, the packets of the last review-pack, else the screens changed now by the fixes of a
+ * review. A changed screen that no review has read refuses the call with no packet: only a
+ * reviewer or the person's waiver stamps it. The packets are deleted after.
  */
 export function reviewDone(root, slug, { packets = [], now = new Date() } = {}) {
   const dir = reviewPacketsDir(root, slug);
@@ -194,7 +196,16 @@ export function reviewDone(root, slug, { packets = [], now = new Date() } = {}) 
       if (p.at && (!since || Date.parse(p.at) < Date.parse(since))) since = p.at;
     }
   } else {
+    // No packet: the fixes of a review are stamped (design/review-team.md), but a screen that no
+    // review has read is not stamped reviewed.
     const st = reviewState(root, slug);
+    const unread = st.changed.filter((k) => !prior?.screens?.[k]);
+    if (unread.length) {
+      const R = word(root);
+      throw refuse(`design review-done: no review packet of ${slug}, and no review has read ${unread.join(', ')}`, agentFix(
+        `Run design review-pack, give each packet that it prints to one reviewer agent, then run review-done again. When the person wants no review, the person waives it: the main session runs ${renderCall('design waive', { slug, review: true, reason: '<why the person wants no further review>' })} (CLI: wf.mjs design waive ${R} ${slug} --review --reason "<why>").`,
+        `wf.mjs design review-pack ${R} ${slug}`));
+    }
     for (const k of st.changed) reviewed[k] = st.fingerprints[k];
     since = prior?.at ?? null;
   }

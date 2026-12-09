@@ -5,13 +5,13 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { addScreen, initSurface } from '../../../lib/design-surface.mjs';
 import { writeChecks } from '../../../lib/design-records.mjs';
-import { AUDIT_MODEL, auditModel, auditPath, auditPlatforms, auditPrompt, buildAuditArgs, normalizeAudit, parseAuditAnswer, platformMap, readAudit, startAudit } from '../../../lib/design-audit.mjs';
+import { AUDIT_MODEL, absoluteLinks, auditModel, auditPath, auditPlatforms, auditPrompt, buildAuditArgs, normalizeAudit, parseAuditAnswer, platformMap, readAudit, startAudit } from '../../../lib/design-audit.mjs';
 import { readCostRows } from '../../../lib/cost-ledger.mjs';
 
 function repo() {
@@ -69,6 +69,28 @@ test('the prompt names the screens, carries the audit rules and the platform map
     assert.match(p, /```json/);
     assert.match(p, /Write no file/);
   } finally { done(); }
+});
+
+test('the prompt fits the read-only tools: absolute links, the steps it cannot run as notes, and the whole contract', () => {
+  const { root, done } = repo();
+  try {
+    mkdirSync(join(root, '.ai', 'workflows', 'w1'), { recursive: true });
+    writeFileSync(join(root, '.ai', 'workflows', 'w1', '00-index.md'), '---\nschema: sdlc/v1\ntype: index\nslug: w1\n---\n');
+    writeFileSync(join(root, '.ai', 'workflows', 'w1', '02c-craft.md'), '---\nschema: sdlc/v1\ntype: design-contract\nslug: w1\nsurface-modes:\n  basket: operate\n---\n# Contract\n\nThe body.\n');
+    const p = auditPrompt(root, { workflow: 'w1' });
+    assert.match(p, /Your tools are Read, Glob and Grep/);
+    assert.match(p, /name in `summary` what that leaves unchecked/);
+    assert.doesNotMatch(p, /\]\((?:\.\.\/)?_?[a-z-]+\.md[)#]/, 'no relative link stays');
+    assert.match(p, /\]\([^)]*\/reference\/design\/_craft-floor\.md\)/);
+    assert.match(p, /surface-modes:[\s\S]*basket: operate[\s\S]*The body\./, 'the fields of the contract come with its body');
+  } finally { done(); }
+});
+
+test('absoluteLinks resolves a relative link against the folder of the reference, and keeps web links and anchors', () => {
+  const base = join(tmpdir(), 'ref', 'design');
+  const abs = (p) => resolve(base, p).replace(/\\/g, '/');
+  const t = absoluteLinks('[a](a.md) [b](../b.md#x) [w](https://example.com/a.md) [h](#here)', base);
+  assert.equal(t, `[a](${abs('a.md')}) [b](${abs('../b.md')}#x) [w](https://example.com/a.md) [h](#here)`);
 });
 
 test('the answer: the last json block, else the whole text, else nothing', () => {

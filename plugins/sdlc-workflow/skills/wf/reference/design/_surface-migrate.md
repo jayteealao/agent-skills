@@ -4,7 +4,7 @@ Read this file when a workflow from before the surface keeps its drawings as boa
 
 A workflow from before the surface keeps its drawings as boards in `<wf-dir>/design/`. Move them onto the surface once per repo:
 
-1. Run `<wf> design migrate <root> --check`. The command lists each workflow, its revisions, the revision that its contract confirmed, and the screen key of each board. It writes nothing.
+1. Run `<wf> design migrate <root> --check`. The command lists each workflow, its revisions, the revision that its contract confirmed, and the screen key of each board. It writes nothing. `wf_query { "op": "design-boards check", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/design-boards.mjs" check "<root>" "<slug>"`) lists the board files of one workflow that the disk lacks.
 2. When a workflow shows `export <file> from <link>`, read that claude.ai artifact and save its page at that file. Do this for each listed board.
 3. Run `<wf> design migrate <root>`. It must exit 0.
 4. Read the warnings. When a screen links to a file outside its page, copy that file onto the surface and fix the link.

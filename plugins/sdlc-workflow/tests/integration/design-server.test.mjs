@@ -103,6 +103,9 @@ test('the design server serves the canvas and the brainstorm pages, and writes o
     assert.deepEqual(JSON.parse((await raw(port, '/r/shop/failures/basket.json')).text), { failures: [], failureGroups: [] });
     assert.equal((await raw(port, '/canvas/canvas.js', { headers: { 'accept-encoding': 'gzip' } })).headers['content-encoding'], 'gzip');
     assert.equal((await post(port, '/r/shop/comments/ghost', { text: 'x' })).status, 400, 'no comment on a screen that does not exist');
+    const asReviewer = await post(port, '/r/shop/comments/basket', { text: 'Looks off', author: 'review:someone' });
+    assert.equal(asReviewer.status, 400, 'a canvas comment under the name of a reviewer agent is refused');
+    assert.match(asReviewer.text, /reviewer agent/);
     assert.equal((await raw(port, '/r/shop/comments/basket', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{"text":"x"}' })).status, 403, 'a write must be JSON');
     assert.equal((await post(port, '/r/shop/comments/basket', { text: 'x' }, { origin: 'http://evil.test' })).status, 403, 'a write from another page is refused');
     assert.equal((await post(port, '/r/shop/other', {})).status, 404, 'there is no other write route');

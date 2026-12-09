@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 
 import { appendAnswerEvent } from '../../lib/answers.mjs';
 import { approvalQuestion, approveDesign } from '../../lib/design-approve.mjs';
-import { DESIGN_FORMS, DESIGN_USAGE, DESIGN_VERBS, runDesign } from '../../lib/design-cli.mjs';
+import { DESIGN_FORMS, DESIGN_USAGE, DESIGN_VERBS, checkNext, nextLines, runDesign } from '../../lib/design-cli.mjs';
 import { writeChecks } from '../../lib/design-records.mjs';
 import { stopServer } from '../../lib/design-server.mjs';
 import { restoreVersion } from '../../lib/design-versions.mjs';
@@ -240,6 +240,7 @@ test('design next names the one next action at each step, and design status has 
     n = await step();
     assert.deepEqual([n.step, n.screens], ['review', ['basket']]);
     assert.match(n.command, /^wf\.mjs design review-pack .* w1$/);
+    await design(['review-pack', p.root, 'w1']);
     assert.equal((await design(['review-done', p.root, 'w1'])).code, 0);
     n = await step();
     assert.equal(n.step, 'fix');
@@ -397,7 +398,7 @@ test('a token, component, layout or library failure blocks the approval: design 
     writeChecks(p.root, { at: later, ran: true, screens: ['basket'], passed: false, failures: [token, contrast], library, truncated: {}, notices: [] });
     let n = (await design(['next', p.root, 'w1'])).out;
     assert.equal(n.step, 'fix', JSON.stringify(n));
-    assert.equal(n.question, undefined, 'no approval question while a system failure stays');
+    assert.equal(n.ask, undefined, 'no approval question while a system failure stays');
     assert.deepEqual(n.blocking, ['#aa0000', 'button/no-spec']);
     // A waive is the person's: the agent asks, and the waive runs through wf_person, never as the agent's command.
     assert.match(n.do, /ask the person one question/);
@@ -420,10 +421,13 @@ test('a token, component, layout or library failure blocks the approval: design 
     assert.ok(!/still blocking/.test(list.out));
     n = (await design(['next', p.root, 'w1'])).out;
     assert.equal(n.step, 'review', 'with no blocking cause left, the reviewers read the screens');
+    await design(['review-pack', p.root, 'w1']);
     assert.equal((await design(['review-done', p.root, 'w1'])).code, 0);
     n = (await design(['next', p.root, 'w1'])).out;
     assert.equal(n.step, 'fix', 'the contrast failure stays, and the person may approve with it');
-    assert.equal(n.question, approvalQuestion('w1'));
+    assert.equal(n.ask, approvalQuestion('w1'));
+    // The text of design next prints the question as its ask: line, with failures that do not block.
+    assert.ok((await design(['next', p.root, 'w1'], {})).out.split('\n').includes(`ask: ${approvalQuestion('w1')}`));
     assert.deepEqual(readManifest(p.root).waivers.map((w) => w.cause), ['#aa0000', 'button/no-spec']);
   } finally { p.done(); }
 });
@@ -438,7 +442,7 @@ test('design next asks for a review of the screens changed since the last one, a
     const passed = (ms) => writeChecks(p.root, { at: new Date(Date.now() + ms).toISOString(), ran: true, screens: ['basket'], passed: true, failures: [], truncated: {}, notices: [] });
     passed(5000);
     let n = (await design(['next', p.root, 'w1'])).out;
-    assert.deepEqual(Object.keys(n).sort(), ['command', 'do', 'ok', 'screens', 'slug', 'step', 'why']);
+    assert.deepEqual(Object.keys(n).sort(), ['command', 'do', 'gate', 'ok', 'screens', 'slug', 'step', 'why']);
     assert.deepEqual([n.step, n.screens], ['review', ['basket']]);
     assert.match(n.why, /^1 screen\(s\) changed since the last review: basket/);
     assert.match(n.do, /review-done .* w1/);
@@ -463,6 +467,7 @@ test('design next asks for a review of the screens changed since the last one, a
     passed(10000);
     n = (await design(['next', p.root, 'w1'])).out;
     assert.equal(n.step, 'review');
+    await design(['review-pack', p.root, 'w1']);
     assert.equal((await design(['review-done', p.root, 'w1'])).code, 0);
     n = (await design(['next', p.root, 'w1'])).out;
     assert.equal(n.step, 'round');
@@ -490,5 +495,41 @@ test('the doctor names the pages that the canvas draws in a frame, as a note tha
     const lines = (await design(['check', p.root, 'basket'], {})).out;
     assert.match(lines, /^basket: frame: The canvas draws the page in a frame: it has a script of its own — do: Move each click/m);
     assert.doesNotMatch(lines, /^note: /m);
+  } finally { p.done(); }
+});
+
+test('design next and design check print the approval question as an ask: line when no failure blocks it', async () => {
+  const p = project();
+  try {
+    const ask = `ask: ${approvalQuestion('w1')}`;
+    const contrast = { screen: 'basket', viewport: 'phone', state: 'default', check: 'contrast', cause: 'c', message: 'low contrast', selector: 'p', move: 'colorize' };
+    // A check with failures that do not block: the person may approve with them.
+    const open = checkNext(p.root, 'w1', { ran: true }, { found: [contrast], groups: [{}], blocking: false, again: 'wf.mjs design check' });
+    assert.equal(open.step, 'fix');
+    assert.ok(nextLines(open).includes(ask), nextLines(open).join('\n'));
+    // A failure that blocks: no approval question.
+    const blocked = checkNext(p.root, 'w1', { ran: true }, { found: [contrast], groups: [{}], blocking: true, again: 'wf.mjs design check' });
+    assert.equal(nextLines(blocked).some((l) => l.startsWith('ask:')), false);
+    // A check that did not run asks the browser question.
+    const none = checkNext(p.root, 'w1', { ran: false, reason: 'no browser' }, { again: 'wf.mjs design check' });
+    assert.equal(none.step, 'browser');
+    assert.ok(nextLines(none).some((l) => l.startsWith('ask: No browser')));
+  } finally { p.done(); }
+});
+
+test('design next names the command of a skip, and its gate is the rule of the plan write', async () => {
+  const p = project({ index: INDEX('ux-impact: none\n') });
+  try {
+    writeFileSync(join(p.dir, '02-shape.md'), '---\nschema: sdlc/v1\ntype: shape\nslug: w1\nstatus: complete\n---\n# Shape\n');
+    let n = (await design(['next', p.root, 'w1'])).out;
+    assert.equal(n.step, 'no-design');
+    assert.match(n.command, /^wf\.mjs record set .* w1 index progress\.design=skipped design-skip-reason=/);
+    assert.match(n.do, /ux-impact=<visual\|flow\|new-surface>/);
+    assert.deepEqual([n.gate.needed, n.gate.settled, n.gate.refusal], [false, true, null]);
+    writeFileSync(join(p.dir, '00-index.md'), INDEX('ux-impact: visual\n'));
+    n = (await design(['next', p.root, 'w1'])).out;
+    assert.deepEqual([n.gate.needed, n.gate.settled, n.gate.route], [true, false, '/wf design w1']);
+    assert.match(n.gate.refusal, /02c-craft\.md is missing/);
+    assert.match((await design(['next', p.root, 'w1'], {})).out, /^gate: Design is needed for 'w1'/m);
   } finally { p.done(); }
 });

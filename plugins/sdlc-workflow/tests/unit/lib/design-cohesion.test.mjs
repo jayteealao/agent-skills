@@ -108,6 +108,7 @@ test('design next shows the board and a decision that no page holds yet with the
     assert.equal((await design(['screen', 'add', p.root, 'basket'], { json: true, workflow: 'w1' })).code, 0);
     writeFileSync(screenFile(p.root, 'basket'), page('<h1>Basket</h1><p class="total">Total 12</p>'));
     passed(p.root, ['basket'], { cohesion: { duplicates: [{ screens: ['basket', 'cart'], area: 'shop', flow: null, workflows: [['w1'], ['w2']], share: 0.9 }], disagreements: [] } });
+    await design(['review-pack', p.root, 'w1']);
     assert.equal((await design(['review-done', p.root, 'w1'])).code, 0);
     assert.equal((await design(['round', p.root, 'w1'])).code, 0);
     let n = (await design(['next', p.root, 'w1'])).out;
@@ -131,6 +132,7 @@ test('design next: "Approve, but ..." is a change request, with or without the c
     assert.equal((await design(['screen', 'add', p.root, 'basket'], { json: true, workflow: 'w1' })).code, 0);
     writeFileSync(screenFile(p.root, 'basket'), page('<h1>Basket</h1>'));
     passed(p.root, ['basket']);
+    await design(['review-pack', p.root, 'w1']);
     assert.equal((await design(['review-done', p.root, 'w1'])).code, 0);
     assert.equal((await design(['round', p.root, 'w1'])).code, 0);
     const answer = (text, ms) => appendAnswerEvent(p.root, { tool: 'AskUserQuestion', questions: [{ question: approvalQuestion('w1'), header: 'Design', answer: text }] }, { session: TEST_SESSION, now: new Date(Date.now() + ms) });
@@ -152,6 +154,7 @@ test('resolving a review thread stamps the fixed screen in the review, and a thr
   try {
     assert.equal((await design(['screen', 'add', p.root, 'basket'], { json: true, workflow: 'w1' })).code, 0);
     writeFileSync(screenFile(p.root, 'basket'), page('<h1>Basket</h1><p class="total">Total 12</p>'));
+    await design(['review-pack', p.root, 'w1']);
     assert.equal((await design(['review-done', p.root, 'w1'])).code, 0);
     const first = readReviewStamp(p.root, 'w1').screens.basket;
     const review = addComment(p.root, 'basket', { text: 'Token role: the total uses the wrong weight.', author: 'review:model', anchor: { selector: '.total' } }).thread.id;

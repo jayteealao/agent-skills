@@ -22,7 +22,7 @@ Three rules hold in every step:
    | The action says | Do |
    |---|---|
    | the workflow is closed, or the shape is not complete | Stop. Tell the person the reason and the key that the action names. |
-   | `ux-impact` is `none` | Ask one gate question per [_gate-question.md](../_gate-question.md): design this change, or skip the design. Run the command of the action for the answer. On skip, stop with its next step. |
+   | `ux-impact` is `none` | Ask one gate question per [_gate-question.md](../_gate-question.md): design this change, or skip the design. On skip, run its `run:` line (`record set` of `progress.design: skipped` and `design-skip-reason`), and stop with its next step. On design, do its `do:` line. |
    | the design record, the brief, the foundation or the screens are missing | Start at Step 1 and go on in order. |
    | the screens are drawn: not checked, a check fails, or a comment thread is open | Run Step 1 when this session has not read the design record. Then continue at Step 4b. |
    | `review`: changed screens wait for the review team | Follow [review-team.md](review-team.md), then run `design next` again. |

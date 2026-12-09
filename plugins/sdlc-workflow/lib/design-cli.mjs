@@ -12,7 +12,7 @@ import { browserCandidates, noBrowserReason } from './design-browser.mjs';
 import { checkBrowsers, cohesionLines, failureGroups, failureLines, libraryLines, partialLines, runChecks } from './design-check.mjs';
 import { framedLines, framedPages } from './design-embed.mjs';
 import { addComponent, changeManifest, componentFile, foundation, linkComponent, listComponents, removeComponent, scanComponents, setNoComponents, specComponent, verifyComponents, word } from './design-components.mjs';
-import { approvedByAnswer, designNeeded, designReopened, namesScreens } from './design-lane.mjs';
+import { approvedByAnswer, designGateRefusal, designNeeded, designReopened, namesScreens } from './design-lane.mjs';
 import { migrateDesign } from './design-migrate.mjs';
 import { missingKinds } from './design-tokens.mjs';
 import { dtcgToTables } from './design-dtcg.mjs';
@@ -248,7 +248,11 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
   const progress = f.index.progress && typeof f.index.progress === 'object' ? f.index.progress.design : null;
   if (progress === 'skipped' && String(f.index['design-skip-reason'] ?? '').trim()) return step('skipped', `the design stage is skipped: ${f.index['design-skip-reason']}`, { route: f.index['next-invocation'] ?? `/wf slice ${slug}` });
   if (!designNeeded(f.index, Boolean(frontmatterOfDoc(f.dir, '02b-design.md')))) {
-    return step('no-design', `ux-impact is ${f.index['ux-impact'] ?? 'not set'}: the workflow changes nothing that a person sees`, { ask: `The workflow ${slug} has ux-impact ${f.index['ux-impact'] ?? 'none'}. Does it change what a person sees (visual, flow or new-surface), or does the design stage stay skipped?` });
+    return step('no-design', `ux-impact is ${f.index['ux-impact'] ?? 'not set'}: the workflow changes nothing that a person sees`, {
+      ask: `The workflow ${slug} has ux-impact ${f.index['ux-impact'] ?? 'none'}. Does it change what a person sees (visual, flow or new-surface), or does the design stage stay skipped?`,
+      command: `wf.mjs record set ${R} ${slug} index progress.design=skipped design-skip-reason="<the person's reason>"`,
+      do: `On skip, run the command. On design, run wf.mjs record set ${R} ${slug} index ux-impact=<visual|flow|new-surface>, then run design next again.`,
+    });
   }
   const record = [
     ...(readText(join(root, 'PRODUCT.md'))?.trim() ? [] : ['PRODUCT.md']),
@@ -292,7 +296,7 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
       });
     }
     if (f.review.changed.length) return review();
-    return step('fix', `the check fails: ${count} failure(s) from ${groups.length} cause(s)`, { groups, command: check, do: 'Repair each cause as its move (design/<move>.md) or its do line says, then run the check again. The person may also approve with the failures that stay.', question: approvalQuestion(slug) });
+    return step('fix', `the check fails: ${count} failure(s) from ${groups.length} cause(s)`, { groups, command: check, do: 'Repair each cause as its move (design/<move>.md) or its do line says, then run the check again. The person may also approve with the failures that stay.', ask: approvalQuestion(slug) });
   }
   if (f.review.changed.length) return review();
   if (f.threads.length) return step('comments', `${f.threads.length} open comment thread(s) on ${[...new Set(f.threads.map((t) => t.screen))].join(', ')}`, { command: `wf.mjs design comments ${R} --workflow ${slug}` });
@@ -314,8 +318,41 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
   return step('ask', `the check passes, no thread is open, and ${versionName(f.newest.id)} holds the pages${reopened ? ' of the reopened design' : ''}`, { ask: approvalQuestion(slug), ...board });
 }
 
+/**
+ * The design gate of a plan write for the workflow as a whole (lib/design-lane.mjs), the rule that
+ * record put and the pre-write hook apply: `{ needed, settled, refusal, route }`. A slice whose
+ * 03-slice-<slice>.md carries ux-impact: none does not wait for it.
+ */
+export function designGate(root, slug) {
+  const dir = workflowDir(root, slug);
+  const index = frontmatterOfDoc(dir, INDEX_NAME);
+  const contract = frontmatterOfDoc(dir, '02c-craft.md');
+  const hasBrief = Boolean(frontmatterOfDoc(dir, '02b-design.md'));
+  const refusal = designGateRefusal({ index, hasBrief, contract, slug, missingBoards: contract ? missingDesignFiles(root, dir, contract) : null });
+  const route = refusal ? (designReopened(index) && contract ? `/wf design ${slug} amend` : `/wf design ${slug}`) : null;
+  return { needed: Boolean(index && designNeeded(index, hasBrief)), settled: !refusal, refusal, route };
+}
+
+/**
+ * The one next action after a run of design check `r`: the browser question when it did not run,
+ * the repair of its failures (with the approval question when none of them blocks), else the
+ * stage of the workflow.
+ */
+export function checkNext(root, slug, r, { found = [], lib = [], groups = [], blocking = false, again }) {
+  if (!r.ran) return { ok: true, step: 'browser', why: r.reason, ask: 'No browser can run the screen checks. Install Chrome, Edge or Chromium (or set SDLC_BROWSER) and check again, or go on without the check?' };
+  if (found.length || lib.length) {
+    return {
+      ok: true, step: 'fix', why: `the check fails: ${found.length + lib.length} failure(s) from ${groups.length + lib.length} cause(s)`,
+      do: `Repair each cause as its move (design/<move>.md) or its do line says, then run the check again.${blocking ? ' A token, component, layout or library cause blocks the approval until it is repaired or the person waives it with design waive.' : ' The person may also approve with the failures that stay.'}`,
+      command: again, ...(slug && !blocking ? { ask: approvalQuestion(slug) } : {}),
+    };
+  }
+  if (slug && frontmatterOfDoc(workflowDir(root, slug), INDEX_NAME)) return designNext(root, slug);
+  return { ok: true, step: 'done', why: 'the screens pass the check' };
+}
+
 /** The lines of a next action: its step and why, then the command, the question or the key. */
-function nextLines(n) {
+export function nextLines(n) {
   return [`next: ${n.step} — ${n.why}`, ...(n.board ?? []).map((l) => `board: ${l}`), ...(n.do ? [`do: ${n.do}`] : []), ...(n.command ? [`run: ${n.command}`] : []), ...(n.ask ? [`ask: ${n.ask}`] : []), ...(n.route ? [`type: ${n.route}`] : [])];
 }
 
@@ -501,8 +538,8 @@ async function run(pos, opt, out) {
     }
     case 'next': {
       needWorkflow(projectRoot, key, 'next');
-      const n = designNext(projectRoot, key);
-      return finish(n, () => nextLines(n).join('\n'));
+      const n = { ...designNext(projectRoot, key), gate: designGate(projectRoot, key) };
+      return finish(n, () => [...nextLines(n), `gate: ${n.gate.settled ? 'a plan may be written' : n.gate.refusal}`].join('\n'));
     }
     case 'status': {
       needWorkflow(projectRoot, key, 'status');
@@ -694,10 +731,7 @@ async function run(pos, opt, out) {
       const again = `wf.mjs design check ${R}${rest.slice(1).map((k) => ` ${k}`).join('')}${slug ? ` --workflow ${slug}` : ''}`;
       const whole = r.ran && !Object.keys(r.truncated ?? {}).length;
       // The one next action: the stage of the workflow, or what this run asks for.
-      const next = !r.ran ? { ok: true, step: 'browser', why: r.reason, ask: 'No browser can run the screen checks. Install Chrome, Edge or Chromium (or set SDLC_BROWSER) and check again, or go on without the check?' }
-        : found.length || lib.length ? { ok: true, step: 'fix', why: `the check fails: ${found.length + lib.length} failure(s) from ${groups.length + lib.length} cause(s)`, do: `Repair each cause as its move (design/<move>.md) or its do line says, then run the check again.${blocking ? ' A token, component, layout or library cause blocks the approval until it is repaired or the person waives it with design waive.' : ''}`, command: again }
-          : slug && frontmatterOfDoc(workflowDir(projectRoot, slug), INDEX_NAME) ? designNext(projectRoot, slug)
-            : { ok: true, step: 'done', why: 'the screens pass the check' };
+      const next = checkNext(projectRoot, slug, r, { found, lib, groups, blocking, again });
       const keptScreens = [...new Set((r.failures ?? []).filter((f) => !(r.checked ?? []).includes(f.screen)).map((f) => f.screen))];
       const res = {
         ok: r.ran && !found.length && !lib.length, ran: r.ran, ...(r.ran ? {} : { reason: r.reason, error: r.reason, fix: r.fix }), at: r.at, browser: r.browser ?? null,
@@ -712,7 +746,7 @@ async function run(pos, opt, out) {
         ...lines, ...libraryLines(lib), ...partialLines(r),
         ...(r.kept ? [`other screens: ${r.kept} failure(s) of an earlier check stay (${keptScreens.join(', ')})`] : []),
         // The approval question, only when nothing fails and everything was checked.
-        ...(slug && r.ran && !found.length && !lib.length && whole && !['ask', 'review'].includes(next.step) ? [`ask: ${approvalQuestion(slug)}`] : []),
+        ...(slug && r.ran && !found.length && !lib.length && whole && !next.ask && next.step !== 'review' ? [`ask: ${approvalQuestion(slug)}`] : []),
         ...nextLines(next),
       ].join('\n'));
     }

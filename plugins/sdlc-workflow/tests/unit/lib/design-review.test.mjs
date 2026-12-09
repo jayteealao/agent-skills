@@ -128,9 +128,16 @@ test('review-done stamps the screens of the packets; the next pack takes only wh
     reviewDone(root, 'w1');
     assert.deepEqual(reviewState(root, 'w1').changed, []);
     assert.deepEqual(reviewPack(root, 'w1'), { ok: true, slug: 'w1', nothing: true, packets: [], screens: [] });
-    // With no packet and no pack, the screens changed now are stamped: a review with no team.
+    // With no packet and no pack, a fix of a reviewed screen is stamped (design/review-team.md).
     writeFileSync(screenFile(root, 'done'), page('<p>done, changed</p>'));
     assert.deepEqual(reviewDone(root, 'w1').screens, ['done']);
+    // A screen that no review has read is not stamped with no packet: review-done refuses, and
+    // names review-pack and the person's waiver.
+    addScreen(root, 'extra', { workflow: 'w1' });
+    writeFileSync(screenFile(root, 'extra'), page('<p>extra</p>'));
+    assert.throws(() => reviewDone(root, 'w1'), (e) => /no review packet of w1, and no review has read extra/.test(e.message)
+      && /review-pack/.test(JSON.stringify(e.fix ?? e)) && /--review/.test(JSON.stringify(e.fix ?? e)));
+    assert.deepEqual(reviewState(root, 'w1').changed, ['extra'], 'the screen still waits for a review');
     assert.throws(() => reviewDone(root, 'w1', { packets: [screenFile(root, 'done')] }), /no review packet of w1/);
   } finally { done(); }
 });
@@ -191,7 +198,11 @@ test('the CLI packs, stamps and prints nothing to review when nothing changed', 
     assert.match(lines.join('\n'), /review of w1: 2 screen\(s\) read, 0 thread\(s\) added/);
     const doneAll = await json(['review-done', root, 'w1', pack.out.packets[1]], {});
     assert.equal(doneAll.code, 1, 'review-done deleted the packets: the second one is gone');
-    await json(['review-done', root, 'w1'], {});
+    const bare = await json(['review-done', root, 'w1'], {});
+    assert.equal(bare.code, 1, 'review-done with no packet refuses: no reviewer read the other screens');
+    assert.match(JSON.stringify(bare.out), /review-pack/);
+    const rest = await json(['review-pack', root, 'w1'], {});
+    await json(['review-done', root, 'w1', ...rest.out.packets], {});
     const text = [];
     assert.equal(await runDesign(['review-pack', root, 'w1'], {}, (v) => text.push(v)), 0);
     assert.equal(text.join('\n'), 'review: nothing changed since the last review');

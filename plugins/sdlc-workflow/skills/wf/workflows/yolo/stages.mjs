@@ -84,21 +84,13 @@ export async function orient() {
     `   5b. When drive.drivable is true, the workflow is ready to drive; apply the design gate below.\n` +
     `   DESIGN GATE (for drive.class build, change-mode and rca; a person confirms the design — yolo NEVER runs the ` +
     `design stage). ` +
-    `Read ux-impact from 00-index.md. Design is NEEDED when ux-impact ∈ {visual, flow, new-surface}, or when ` +
-    `ux-impact is absent and 02b-design.md exists. Design is SETTLED when 02c-craft.md exists with a resolved ` +
-    `image-gate (pass or skipped:<reason>) AND a direction-confirmed-by field, or when 00-index.md ` +
-    `progress.design is 'skipped' with a design-skip-reason. When 02c-craft.md carries screens:, the design is settled ` +
-    `only when direction-confirmed-by is answer-event, approval-commit is set, and every screen page .ai/design/screens/<key>.html ` +
-    `exists. When it carries boards: (an older contract) and ux-impact is visual or new-surface, every board file must exist; ` +
-    `run node "${SKILL_DIR}/scripts/design-boards.mjs" check "${projectRoot}" ${slug} to list the missing ones. ` +
-    `The design is NOT settled while 00-index.md records ` +
-    `progress.design: in-progress (reopened by an extension or an amend stop). A slice whose 03-slice-<slice>.md ` +
-    `carries ux-impact: none changes nothing a person sees, so its plan does not wait for the design; a slice ` +
-    `WITHOUT the field keeps the slug rule. When design is needed and not settled, and at least one roster slice ` +
-    `whose plan is not yet complete lacks ux-impact: none, set ok=false, blockReason='design not confirmed by a ` +
-    `person (design stage pending)', route='/wf design ${slug}' ('/wf design ${slug} amend' when the design is ` +
-    `reopened). When every such slice carries ux-impact: none, the run proceeds. Return designSettled: true when ` +
-    `design is not needed or is settled, and false otherwise.\n` +
+    `Run ${wf(`${WF_CMD} design next "${projectRoot}" ${slug} --json`)} once and read its \`gate\`: the code applies ` +
+    `the rule of the plan write (the brief, the contract, the approval and the pages on disk). Do not judge from the ` +
+    `records whether the design is settled. A slice whose 03-slice-<slice>.md carries ux-impact: none changes nothing ` +
+    `a person sees, so its plan does not wait for the design; a slice WITHOUT the field keeps the slug rule. When ` +
+    `gate.settled is false and at least one roster slice whose plan is not yet complete lacks ux-impact: none, set ` +
+    `ok=false, blockReason=gate.refusal, route=gate.route. When every such slice carries ux-impact: none, the run ` +
+    `proceeds. Return designSettled = gate.settled.\n` +
     `6. For ALL roster slices (in roster order — the COMPLETE list, both modes; the full roster is needed so ` +
     `slice-mode can route to the next slice), check with ${wf(`${REC('list')}`)} and ${wf(`${REC('get')} <name>`)} which of ` +
     `plan/implement/verify/review already exist ` +

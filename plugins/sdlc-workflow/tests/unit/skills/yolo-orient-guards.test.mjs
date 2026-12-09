@@ -5,7 +5,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { readFileSync } from 'node:fs';
+
 import { orientGaps, judgeLiveness, rewalk } from '../../../skills/wf/workflows/yolo/roster.mjs';
+
+test('orient reads the design gate from design next, the rule of the plan write, and judges none itself', () => {
+  const src = readFileSync(new URL('../../../skills/wf/workflows/yolo/stages.mjs', import.meta.url), 'utf8');
+  assert.match(src, /design next "\$\{projectRoot\}" \$\{slug\} --json/);
+  assert.match(src, /blockReason=gate\.refusal, route=gate\.route/);
+  assert.match(src, /designSettled = gate\.settled/);
+  assert.doesNotMatch(src, /direction-confirmed-by|image-gate/, 'the fields of the contract are for the code to judge');
+});
 
 const idx = (branch, more = {}) => ({ branch: { current: 'feat', target: 'feat', match: true, base: 'main', strategy: 'dedicated', ...branch }, designSettled: true, ...more });
 

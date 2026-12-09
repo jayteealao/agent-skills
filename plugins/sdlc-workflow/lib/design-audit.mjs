@@ -23,6 +23,7 @@ import { clip, clipList } from './output-budget.mjs';
 import { pidAlive } from './proc.mjs';
 import { INDEX_NAME, frontmatterOfDoc, readDoc } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
+import { stringify } from './yaml.mjs';
 
 export const AUDIT_SCHEMA = 'sdlc/design-audit/v1';
 export const AUDIT_MODEL = 'claude-sonnet-5-5';
@@ -98,6 +99,29 @@ export function auditPlatforms(root, { workflow = null, screens = [] } = {}) {
   return found.length === 1 ? found : [];
 }
 
+/**
+ * The relative links of a reference made absolute against its folder, so that an agent whose
+ * working folder is the product repo can open them. Web links and anchors stay as they are.
+ */
+export function absoluteLinks(text, base = DESIGN_REF) {
+  return String(text ?? '').replace(/\]\(([^)\s#]+)(#[^)\s]*)?\)/g, (all, path, hash = '') => {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(path) || isAbsolute(path)) return all;
+    return `](${resolve(base, path).replace(/\\/g, '/')}${hash})`;
+  });
+}
+
+/** A design reference as the audit agent reads it: its links absolute. */
+const readRef = (name) => absoluteLinks(readText(join(DESIGN_REF, name)));
+
+/** The whole contract of a workflow: its fields and its body. Empty when it has none. */
+function contractText(root, workflow) {
+  const dir = workflow ? workflowDir(root, workflow) : null;
+  const doc = dir && existsSync(dir) ? readDoc(dir, '02c-craft.md') : null;
+  if (!doc) return '';
+  const fields = Object.keys(doc.frontmatter ?? {}).length ? `---\n${stringify(doc.frontmatter).trimEnd()}\n---\n` : '';
+  return `${fields}${doc.body ?? ''}`;
+}
+
 /** The platforms of the platform map, each with the file of its forms. */
 export const PLATFORM_FILES = Object.freeze({ web: '_platforms-web.md', ios: '_platforms-ios.md', android: '_platforms-android.md', desktop: '_platforms-desktop.md' });
 
@@ -105,7 +129,7 @@ export const PLATFORM_FILES = Object.freeze({ web: '_platforms-web.md', ios: '_p
  * The platform map for the prompt: the index of the map, and the file of the forms of each
  * platform of `platforms`. With no platform, the file of every platform.
  */
-export function platformMap(platforms, read = (name) => readText(join(DESIGN_REF, name))) {
+export function platformMap(platforms, read = readRef) {
   const keys = (platforms ?? []).filter((p) => PLATFORM_FILES[p]);
   const files = (keys.length ? keys : Object.keys(PLATFORM_FILES)).map((p) => PLATFORM_FILES[p]);
   return ['_platforms.md', ...files].map(read).filter(Boolean).join('\n\n');
@@ -114,7 +138,7 @@ export function platformMap(platforms, read = (name) => readText(join(DESIGN_REF
 /** The instructions of the agent: the rules, the platform map, the screens and the contract. */
 export function auditPrompt(root, { workflow = null } = {}) {
   const screens = listScreens(root, { workflow }).filter((s) => s.exists);
-  const contract = workflow && existsSync(workflowDir(root, workflow)) ? readDoc(workflowDir(root, workflow), '02c-craft.md')?.body ?? '' : '';
+  const contract = contractText(root, workflow);
   const keys = new Set(screens.map((s) => s.key));
   const measuredCut = clipList((readChecks(root)?.failures ?? []).filter((f) => keys.has(f.screen)), MAX_MEASURED, `design check holds them all, in ${checksPath(root)}`);
   const measured = measuredCut.items;
@@ -122,6 +146,8 @@ export function auditPrompt(root, { workflow = null } = {}) {
   const columns = platforms.map((p) => PLATFORM_COLUMNS[p]).join(' and ');
   return [
     'You audit the design of one product repo. You are read-only: you read files and change nothing. Write no file.',
+    '',
+    'Your tools are Read, Glob and Grep. The rules below were written for a session with more tools: skip each step of them that runs a command, a browser or a tool other than these three, or writes a file or a record, and name in `summary` what that leaves unchecked. Their links are absolute paths that Read opens.',
     '',
     `The repo is the working folder. ${workflow ? `Audit the screens of the workflow \`${workflow}\` and the built UI of those screens.` : 'Audit every screen and the built UI of the screens.'}`,
     '',
@@ -158,13 +184,13 @@ export function auditPrompt(root, { workflow = null } = {}) {
     ...(contract ? ['## The visual contract of the workflow (`02c-craft.md`)', '', clip(contract, MAX_CONTRACT, `the whole contract is ${join(workflowDir(root, workflow), '02c-craft.md')}`), ''] : []),
     '## The audit rules (`design/audit.md`)',
     '',
-    readText(join(DESIGN_REF, 'audit.md')),
+    readRef('audit.md'),
     '',
     '## The craft floor (`design/_craft-floor.md`)',
     '',
     'The audit rules cite these rules by number.',
     '',
-    readText(join(DESIGN_REF, '_craft-floor.md')),
+    readRef('_craft-floor.md'),
     '',
     '## The platform map (`design/_platforms.md` and the file of each platform)',
     '',
