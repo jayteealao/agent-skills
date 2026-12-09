@@ -197,7 +197,7 @@ export function shortBaseText(referenceRoot) {
   ].join('\n');
 }
 
-export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = null, wfCli = null, shortBase = shortBaseOn() }) {
+export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = null, wfCli = null, shortBase = shortBaseOn(), bound = BRIEF_BOUND }) {
   const dir = workflowDir(projectRoot, slug);
   if (!existsSync(dir)) throw new Error(`no workflow folder ${dir}`);
   const wfDir = dir.replace(/\\/g, '/');
@@ -419,7 +419,7 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
     ...(onShortBase(stage, shortBase) ? [sec('Short base', shortBaseText(referenceRoot))] : []),
     // The work.
     sec(slice ? `Slice ${slice}` : 'Workflow', sliceText ?? '(none)', sliceText ? (slice ? recordRead(`03-slice-${slice}.md`) : `${recordRead('02-shape.md')} --section "Acceptance Criteria"`) : null),
-    ...(want ? [sec('Plan', planText ?? '(none)', planText ? `${recordRead(`04-plan-${slice}.md`)} --section "<the heading>"` : null)] : []),
+    ...(want ? [sec('Plan', planText ?? '(none)', planText && stage !== 'implement' ? `${recordRead(`04-plan-${slice}.md`)} --section "<the heading>"` : null)] : []),
     ...(diffText ? [sec('Diff', diffText)] : []),
     ...(suites ? [sec('Tests', testsText ?? '(no test profile)', testsText ? 'profile show' : null)] : []),
     // The background, and the answers already given.
@@ -427,7 +427,7 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
     sec('Decisions', decisionsText ? `${answeredRule}\n\n${decisionsText}` : 'No live decisions in this scope.', decisionsText ? listRead(null) : null),
     ...(missing.length ? [sec('Missing', missing.map((m) => `- ${m}`).join('\n'))] : []),
   ];
-  const over = boundSections(sections, head.length);
+  const over = boundSections(sections, head.length, bound);
   const blocks = sections.map((s) => `## ${s.heading}\n\n${s.text}`);
   const headings = sections.map((s) => s.heading).join(', ');
   const size = blocks.join('\n\n').length + head.length;
@@ -439,12 +439,14 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
 /**
  * The bound of a brief, in characters. A stage agent starts from its brief, so the brief stays
  * near this size: past it, the sections that name the read of their whole text are cut, the
- * largest first, and each cut ends in the marker of that read. What binds the stage is never cut,
+ * largest first, and each cut ends in the marker of that read. What binds the stage, and the plan of an implement, is never cut,
  * so a brief whose binding sections alone pass the bound stays over it; the bound is logged then too.
  */
-export const BRIEF_BOUND = 8_000;
+export const BRIEF_BOUND = 30_000;
 /** The fewest characters that a cut section keeps. */
 export const BRIEF_PART_MIN = 1_200;
+/** A cut must save more than this: its marker and pointer cost about as much. */
+const CUT_GAIN_MIN = 300;
 
 /**
  * Cut the sections that may be cut until the brief fits BRIEF_BOUND, in place. Returns null when
@@ -455,7 +457,7 @@ export function boundSections(sections, headLength = 0, bound = BRIEF_BOUND) {
   const total = () => headLength + 200 + sections.reduce((n, s) => n + s.heading.length + s.text.length + 7, 0);
   const size = total();
   if (size <= bound) return null;
-  const cuttable = sections.filter((s) => s.where && s.text.length > BRIEF_PART_MIN);
+  const cuttable = sections.filter((s) => s.where && s.text.length > BRIEF_PART_MIN + CUT_GAIN_MIN);
   // The room that the cuttable sections share: the bound less everything that is not cut.
   let room = Math.max(0, bound - (size - cuttable.reduce((n, s) => n + s.text.length, 0)));
   // Fill from the smallest: a section under its fair share keeps all of it, and gives the rest to the larger ones.
@@ -463,7 +465,7 @@ export function boundSections(sections, headLength = 0, bound = BRIEF_BOUND) {
   const bySize = [...cuttable].sort((a, b) => a.text.length - b.text.length);
   bySize.forEach((s, i) => {
     const share = Math.max(BRIEF_PART_MIN, Math.floor(room / (bySize.length - i)));
-    if (s.text.length > share) {
+    if (s.text.length > share + CUT_GAIN_MIN) {
       s.text = clip(s.text, share, s.where);
       cut.push(s.heading);
     }

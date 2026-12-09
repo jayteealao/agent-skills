@@ -164,15 +164,18 @@ test('a brief over its bound cuts the parts that name their whole, keeps what bi
     writeFileSync(path.join(f.dir, '04-plan-api.md'), `---\ntype: plan\n---\n## Step-by-Step Plan\n\n${steps}\n\n## Handover\n\nnone\n`);
     for (let i = 0; i < 30; i += 1) addDecision(f.dir, { by: 'person', key: `q${i}`, question: `Question ${i}?`, answer: `answer ${i} `.repeat(12), scope: { slice: 'api' } });
     addDecision(f.dir, { by: 'person', kind: 'steer', key: 'keep-it', answer: 'Keep the list order stable.' });
-    const b = buildBrief({ projectRoot: f.root, referenceRoot: f.ref, slug: 'demo', stage: 'implement', slice: 'api' });
+    const bound = 12000;
+    const b = buildBrief({ projectRoot: f.root, referenceRoot: f.ref, slug: 'demo', stage: 'implement', slice: 'api', bound });
     assert.ok(b.over, 'the bound was passed');
-    assert.equal(b.over.bound, BRIEF_BOUND);
-    assert.ok(b.over.size > BRIEF_BOUND);
+    assert.equal(b.over.bound, bound);
+    assert.ok(b.over.size > bound);
     assert.ok(b.over.after < b.over.size);
-    assert.ok(b.text.length <= BRIEF_BOUND + 1000, `${b.text.length}`);
-    assert.ok(b.over.cut.includes('Plan'));
+    // The plan of an implement binds its work: it is never cut. The decisions are.
+    assert.ok(!b.over.cut.includes('Plan'));
+    assert.match(b.text, /Step 120\*\*/);
+    assert.ok(b.over.cut.includes('Decisions'), b.over.cut.join());
     // Each cut names the read of its whole, with the marker of every cut text.
-    assert.match(b.text, /\[cut at \d+ of \d+ characters: record get demo 04-plan-api --section "<the heading>"\]/);
+    assert.match(b.text, /\[cut at \d+ of \d+ characters: [^\]]+\]/);
     // The steer binds the stage: it is never cut.
     assert.match(b.text, /Keep the list order stable\./);
     assert.match(b.text, /- Red before green\.\n- One commit per step\./);
@@ -193,13 +196,30 @@ test('boundSections keeps the sections that bind, and cuts the largest of the re
   assert.equal(boundSections([{ heading: 'Plan', text: 'short', where: 'x' }], 0, 8000), null);
 });
 
-test('wf.mjs brief warns when a brief passes its bound', () => {
+test('boundSections does not cut a section that the cut would make longer', () => {
+  // The brief is just over the bound: a cut of a few characters costs more in its marker than it saves.
+  const sections = [
+    { heading: 'Rules, steers and notes', text: 'r'.repeat(6500), where: null },
+    { heading: 'Plan', text: 'p'.repeat(1350), where: 'the plan' },
+  ];
+  const over = boundSections(sections, 0, 8000);
+  assert.deepEqual(over.cut, []);
+  assert.equal(sections[1].text.length, 1350);
+});
+
+test('the bound is 30000 characters, and an implement brief keeps its whole plan', () => {
+  assert.equal(BRIEF_BOUND, 30000);
   const f = fixture();
   try {
-    writeFileSync(path.join(f.dir, '04-plan-api.md'), `---\ntype: plan\n---\n## Step-by-Step Plan\n\n${'1. a step of the plan\n'.repeat(600)}\n`);
+    writeFileSync(path.join(f.dir, '04-plan-api.md'), `---\ntype: plan\n---\n## Step-by-Step Plan\n\n${'1. a step of the plan\n'.repeat(500)}\n`);
+    const b = buildBrief({ projectRoot: f.root, referenceRoot: f.ref, slug: 'demo', stage: 'implement', slice: 'api' });
+    // The plan section names no read of its whole, so the bound never cuts it.
+    const plan = boundSections([{ heading: 'Plan', text: b.parts.plan ?? 'x'.repeat(40000), where: null }], 0, 1000);
+    assert.deepEqual(plan.cut, []);
+    assert.equal((b.text.match(/1\. a step of the plan/g) || []).length, 500);
     const r = spawnSync(process.execPath, [path.join(pluginRoot, 'scripts', 'wf.mjs'), 'brief', f.root, 'demo', 'implement', 'api'], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stderr, /the brief of implement api was \d+ characters, over its bound of 8000: cut Plan/);
+    assert.doesNotMatch(r.stderr, /cut Plan/);
   } finally { f.done(); }
 });
 
