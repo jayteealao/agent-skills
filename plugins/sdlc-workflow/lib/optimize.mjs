@@ -298,19 +298,31 @@ export const isBetter = (direction, a, b) => gainOf(direction, b, a) > 0;
  * A trial must gain more than max(min-gain, 2 × noise). A paired trial that the guard proves exact
  * (`exact`) needs only min-gain: it cannot hurt results, and the sign test, the confirm block and the
  * ablation catch a change with no gain. A lone run has no direction test, so its bar stays.
+ * `paired`: paired measurement runs (pairedActive; the spec alone when no state is given).
+ * `floor`: the coarse floor of the noise (coarseFloor): an exact keep of a coarse metric is still
+ * at least `metric.step-floor` steps.
  */
-export function keepThreshold(spec, best, noise, { exact = false } = {}) {
-  if (exact && spec.metric.paired) return amountOf(spec.metric.minGain, best);
+export function keepThreshold(spec, best, noise, { exact = false, paired = !!spec.metric.paired, floor = 0 } = {}) {
+  if (exact && paired) return Math.max(amountOf(spec.metric.minGain, best), 2 * floor);
   return Math.max(amountOf(spec.metric.minGain, best), 2 * noise);
 }
+
+/** Half of `metric.step-floor` steps of a coarse metric, the least noise its keep rule counts; 0 otherwise. */
+export function coarseFloor(spec, state) {
+  const inst = state?.baseline?.instrument;
+  return inst?.coarse ? ((spec.metric.stepFloor ?? 0) * inst.step) / 2 : 0;
+}
+
+/** The keep bar options of a run for keepThreshold: paired as it runs, the coarse floor, and `exact`. */
+export const barOf = (spec, state, exact = false) => ({ exact, paired: pairedActive(spec, state), floor: coarseFloor(spec, state) });
 
 /**
  * The keep rule. `first` is the median of the first `repeat` runs; `confirm` the
  * median of the confirm run, or null when it has not run.
  *   → { wins: boolean (first), kept: boolean, needConfirm: boolean, threshold }
  */
-export function keepDecision({ spec, best, noise, first, confirm = null, exact = false }) {
-  const threshold = keepThreshold(spec, best, noise, { exact });
+export function keepDecision({ spec, best, noise, first, confirm = null, exact = false, bar = {} }) {
+  const threshold = keepThreshold(spec, best, noise, { ...bar, exact });
   const wins = first !== null && gainOf(spec.metric.direction, best, first) > threshold;
   if (!wins) return { wins, kept: false, needConfirm: false, threshold };
   if (confirm === null) return { wins, kept: false, needConfirm: true, threshold };
@@ -322,8 +334,8 @@ export function keepDecision({ spec, best, noise, first, confirm = null, exact =
  * to it, one for each pair. A block passes when the median pair gain is above the threshold and
  * at least all but one of the pairs gain. A trial that wins gets a second block as its confirm.
  */
-export function pairedDecision({ spec, best, noise, gains, confirm = null, exact = false }) {
-  const threshold = keepThreshold(spec, best, noise, { exact });
+export function pairedDecision({ spec, best, noise, gains, confirm = null, exact = false, bar = {} }) {
+  const threshold = keepThreshold(spec, best, noise, { ...bar, exact });
   const passes = (g) => {
     const v = (g ?? []).filter(Number.isFinite);
     return v.length > 0 && median(v) > threshold && v.filter((x) => x > 0).length >= Math.max(1, v.length - 1);
@@ -373,15 +385,13 @@ export function noiseFor(spec, state) {
   const base = pairedActive(spec, state) ? state.baseline.pairedNoise : state.baseline.noise;
   const samples = state.noise?.samples ?? [];
   const now = samples.length >= 3 ? median(samples) : base;
-  const inst = state.baseline.instrument;
-  const floor = inst?.coarse ? ((spec.metric.stepFloor ?? 0) * inst.step) / 2 : 0;
-  return Math.max(now, floor);
+  return Math.max(now, coarseFloor(spec, state));
 }
 
 /** The keep bar now: in metric units, and as a share of the best value. */
 export function thresholdNow(spec, state) {
   const best = state.best?.value ?? state.baseline.median;
-  const value = keepThreshold(spec, best, noiseFor(spec, state), { exact: exactAlways(spec) });
+  const value = keepThreshold(spec, best, noiseFor(spec, state), barOf(spec, state, exactAlways(spec)));
   return { value: Number(value.toPrecision(6)), share: best ? Number((value / Math.abs(best)).toPrecision(4)) : null };
 }
 
@@ -423,12 +433,16 @@ export function warningsOf(spec, state) {
   const baseNoise = pairedActive(spec, state) ? state.baseline.pairedNoise : state?.baseline?.noise;
   const minGain = spec.metric.minGain ? amountOf(spec.metric.minGain, med ?? 0) : 0;
   if (Number.isFinite(med) && med !== 0 && Number.isFinite(baseNoise) && minGain > 0) {
-    const bar = keepThreshold(spec, med, baseNoise, { exact: exactAlways(spec) });
+    const bar = keepThreshold(spec, med, baseNoise, barOf(spec, state, exactAlways(spec)));
     if (bar > 3 * minGain) {
       const pct = (x) => `${Number(((x / Math.abs(med)) * 100).toPrecision(3))}%`;
       out.push(`The machine was busy at the baseline: the keep bar is ${pct(bar)} where min-gain is ${pct(minGain)}. `
         + `Gains under ${pct(bar)} are lost until the machine is quieter; the bar follows the run and falls with it.`);
     }
+  }
+  // The exact bar is min-gain: at 0, only the sign test and the confirm block stand between noise and a keep.
+  if ((exactAlways(spec) || spec.exact) && pairedActive(spec, state) && minGain === 0 && !coarseFloor(spec, state)) {
+    out.push('min-gain is 0: a change proven exact is kept on the sign test and the confirm block alone, so noise can be kept. Set metric.min-gain to the least gain worth a commit.');
   }
   const kind = holdoutKind(spec.metric.command, spec.holdout?.command);
   if (kind === 'same-command') out.push('The holdout command is the metric command. It shows nothing that the metric does not show. Give the holdout other inputs.');
@@ -647,7 +661,7 @@ export function nextAction({ state, spec, now = Date.now(), control = null, toke
     const open = r.branches.filter((b) => !b.pruned && b.trials < (b.limit ?? r.branchTrials));
     if (!open.length) return running({ action: 'round-close', why: `every branch ran ${r.branchTrials} trials` });
     // A branch that trails the leader with no keep gives its other trials to a new fork of the leader.
-    const prune = pruneCandidate(r, spec, noiseFor(spec, state));
+    const prune = pruneCandidate(r, spec, noiseFor(spec, state), barOf(spec, state));
     if (prune) return running({ action: 'prune', branch: prune.name, why: `${prune.name} has no keep after ${prune.trials} trials and trails the leader of round ${r.n}` });
     // The branches take trials in turn: the one with the fewest trials, first in order.
     const turn = [...open].sort((a, b) => a.trials - b.trials || a.k - b.k)[0];
@@ -758,11 +772,18 @@ export const ACCEPT_CHANGE_KEY = 'optimize-accept-change';
 export const ACCEPT_CHANGE_OPTIONS = Object.freeze(['Accept the changed results', 'Keep the exact changes only']);
 export const ACCEPT_CHANGE_QUESTION = 'Some kept changes of the optimize loop change results (see the compare table). Accept the changed results, or keep the exact changes only?';
 
-/** The answer of the person as `accept` or `refuse`, or null when it says neither. */
+/**
+ * The answer of the person as `accept` or `refuse`, or null when it says neither. An option label
+ * counts as itself; other text counts by its first word, and only a clear no refuses.
+ */
 export function acceptChangeOf(answer) {
-  const a = str(answer).toLowerCase();
-  if (/exact|refuse|reject|^keep|^no\b/.test(a)) return 'refuse';
-  if (/accept|^yes\b/.test(a)) return 'accept';
+  const a = str(answer).toLowerCase().replace(/[\s.!]+$/, '');
+  const [accept, refuse] = ACCEPT_CHANGE_OPTIONS.map((o) => o.toLowerCase());
+  if (a === accept) return 'accept';
+  if (a === refuse) return 'refuse';
+  const first = /^[a-z]+/.exec(a)?.[0];
+  if (first === 'yes' || first === 'accept') return 'accept';
+  if (first === 'no' || first === 'refuse' || first === 'reject') return 'refuse';
   return null;
 }
 
@@ -812,7 +833,7 @@ export function personNext(reason) {
     case 'holdout-regression': return 'look at the trials since the last good checkpoint; then finish, resume --revert to go back to that checkpoint, or resume to go on';
     case 'state-error': return 'report; do not repair. state.json and results.jsonl disagree, or the branch moved outside the loop';
     case 'guard-red': return 'the guard fails at the baseline: fix it first. A loop cannot start from a red guard';
-    case 'hook': return 'a commit hook of the project refused two trial commits in a row: show its output to the person. The hook, or the commit-type of the spec, is repaired first; then resume';
+    case 'hook': return 'git refused two trial commits in a row: show its output to the person. The cause (a commit hook, the commit identity, signing, or the commit-type of the spec) is repaired first; then resume';
     default: return 'read the reason';
   }
 }
@@ -832,10 +853,10 @@ export function pickWinner(round, direction) {
  * winner with a keep whose gain over the round base `base` passes the keep threshold: the exact
  * bar for a branch whose keeps are exact.
  */
-export function mergeCandidates(round, winner, spec, base, noise) {
+export function mergeCandidates(round, winner, spec, base, noise, bar = {}) {
   if (!winner || spec.rounds.merge === 'off') return [];
   return round.branches.filter((b) => b.name !== winner.name && b.keeps > 0 && b.best.value !== null
-    && gainOf(spec.metric.direction, base, b.best.value) > keepThreshold(spec, base, noise, { exact: laneExact(spec, b) }));
+    && gainOf(spec.metric.direction, base, b.best.value) > keepThreshold(spec, base, noise, { ...bar, exact: laneExact(spec, b) }));
 }
 
 // ---------------------------------------------------------------------------
@@ -982,12 +1003,12 @@ export function seedsOf(entries, book, best, threshold, count) {
  * The branch to prune: 2 or more trials, no keep, trials left, and a best that trails the
  * leader of the round by more than the threshold. null when none.
  */
-export function pruneCandidate(round, spec, noise) {
+export function pruneCandidate(round, spec, noise, bar = {}) {
   if (spec.rounds.prune === 'off') return null;
   const live = round.branches.filter((b) => !b.pruned);
   const leader = pickWinner({ branches: live }, spec.metric.direction);
   if (!leader || !live.every((b) => b.worktree)) return null;
-  const threshold = keepThreshold(spec, leader.best.value, noise, { exact: laneExact(spec, leader) });
+  const threshold = keepThreshold(spec, leader.best.value, noise, { ...bar, exact: laneExact(spec, leader) });
   return live.find((b) => b !== leader && b.keeps === 0 && b.trials >= 2 && b.trials < (b.limit ?? round.branchTrials)
     && gainOf(spec.metric.direction, b.best.value, leader.best.value) > threshold) ?? null;
 }
@@ -1066,7 +1087,7 @@ export function buildDigest({ spec, specProse, state, results, lane, solutions =
   const trials = shown.items;
   const failed = clipList(seen.filter((r) => r.verdict !== 'kept').map((r) => r.hypothesis?.text ?? '').filter(Boolean), 3 * DIGEST_TRIALS, 'optimize/results.jsonl of the workflow holds every trial', { fromEnd: true });
   const best = laneBest(state, isBranch ? lane : state.trunk);
-  const threshold = best ? keepThreshold(spec, best.value, noiseFor(spec, state), { exact: exactAlways(spec) }) : null;
+  const threshold = best ? keepThreshold(spec, best.value, noiseFor(spec, state), barOf(spec, state, exactAlways(spec))) : null;
   const brief = (r) => ({ trial: r.trial, hypothesis: r.hypothesis?.text ?? '', verdict: r.verdict, median: r.median, delta: r.delta });
   // The newest ideas of the ledger, and the marker of the older ones.
   const ideasShown = clipList(ideas?.ideas ?? [], DIGEST_IDEAS, 'optimize/ideas.json of the workflow holds every idea', { fromEnd: true });

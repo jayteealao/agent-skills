@@ -52,4 +52,12 @@ test('the answer of the person reads as accept or refuse', () => {
   assert.equal(acceptChangeOf('Keep the exact changes only'), 'refuse');
   assert.equal(acceptChangeOf('refuse'), 'refuse');
   assert.equal(acceptChangeOf('maybe later'), null);
+  // An option label counts as itself, with its case and end punctuation loose.
+  assert.equal(acceptChangeOf('keep the exact changes only.'), 'refuse');
+  assert.equal(acceptChangeOf('Accept the changed results!'), 'accept');
+  // Other text counts by its first word: the word "exact" alone is no refusal.
+  assert.equal(acceptChangeOf('Yes, accept them, not only the exact ones'), 'accept');
+  assert.equal(acceptChangeOf('No, keep only the exact ones'), 'refuse');
+  assert.equal(acceptChangeOf('only the exact ones, I think'), null);
+  assert.equal(acceptChangeOf('Keep them all'), null, 'keep alone is not a clear no');
 });

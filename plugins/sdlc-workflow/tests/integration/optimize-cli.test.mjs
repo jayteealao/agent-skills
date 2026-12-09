@@ -87,7 +87,8 @@ function makeRepo(over) {
 }
 const edit = (wt, value, extra = {}) => {
   writeFileSync(path.join(wt, 'src', 'value.txt'), `${value}\n`);
-  for (const [p, t] of Object.entries(extra)) { mkdirSync(path.dirname(path.join(wt, p)), { recursive: true }); writeFileSync(path.join(wt, p), t); }
+  // A null text deletes the file.
+  for (const [p, t] of Object.entries(extra)) { if (t === null) { rmSync(path.join(wt, p), { force: true }); continue; } mkdirSync(path.dirname(path.join(wt, p)), { recursive: true }); writeFileSync(path.join(wt, p), t); }
 };
 /** One trial as the driver runs it: the proposer reads the digest, the editor writes into the worktree that the digest names. */
 function step(root, wt, id, value, extra, on = null) {
@@ -273,7 +274,7 @@ test('a commit hook that refuses a trial rejects the trial, and the format comma
 
     const refused = step(root, wt, 'h1', '9 0').t;
     assert.equal(refused.verdict, 'rejected', JSON.stringify(refused));
-    assert.equal(refused.reason, 'the commit hook refused the change');
+    assert.equal(refused.reason, 'the commit was refused');
     assert.match(refused.output, /format check failed/);
     assert.equal(git(`${wt}--r1b1`, 'status', '--porcelain'), '', 'the refused change is reset');
 
@@ -1710,7 +1711,61 @@ test('results may change: the refusal reverts the keep that changes results and 
     assert.deepEqual([fin.ok, fin.history, fin.commits?.length, fin.dropped], [true, 'per-change', 1, [2]], JSON.stringify(fin));
     assert.deepEqual(git(root, 'log', '--format=%s', `${head}..HEAD`).split(/\r?\n/), ['set the value to 90']);
     assert.deepEqual([readFileSync(path.join(root, 'src', 'value.txt'), 'utf8').trim(), existsSync(path.join(root, 'src', 'extra.txt'))], ['90', false]);
-    assert.match(readDoc(path.join(root, '.ai', 'workflows', S), '05-implement-optimize.md').body, /kept the exact changes only: trial\(s\) 2 changed results and were reverted at finish/);
+    const dir = path.join(root, '.ai', 'workflows', S);
+    const impl = readDoc(dir, '05-implement-optimize.md');
+    // The reverted gain is gone: the kept value is measured on the exact changes alone (90), not the best with it (80).
+    assert.match(impl.body, /kept the exact changes only: trial\(s\) 2 were reverted at finish\. The value above is measured without them; with them the loop reached 80\./);
+    assert.match(impl.body, /The metric moved from 100 to 90 \(gain 10;/);
+    assert.equal(impl.frontmatter['optimize-kept-value'], 90);
+    assert.equal(impl.frontmatter['optimize-kept'], 1);
+    assert.match(readDoc(dir, '03-slice-optimize.md').body, /reaches 90 within the noise floor/);
+    assert.deepEqual([fin.keptValue, fin.gain, fin.kept], [90, 10, 1]);
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('results may change: a refusal whose revert conflicts names the later keeps, and finish --drop reverts them too', () => {
+  const repo = makeRepo();
+  const { parent, root, wt } = repo;
+  try {
+    writeFileSync(path.join(root, 'exact.js'), "process.exit(require('fs').existsSync('src/extra.txt') ? 1 : 0);\n");
+    writeFileSync(path.join(root, 'compare.js'), "const fs = require('fs'); console.log(JSON.stringify({ extra: fs.existsSync('src/extra.txt') ? 1 : 0 }));\n");
+    git(root, 'add', 'exact.js', 'compare.js');
+    git(root, 'commit', '-q', '-m', 'exact and compare');
+    respec(root, 'at: ["0%"]', 'at: []', 'guard:\n', 'results: may-change\nexact:\n  command: "node exact.js"\ncompare:\n  command: "node compare.js"\nguard:\n');
+    assert.equal(run(root, 'baseline').ok, true);
+    assert.equal(step(root, wt, 'h1', 90).t.verdict, 'kept');
+    // Trial 2 changes results; trial 3 is exact, and it changes the same line of src/value.txt.
+    assert.equal(step(root, wt, 'h2', 88, { 'src/extra.txt': '-10' }).t.verdict, 'kept');
+    assert.equal(step(root, wt, 'h3', 60, { 'src/extra.txt': null }).t.verdict, 'kept');
+    assert.deepEqual(ledger(root).filter((l) => l.event === 'trial').map((l) => l.exact), [true, false, true]);
+    assert.equal(run(root, 'finish', '--no-ablate').ok, false);
+    answerChange(root, 'Keep the exact changes only');
+    const head = git(root, 'rev-parse', 'HEAD');
+    const stop = run(root, 'finish', '--no-ablate');
+    assert.equal(stop.ok, false, JSON.stringify(stop));
+    assert.match(stop.error, /the revert of trial 2 conflicts with a later change/);
+    assert.match(stop.fix.instruction ?? JSON.stringify(stop.fix), /finish --drop <trials> \(kept after it: 3\)/);
+    assert.equal(git(root, 'rev-parse', 'HEAD'), head, 'nothing is committed');
+    assert.equal(run(root, 'finish', '--no-ablate', '--drop', '7').ok, false, 'a trial that is not kept is refused');
+    const fin = run(root, 'finish', '--no-ablate', '--drop', '3');
+    assert.deepEqual([fin.ok, fin.dropped, fin.keptValue, fin.kept], [true, [2, 3], 90, 1], JSON.stringify(fin));
+    assert.deepEqual(git(root, 'log', '--format=%s', `${head}..HEAD`).split(/\r?\n/), ['set the value to 90']);
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('finish --drop is refused when no kept change alters results', () => {
+  const { parent, root, wt } = makeRepo();
+  try {
+    respec(root, 'at: ["0%"]', 'at: []');
+    assert.equal(run(root, 'baseline').ok, true);
+    assert.equal(step(root, wt, 'h1', 90).t.verdict, 'kept');
+    const r = run(root, 'finish', '--no-ablate', '--drop', '1');
+    assert.equal(r.ok, false);
+    assert.match(r.error, /finish --drop reverts kept trials only when/);
   } finally {
     rmSync(parent, { recursive: true, force: true });
   }

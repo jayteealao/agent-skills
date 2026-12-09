@@ -1328,12 +1328,18 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
               <tr data-s><td><code>ablate</code></td><td class="num">on</td><td>Check each kept change alone before the commits of finish, or <code>off</code></td></tr>
               <tr data-s><td><code>format</code></td><td class="num">none</td><td>Formats each change before its commit</td></tr>
               <tr data-s><td><code>shared-build</code></td><td class="num">none</td><td>The variable of one build folder for every worktree</td></tr>
-              <tr data-s><td><code>profile</code></td><td class="num">none</td><td>A profile command, or <code>agent</code>; runs before the first trial and each round</td></tr>
+              <tr data-s><td><code>profile</code></td><td class="num">none</td><td>A profile command, or <code>agent</code>; runs before the first trial, each round, and a trunk trial once a keep moved the metric more than 10% since the last profile</td></tr>
+              <tr data-s><td><code>results</code></td><td class="num">none</td><td><code>unchanged</code>: the guard proves every result unchanged, so each trial is exact. <code>may-change</code>: results may change, and you accept the change once at finish</td></tr>
+              <tr data-s><td><code>exact.command</code></td><td class="num">none</td><td><code>may-change</code> only: a trial that passes it after the guard is exact</td></tr>
+              <tr data-s><td><code>compare.command</code></td><td class="num">none</td><td><code>may-change</code> only, required: prints the statistics of the results as one JSON object, run before and after at finish</td></tr>
+              <tr data-s><td><code>commit-type</code></td><td class="num">none</td><td>The type word of the loop's commit subjects, such as <code>perf</code>, for a repo whose subjects read <code>&lt;type&gt;: &lt;subject&gt;</code></td></tr>
             </tbody>
           </table>
         </div>
         <ul class="rules">
           <li data-s><b>The keep rule</b><span>A trial is kept only when its gain is larger than both the minimum gain and twice the noise, and a confirm run agrees.</span></li>
+          <li data-s><b>The exact bar</b><span>With paired measurement, a trial proven exact (by <code>results: unchanged</code>, or by <code>exact.command</code>) needs only the minimum gain, never under <code>metric.step-floor</code> steps of a coarse metric, with the sign test and the confirm block.</span></li>
+          <li data-s><b>Changed results</b><span>When a kept change is not exact, finish shows the compare table and asks you once: accept the changed results, or keep the exact changes only. Keeping the exact changes reverts the others and measures what is left; <code>finish --drop &lt;trials&gt;</code> reverts later keeps too when a revert conflicts.</span></li>
           <li data-s><b>The script decides</b><span><code>optimize.mjs</code> makes every git write, measurement, keep and revert. The agent only proposes and edits.</span></li>
           <li data-s><b>Your tree stays yours</b><span>Trials run in separate worktrees: the trunk <code>optimize/&lt;slug&gt;</code>, and one for each branch of a round. Measurement is serial, so runs do not disturb each other. Finish removes the worktrees.</span></li>
           <li data-s><b>The spec is fenced</b><span>A trial that touches the metric, the guard, the holdout or their files is rejected before it is measured. The proposer never sees the holdout's output.</span></li>

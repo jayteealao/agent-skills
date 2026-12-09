@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { exactAlways, keepThreshold, laneExact, mergeCandidates, newState, pairedDecision, parseSpec, pruneCandidate, thresholdNow } from '../../../lib/optimize.mjs';
+import { barOf, coarseFloor, exactAlways, keepThreshold, laneExact, mergeCandidates, newState, noiseFor, pairedDecision, parseSpec, pruneCandidate, thresholdNow, warningsOf } from '../../../lib/optimize.mjs';
 
 const specOf = (metric = {}, over = {}) => {
   const { spec, errors } = parseSpec({
@@ -66,4 +66,27 @@ test('the merge step and the prune use the exact bar for a branch whose keeps ar
   assert.equal(pruneCandidate(prune, plain, 4)?.name, 'b2');
   prune.branches[0].exact = false;
   assert.equal(pruneCandidate(prune, plain, 4), null);
+});
+
+test('the exact bar keeps the coarse floor of a coarse metric, and needs paired measurement as it runs', () => {
+  const spec = specOf({ paired: true, 'min-gain': 0, 'step-floor': 3 }, { results: 'unchanged' });
+  const state = newState({ slug: 's', worktree: '/wt', baseCommit: 'c0', values: [100, 100, 101], startedAt: new Date().toISOString(), pairedNoise: 0.5 });
+  // A coarse metric with steps of 1: the floor is half of 3 steps, so an exact keep is at least 3 steps.
+  state.baseline.instrument = { values: 3, ties: 2, step: 1, stepsInThreshold: 1, coarse: true };
+  assert.equal(coarseFloor(spec, state), 1.5);
+  assert.equal(keepThreshold(spec, 100, noiseFor(spec, state), barOf(spec, state, true)), 3);
+  assert.equal(thresholdNow(spec, state).value, 3, 'status shows the floored exact bar');
+  // A run whose baseline measured no paired noise is not paired: no exact bar, whatever the spec says.
+  const unpaired = newState({ slug: 's', worktree: '/wt', baseCommit: 'c0', values: [100, 96, 104], startedAt: new Date().toISOString() });
+  const twoPct = specOf({ paired: true }, { results: 'unchanged' });
+  assert.equal(barOf(twoPct, unpaired, true).paired, false);
+  assert.equal(keepThreshold(twoPct, 100, 4, barOf(twoPct, unpaired, true)), 8);
+});
+
+test('min-gain 0 with an exact bar gives a warning: noise could be kept', () => {
+  const spec = specOf({ paired: true, 'min-gain': 0 }, { results: 'unchanged' });
+  const state = newState({ slug: 's', worktree: '/wt', baseCommit: 'c0', values: [100, 96, 104], startedAt: new Date().toISOString(), pairedNoise: 2 });
+  assert.ok(warningsOf(spec, state).some((w) => /min-gain is 0/.test(w)), JSON.stringify(warningsOf(spec, state)));
+  assert.ok(!warningsOf(specOf({ paired: true }, { results: 'unchanged' }), state).some((w) => /min-gain is 0/.test(w)));
+  assert.ok(!warningsOf(specOf({ paired: true, 'min-gain': 0 }), state).some((w) => /min-gain is 0/.test(w)), 'no exact bar, no warning');
 });

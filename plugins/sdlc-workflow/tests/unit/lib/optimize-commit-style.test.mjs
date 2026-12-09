@@ -70,5 +70,6 @@ test('a stop for two hook refusals names the person as the next step', () => {
   assert.equal(st.state, 'stopped');
   assert.equal(st.reason, 'hook');
   assert.equal(st.next.action, 'person');
-  assert.match(personNext('hook'), /commit hook of the project refused two trial commits in a row/);
+  assert.match(personNext('hook'), /git refused two trial commits in a row/);
+  assert.match(personNext('hook'), /identity, signing/);
 });

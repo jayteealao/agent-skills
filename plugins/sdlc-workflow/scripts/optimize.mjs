@@ -19,8 +19,9 @@
  *   merge-trial     <root> <slug> --branch <name>     merge one candidate into the trunk, and judge it as a trial
  *   merge-close     <root> <slug>                     end the merge step: skip the rest, delete the branches, checkpoint
  *   checkpoint      <root> <slug>                     run the holdout and compare it to the baseline
- *   finish          <root> <slug> [--message m] [--no-ablate] [--no-holdout] [--stash]
+ *   finish          <root> <slug> [--message m] [--no-ablate] [--no-holdout] [--stash] [--drop <trials>]
  *                                                     put each kept change on the slug branch as its own commit; write the slice artifacts; clean up
+ *                                                     (--drop: when the person kept the exact changes only, revert these kept trials too)
  *                                                     (a finish that stopped midway is put away first, and named in `recovered`)
  *   cleanup         <root> <slug>                     remove what finish could not: worktrees, the trunk branch, the build folder,
  *                                                     the worktree and the branch of a finish that stopped
@@ -68,7 +69,7 @@ import {
   instrumentOf, warningsOf, pushNoise, holdoutKind, countDryRound, dryRoundsOf, parseAmount, amountOf, parseDuration,
   nextSteps, reuseText, mechanismReport, sumMechanismReports, mechanismTable, trunkLineage,
   STYLE_SUBJECTS, commitStyleOf, commitStyleFor, trialSubject, typedSubject, TYPED_SUBJECT, thresholdNow,
-  exactAlways, ACCEPT_CHANGE_KEY, ACCEPT_CHANGE_OPTIONS, ACCEPT_CHANGE_QUESTION, acceptChangeOf, compareTable, parseCompare,
+  exactAlways, barOf, ACCEPT_CHANGE_KEY, ACCEPT_CHANGE_OPTIONS, ACCEPT_CHANGE_QUESTION, acceptChangeOf, compareTable, parseCompare,
 } from '../lib/optimize.mjs';
 import { appendStep, commitIdentity, readSteps } from '../lib/steps.mjs';
 import { answeredBy, personHere, readDecisions } from '../lib/decisions.mjs';
@@ -439,7 +440,8 @@ function judge(root, state, spec, wt, env, best, line, exact = false) {
     line.delta = first.median;
     line.paired = { ref: first.ref, gains: first.gains };
     pushNoise(state, first.gains);
-    let d = pairedDecision({ spec, best: best.value, noise, gains: first.gains, exact });
+    const bar = barOf(spec, state);
+    let d = pairedDecision({ spec, best: best.value, noise, gains: first.gains, exact, bar });
     line.threshold = d.threshold;
     if (d.needConfirm) {
       const c = pairedBlock(spec, A, B, spec.metric.repeat);
@@ -447,7 +449,7 @@ function judge(root, state, spec, wt, env, best, line, exact = false) {
       line.confirm = c.cand;
       Object.assign(line.paired, { confirmRef: c.ref, confirmGains: c.gains });
       pushNoise(state, c.gains);
-      d = pairedDecision({ spec, best: best.value, noise, gains: first.gains, confirm: c.gains, exact });
+      d = pairedDecision({ spec, best: best.value, noise, gains: first.gains, confirm: c.gains, exact, bar });
       if (d.kept) {
         line.median = median([...first.cand, ...c.cand]);
         line.delta = median([...first.gains, ...c.gains]);
@@ -464,14 +466,15 @@ function judge(root, state, spec, wt, env, best, line, exact = false) {
   line.median = m.median;
   line.delta = gainOf(spec.metric.direction, best.value, m.median);
   pushNoise(state, m.values);
-  let d = keepDecision({ spec, best: best.value, noise, first: m.median, exact });
+  const bar = barOf(spec, state);
+  let d = keepDecision({ spec, best: best.value, noise, first: m.median, exact, bar });
   line.threshold = d.threshold;
   if (d.needConfirm) {
     const c = measure(spec, wt, spec.metric.repeat, undefined, undefined, env);
     if (c.timeout || c.crashed) return { verdict: c.timeout ? 'timeout' : 'crashed', extra: { reason: 'the confirm run failed', output: c.output } };
     line.confirm = c.values;
     pushNoise(state, c.values);
-    d = keepDecision({ spec, best: best.value, noise, first: m.median, confirm: c.median, exact });
+    d = keepDecision({ spec, best: best.value, noise, first: m.median, confirm: c.median, exact, bar });
     if (d.kept) {
       line.median = median([...m.values, ...c.values]);
       line.delta = gainOf(spec.metric.direction, best.value, line.median);
@@ -489,9 +492,9 @@ function judge(root, state, spec, wt, env, best, line, exact = false) {
  */
 function runAblation(root, slug, state, spec) {
   checkout(root, state, state.trunk);
-  const threshold = keepThreshold(spec, state.best.value, noiseFor(spec, state));
+  const threshold = keepThreshold(spec, state.best.value, noiseFor(spec, state), barOf(spec, state));
   // A keep that was proven exact is weak only when its removal costs no more than min-gain.
-  const exactThreshold = keepThreshold(spec, state.best.value, noiseFor(spec, state), { exact: true });
+  const exactThreshold = keepThreshold(spec, state.best.value, noiseFor(spec, state), barOf(spec, state, true));
   const results = readResults(root, slug);
   const commits = git(root, ['rev-list', '--first-parent', '--reverse', `${state.baseCommit}..${state.best.commit}`]).out.split(/\r?\n/).filter(Boolean);
   const final = { cwd: state.worktree, env: envOf(state, spec) };
@@ -797,7 +800,7 @@ function baseline(root, slug) {
   const state = newState({ slug, worktree: wt, baseCommit: base.out, values: m.values, holdoutValue: holdout, startedAt: nowIso(), slugBranch, pairedNoise, holdoutNoise, commitStyle });
   state.buildDir = build.buildDir ?? null;
   // Every value here is of one code state, so equal values and the gaps between them show the resolution of the metric.
-  const instrument = instrumentOf([...m.values, ...(aa ? [...aa.ref, ...aa.cand] : [])], keepThreshold(spec, state.baseline.median, pairedNoise ?? state.baseline.noise, { exact: exactAlways(spec) }), spec.metric.coarseSteps);
+  const instrument = instrumentOf([...m.values, ...(aa ? [...aa.ref, ...aa.cand] : [])], keepThreshold(spec, state.baseline.median, pairedNoise ?? state.baseline.noise, { exact: exactAlways(spec), paired: Number.isFinite(pairedNoise) }), spec.metric.coarseSteps);
   if (instrument) state.baseline.instrument = instrument;
   appendResult(root, slug, { event: 'baseline', commit: base.out, values: m.values, ...(m.samples ? { samples: m.samples } : {}), median: state.baseline.median, noise: state.baseline.noise, holdout, ...(holdoutNoise !== null ? { holdoutNoise } : {}), ...(aa ? { pairedNoise, aa: aa.gains } : {}), ...(instrument ? { instrument } : {}) });
   saveState(root, slug, state);
@@ -1125,11 +1128,7 @@ function trial(root, slug, id, f) {
       line.patch = `patches/${n}.patch`;
     }
     if (ideaId) withIdeas(root, slug, (book) => settleIdea(book, ideaId, { trial: n, verdict, gain: line.delta, patch: keepPatch, cause: line.cause ?? null }));
-    // Two hook refusals in a row stop the loop: the hook is a fault of the setup, and more trials only use up the budget.
-    state.hookStreak = line.cause === 'hook' ? (state.hookStreak ?? 0) + 1 : 0;
-    if (state.hookStreak >= 2 && !state.stopped) {
-      state.stopped = { reason: 'hook', detail: `a commit hook refused ${state.hookStreak} trial commits in a row; its output: ${tail(line.output ?? '', 6)}`, output: line.output ?? '', at: nowIso() };
-    }
+    countCommitRefusal(state, line);
     const together = bundle ?? (nearSet ? port.ideas ?? [] : null);
     if (together?.length && verdict === 'kept') withIdeas(root, slug, (book) => { for (const i of book.ideas) if (together.includes(i.id)) { i.status = 'bundled'; i.trials.push(n); } });
     // A set of ideas that was tried together is not tried again as a bundle of the trunk.
@@ -1175,7 +1174,7 @@ function trial(root, slug, id, f) {
   // skips the hooks, because the commits of finish must pass the same hooks. The subject follows
   // the commit convention of the branch.
   const c = git(wt, ['commit', '-q', '-m', trialSubject(commitStyleFor(spec, state), { id, n, text })]);
-  if (!c.ok) return finish('rejected', { reason: 'the commit hook refused the change', cause: 'hook', paths, output: tail(`${c.out}\n${c.err}`) });
+  if (!c.ok) return finish('rejected', { reason: 'the commit was refused', cause: 'hook', paths, output: tail(`${c.out}\n${c.err}`) });
   try {
     line.commit = headOf(wt);
     line.paths = paths;
@@ -1228,7 +1227,7 @@ function roundOpen(root, slug) {
   // Each branch starts at its own hot spot of the profile.
   const prof = readProfile(root, slug);
   if (prof?.entries?.length) {
-    const seeds = seedsOf(prof.entries, readIdeas(root, slug), state.best.value, keepThreshold(spec, state.best.value, noiseFor(spec, state), { exact: exactAlways(spec) }), branches.length);
+    const seeds = seedsOf(prof.entries, readIdeas(root, slug), state.best.value, keepThreshold(spec, state.best.value, noiseFor(spec, state), barOf(spec, state, exactAlways(spec))), branches.length);
     branches.forEach((b, i) => { if (seeds[i]) b.seed = seeds[i]; });
   }
   if (ensureBuildDir(state, spec)) saveState(root, slug, state);
@@ -1300,7 +1299,7 @@ function prune(root, slug) {
   }
   const prof = readProfile(root, slug);
   const used = new Set(r.branches.filter((x) => !x.pruned).map((x) => x.seed).filter(Boolean));
-  const seeds = prof?.entries?.length ? seedsOf(prof.entries, readIdeas(root, slug), leader.best.value, keepThreshold(spec, leader.best.value, noiseFor(spec, state), { exact: exactAlways(spec) }), r.branches.length + 1) : [];
+  const seeds = prof?.entries?.length ? seedsOf(prof.entries, readIdeas(root, slug), leader.best.value, keepThreshold(spec, leader.best.value, noiseFor(spec, state), barOf(spec, state, exactAlways(spec))), r.branches.length + 1) : [];
   const seed = seeds.find((x) => x && !used.has(x)) ?? null;
   r.branches.push({ k, name, worktree, best: { ...leader.best, reachedAt: 0 }, trials: 0, keeps: 0, limit: left, forkedFrom: leader.name, ...(seed ? { seed } : {}) });
   appendResult(root, slug, { event: 'prune', round: r.n, branch: b.name, into: name, from: leader.name, trials: left, ...(seed ? { seed } : {}) });
@@ -1382,7 +1381,7 @@ function roundClose(root, slug) {
   const results = readResults(root, slug);
   const changed = (commit) => git(root, ['diff', '--name-only', r.from, commit]).out.split(/\r?\n/).filter(Boolean);
   const winnerPaths = winner ? changed(winner.best.commit) : [];
-  const candidates = mergeCandidates(r, winner, spec, base, noiseFor(spec, state)).map((b) => {
+  const candidates = mergeCandidates(r, winner, spec, base, noiseFor(spec, state), barOf(spec, state)).map((b) => {
     const paths = changed(b.best.commit);
     const conflict = !git(root, ['merge-tree', '--write-tree', state.best.commit, b.best.commit]).ok;
     return {
@@ -1520,6 +1519,18 @@ function mergeConsider(root, slug, f) {
   return { ...optimizeStatus(root, slug), ok: true, try: mg.order, checkpoint: cp };
 }
 
+/**
+ * Two refused commits in a row stop the loop: a hook, the commit identity or signing is a fault of
+ * the setup, and more trials only use up the budget. A merge commit counts as a trial commit does.
+ * `cause: 'hook'` names any refused commit; the name stays for the runs that wrote it.
+ */
+function countCommitRefusal(state, line) {
+  state.hookStreak = line.cause === 'hook' ? (state.hookStreak ?? 0) + 1 : 0;
+  if (state.hookStreak >= 2 && !state.stopped) {
+    state.stopped = { reason: 'hook', detail: `git refused ${state.hookStreak} trial commits in a row; its output: ${tail(line.output ?? '', 6)}`, output: line.output ?? '', at: nowIso() };
+  }
+}
+
 function mergeTrial(root, slug, f) {
   const st = requireNext(root, slug, 'merge-trial');
   const state = readState(root, slug);
@@ -1538,6 +1549,8 @@ function mergeTrial(root, slug, f) {
   const line = { event: 'trial', trial: n, round: null, branch: null, merge: { round: mg.round, branch: cand.name }, hypothesis: { id: `m${n}`, text, expected: String(cand.gain) }, values: [], median: null, delta: null, noise: noiseFor(spec, state), guard: null };
   const done = (verdict, extra = {}) => {
     Object.assign(line, { verdict, ...extra });
+    // A merge that conflicts made no commit: it says nothing of the commits, and the count stays.
+    if (!/conflicts/.test(line.reason ?? '')) countCommitRefusal(state, line);
     // A reset also ends a merge that stopped at a conflict.
     if (verdict !== 'kept') resetTo(root, wt, best.commit);
     cand.verdict = verdict;
@@ -1554,7 +1567,10 @@ function mergeTrial(root, slug, f) {
   const type = commitStyleFor(spec, state).type;
   const mergeSubject = type ? `${type}: merge round ${mg.round} branch ${cand.k}` : `experiment merge r${mg.round}b${cand.k}: ${(cand.hypotheses[0] ?? '').split(/\r?\n/)[0].slice(0, 50)}`;
   const m = git(wt, ['merge', '--no-ff', '-q', '-m', mergeSubject, cand.commit]);
-  if (!m.ok) return done('rejected', { reason: /CONFLICT/.test(`${m.out}\n${m.err}`) ? 'the merge conflicts' : 'the commit hook refused the merge', output: tail(`${m.out}\n${m.err}`) });
+  if (!m.ok) {
+    const conflict = /CONFLICT/.test(`${m.out}\n${m.err}`);
+    return done('rejected', { reason: conflict ? 'the merge conflicts' : 'the merge commit was refused', ...(conflict ? {} : { cause: 'hook' }), output: tail(`${m.out}\n${m.err}`) });
+  }
   line.commit = headOf(wt);
   const paths = git(wt, ['diff', '--name-only', best.commit, line.commit]).out.split(/\r?\n/).filter(Boolean);
   line.paths = paths;
@@ -1675,39 +1691,64 @@ function acceptPending(root, slug, state) {
 
 /**
  * The person kept the exact changes only. In the trunk worktree, each change that alters results is
- * reverted, newest first, and the guard runs on what is left; the tree becomes a commit that no
- * branch holds, the target of finish. The trunk worktree then goes back to the trunk best. A revert
- * that conflicts, or a red guard, stops the finish.
+ * reverted, newest first, with the kept trials of `finish --drop`, and the guard and the metric run
+ * on what is left: its value is the kept value of finish, since the reverted gains are gone. The tree
+ * becomes a commit that no branch holds, the target of finish. The trunk worktree then goes back to
+ * the trunk best. A revert that conflicts, a red guard or a failed metric stops the finish; the
+ * person then accepts the changed results, or names with --drop the later trials to revert as well.
  */
-function dropChanged(root, slug, state, spec, changed) {
+function dropChanged(root, slug, state, spec, changed, also = []) {
   assertWorktree(root, state);
   const wt = state.worktree;
   if (currentBranch(wt) !== state.trunk || dirtyPaths(wt).length) throw refuse(`the trunk worktree is not clean on ${state.trunk}: the changes that alter results cannot be reverted there`, personFix(`The trunk worktree ${wt} is not clean on ${state.trunk}. Show this to the person; do not reset it by hand.`));
   const order = git(root, ['rev-list', '--first-parent', `${state.baseCommit}..${state.best.commit}`]).out.split(/\r?\n/).filter(Boolean);
-  const newestFirst = [...changed].sort((a, b) => order.indexOf(a.commit) - order.indexOf(b.commit));
+  const all = [...changed, ...also.filter((r) => !changed.some((c) => c.trial === r.trial))];
+  const newestFirst = [...all].sort((a, b) => order.indexOf(a.commit) - order.indexOf(b.commit));
   const back = () => resetTo(root, wt, state.best.commit);
-  const stop = (message) => personFix(`${message} The person chooses: resume --revert to go back to a checkpoint, or a new optimize slug.`);
+  const dropped = new Set(all.map((r) => r.trial));
+  // The kept trials after `r` that stay: a revert that conflicts conflicts with one of them.
+  const laterOf = (r) => trunkLineage(readResults(root, slug)).kept
+    .filter((k) => k.commit && !dropped.has(k.trial) && order.indexOf(k.commit) !== -1 && order.indexOf(k.commit) < order.indexOf(r.commit)).map((k) => k.trial);
+  const stop = (message, later = []) => personFix(`${message} The person chooses: accept the changed results (answer ${ACCEPT_CHANGE_KEY} again), revert later kept trials as well with finish --drop <trials>${later.length ? ` (kept after it: ${later.join(', ')})` : ''}, or a new optimize slug.`);
   for (const r of newestFirst) {
     const parents = git(root, ['rev-list', '--parents', '-n', '1', r.commit]).out.split(' ').length - 1;
     const rv = git(wt, ['revert', '--no-commit', ...(parents > 1 ? ['-m', '1'] : []), r.commit]);
     if (!rv.ok) {
       git(wt, ['revert', '--abort']);
       back();
-      throw refuse(`the revert of trial ${r.trial} conflicts with a later change: the exact changes cannot be kept alone`, stop(`The change of trial ${r.trial} alters results, and its revert conflicts with a later change.`));
+      const later = laterOf(r);
+      throw refuse(`the revert of trial ${r.trial} conflicts with a later change: the exact changes cannot be kept alone`, stop(`The change of trial ${r.trial} is reverted, and its revert conflicts with a later change.`, later));
     }
     git(wt, ['revert', '--quit']);
   }
-  const g = runCommand(spec.guard.command, wt, spec.budget.trialTimeoutMs, envOf(state, spec));
+  const env = envOf(state, spec);
+  const g = runCommand(spec.guard.command, wt, spec.budget.trialTimeoutMs, env);
   if (g.code !== 0) {
     back();
     throw refuse(`the guard fails on the exact changes alone (exit ${g.code}): ${tail(g.stdout + g.stderr, 8)}`, stop('The guard fails once the changes that alter results are reverted.'));
+  }
+  const m = measure(spec, wt, spec.metric.repeat, undefined, undefined, env);
+  if (m.timeout || m.crashed) {
+    back();
+    throw refuse(`the metric ${m.timeout ? 'timed out' : 'did not print a number'} on the exact changes alone: ${tail(m.output ?? '', 8)}`, stop('The metric fails once the changes that alter results are reverted.'));
   }
   gitOk(wt, ['add', '-A'], 'add');
   const tree = gitOk(wt, ['write-tree'], 'write-tree');
   const target = gitOk(wt, ['commit-tree', tree, '-p', state.best.commit, '-m', 'the exact changes of the loop only'], 'commit-tree');
   back();
-  appendResult(root, slug, { event: 'drop-changed', trials: newestFirst.map((r) => r.trial), target });
-  return { target, skip: changed.map((r) => r.commit), trials: changed.map((r) => r.trial) };
+  appendResult(root, slug, { event: 'drop-changed', trials: newestFirst.map((r) => r.trial), target, value: m.median, values: m.values });
+  return { target, skip: all.map((r) => r.commit), trials: all.map((r) => r.trial), value: m.median };
+}
+
+/** The kept trials that `finish --drop` names, as kept rows of the trunk. */
+function dropList(f, results) {
+  if (f.drop === undefined) return [];
+  const words = [].concat(f.drop).flatMap((v) => String(v === true ? '' : v).split(/[\s,]+/)).filter(Boolean);
+  const kept = trunkLineage(results).kept.filter((r) => r.commit);
+  const rows = words.map((w) => kept.find((r) => String(r.trial) === w));
+  const bad = words.filter((w, i) => !rows[i]);
+  if (!words.length || bad.length) throw refuse(`finish --drop names kept trials of the trunk by number${bad.length ? `; not kept: ${bad.join(', ')}` : ''}`, agentFix(`Give --drop the numbers of kept trials, for example --drop ${kept.at(-1)?.trial ?? 3}.`));
+  return rows;
 }
 
 // ---------------------------------------------------------------------------
@@ -1770,7 +1811,10 @@ function finish(root, slug, f) {
         fix: personFix(`Show the compare table to the person and ask once: "${ACCEPT_CHANGE_QUESTION}" (${ACCEPT_CHANGE_OPTIONS.join(' | ')}). Record the answer with wf_decide by the person, key ${ACCEPT_CHANGE_KEY}; then finish runs again.`),
       };
     }
-    if (answer === 'refuse') drop = dropChanged(root, slug, state, spec, changed);
+    if (answer === 'refuse') drop = dropChanged(root, slug, state, spec, changed, dropList(f, results));
+    else if (f.drop !== undefined) throw refuse('finish --drop reverts kept trials only when the person kept the exact changes only, and the answer accepts the changed results', personFix(`The person accepted the changed results. Run finish without --drop, or record the person's new answer to ${ACCEPT_CHANGE_KEY}.`));
+  } else if (f.drop !== undefined) {
+    throw refuse('finish --drop reverts kept trials only when kept changes alter results and the person kept the exact changes only', agentFix('Run finish without --drop.', opt(root, slug, 'finish')));
   }
   // --stash puts the person's uncommitted tracked files aside for the commits of finish, and restores them after.
   const stash = stashForFinish(root, slug, state, f);
@@ -1789,7 +1833,10 @@ function finish(root, slug, f) {
   return out;
 
   function land(built) {
-    const gain = gainOf(spec.metric.direction, state.baseline.median, state.best.value);
+    // The exact changes only: the value measured on what is left, not the best that the reverted changes reached.
+    const keptValue = Number.isFinite(built.value) ? built.value : state.best.value;
+    const keptCount = kept.length - (built.dropped?.length ?? 0);
+    const gain = gainOf(spec.metric.direction, state.baseline.median, keptValue);
     const unit = spec.metric.unit ? ` ${spec.metric.unit}` : '';
     const { base, history, changes } = built;
     const sha = built.tip;
@@ -1821,7 +1868,7 @@ function finish(root, slug, f) {
       body: [
         `# Slice: ${SLICE}`, '', `The kept trials of the loop toward: ${spec.objective}`, '',
         '## Acceptance Criteria', '',
-        `1. \`${spec.metric.command}\`, ${spec.metric.repeat} runs, reaches ${state.best.value}${unit} within the noise floor ${state.baseline.noise}${unit} (median; direction ${spec.metric.direction}).`,
+        `1. \`${spec.metric.command}\`, ${spec.metric.repeat} runs, reaches ${keptValue}${unit} within the noise floor ${state.baseline.noise}${unit} (median; direction ${spec.metric.direction}).`,
         `2. \`${spec.guard.command}\` exits 0.${holdoutAc}`, '',
       ].join('\n'),
     });
@@ -1830,17 +1877,17 @@ function finish(root, slug, f) {
         schema: 'sdlc/v1', type: 'implement', slug, 'slice-slug': SLICE, status: 'complete', 'stage-number': 5, 'created-at': at, 'updated-at': at,
         'metric-files-changed': files.length, 'metric-lines-added': added, 'metric-lines-removed': removed, 'metric-deviations-from-plan': 0, 'metric-review-fixes-applied': 0,
         'commit-sha': sha, 'files-modified': files, tags: ['optimize'],
-        'optimize-baseline': state.baseline.median, 'optimize-kept-value': state.best.value, 'optimize-noise': state.baseline.noise,
-        'optimize-trials': state.counters.trials, 'optimize-kept': kept.length, 'optimize-rounds': state.rounds.length,
+        'optimize-baseline': state.baseline.median, 'optimize-kept-value': keptValue, 'optimize-noise': state.baseline.noise,
+        'optimize-trials': state.counters.trials, 'optimize-kept': keptCount, 'optimize-rounds': state.rounds.length,
         'optimize-history': history, 'optimize-commits': shas,
         refs: { index: '00-index.md', 'slice-def': `03-slice-${SLICE}.md`, verify: `06-verify-${SLICE}.md`, results: 'optimize/results.jsonl' }, ...next,
       },
       body: [
       `# Implement: ${SLICE}`, '', '## Summary of Changes', '',
-      `- The loop ran ${state.counters.trials} trials in ${state.rounds.length} branch round(s) and kept ${kept.length}.`,
-      `- The metric moved from ${state.baseline.median}${unit} to ${state.best.value}${unit} (gain ${gain}${unit}; noise floor ${state.baseline.noise}${unit}).`,
+      `- The loop ran ${state.counters.trials} trials in ${state.rounds.length} branch round(s) and kept ${keptCount}.`,
+      `- The metric moved from ${state.baseline.median}${unit} to ${keptValue}${unit} (gain ${gain}${unit}; noise floor ${state.baseline.noise}${unit}).`,
     ...warningsOf(spec, state).map((w) => `- Warning: ${w}`),
-    ...(built.dropped?.length ? [`- The person kept the exact changes only: trial(s) ${built.dropped.join(', ')} changed results and were reverted at finish. The kept value above still counts them.`]
+    ...(built.dropped?.length ? [`- The person kept the exact changes only: trial(s) ${built.dropped.join(', ')} were reverted at finish. The value above is measured without them; with them the loop reached ${state.best.value}${unit}.`]
       : state.compare?.changed?.length ? [`- The person accepted the changed results of trial(s) ${state.compare.changed.join(', ')}.`] : []),
     ...(spec.holdout && state.lastCheckpoint?.value !== null && state.lastCheckpoint?.value !== undefined ? [`- The holdout moved from ${state.baseline.holdout} to ${state.lastCheckpoint.value} (checked at trial ${state.lastCheckpoint.trial}).`] : []),
       history === 'per-change'
@@ -1869,14 +1916,14 @@ function finish(root, slug, f) {
     shas.forEach((s, i) => { if (!have.has(`done:${i + 1}:${s}`)) appendStep(dir, { slice: SLICE, event: 'done', step: i + 1, sha: s, ...commitIdentity(root, s), branch: ledgerBranch, trials: changes.filter((c) => c.commit === s).map((c) => c.trial) }); });
     if (!have.has(`complete::${sha}`)) appendStep(dir, { slice: SLICE, event: 'complete', sha, planHash: null, branch: ledgerBranch });
     const why = { ...(built.reason ? { reason: built.reason } : {}), ...(built.dropped?.length ? { dropped: built.dropped } : {}) };
-    state.finished = { commit: sha, commits: shas, history, ...why, at, gain, kept: kept.length };
+    state.finished = { commit: sha, commits: shas, history, ...why, at, gain, kept: keptCount };
     delete state.finishing;
-    if (!results.some((r) => r.event === 'finish' && r.commit === sha)) appendResult(root, slug, { event: 'finish', commit: sha, commits: shas, history, ...why, gain, kept: kept.length });
+    if (!results.some((r) => r.event === 'finish' && r.commit === sha)) appendResult(root, slug, { event: 'finish', commit: sha, commits: shas, history, ...why, gain, kept: keptCount });
     saveState(root, slug, state);
     // The loop is done: its worktrees, its trunk branch and its build folder go. A cleanup that
     // cannot remove a worktree never fails the finish; the result names what is left.
     return {
-      ok: true, commit: sha, commits: shas, history, ...why, gain, kept: kept.length,
+      ok: true, commit: sha, commits: shas, history, ...why, gain, kept: keptCount, ...(built.dropped?.length ? { keptValue } : {}),
       ...(history === 'per-change' && String(f.message ?? '').trim() ? { message: 'unused: each kept change has its own commit and subject' } : {}),
       ...(state.ablation ? { weak: state.ablation.changes.filter((c) => c.verdict === 'weak').length } : {}),
       mechanisms: { idle: mech.idle, keptGain: mech.keptGain },
@@ -2009,7 +2056,7 @@ function buildHistory(root, slug, state, spec, results, f, drop = null) {
   }
 
   // The commits are whole: the trunk worktree goes back to the trunk, and the slug branch moves.
-  const built = { branch: slugBranch, base: head, tip, history: reason ? 'one-commit' : 'per-change', ...(reason ? { reason } : {}), ...(drop ? { dropped: drop.trials } : {}), changes: changes.map(({ row, ...c }) => c) };
+  const built = { branch: slugBranch, base: head, tip, history: reason ? 'one-commit' : 'per-change', ...(reason ? { reason } : {}), ...(drop ? { dropped: drop.trials, value: drop.value } : {}), changes: changes.map(({ row, ...c }) => c) };
   state.finishing.built = built;
   saveState(root, slug, state);
   if (own) removeWorktree(root, wt);
