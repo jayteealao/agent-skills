@@ -26,13 +26,13 @@ const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const ABOUT = {
   wf_context: 'Where a workflow stands and what to do next. Call it first. Give the /wf words as `argv` (["implement", "demo", "api"]) to route them, or `slug` (and `stage`, `slice`) for the brief of a stage.',
-  wf_read: 'Read records, decisions, findings and messages of one workflow in one call. `items` is a list of reads, each `{ op, ...fields }` or a short form: `{ record, section?, field? }`, `{ decisions: { slice?, kind? } }`, `{ comments: { key } }`, `{ findings: { open? } }`, `{ issues: true }` (the open issues of the run, with their placement). An item may also be any read of wf_query (talk resources, defer check, status). Each item succeeds or fails alone; they run together.',
+  wf_read: 'Read records, decisions, findings and messages of one workflow in one call. `items` is a list of reads, each `{ op, ...fields }` or a short form: `{ record, section?, field? }`, `{ decisions: { slice?, kind? } }`, `{ comments: { key } }`, `{ findings: { open? } }`, `{ issues: true }` (the open issues of the run). An item may be any read of wf_query too. Each item succeeds or fails alone.',
   wf_query: 'Every other read of wf, read-only: help and describe, status reads, profiles, rules, design reads, git facts. An operation that writes but has a read flag is called in its own tool with that flag.',
   wf_run: 'Write the records of this computer: records, findings, the board, slices, progress, talk and messages, design content, settings. One operation per call. Content goes inline, with no file: `record put` takes `records: { "04-plan-api.md": "<the whole record>" }`, `record edit` takes `text` in place of `from`, `findings add` takes `found: [...]`, `board add` takes `entries`, `board apply` takes `change`, and `slice add` takes `ac: [...]`.',
   wf_step: 'The steps of a slice: start, done, check, stop, retry, complete. `done_next` records step n and starts step n + 1 in one call. `steps: [{ op, n, title?, sha?, "no-change"? }, ...]` (with `slug` and `slice`, no `op`) runs several in order in one call, and stops at the first that fails.',
   wf_decide: 'Record an answer or a decision of a stage, hold a question for the person, drop, end or tidy decisions. `add_many` with `entries: [{ kind, key, question, answer, by }]` records several in one change. An answer or a steer that the person picked in the question tool (AskUserQuestion) records here with `by: "person"` and the question as asked: the answer log proves it, so the person is not asked again. An answer or a steer typed in the chat, and an approval, go to wf_person.',
   wf_wait: 'Wait for an answer (decide wait), a message (talk wait), the end of a job (`{ "for": "job", "job": "<id>" }`), or the next event of a run: `{ "for": "run", "slug", "cursor" }` ends at the next journal line, message or job end after the cursor; `"source": "watch"` waits for the events of the yolo watch instead. It returns within its time; `next` is the call to make again, with the cursor, so no event is missed. progress watch reads where a run stands, once.',
-  wf_job: 'A long run: a suite (profile run, receipt), a design capture or check, a drive, the long steps of optimize, orchestrate and goal. It starts a job that runs on in its own process and returns its id at once; the same call while the job runs returns that job, never a second one. Wait for its end with wf_wait { for: "job", job }. `op: "status" | "logs" | "stop" | "list"` with `job` reads or stops a job. `wait: true` runs the operation in the call instead (up to 10 minutes). A check of a step is step check in wf_step.',
+  wf_job: 'A long run: a suite (profile run, receipt), a design capture or check, a drive, the long steps of optimize, orchestrate and goal. It starts a job in its own process and returns its id at once; the same call while it runs returns that job. Wait for its end with wf_wait { for: "job", job }. `op: "status" | "logs" | "stop" | "list"` with `job` reads or stops a job. `wait: true` runs the operation in the call (up to 10 minutes). A check of a step is step check in wf_step.',
   wf_act: 'Effects outside the records of this computer: the records repo, GitHub, worktrees, the design server, setup, close and ship. Each call may need the permission of the person.',
   wf_person: 'What only the person does: consent, approvals, rules of the project, standing answers, an answer or a steer typed in the chat (one picked in the question tool goes to wf_decide). The main session calls it only for the person\'s own choice, never a sub-agent: the person is asked.',
 };
@@ -115,7 +115,7 @@ function readItem(item) {
 // the chat, a steer, an approval), and ends or replaces one: decide add and decide end, by the person.
 // decide import moves the old answer logs of the person into the store: the person's too.
 export const PERSON_DECIDE = ['decide add', 'decide end', 'decide import'];
-const opsOf = (tool) => opsOfTool(tool).concat(tool === 'wf_person' ? PERSON_DECIDE : [], tool === 'wf_job' ? ['status', 'logs', 'stop', 'list'] : []);
+export const opsOf = (tool) => opsOfTool(tool).concat(tool === 'wf_person' ? PERSON_DECIDE : [], tool === 'wf_job' ? ['status', 'logs', 'stop', 'list'] : []);
 
 /**
  * The code mode text of wf_query and wf_run: what the code is, the functions it may call, and
@@ -123,13 +123,52 @@ const opsOf = (tool) => opsOfTool(tool).concat(tool === 'wf_person' ? PERSON_DEC
  */
 function codeAbout(tool) {
   const run = tool === 'wf_run';
-  const calls = libraryHelp(null, run ? [...READS, ...WRITES] : READS).filter((c) => c !== 'open(slug)');
-  const examples = run
-    ? ["for (const f of wf.findings.list({ open: true }).filter((f) => f.file === 'src/a.ts')) wf.findings.set(f.id, { status: 'fixed' })",
-      "wf.records.set('03-slice', 'slices[api].status', 'complete'); return wf.steps.where('api')"]
-    : ["return wf.findings.list({ open: true }).map((f) => [f.id, f.severity, f.file])",
-      "return Object.fromEntries(wf.records.list().filter((n) => n.startsWith('06-verify-')).map((n) => [n, wf.records.fields(n, ['result'])]))"];
-  return ` Or give \`code\` in place of \`op\`: the body of an async function of \`wf\` (the workflow of \`slug\`) and \`open(slug)\` (another workflow), whose \`return\` is the result. Many reads${run ? ' and writes' : ''} in one call, with loops and filters. ${run ? 'All or nothing: a throw, a timeout (60 s) or `dryRun: true` keeps no change; a kept change makes one commit for each workflow.' : 'It writes nothing.'} The code has no file, process or require; it may reach the network. \`wf.help(name)\` gives the form of a function. Functions: ${calls.join('; ')}. Examples: ${examples.map((e) => `\`${e}\``).join(' · ')}.`;
+  // The functions by their group, `records get|fields|section`: wf.help(name) gives the form of each.
+  const groups = new Map();
+  for (const c of libraryHelp(null, run ? [...READS, ...WRITES] : READS).filter((x) => x !== 'open(slug)')) {
+    const m = /^wf\.(\w+)\.(\w+)\(/.exec(c);
+    if (!m) continue;
+    if (!groups.has(m[1])) groups.set(m[1], []);
+    groups.get(m[1]).push(m[2]);
+  }
+  const calls = [...groups].map(([g, fns]) => `${g}.${fns.join('|')}`);
+  const example = run
+    ? "wf.records.set('03-slice', 'slices[api].status', 'complete'); return wf.steps.where('api')"
+    : "return wf.findings.list({ open: true }).map((f) => [f.id, f.severity, f.file])";
+  return ` Or give \`code\` in place of \`op\`: the body of an async function of \`wf\` (the workflow of \`slug\`) and \`open(slug)\` (another workflow), whose \`return\` is the result. Many reads${run ? ' and writes' : ''} in one call. ${run ? 'All or nothing: a throw, a timeout (60 s) or `dryRun: true` keeps no change; a kept change makes one commit for each workflow.' : 'It writes nothing.'} No file, process or require. Functions of wf (\`wf.help(name)\` gives the form): ${calls.join('; ')}. Example: \`${example}\`.`;
+}
+
+/**
+ * The tools whose operations are too many to list in the schema: `op` takes any operation of the
+ * tool, the description names them by family, and a family that a driver or a rare command owns
+ * is named alone; `help` gives its operations. The server refuses an operation of another tool.
+ */
+export const LISTED_BY_FAMILY = new Set(['wf_query', 'wf_run', 'wf_act', 'wf_job']);
+/** The families of operations that the description names without their operations. */
+export const RARE_FAMILIES = new Set(['orchestrate', 'optimize', 'goal', 'prototype', 'ideate-sources', 'design-boards', 'campaign', 'obligation', 'flaky', 'records', 'design', 'board', 'gh', 'msg', 'solutions', 'docs-drift', 'packet', 'carried', 'consent', 'standing', 'rule', 'page', 'stamp', 'cost']);
+
+/** The operations of a tool, by family: `record put|draft|set; findings add|set; index`, and the rare families by name only. */
+export function opsByFamily(tool) {
+  const groups = new Map();
+  for (const op of opsOf(tool)) {
+    const [head, ...rest] = op.split(' ');
+    if (!groups.has(head)) groups.set(head, []);
+    if (rest.length) groups.get(head).push(rest.join(' '));
+  }
+  const listed = [];
+  const rare = [];
+  for (const [head, verbs] of groups) {
+    if (RARE_FAMILIES.has(head)) rare.push(head);
+    else listed.push(verbs.length ? `${head} ${verbs.join('|')}` : head);
+  }
+  return { listed, rare };
+}
+
+/** The operations of a tool for its description: the listed ones, the rare families, and the call that gives them all. */
+function opsAbout(tool) {
+  if (!LISTED_BY_FAMILY.has(tool)) return '';
+  const { listed, rare } = opsByFamily(tool);
+  return ` Ops: ${listed.join('; ')}.${rare.length ? ` Also the ops of ${rare.join(', ')}.` : ''} wf_query { "op": "help", "command": "${tool}" } lists every op; "command": "<family>" or "<op>" gives the ops and fields.`;
 }
 
 /** The input schema of a tool: `op` and the common fields; the other fields are the arguments of the form. */
@@ -137,8 +176,8 @@ function schemaOf(tool) {
   const common = {
     slug: { type: 'string', description: 'the workflow' },
     slice: { type: 'string' },
-    checkout: { type: 'string', description: 'the folder of the git checkout of the work, when it is not the project folder (a worktree)' },
-    pageFrom: { type: 'integer', description: 'a later page of a large result, as its next call gives it' },
+    checkout: { type: 'string', description: 'the git checkout of the work, when not the project folder' },
+    pageFrom: { type: 'integer', description: 'the page that next names' },
   };
   if (tool === 'wf_context') return { type: 'object', properties: { argv: { type: 'array', items: { type: 'string' }, description: 'the words after /wf' }, slug: common.slug, stage: { type: 'string' }, slice: common.slice, op: { type: 'string', enum: opsOf(tool) }, full: { type: 'boolean', description: 'the whole output, not its summary' }, view: { type: 'string', enum: ['metrics', 'trace'], description: 'status: a read-only view (metrics of the project; trace of a slug)' }, period: { type: 'string', description: 'status view metrics: the period in words ("since November"); the last 30 days by default' }, pageFrom: common.pageFrom } };
   if (tool === 'wf_read') return { type: 'object', required: ['items'], properties: { slug: common.slug, checkout: common.checkout, items: { type: 'array', items: { type: 'object', required: ['op'], properties: { op: { type: 'string', enum: opsOf(tool) } } } }, pageFrom: common.pageFrom } };
@@ -149,13 +188,13 @@ function schemaOf(tool) {
     ...(code || tool === 'wf_wait' || tool === 'wf_step' ? {} : { required: ['op'] }),
     additionalProperties: true,
     properties: {
-      op: { type: 'string', enum: ops, description: 'the operation; the other fields are the arguments of its form, by the names of wf.mjs help (`n`, `sha`, `answer`, `key`)' },
+      op: { type: 'string', ...(LISTED_BY_FAMILY.has(tool) ? {} : { enum: ops }), description: 'the operation; the other fields are its arguments, named as help names them' },
       ...(code ? { code: { type: 'string', description: 'in place of op: the body of an async function of wf and open; with op, the --code field of the op' } } : {}),
       ...(tool === 'wf_run' ? { dryRun: { type: 'boolean', description: 'with code: run it and keep no change' } } : {}),
       ...common,
-      ...(tool === 'wf_wait' ? { for: { type: 'string', enum: ['run', 'job'], description: 'in place of op: run, the next event of the run (a journal line, a message, a job end); job, the end of the job `job`' }, job: { type: 'string', description: 'for job: the id of the job' }, cursor: { type: 'string', description: 'for run: the cursor of the last call' }, source: { type: 'string', enum: ['run', 'watch', 'all'], description: 'for run: run (the default: journal lines, messages, job ends), watch (the numbered events of the yolo watch; with no cursor, from the last one acknowledged) or all' }, as: { type: 'string', description: 'your name in the run (verify:api): only the messages for you' }, seconds: { type: 'integer' } } : {}),
+      ...(tool === 'wf_wait' ? { for: { type: 'string', enum: ['run', 'job'], description: 'in place of op: the next event of a run, or the end of the job `job`' }, job: { type: 'string' }, cursor: { type: 'string', description: 'for run: the cursor of the last call' }, source: { type: 'string', enum: ['run', 'watch', 'all'], description: 'for run: run (journal lines, messages, job ends; the default), watch (the events of the yolo watch, from the last one acknowledged) or all' }, as: { type: 'string', description: 'your name in the run (verify:api): only the messages for you' }, seconds: { type: 'integer' } } : {}),
       ...(tool === 'wf_job' ? { job: { type: 'string', description: 'status, logs, stop: the id of the job' }, wait: { type: 'boolean', description: 'run the operation in the call, not as a job' }, lines: { type: 'integer', description: 'logs: the lines from the end' } } : {}),
-      ...(tool === 'wf_step' ? { n: { type: ['integer', 'string'] }, title: { type: 'string' }, next_title: { type: 'string', description: 'done_next: the title of step n + 1' }, steps: { type: 'array', items: { type: 'object', required: ['op'], properties: { op: { type: 'string' }, n: { type: ['integer', 'string'] } } }, description: 'in place of op: several steps of the slice, in order: [{ "op": "start", "n": 4, "title": "Docs" }, { "op": "done", "n": 4, "no-change": true }]' } } : {}),
+      ...(tool === 'wf_step' ? { n: { type: ['integer', 'string'] }, title: { type: 'string' }, next_title: { type: 'string', description: 'done_next: the title of step n + 1' }, steps: { type: 'array', items: { type: 'object', required: ['op'], properties: { op: { type: 'string' }, n: { type: ['integer', 'string'] } } }, description: 'in place of op: several steps of the slice, in order' } } : {}),
     },
   };
 }
@@ -179,7 +218,7 @@ export function toolList() {
     name,
     // The op enum of the schema lists the operations of a loaded tool; a deferred tool names them
     // in its description too, because the tool search matches the description.
-    description: `${ABOUT[name]}${readFlagsAbout(name)}${DEFERRED.has(name) ? ` Operations: ${opsOf(name).join(', ')}.` : ''} The fields of an operation: wf_query { "op": "help", "command": "<op>" }.${name === 'wf_query' || name === 'wf_run' ? codeAbout(name) : ''}`,
+    description: `${ABOUT[name]}${opsAbout(name)}${readFlagsAbout(name)}${DEFERRED.has(name) ? ` Operations: ${opsOf(name).join(', ')}.` : ''}${LISTED_BY_FAMILY.has(name) ? '' : ' Fields of an op: wf_query help.'}${name === 'wf_query' || name === 'wf_run' ? codeAbout(name) : ''}`,
     inputSchema: schemaOf(name),
     annotations: {
       readOnlyHint: READ_TOOLS.has(name),
@@ -521,6 +560,12 @@ async function jobWait(args, ctx) {
  */
 async function helpCall(args, run) {
   const words = String(args.command ?? '').trim();
+  // The name of a tool: every operation of the tool, by family. A tool lists only some of them in its description.
+  if (TOOLS.includes(words)) {
+    const families = {};
+    for (const op of opsOf(words)) (families[op.split(' ')[0]] ||= []).push(op);
+    return { ok: true, data: { tool: words, ops: families, help: 'wf_query { "op": "help", "command": "<op>" } gives the fields and the call of one op' }, warnings: [], next: [] };
+  }
   const r = await run('help', strip({ ...args, command: words.split(/\s+/)[0] || undefined }), { SDLC_MCP_READ: '1' });
   if (!words) return r;
   const { renderCall } = await import('../lib/ops/render.mjs');

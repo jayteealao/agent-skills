@@ -15,7 +15,7 @@ import { CALL_TIMEOUT_MS, fixOf, invoke, timeLimitMessage, workerEnv } from '../
 import { statusHint } from '../../lib/progress.mjs';
 import { STORE_READS, readHint } from '../../lib/requires-resolve.mjs';
 import { coverage, refusal, registry } from '../../lib/ops/registry.mjs';
-import { callOfCommand, fullOp, inlineFields, toolList } from '../../mcp/tools.mjs';
+import { LISTED_BY_FAMILY, callOfCommand, callTool, fullOp, inlineFields, opsByFamily, opsOf, toolList } from '../../mcp/tools.mjs';
 import { INSTRUCTIONS, PAGE_ARG, PAGE_LIMIT, compactResult, handle, pageOf, toolResult } from '../../mcp/server.mjs';
 
 // Claude Code cuts the instructions of a server and each description of a tool that loads at the
@@ -105,22 +105,42 @@ test('the read tools run a writing operation only with its read flag', () => {
 
 test('an operation with a read flag is listed once, in the tool that writes, whose description names the flag', () => {
   const tools = toolList();
-  const enumOf = (t) => t.inputSchema.properties.op?.enum ?? [];
-  const query = tools.find((t) => t.name === 'wf_query');
   for (const r of registry().values()) {
     if (!r.readWith) continue;
-    assert.ok(!enumOf(query).includes(r.op), `wf_query lists ${r.op}`);
+    assert.ok(!opsOf('wf_query').includes(r.op), `wf_query lists ${r.op}`);
     const own = tools.find((t) => t.name === r.tool);
-    assert.ok(enumOf(own).includes(r.op), `${r.tool} lists ${r.op}`);
+    assert.ok(opsOf(r.tool).includes(r.op), `${r.tool} lists ${r.op}`);
     assert.ok(own.description.includes(`"${r.readWith}": true`), `${r.tool} names the flag of ${r.op}`);
   }
+});
+
+test('every operation stays reachable: in the op enum of its tool, or by its family in the description and by help', async () => {
+  const tools = toolList();
+  for (const t of tools) {
+    const list = t.inputSchema.properties.op?.enum ?? t.inputSchema.properties.items?.items?.properties?.op?.enum;
+    if (list) { for (const op of opsOf(t.name)) assert.ok(list.includes(op), `${t.name} lists ${op}`); continue; }
+    assert.ok(LISTED_BY_FAMILY.has(t.name), `${t.name} has no op enum`);
+    const { listed, rare } = opsByFamily(t.name);
+    for (const op of opsOf(t.name)) {
+      const head = op.split(' ')[0];
+      assert.ok(rare.includes(head) ? t.description.includes(head) : listed.some((l) => l === head || l.startsWith(`${head} `)), `${t.name} names the family of ${op}`);
+    }
+    const h = await callTool('wf_query', { op: 'help', command: t.name }, { root: process.cwd() });
+    assert.equal(h.ok, true);
+    assert.deepEqual(Object.values(h.data.ops).flat().sort(), [...opsOf(t.name)].sort(), `help lists every op of ${t.name}`);
+  }
+  // An op that the description names only by its family is still taken.
+  assert.equal(fullOp('wf_run', 'orchestrate unit amend'), 'orchestrate unit amend');
+  assert.equal(refusal('wf_run', 'orchestrate unit amend', {}), null);
 });
 
 test('the ten tools fit the budget, and wf_person asks the person', () => {
   const tools = toolList();
   assert.equal(tools.length, 10);
-  // About 6,000 tokens at four characters each.
-  assert.ok(JSON.stringify(tools).length < 24_000, `${JSON.stringify(tools).length} characters`);
+  // The tools that load at the start of every session: under 4,000 tokens at four characters each.
+  const loaded = JSON.stringify(tools.filter((t) => t._meta['anthropic/alwaysLoad'])).length;
+  assert.ok(loaded < 15_500, `${loaded} characters`);
+  assert.ok(JSON.stringify(tools).length < 19_000, `${JSON.stringify(tools).length} characters`);
   const person = tools.find((t) => t.name === 'wf_person');
   assert.equal(person._meta['anthropic/requiresUserInteraction'], true);
   for (const t of tools) assert.equal(t.annotations.readOnlyHint, ['wf_context', 'wf_read', 'wf_query'].includes(t.name), t.name);
