@@ -271,6 +271,9 @@ export function dropAnswered(list, questions, query = {}) {
   return { ask, answered };
 }
 
+/** The keys of the destroy gate of ship, `infra-destroy:<run-id>:<hash>`: only the person answers them. */
+export const INFRA_DESTROY_KEY = /^infra-destroy(?::|$)/;
+
 /**
  * Append an entry to a list in memory. A live entry with the same key and the same scope is
  * superseded by the new one. Returns { entry, superseded }.
@@ -293,6 +296,11 @@ export function appendEntry(list, input, { now = nowIso(), copied = false, root 
     requirePerson(what, { env, witness: root ? (session) => witnessedEntry(root, { ...input, kind }, { session }) : null });
   } else if (!copy && (kind === 'steer' || kind === 'approval') && by !== 'policy') {
     requirePerson(`write ${kind === 'steer' ? 'a steer' : 'an approval'}`, { env });
+  }
+  // The destroy gate of ship (ship/_release.md Step 5.0) is the person's alone: no stage, delegate,
+  // standing answer or policy says yes to an apply that destroys.
+  if (!copy && INFRA_DESTROY_KEY.test(String(input.key ?? '')) && by !== 'person') {
+    throw refuse(`the key ${input.key} is the destroy gate of ship: only the person answers it`, agentFix('Hold the question for the person (decide hold), or stop the ship with status awaiting-input. No other answer covers an apply that destroys.'));
   }
   if (!KINDS.includes(kind)) {
     throw refuse(`kind ${kind} is not a kind; the kinds are: answer (a decision or a choice), steer (a standing rule of the person), approval (a sign-off of a decision), try-out (a manual check: works or fails), delegate (a decision that the run made for the person), note (a hand-off from a stage to one slice), settled (a decision that a stage settled itself)`, agentFix('Run the command again with a --kind that the error lists.'));

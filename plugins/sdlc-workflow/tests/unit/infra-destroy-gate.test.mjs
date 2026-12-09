@@ -24,18 +24,42 @@ function gate(text) {
 const stacks = gate(adapter);
 const of = (name) => stacks.find((s) => s.stack === name);
 
+// `terraform show -json <planfile>` (and `tofu show -json`): one line, the fields of a resource
+// change in the order the tool writes them (address, then the other names, then change).
+const tfChange = (address, actions, extra = {}) => ({
+  address, mode: 'managed', type: 'aws_instance', name: 'web', ...extra,
+  provider_name: 'registry.terraform.io/hashicorp/aws',
+  change: { actions, before: { tags: { note: 'a } and { b' } }, after: null },
+});
+const tfPlan = (changes, more = {}) => JSON.stringify({ format_version: '1.2', terraform_version: '1.9.0', resource_changes: changes, ...more });
+
 // Sample preview outputs: what each stack prints for a destroy or replace, and for a change without one.
 const SAMPLES = {
   'Terraform / OpenTofu': {
     destroys: [
-      '  # aws_instance.web will be destroyed\n  - resource "aws_instance" "web" {',
-      '  # aws_db_instance.main must be replaced\n-/+ resource "aws_db_instance" "main" {',
-      '  # module.net.aws_subnet.a[0] will be destroyed\n  # (because aws_subnet.a[0] is not in configuration)',
+      tfPlan([tfChange('aws_instance.web', ['delete'])]),
+      tfPlan([tfChange('aws_db_instance.main', ['delete', 'create'], { action_reason: 'replace_because_cannot_update' })]),
+      tfPlan([tfChange('aws_instance.web', ['create', 'delete'])]),
+      // is tainted, so must be replaced
+      tfPlan([tfChange('aws_instance.web', ['delete', 'create'], { action_reason: 'replace_because_tainted' })]),
+      // will be replaced, as requested (-replace=...)
+      tfPlan([tfChange('aws_instance.web', ['delete', 'create'], { action_reason: 'replace_by_request' })]),
+      // will be replaced due to changes in replace_triggered_by
+      tfPlan([tfChange('aws_instance.web', ['create', 'delete'], { action_reason: 'replace_by_triggers' })]),
+      // an address with spaces and quotes, a for_each key with braces, a module
+      tfPlan([tfChange('module.net.aws_subnet.a["eu west {1}"]', ['delete'], { module_address: 'module.net', index: 'eu west {1}' })]),
+      // a destroy after changes that do not destroy
+      tfPlan([tfChange('aws_s3_bucket.logs', ['create']), tfChange('aws_instance.old', ['update']), tfChange('aws_instance.gone', ['delete'])]),
+      // OpenTofu writes the same form
+      tfPlan([tfChange('aws_instance.web', ['delete', 'create'])], { terraform_version: '1.8.0', opentofu: true }),
     ],
     safe: [
-      '  # aws_instance.web will be updated in-place\n  ~ resource "aws_instance" "web" {\n\nPlan: 0 to add, 1 to change, 0 to destroy.',
-      '  # aws_s3_bucket.logs will be created\n  + resource "aws_s3_bucket" "logs" {',
-      '  # aws_instance.old will no longer be managed by Terraform',
+      tfPlan([tfChange('aws_instance.web', ['update'])]),
+      tfPlan([tfChange('aws_s3_bucket.logs', ['create'])]),
+      tfPlan([tfChange('aws_instance.web', ['no-op']), tfChange('data.aws_ami.x', ['read'])]),
+      tfPlan([tfChange('aws_instance.old', ['forget'])]),
+      // an output that goes away destroys no resource
+      tfPlan([tfChange('aws_instance.web', ['update'])], { output_changes: { ip: { actions: ['delete'], before: '1.2.3.4', after: null } } }),
     ],
   },
   Pulumi: {
@@ -79,5 +103,24 @@ test('ship runs the gate before the Go/No-Go, and an unattended ship stops at a 
   assert.match(step, /Ship gate/);
   assert.match(step, /options `Apply` and `Stop`/);
   assert.match(step, /--by person/);
-  assert.match(step, /no steer answers it/);
+  assert.match(step, /a hit or a stack with no destroy pattern stops the run/);
+});
+
+test('the answer of the gate is bound to this run and this destroy list', () => {
+  const step = /5\.0 \*\*Destroy gate\*\*[^\n]*/.exec(release)?.[0] ?? '';
+  assert.doesNotMatch(step, /skip it when `infra-destroy` is set/, 'a recorded gate never skips a later preview');
+  assert.match(step, /before each apply, a resumed run too/);
+  assert.match(step, /`infra-destroy:<run-id>:<hash>`/);
+  assert.match(step, /git hash-object --stdin/);
+  assert.match(step, /never an answer of another key/);
+});
+
+test('only the person records an answer of the destroy gate', async () => {
+  const { appendEntry } = await import('../../lib/decisions.mjs');
+  const key = 'infra-destroy:r1:0123456789ab';
+  for (const by of ['stage', 'delegate', 'policy', 'standing rule']) {
+    assert.throws(() => appendEntry([], { kind: 'answer', key, by, question: 'Apply?', answer: 'Apply' }, { sliced: false }), /only the person answers it/, by);
+  }
+  // Another key is untouched.
+  assert.ok(appendEntry([], { kind: 'answer', key: 'ship-merge', by: 'delegate', question: 'How?', answer: 'merge' }, { sliced: false }).entry);
 });
