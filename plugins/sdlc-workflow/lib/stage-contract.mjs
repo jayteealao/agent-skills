@@ -30,8 +30,8 @@ export function holdAndWaitClause(stage, c) {
     `settle the question by it, list it in decisions with standingKey <key>, and go on with no wait. Otherwise the command puts the question in the index, so ` +
     `the person can answer it while you work. When other work of this stage does not depend on the decision, ` +
     `continue with that work. When no such work is left, wait for the answer: run ${c.wf(`${c.wfCmd} decide wait "${c.projectRoot}" ${c.slug} --key <each key that you hold, with commas between the keys> --stage ${stage}`)}, ` +
-    `with --slice <your slice> when you run on a slice. Give that shell call a timeout of 5 minutes ` +
-    `(300000 ms): the command blocks for 4 minutes at most, and it sends the question to the person. It ` +
+    `with --slice <your slice> when you run on a slice. One wf_wait tool call blocks for 9 minutes at most. ` +
+    `A shell call blocks for 4 minutes at most: give it a timeout of 5 minutes (300000 ms). The wait sends the question to the person. It ` +
     `prints one of two results. "answered": the line gives the answer. "still waiting": run the same ` +
     `command again at once, and do nothing else between the calls. The wait has no limit: run the command ` +
     `again each time it prints "still waiting", for as long as it takes. A long wait is not a failure, and it ` +

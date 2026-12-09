@@ -37,7 +37,7 @@ The kind of a common word:
 
 - `decide list`: the live entries of a scope; `--kind steer,note --slice <slice> --rules` gives the rules, steers and notes of a slice, and `--since <id>` only the newer ones. `--grep` filters.
 - `decide answered` (one key) and `decide drop` (a batch of questions): whether a question is already answered.
-- `decide hold` and `decide wait`: a question that a running stage holds for the person, with `--class intent`, or `--class default:<key>` of a standing key. A hold that a standing answer covers prints `settled ... by standing rule`: go on with that answer. One wait blocks for 4 minutes at most: give the shell call a timeout of 5 minutes, and run it again at `still waiting`.
+- `decide hold` and `decide wait`: a question that a running stage holds for the person, with `--class intent`, or `--class default:<key>` of a standing key. A hold that a standing answer covers prints `settled ... by standing rule`: go on with that answer. **Wait times** (and of `talk wait`): a `wf_wait` call blocks 9 minutes at most; a shell call 4 minutes (give it a 5-minute timeout). Run it again at `still waiting`.
 - `decide add`: an answer (`--file` for several), or a `settled` entry that a stage decided itself.
 - `decide end` (a steer that no longer holds, a note that was handled) and `decide tidy` (the steers and notes against the roster).
 - `rule add|list|end|candidates|adopt`: a rule of the whole project.

@@ -8,6 +8,7 @@ import path from 'node:path';
 
 import { addDecision } from '../../lib/decisions.mjs';
 import { unheldAsks } from '../../lib/issue-asks.mjs';
+import { scanQuestions } from '../../lib/question-lint.mjs';
 import { INDEX_NAME, writeDoc } from '../../lib/records.mjs';
 import { close, post } from '../../lib/talk.mjs';
 
@@ -32,7 +33,9 @@ test('an ask with no held question is listed, with its own question or the defau
     issue(dir, 't5', { rung: 7, status: 'ask', ask: { question: 'Add the export to this run?', options: ['Yes', 'No'], recommended: 'No' } });
     const asks = unheldAsks(dir);
     assert.deepEqual(asks.map((a) => [a.issue, a.key, a.record]), [['T-4', 'issue-t4', '05i-issue-t4.md'], ['T-5', 'issue-t5', '05i-issue-t5.md']]);
-    assert.match(asks[0].question, /outside the confirmed scope\): T-4, investigation 05i-issue-t4\.md/);
+    assert.match(asks[0].question, /outside the confirmed scope\): T-4: investigation 05i-issue-t4\.md/);
+    // The default question and its options pass the question lint of wf.
+    assert.deepEqual(scanQuestions([asks[0].question, ...asks[0].options]), []);
     assert.equal(asks[0].options.length, 3);
     assert.equal(asks[0].recommended, 'Leave it to a later packet or workflow');
     assert.deepEqual([asks[1].question, asks[1].options, asks[1].recommended], ['Add the export to this run?', ['Yes', 'No'], 'No']);

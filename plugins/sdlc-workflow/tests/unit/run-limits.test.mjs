@@ -191,5 +191,10 @@ test('tripwire: a fix plan over 5 steps is put with a warning, not refused', () 
     const w = tripwireWarnings(draft, f.dir);
     assert.equal(w.length, 2);
     assert.match(w[0], /a fix plan has 6 steps, more than 5/);
+    // A hotfix has the same size tripwire; a task writes no plan record, so it has none.
+    writeDoc(f.dir, INDEX_NAME, { frontmatter: { schema: 'sdlc/v1', type: 'index', slug: 'demo', 'workflow-type': 'hotfix' } });
+    assert.match(tripwireWarnings(draft, f.dir)[1], /a hotfix plan touches 4 files, more than 3/);
+    writeDoc(f.dir, INDEX_NAME, { frontmatter: { schema: 'sdlc/v1', type: 'index', slug: 'demo', 'workflow-type': 'task' } });
+    assert.deepEqual(tripwireWarnings(draft, f.dir), []);
   } finally { f.done(); }
 });

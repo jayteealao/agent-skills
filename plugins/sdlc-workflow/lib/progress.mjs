@@ -28,6 +28,7 @@ import { sessionOf } from './person-proof.mjs';
 import { lastRunEndAt, madeAfterLastRun } from './stop-request.mjs';
 import { safeParseFrontmatter } from './frontmatter.mjs';
 import { pinWrites } from './wf-shim.mjs';
+import { cliWithPaths, renderCall, renderCli } from './ops/render.mjs';
 
 export const PROGRESS_FILE = 'progress.json';
 export const STATUSES = ['running', 'waiting', 'stopped', 'done'];
@@ -500,9 +501,18 @@ export function runNotices(projectRoot, { now = Date.now(), sessionId = null, ow
     'Workflow runs:',
     ...named.map((r) => `- ${r.slug}: ${r.line}. ${adviceOf(r, r.who)}`),
     ...(left ? [left] : []),
-    'Run `wf.mjs status <root> <slug> --brief` for where a workflow stands.',
+    statusHint(projectRoot),
   ].join('\n');
   return { text, runs: named, resume: named.filter((r) => r.outcome === 'dead' && r.who === 'owned').map((r) => r.slug) };
+}
+
+/**
+ * Where a workflow stands, as the tool call and as the command line with its paths, so no agent
+ * has to look for wf.mjs on the disk.
+ */
+export function statusHint(projectRoot) {
+  const fields = { slug: '<slug>', brief: true };
+  return `For where a workflow stands: \`${renderCall('status', fields)}\` (CLI: \`${cliWithPaths(renderCli('status', fields), projectRoot)}\`).`;
 }
 
 /** runState of each workflow of a project that has a run to tell. */

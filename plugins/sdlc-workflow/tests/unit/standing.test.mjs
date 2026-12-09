@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { addDecision, decisionsOf, liveDecisions } from '../../lib/decisions.mjs';
 import { STANDING_KEYS, STANDING_RULE_BY, clearStanding, declineStanding, listStanding, personAnswers, sameAnswerKey, setStanding, standingChanged, standingRule, suggestStanding } from '../../lib/standing.mjs';
+import { checkDecideAll, decideAdd } from '../../lib/wf-ops.mjs';
 import { actAsPerson } from '../helpers/person.mjs';
 
 // The writes of the person in this file run with the proof of a confirmed wf_person call.
@@ -174,5 +175,19 @@ test('the pre-write hook refuses a file write that changes the standing answers'
     assert.match(set.stderr, /changes the standing answers/);
     const keep = hook('{\n  "checks": "strict",\n  "artifactTracking": "tracked"\n}\n');
     assert.equal(keep.status, 0, keep.stderr);
+  } finally { p.done(); }
+});
+
+test('a batch of answers checks the question class of each entry against the standing answers, as one answer does', () => {
+  const p = project();
+  try {
+    setStanding(p.root, 'pr-wanted', { answer: 'No — keep the commit', question: 'q', by: 'person' });
+    const dir = path.join(p.root, '.ai', 'workflows', 'b');
+    mkdirSync(dir, { recursive: true });
+    // The key is the stage's own name; the class names the standing key that covers it.
+    const entry = { key: 'want-a-pr', question: 'a PR?', answer: 'No — keep the commit', by: STANDING_RULE_BY, kind: 'answer', questionClass: 'default:pr-wanted' };
+    assert.doesNotThrow(() => checkDecideAll(dir, [entry], {}, { root: p.root }));
+    assert.equal(decideAdd(dir, entry, { root: p.root }).entry.by, STANDING_RULE_BY);
+    assert.throws(() => checkDecideAll(dir, [{ ...entry, key: 'want-b', questionClass: undefined }], {}, { root: p.root }), /no standing answer of the project covers want-b/);
   } finally { p.done(); }
 });

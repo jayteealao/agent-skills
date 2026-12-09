@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { INDEX_NAME, readDoc, replaceSection, sectionText, writeDoc } from '../../lib/records.mjs';
 import { getPath } from '../../lib/record-path.mjs';
 import { openWorkflow } from '../../lib/wf-api.mjs';
+import { editRecord } from '../../lib/wf-ops.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const wf = path.join(pluginRoot, 'scripts', 'wf.mjs');
@@ -121,6 +122,8 @@ test('record edit replaces one section or one exact text, with the checks of put
     const usage = run(['record', 'edit', f.root, 'demo', '04-plan-api', '--section', 'Steps']);
     assert.equal(usage.status, 1);
     assert.match(usage.stderr, /one of --section <heading> --from <file> or --replace <old> --with <new>/);
+    // In code (and in a tool call) the refusal names the fields, not only the flags.
+    assert.throws(() => editRecord(f.dir, '04-plan-api.md', {}), /the fields section \+ text, or replace \+ with/);
 
     // The schema check runs: a record whose frontmatter breaks the schema is refused, and stays.
     const doc = readDoc(f.dir, '05-implement-api.md');

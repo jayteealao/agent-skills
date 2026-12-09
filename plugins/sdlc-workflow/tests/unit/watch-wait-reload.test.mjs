@@ -59,6 +59,21 @@ test('two waits from one cursor deliver each watch event once, also when the old
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test('a run wait that names its seconds reads once: a run with no events returns at once, also on a client with Tasks', async () => {
+  const root = tmp();
+  try {
+    const t0 = Date.now();
+    const r = await callTool('wf_wait', { for: 'run', slug: SLUG, cursor: START, source: 'all', seconds: 0 }, { root, tasks: true });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.task, undefined, 'no Task waits on a bounded read');
+    assert.equal(r.data.state, 'waiting');
+    assert.deepEqual(r.data.events, []);
+    assert.ok(r.data.cursor, 'the cursor to read from later');
+    assert.ok(Date.now() - t0 < 5000, 'no wait');
+    assert.match(r.next[0].why, /no events yet: keep the cursor/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('two starts in the same millisecond still get two marks, and only the newer one delivers', () => {
   const root = tmp();
   try {

@@ -7,10 +7,22 @@ import assert from 'node:assert/strict';
 import {
   carriedEvidenceClause,
   contractContext,
+  holdAndWaitClause,
   questionContract,
   reChallengeClause,
   testRunsClause,
 } from '../../lib/stage-contract.mjs';
+import { readFileSync } from 'node:fs';
+import { WAIT_MAX_SECONDS } from '../../mcp/tools.mjs';
+
+test('the hold-and-wait clause and the decisions reference state the wait times of the server and of the shell', () => {
+  const minutes = `${WAIT_MAX_SECONDS / 60} minutes`;
+  const clause = holdAndWaitClause('plan', c());
+  assert.ok(clause.includes(`One wf_wait tool call blocks for ${minutes} at most`), clause);
+  assert.ok(clause.includes('A shell call blocks for 4 minutes at most: give it a timeout of 5 minutes (300000 ms)'));
+  const ref = readFileSync(new URL('../../skills/wf/reference/_decisions.md', import.meta.url), 'utf8');
+  assert.ok(ref.includes(`a \`wf_wait\` call blocks ${minutes} at most; a shell call 4 minutes (give it a 5-minute timeout)`));
+});
 
 const c = (more = {}) => contractContext({ wfCmd: 'node "/p/wf.mjs"', projectRoot: '/repo', slug: 'demo', referenceRoot: '/ref', ...more });
 

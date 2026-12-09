@@ -440,7 +440,9 @@ async function runWait(args, ctx) {
       else cursor = readWatchAck(ctx.root, slug);
     } catch (e) { return fail(`the cursor of the watch: ${e.message}`); }
   }
-  if (ctx.tasks) {
+  // A call that names its seconds is a bounded read (`"seconds": 0` reads once): no Task waits on it.
+  const bounded = args.seconds !== undefined && args.seconds !== null && Number.isFinite(Number(args.seconds)) && Number(args.seconds) >= 0;
+  if (ctx.tasks && !bounded) {
     const kind = source === 'run' ? 'run' : source;
     // A watch wait carries the mark of its start: a newer start makes an older Task stale.
     const mark = kind === 'watch' ? startWatchWait(ctx.root, slug) : null;
@@ -454,7 +456,7 @@ async function runWait(args, ctx) {
   }
   // With no Task, a watch wait returns inside 50 seconds: the session then starts the Monitor watch.
   const most = source === 'watch' ? WATCH_WAIT_SECONDS : WAIT_MAX_SECONDS;
-  const seconds = Math.min(Number(args.seconds) || most, most);
+  const seconds = bounded ? Math.min(Number(args.seconds), most) : most;
   try {
     const r = await waitRunEvents(ctx.root, slug, { cursor, as: args.as ?? null, seconds, source });
     const again = { for: 'run', slug: args.slug, cursor: r.cursor, ...(source !== 'run' ? { source } : {}), ...(args.as ? { as: args.as } : {}) };
@@ -468,7 +470,7 @@ async function runWait(args, ctx) {
           { tool: 'Monitor', arguments: { command: `node "${join(PLUGIN_ROOT, 'skills', 'wf', 'scripts', 'yolo-watch.mjs')}" "${ctx.root}" ${slug}`, description: `yolo ${slug}`, timeout_ms: 1800000 }, why: r.events.length ? 'handle the events above, then start the watch: it streams each later event into the chat' : 'start the watch: it streams each event into the chat' }],
       };
     }
-    return { ok: true, data: r, warnings: [], next: [{ tool: 'wf_wait', arguments: again, why: r.events.length ? 'handle the events, then call again for the next ones' : 'nothing yet: call again now' }] };
+    return { ok: true, data: r, warnings: [], next: [{ tool: 'wf_wait', arguments: again, why: r.events.length ? 'handle the events, then call again for the next ones' : bounded ? 'no events yet: keep the cursor, and read from it when you need the timeline again' : 'nothing yet: call again now' }] };
   } catch (e) { return fail(e.message); }
 }
 

@@ -11,7 +11,9 @@ import assert from 'node:assert/strict';
 
 import { BOOLEAN_FLAGS } from '../../lib/cli-flags.mjs';
 import { SIBLINGS, allOps, argvOf, callOf, headerBlocks } from '../../lib/ops/forms.mjs';
-import { fixOf, workerEnv } from '../../lib/ops/invoke.mjs';
+import { CALL_TIMEOUT_MS, fixOf, invoke, timeLimitMessage, workerEnv } from '../../lib/ops/invoke.mjs';
+import { statusHint } from '../../lib/progress.mjs';
+import { STORE_READS, readHint } from '../../lib/requires-resolve.mjs';
 import { coverage, refusal, registry } from '../../lib/ops/registry.mjs';
 import { callOfCommand, fullOp, inlineFields, toolList } from '../../mcp/tools.mjs';
 import { INSTRUCTIONS, PAGE_ARG, PAGE_LIMIT, handle, pageOf, toolResult } from '../../mcp/server.mjs';
@@ -216,6 +218,27 @@ test('record put takes its records map as JSON text too, and still refuses text 
     assert.match(readFileSync(join(root, '.ai', 'workflows', 'demo', '.draft', '04-plan-api.md'), 'utf8'), /# Plan/);
     assert.match(inlineFields(root, 'record put', { slug: 'demo', records: 'not a map' }).error, /records is a map/);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a call stopped at the time limit of one call says so, and says to run it as a job', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'wf-mcp-limit-'));
+  try {
+    const r = await invoke({ op: 'help', fields: {}, root, timeoutMs: 1 });
+    assert.equal(r.ok, false);
+    assert.match(r.error.message, /stopped at the 1-second limit of one call; do not run it again as it is: run it as a job \(wf_job\)/);
+    assert.match(timeLimitMessage(CALL_TIMEOUT_MS), /^stopped at the 10-minute limit of one call/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('the run notice and the read hints of requires give the tool call and the command line with its paths', () => {
+  const hint = statusHint('C:\\repo');
+  assert.match(hint, /`wf_context \{ "op": "status", "slug": "<slug>", "brief": true \}`/);
+  assert.match(hint, /\(CLI: `node "[^"<]+\/skills\/wf\/scripts\/wf\.mjs" status "C:\/repo" "<slug>" --brief`\)/);
+  assert.doesNotMatch(hint, /<skill-dir>|<root>/);
+  for (const [name, read] of Object.entries(STORE_READS)) {
+    const h = readHint('/repo', ...read('demo', 'api'));
+    assert.match(h, /^`wf_(read|query) \{.*\}` \(CLI: `node "[^"<]+\/scripts\/wf\.mjs" .+ "\/repo" demo/, name);
+  }
 });
 
 test('a brief comes whole: the stage reads it before it acts, so it is not paged', () => {

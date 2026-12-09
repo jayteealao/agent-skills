@@ -12,7 +12,7 @@ The log is part of the record. The session and the person read all of it with `<
 - **T4. Read at each reading point:** at the start of the stage (`--open`), before each step or fix round, before a long command, and before you return. A notice `N unread for <you>` on the result of a wf call is a reading point too: read before your next edit. A steer that `step start` or `step done` lists came after your stage began (a steer, or an answer of the person for your slice): honour it, and name its id in `## Steers honoured` of the implement record (`step complete` refuses until then). A request for you (kind `request`, an issue that the driver gave your stage too) is answered before you end: reply in its thread `done: <what changed>` or `cannot: <why>`, or close the thread when it is handled. `step complete` refuses while one is open.
 - **T5. A request for a reply has an end.** `--wants-reply` needs `--fallback`, what you do when no reply comes. After 10 minutes with no receipt the talk pings the receiver, and the session is told. After 20 minutes the wait tells you to take the fallback: take it, and reply in the thread that you did.
 - **T6. Close what is handled.** `talk close` takes a thread out of every inbox.
-- **T7. Do not end your turn to wait.** Every long wait is `talk wait`, a call of 4 minutes at most that you run again at "still waiting".
+- **T7. Do not end your turn to wait.** Every long wait is `talk wait`, a bounded call (wait times: [_decisions.md](_decisions.md)) that you run again at "still waiting".
 - **T8. Answer a redirect.** The session changes the course of an agent with `control redirect`, a post of kind `redirect`. Reply in its thread `done: <what changed>` or `cannot: <why>`: `step start` refuses until you do. A redirect does not bind (T1); only a steer of the person does.
 
 ## Commands
@@ -44,7 +44,7 @@ The post goes to the driver. A post with the same refs joins the open thread of 
 A command that can take longer than 8 minutes is a job. A job is its own process with its output in a log file of this machine.
 
 1. Start it: `<wf> talk job "<projectRoot>" <slug> --as <you> --name <short-name> -- "<the command line>"`. The command prints the id of the job.
-2. Wait for it: `<wf> talk wait "<projectRoot>" <slug> --as <you> --job <id>`, with a shell timeout of 5 minutes. Run it again each time it prints "still waiting".
+2. Wait for it: `<wf> talk wait "<projectRoot>" <slug> --as <you> --job <id>`, with a shell timeout (wait times: [_decisions.md](_decisions.md)). Run it again each time it prints "still waiting".
 3. The wait prints the exit code and, on a failure, the end of the log. While it waits, it prints how long the job has run and when it last wrote output.
 
 The command line runs in a POSIX shell: a login Git Bash on Windows, so a pipe, `&&` and the tools on the PATH of your shell work as they do there. It runs in the folder of your call: in a worktree, it runs in your copy. In a tool call, `checkout` names that folder, and `--cwd` names another. The record of the job names its shell, and a job whose shell did not find a command says so at its end: its exit code proves nothing.

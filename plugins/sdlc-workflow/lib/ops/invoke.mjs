@@ -184,6 +184,12 @@ function callFix(op, o, f, known) {
   return { call: { op, fields: fixed } };
 }
 
+/** The text of a call stopped at the time limit of one call: the same call again stops again, a job does not. */
+export function timeLimitMessage(ms = CALL_TIMEOUT_MS) {
+  const limit = ms >= 60_000 ? `${Math.round(ms / 60_000)}-minute` : `${Math.max(1, Math.round(ms / 1000))}-second`;
+  return `stopped at the ${limit} limit of one call; do not run it again as it is: run it as a job (wf_job), then wait for its end with wf_wait { "for": "job", "job": "<id>" }`;
+}
+
 export function invoke({ op, fields = {}, root, checkout = root, caller = 'unknown', actor = null, env: extraEnv = {}, timeoutMs = CALL_TIMEOUT_MS, signal } = {}) {
   const c = commandOf(op, fields, root);
   if (c.error) return Promise.resolve({ ok: false, exit: null, data: null, warnings: [], error: c.error });
@@ -195,10 +201,15 @@ export function invoke({ op, fields = {}, root, checkout = root, caller = 'unkno
     let stderr = '';
     child.stdout.on('data', (d) => { stdout += d; });
     child.stderr.on('data', (d) => { stderr += d; });
-    const timer = setTimeout(() => child.kill(), timeoutMs);
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill(); }, timeoutMs);
     child.on('error', (e) => { clearTimeout(timer); done({ ok: false, exit: null, data: null, warnings: [], error: { message: e.message, who: 'agent' } }); });
     child.on('close', (exit) => {
       clearTimeout(timer);
+      if (timedOut) {
+        done({ ok: false, exit, data: null, warnings: [], argv, error: { message: timeLimitMessage(timeoutMs), who: 'agent' } });
+        return;
+      }
       let data = stdout.trim();
       if (json && data) { try { data = JSON.parse(data); } catch { /* a form that prints text with --json */ } }
       const fix = fixOf(stderr);

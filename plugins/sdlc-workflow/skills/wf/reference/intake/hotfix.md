@@ -17,7 +17,7 @@ When the dispatcher selected slug-mode, follow [_compressed-slice.md](../_compre
 | Compression | Each stage is one pass, and no stage is skipped, but the lifecycle is fast under incident pressure. One slice. The PR phase of ship and retro stay in the chain: ship stops without a ready handoff verdict. |
 | Gate | Stop and ask before `05-implement` (Proceed / Adjust / Escalate; the family rules per `_change-mode-tail.md`). |
 | Next | `/wf implement <slug>`, the standard execution. `07-review` defaults to **`security`**. |
-| Escalate | When the fix needs more than 3 files, more than about 50 lines, or an architectural change, the tripwire fires. Record it per `_change-mode-tail.md`, and offer the *Escalate* option of the gate, which closes this slug and restarts as `/wf intake "<description>" from <slug>`. |
+| Escalate | When the fix needs more than 3 files, more than 5 steps, more than about 50 lines, or an architectural change, the tripwire fires. Record it per `_change-mode-tail.md`, and offer the *Escalate* option of the gate, which closes this slug and restarts as `/wf intake "<description>" from <slug>`. |
 
 ## Requires
 
@@ -44,7 +44,7 @@ You orchestrate a hotfix. This is not a feature workflow.
 - The only acceptable output is the minimum change that stops the incident.
 - Allow no scope creep. Do not refactor, clean up or improve code that is not the direct cause. Touch nothing outside the identified root cause without the person's explicit approval.
 - Ask at most 3 questions. Record each answer with `decide add` per [_decisions.md](../_decisions.md), and also write it inline into `01-hotfix.md`.
-- The lifecycle skips no stage, but each stage is one pass, scoped to the incident. The hotfix tripwires are: more than 3 files; more than about 50 lines; any architectural change. Record a breach per `_change-mode-tail.md`. It is never a refusal: it brings up the *Escalate* option of the gate.
+- The lifecycle skips no stage, but each stage is one pass, scoped to the incident. The hotfix tripwires are: more than 3 files; more than 5 steps; more than about 50 lines; any architectural change. The put of `04-plan.md` warns on the first two (`metric-files-to-touch` and the steps); you judge the other two. Record a breach per `_change-mode-tail.md`. It is never a refusal: it brings up the *Escalate* option of the gate.
 - Keep the stated order only where a step uses the output of an earlier step or crosses a gate. Reading and research may interleave freely.
 
 # Step 0 — Orient

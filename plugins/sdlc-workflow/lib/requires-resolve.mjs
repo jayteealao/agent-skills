@@ -22,6 +22,7 @@ import { parseRequires, stageKeyOf } from './requires-tables.mjs';
 import { agentFix, personFix } from './fix.mjs';
 import { isOpenDeferral } from './deferrals.mjs';
 import { CHANGE_MODES } from './enums.mjs';
+import { cliWithPaths, renderCall, renderCli } from './ops/render.mjs';
 
 /** The total size of the content that one call returns whole, in bytes. */
 export const REQUIRES_MAX_BYTES = 16 * 1024;
@@ -31,16 +32,20 @@ export const REQUIRES_MAX_BYTES = 16 * 1024;
  * has a wf read that gives the part a stage needs. The value builds that read.
  */
 export const STORE_READS = {
-  'decisions.yaml': (r, s, slice) => `wf.mjs decide list ${r} ${s}${slice ? ` --slice ${slice}` : ''}`,
-  'decisions-history.yaml': (r, s) => `wf.mjs decide list ${r} ${s} --all --limit 50`,
-  'findings.yaml': (r, s, slice) => `wf.mjs findings list ${r} ${s} --open${slice ? ` --slice ${slice}` : ''}`,
-  'talk.jsonl': (r, s) => `wf.mjs talk list ${r} ${s} --open`,
-  'steps.jsonl': (r, s, slice) => `wf.mjs step where ${r} ${s} ${slice ?? '<slice>'}`,
-  'brainstorm-board.json': (r, s) => `wf.mjs board digest ${r} ${s}`,
-  'commentary.md': (r, s) => `wf.mjs progress show ${r} ${s}`,
-  '.driver-journal.jsonl': (r, s) => `wf.mjs progress show ${r} ${s}`,
+  'decisions.yaml': (slug, slice) => ['decide list', { slug, ...(slice ? { slice } : {}) }],
+  'decisions-history.yaml': (slug) => ['decide list', { slug, all: true, limit: '50' }],
+  'findings.yaml': (slug, slice) => ['findings list', { slug, open: true, ...(slice ? { slice } : {}) }],
+  'talk.jsonl': (slug) => ['talk list', { slug, open: true }],
+  'steps.jsonl': (slug, slice) => ['step where', { slug, slice: slice ?? '<slice>' }],
+  'brainstorm-board.json': (slug) => ['board digest', { slug }],
+  'commentary.md': (slug) => ['progress show', { slug }],
+  '.driver-journal.jsonl': (slug) => ['progress show', { slug }],
 };
 export const storeRead = (name) => STORE_READS[posix.basename(String(name).replace(/\\/g, '/'))] ?? null;
+
+/** A read of wf as its tool call and its command line with the paths filled in. */
+export const readHint = (projectRoot, op, fields) =>
+  `\`${renderCall(op, fields)}\` (CLI: \`${cliWithPaths(renderCli(op, fields), projectRoot)}\`)`;
 
 const bytes = (s) => Buffer.byteLength(String(s ?? ''), 'utf8');
 const RECORD_NAME = /^\d{2}[a-z]?-[^/]+\.md$/;
@@ -140,8 +145,6 @@ function readArtifact(place, dir, name, sections) {
   return { path, content: parts.join('\n'), absent, outline: () => textOutline(text) };
 }
 
-const quote = (s) => (/^[A-Za-z0-9#._/:\\=,+-]+$/.test(String(s)) ? String(s) : `"${String(s).replace(/"/g, '\\"')}"`);
-
 /**
  * Resolve the Requires table of a stage for one workflow.
  *
@@ -230,7 +233,7 @@ export function resolveRequires({ projectRoot, referenceDir, slug, stage, modes 
         const path = join(place.base, name);
         let size = 0;
         try { size = statSync(path).size; } catch { /* the read names it all the same */ }
-        artifacts.push({ input: filled.input, name, when: row.when, path, bytes: size, store: true, read: store(quote(projectRoot), slug, sliceName) });
+        artifacts.push({ input: filled.input, name, when: row.when, path, bytes: size, store: true, read: readHint(projectRoot, ...store(slug, sliceName)) });
         continue;
       }
       const r = readArtifact(place, dir, name, row.sections);
@@ -253,7 +256,7 @@ export function resolveRequires({ projectRoot, referenceDir, slug, stage, modes 
     kept -= a.bytes;
     a.outline = a.outlineOf();
     a.read = a.record
-      ? `wf.mjs record get ${quote(projectRoot)} ${slug} ${a.name} --section "<heading>"${a.sections?.length ? '' : ' (or --full)'}`
+      ? `${readHint(projectRoot, 'record get', { slug, name: a.name, section: '<heading>' })}${a.sections?.length ? '' : ` (or ${readHint(projectRoot, 'record get', { slug, name: a.name, full: true })})`}`
       : `read the sections you need of ${a.path} by the outline, with the offset and limit of the file-read tool`;
     delete a.content;
     outlined.push(a.name);

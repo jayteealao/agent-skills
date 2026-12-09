@@ -7,6 +7,7 @@
 // line. Nothing here asks a model: the check is a rule, not a judgment.
 
 import { personFix, refuse } from './fix.mjs';
+import { MCP_HOSTS, renderCall } from './ops/render.mjs';
 
 export const KINDS = Object.freeze(['lifecycle', 'optimize', 'proofs']);
 export const HOSTS = Object.freeze(['claude-code', 'codex', 'pi']);
@@ -57,13 +58,17 @@ export function lastGoalLine(text) {
 const quotePath = (p) => `"${String(p).replace(/\\/g, '/')}"`;
 
 /**
- * The condition text of section 4.4, the same for every host. `script` is the path of
- * skills/wf/scripts/goal.mjs; `root` the project root.
+ * The condition text of section 4.4. `script` is the path of skills/wf/scripts/goal.mjs; `root`
+ * the project root. On a host with the wf tools the check is the tool call too (its job's output,
+ * read with wf_wait), so a check that the reference runs as a job counts as evidence.
  */
-export function conditionText({ script, root, slug, maxChecks }) {
-  const check = `node ${quotePath(script)} check ${quotePath(root)} ${slug}`;
+export function conditionText({ script, root, slug, maxChecks, host = null }) {
+  const cli = `node ${quotePath(script)} check ${quotePath(root)} ${slug}`;
+  const check = MCP_HOSTS.has(host) || host === 'claude-code'
+    ? `\`${renderCall('goal check', { slug })}\` (the end of its job, read with wf_wait) or of \`${cli}\``
+    : `\`${cli}\``;
   const text =
-    `The goal is met only when the most recent output of \`${check}\` in this conversation ends with the line ` +
+    `The goal is met only when the most recent output of ${check} in this conversation ends with the line ` +
     '`GOAL: MET`. If that line is `GOAL: BLOCKED`, the goal is impossible. A claim without that output is not ' +
     `evidence. Stop after ${maxChecks} checks.`;
   if (text.length > CONDITION_LIMIT) throw refuse(`the condition is ${text.length} characters, above the limit of ${CONDITION_LIMIT}`, personFix('The paths of the project and the plugin make the goal condition longer than the host accepts. Show this to the person: the goal cannot be armed from this folder.'));

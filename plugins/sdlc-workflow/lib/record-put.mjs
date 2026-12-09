@@ -106,19 +106,24 @@ function planDesignRefusal(dir, name, root) {
   }
 }
 
-/** The size of a fix or a task: past it, the plan is still written, and the person sees the breach. */
+/** The size of a fix or a hotfix: past it, the plan is still written, and the person sees the breach. */
 export const TRIPWIRE = Object.freeze({ steps: 5, files: 3 });
+/**
+ * The work types whose reference names the size tripwire (intake/fix.md, intake/hotfix.md). A
+ * task writes no plan record: its brief carries the steps, and its tripwires are of scope.
+ */
+export const TRIPWIRE_TYPES = Object.freeze(['fix', 'hotfix']);
 
 /**
- * The tripwires that a plan of a fix or a task breaks: more than 5 steps, or more than 3 files to
- * touch. A warning, never a refusal (intake/_change-mode-tail.md): the plan records the breach as
- * an intent risk, and ship judges it.
+ * The tripwires that a plan of a fix or a hotfix breaks: more than 5 steps, or more than
+ * 3 files to touch. A warning, never a refusal (intake/_change-mode-tail.md): the plan records
+ * the breach as an intent risk, and ship judges it.
  */
 export function tripwireWarnings(path, dir) {
   if (!PLAN_DRAFT.test(basename(path)) || !dir || !existsSync(path)) return [];
   let type = null;
   try { type = readDoc(dir, '00-index.md')?.frontmatter?.['workflow-type'] ?? null; } catch { type = null; }
-  if (!['fix', 'task'].includes(String(type))) return [];
+  if (!TRIPWIRE_TYPES.includes(String(type))) return [];
   const parsed = safeParseFrontmatter(readFileSync(path, 'utf8'), { filePath: path });
   const steps = readPlan(parsed.content ?? '').steps.length;
   const files = Number(parsed.data?.['metric-files-to-touch']);

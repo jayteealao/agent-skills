@@ -112,7 +112,7 @@ function arm(root, slug, f) {
   };
   const errors = contractErrors(c);
   if (errors.length) return { ok: false, error: `the contract is not valid: ${errors.join('; ')}`, fix: agentFix('Run arm again with the fields that the error names set right: --objective, --kind, --proof or --max-checks.', goalCommand(root, slug, 'arm', '--objective "<objective>"')) };
-  const condition = conditionText({ script: WRAPPER, root, slug, maxChecks: c['max-checks'] });
+  const condition = conditionText({ script: WRAPPER, root, slug, maxChecks: c['max-checks'], host });
   saveContract(root, slug, c);
   const plan = armPlan(host, condition);
   // The mod reads this request at the end of the turn and submits /goal on Desktop.

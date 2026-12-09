@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { DEAD_AFTER_MS, etaSeconds, progressLine, progressOf, stoppedRuns, writeProgress } from '../../lib/progress.mjs';
+import { DEAD_AFTER_MS, etaSeconds, progressLine, progressOf, statusHint, stoppedRuns, writeProgress } from '../../lib/progress.mjs';
 import { appendStep } from '../../lib/steps.mjs';
 import { runNotice } from '../../hooks/run-notice.mjs';
 
@@ -81,7 +81,8 @@ test('stoppedRuns and the notice: dead and stopped runs of the last 7 days only'
     assert.equal(runNotice(f.root), null);
     writeProgress(f.dir, { run: 'r1', stage: 'verify', slice: 'api', status: 'stopped', reason: 'a question', resume: '/wf yolo demo' }, { now: at(0) });
     assert.deepEqual(stoppedRuns(f.root, { now: T0 + 60000 }), [{ slug: 'demo', line: 'stopped at verify api: a question. Resume with /wf yolo demo', dead: false }]);
-    assert.equal(runNotice(f.root, { now: T0 + 60000 }), 'Workflow runs:\n- demo: stopped at verify api: a question. Resume with /wf yolo demo. It stopped on purpose: resume it only when the person asks.\nRun `wf.mjs status <root> <slug> --brief` for where a workflow stands.');
+    assert.equal(runNotice(f.root, { now: T0 + 60000 }), `Workflow runs:\n- demo: stopped at verify api: a question. Resume with /wf yolo demo. It stopped on purpose: resume it only when the person asks.\n${statusHint(f.root)}`);
+    assert.doesNotMatch(statusHint(f.root), /<skill-dir>|<root>/, 'the notice names the paths, so no agent looks for wf.mjs');
     assert.deepEqual(stoppedRuns(f.root, { now: T0 + 8 * 86400000 }), []);
   } finally { f.done(); }
 });

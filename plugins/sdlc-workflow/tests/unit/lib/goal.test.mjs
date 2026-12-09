@@ -33,6 +33,14 @@ test('the condition names the check command, maps BLOCKED to impossible, and sta
   assert.equal(armPlan('pi', c).how, 'in-session');
 });
 
+test('on a host with the wf tools the condition names the tool call of the check too', () => {
+  const c = conditionText({ script: '/p/goal.mjs', root: '/repo', slug: 's', maxChecks: 30, host: 'claude-code' });
+  assert.match(c, /`wf_job \{ "op": "goal check", "slug": "s" \}`/);
+  assert.match(c, /node "\/p\/goal\.mjs" check "\/repo" s/);
+  assert.ok(c.length < CONDITION_LIMIT);
+  assert.doesNotMatch(conditionText({ script: '/p/goal.mjs', root: '/repo', slug: 's', maxChecks: 30, host: 'codex' }), /wf_job/);
+});
+
 test('a parked gate and a used cap block before the rule runs', () => {
   assert.equal(precheck(contract({ parked: { gate: 'design' } }), 0).reason, 'gate design');
   assert.match(precheck(contract(), 3).reason, /^budget/);

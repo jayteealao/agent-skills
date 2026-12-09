@@ -2,12 +2,18 @@
 // replacement (`{ condition, check?, accepted? }`). The check command lists the consumers that are
 // left, one per line; the ones the person accepted by name do not count. Zero traffic is never
 // assumed: with no check command, the consumers left are unknown and the person judges the condition.
-// The removal is an obligation of the project with the trigger `after: retire-when`.
+// The removal is an obligation of the project with the trigger `after: retire-when: <list>/<packet>`.
 import { runShell } from './proc.mjs';
 import { addObligation } from './project-records.mjs';
 
 /** The trigger of the obligation of a removal. */
 export const RETIRE_TRIGGER = 'retire-when';
+
+/**
+ * The event of the removal of one packet: `retire-when: <list>/<packet>`. Each removal waits on
+ * its own event, so `obligation trigger` makes due only the removal whose condition held.
+ */
+export const retireEvent = (src, key) => `${RETIRE_TRIGGER}: ${src}/${key}`;
 
 /**
  * Run the check of a retire-when: `{ condition, known, left, met, error? }`. `known` is false with no
@@ -32,6 +38,6 @@ export function retireObligation(root, src, packet, { writer = 'campaign write' 
   if (!rw?.condition) return null;
   return addObligation(root, {
     source: `${src}/work/${packet.key}`, kind: 'retire', what: `remove what packet ${packet.key} retires, when: ${rw.condition}`,
-    owner: 'person', after: RETIRE_TRIGGER, writer,
+    owner: 'person', after: retireEvent(src, packet.key), writer,
   });
 }

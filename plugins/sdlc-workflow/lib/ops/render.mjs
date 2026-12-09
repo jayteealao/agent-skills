@@ -9,6 +9,7 @@
 import { SIBLINGS, allOps, argvOf, callOf } from './forms.mjs';
 import { registry } from './registry.mjs';
 import { INLINE } from '../../mcp/tools.mjs';
+import { SKILL_DIR } from '../skill-dir.mjs';
 
 // Over MCP, content goes inline: the field that names a file of the CLI becomes the field of the content.
 const INLINE_HINT = { md: '<the text>', json: '<the JSON>' };
@@ -52,6 +53,12 @@ export function renderCall(op, fields = {}) {
     return `wf_read { ${slug !== undefined ? `"slug": ${JSON.stringify(slug)}, ` : ''}"items": [${body({ op, ...item })}] }`;
   }
   return `${row.tool} ${body({ op, ...rest })}`;
+}
+
+/** A command line of renderCli with the folder of the skill and the project filled in, for a reader that knows neither. */
+export function cliWithPaths(line, projectRoot) {
+  const root = JSON.stringify(String(projectRoot).replace(/\\/g, '/'));
+  return line.replace('<skill-dir>', SKILL_DIR).replace('"<root>"', root);
 }
 
 /** The call of an operation as `host` makes it. */

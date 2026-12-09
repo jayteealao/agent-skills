@@ -243,7 +243,7 @@ export function editRecord(dir, name, change, { slug = basename(dir), root = nul
   let body;
   if (change.section !== undefined) body = replaceSection(doc.body, change.section, change.text ?? '');
   else if (change.replace !== undefined) body = replaceOnce(doc.body, change.replace, change.with ?? '');
-  else throw refuse('record edit: give --section <heading> --from <file>, or --replace <old> --with <new>', agentFix('Run record edit again with --section <heading> --from <file>, or with --replace <old> --with <new>.'));
+  else throw refuse('record edit: give --section <heading> --from <file>, or --replace <old> --with <new> (in a tool call or in code: the fields section + text, or replace + with)', agentFix('Run record edit again with --section <heading> --from <file>, or with --replace <old> --with <new>; in a tool call or in code, with the fields section and text, or replace and with.'));
   const frontmatter = Object.hasOwn(doc.frontmatter, 'updated-at') ? { ...doc.frontmatter, 'updated-at': now } : doc.frontmatter;
   const tmp = mkdtempSync(join(tmpdir(), 'wf-edit-'));
   try {
@@ -310,7 +310,7 @@ export function checkDecideAll(dir, list, defaults = {}, { root = null } = {}) {
   for (const a of list) {
     refuseNoteToDoneSlice(dir, { ...a, kind: a.kind ?? defaults.kind ?? undefined });
     refuseStageAnswerToHeld(dir, { key: a.key, kind: a.kind ?? defaults.kind, by: a.by ?? defaults.by });
-    refuseUncoveredStandingEntry(dir, { key: a.key, answer: a.answer, by: a.by ?? defaults.by }, root);
+    refuseUncoveredStandingEntry(dir, { key: a.key, answer: a.answer, by: a.by ?? defaults.by, questionClass: a.questionClass }, root);
     refuseDelegateOverPerson(dir, { key: a.key, answer: a.answer, by: a.by ?? defaults.by, kind: a.kind ?? defaults.kind });
     appendEntry(copy, decideInput(a, defaults), { root, sliced });
   }

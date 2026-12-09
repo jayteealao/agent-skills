@@ -72,7 +72,7 @@ When a thread removes something that other code or people use (an API, an endpoi
 
 Write `why-here` of packet 3 as the condition, for example "after the count of old calls is zero for two weeks". Set `try-out: yes` on packet 2, so that the walk pauses for the person before packet 3.
 
-Give packet 3 a `retire-when` on its `work` entry: `{ condition, check, accepted }`. `condition` is the condition in the person's words; `check`, where one exists, is a command that prints the consumers left, one per line (a search of the callers, a query of the access log); `accepted` names the consumers the person lets stay. `write` makes the removal an obligation of the project, after `retire-when`. `campaign status` shows the consumers left (`retire`); the walk offers the removal only when the check finds none, and runs it again just before. With no check, the person judges the condition: zero traffic is never assumed.
+Give packet 3 a `retire-when` on its `work` entry: `{ condition, check, accepted }`. `condition` is the condition in the person's words; `check`, where one exists, is a command that prints the consumers left, one per line (a search of the callers, a query of the access log); `accepted` names the consumers the person lets stay. `write` makes the removal an obligation of the project, after its own event `retire-when: <list>/<packet>`, so a trigger of that event makes only that removal due. `campaign status` shows the consumers left (`retire`); the walk offers the removal only when the check finds none, and runs it again just before. With no check, the person judges the condition: zero traffic is never assumed.
 
 ### A replacement
 

@@ -24,7 +24,7 @@ An answer reaches only the stage and the slice that asked it. A stage that stopp
 
 A stage that reaches an intent-bearing decision holds it and goes on with the work that does not depend on it. The stage publishes the held question in `open-questions` of the index with `decide hold`, under its exact key. When no such work is left, the stage waits for the answer in `decide wait`. The stage agent stays in that command and keeps its context, so an answer in time needs no new run of the stage.
 
-- One call of `decide wait` blocks for 4 minutes at most, and the stage calls it again until each question has an answer. The wait has no limit.
+- One call of `decide wait` blocks for a bounded time (wait times: [../_decisions.md](../_decisions.md)), and the stage calls it again until each question has an answer. The wait has no limit.
 - The first call makes the watch send a `question` event with each held question: its key, its question, its options and its recommended option ([yolo/_commentary.md](_commentary.md) C8).
 - The stage returns the question only when the command itself fails. The run then stops as the list above says.
 

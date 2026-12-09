@@ -28,7 +28,7 @@ export function unheldAsks(dir) {
     const ask = p.ask && typeof p.ask === 'object' ? p.ask : {};
     out.push({
       issue, key: q, record,
-      question: ask.question || `The run found an issue that it could not place (${p.why ?? 'no reason recorded'}): ${issue}, investigation ${record}. Where does it go?`,
+      question: ask.question || `The run found an issue that it could not place (${p.why ?? 'no reason recorded'}): ${issue}: investigation ${record}. Where does it go?`,
       options: Array.isArray(ask.options) && ask.options.length ? ask.options : ['Add a slice in this workflow', 'Leave it to a later packet or workflow', 'Park it'],
       recommended: ask.recommended || 'Leave it to a later packet or workflow',
     });
