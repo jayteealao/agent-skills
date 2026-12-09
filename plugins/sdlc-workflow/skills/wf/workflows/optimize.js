@@ -244,6 +244,9 @@ function proposePrompt(n, width, on = null) {
     `propose a change to it alone.\n` +
     `   IDEAS: digest.ideas lists the idea of every trial of every lane: its target, status and pooled gain. Do not ` +
     `repeat a target that failed, or that another lane claims now.\n` +
+    `   RESULTS: when digest.results is may-change, a hypothesis may change how the system behaves, as long as the ` +
+    `guard still holds; say in its text whether it means to change results. A change that alters results needs the ` +
+    `full threshold, and the person accepts it at finish. When digest.results is unchanged, every result stays unchanged: the guard proves it.\n` +
     `4. Write each hypothesis: text (what to change and why, in one or two sentences), expected (the expected gain, ` +
     `in the metric's unit), and plan (the exact files and the change, for the editor). Every file must be inside ` +
     `allowed-paths and outside off-limits. Never propose a change to the metric command, the guard, the holdout, ` +

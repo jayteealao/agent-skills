@@ -2699,6 +2699,8 @@
         },
         "guard": { "type": "object", "required": ["command"], "properties": { "command": { "type": "string", "minLength": 1 } } },
         "results": { "enum": ["unchanged", "may-change", null], "description": "unchanged: the guard proves every result unchanged, so a paired trial that passes it needs only min-gain. may-change: results may change; the person accepts the change once, at finish. Absent: every trial needs max(min-gain, 2 x noise)." },
+        "exact": { "type": ["object", "null"], "properties": { "command": { "type": ["string", "null"] } }, "description": "results: may-change only. A command that exits 0 when a change leaves every result unchanged; it runs after the guard, and a trial that passes it takes the exact bar." },
+        "compare": { "type": ["object", "null"], "properties": { "command": { "type": ["string", "null"] } }, "description": "results: may-change only, and required there. A command whose last stdout line is one JSON object of named statistics, each a number or { mean, se }. Finish runs it at the base commit and at the final code, and writes the table for the person." },
         "holdout": {
           "type": ["object", "null"],
           "properties": {

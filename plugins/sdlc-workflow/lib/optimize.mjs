@@ -204,6 +204,10 @@ export function parseSpec(fm) {
   if (!Number.isInteger(checkpointEvery) || checkpointEvery < 1) errors.push('checkpoint-every must be a positive integer');
   const results = str(fm.results) || null;
   if (results && !RESULTS.includes(results)) errors.push('results must be unchanged or may-change');
+  // results: may-change: `exact.command` proves a change exact; `compare.command` prints the statistics of the results.
+  const exactCommand = isObj(fm.exact) ? str(fm.exact.command) : '';
+  const compareCommand = isObj(fm.compare) ? str(fm.compare.command) : '';
+  if (results === 'may-change' && !compareCommand) errors.push('compare.command is empty: a may-change spec needs a command that prints the statistics of the results as one JSON object');
   const commitType = str(fm['commit-type']) || null;
   if (commitType && !COMMIT_TYPE.test(commitType)) errors.push('commit-type must be one lower-case word, for example perf');
   const spec = {
@@ -224,6 +228,8 @@ export function parseSpec(fm) {
     ablate,
     commitType,
     results,
+    exact: results === 'may-change' && exactCommand ? { command: exactCommand } : null,
+    compare: results === 'may-change' && compareCommand ? { command: compareCommand } : null,
     worktree: str(fm.worktree) || null,
     tags: Array.isArray(fm.tags) ? fm.tags.map(str).filter(Boolean) : [],
     confirmedBy: str(fm['confirmed-by']) || null,
@@ -742,6 +748,60 @@ export function ablationTable(ablation, spec) {
   return ['| Trial | Commit | Change | Gain at the end | Verdict |', '|---|---|---|---|---|', ...rows].join('\n');
 }
 
+// ---------------------------------------------------------------------------
+// Results that may change: the compare table at finish, and the one answer of the person.
+// ---------------------------------------------------------------------------
+/** The key of the person's answer to a change of results, in decisions.yaml. */
+export const ACCEPT_CHANGE_KEY = 'optimize-accept-change';
+export const ACCEPT_CHANGE_OPTIONS = Object.freeze(['Accept the changed results', 'Keep the exact changes only']);
+export const ACCEPT_CHANGE_QUESTION = 'Some kept changes of the optimize loop change results (see the compare table). Accept the changed results, or keep the exact changes only?';
+
+/** The answer of the person as `accept` or `refuse`, or null when it says neither. */
+export function acceptChangeOf(answer) {
+  const a = str(answer).toLowerCase();
+  if (/exact|refuse|reject|^keep|^no\b/.test(a)) return 'refuse';
+  if (/accept|^yes\b/.test(a)) return 'accept';
+  return null;
+}
+
+const statOk = (v) => (typeof v === 'number' && Number.isFinite(v)) || (isObj(v) && Number.isFinite(v.mean) && (v.se === undefined || Number.isFinite(v.se)));
+
+/** The statistics that the compare command prints: the last stdout line, one JSON object of numbers or { mean, se }. null otherwise. */
+export function parseCompare(stdout) {
+  const last = String(stdout ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1);
+  if (!last?.startsWith('{')) return null;
+  try {
+    const o = JSON.parse(last);
+    return isObj(o) && Object.keys(o).length && Object.values(o).every(statOk) ? o : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The statistics before and after, side by side. A statistic moved when its change is more than 3
+ * standard errors, the errors of both sides together; one with no `se` is never marked.
+ *   → { rows: [{ name, before, after, change, moved }], moved: [names], markdown }
+ */
+export function compareTable(before, after) {
+  const mean = (v) => (isObj(v) ? v.mean : v);
+  const se = (v) => (isObj(v) && Number.isFinite(v.se) ? v.se : null);
+  const num = (x) => Number(Number(x).toPrecision(6));
+  const cell = (v) => (v === undefined ? '—' : se(v) !== null ? `${num(mean(v))} ± ${num(se(v))}` : `${num(mean(v))}`);
+  const names = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])];
+  const rows = names.map((name) => {
+    const b = before?.[name];
+    const a = after?.[name];
+    const change = b === undefined || a === undefined ? null : num(mean(a) - mean(b));
+    const errs = [se(b), se(a)].filter((x) => x !== null);
+    const moved = change !== null && errs.length > 0 && Math.abs(change) > 3 * Math.sqrt(errs.reduce((s, x) => s + x * x, 0));
+    return { name, before: b ?? null, after: a ?? null, change, moved };
+  });
+  const markdown = ['| Statistic | Before | After | Change | Moved |', '|---|---|---|---|---|',
+    ...rows.map((r) => `| ${String(r.name).replace(/\|/g, '\\|')} | ${cell(r.before ?? undefined)} | ${cell(r.after ?? undefined)} | ${r.change ?? '—'} | ${r.moved ? 'yes' : '—'} |`)].join('\n');
+  return { rows, moved: rows.filter((r) => r.moved).map((r) => r.name), markdown };
+}
+
 /** What the person does after a stop. */
 export function personNext(reason) {
   switch (reason) {
@@ -1017,6 +1077,7 @@ export function buildDigest({ spec, specProse, state, results, lane, solutions =
     best: best ? { value: best.value, commit: best.commit } : null,
     baseline: { value: state.baseline.median, noise: state.baseline.noise, ...(pairedActive(spec, state) ? { pairedNoise: state.baseline.pairedNoise } : {}) },
     paired: pairedActive(spec, state),
+    ...(spec.results ? { results: spec.results } : {}),
     threshold,
     trials: trials.map(brief),
     ...(shown.cut ? { trialsCut: shown.cut } : {}),
@@ -1116,7 +1177,11 @@ export function nextSteps(st, { run, goal = null, slug = '', dirty = false }) {
   const plain = (rest = '') => ({ command: run(next.action, rest), needs: null, after });
   const n = Number(st?.counters?.trials ?? 0) + 1;
   // A complete loop whose finish needs the person: the ablation and the finish wait for the person, as the goal does.
-  if (st?.finishBlocked) return { command: null, needs: { what: `the person acts first: ${st.finishBlocked}` }, after: goal ? `run \`${goal}\`, say what blocks the finish, and end the turn` : 'end the run' };
+  if (st?.finishBlocked) {
+    // Results changed: the person answers once, from the compare table, and finish runs again.
+    const ask = st.acceptChange ? { ask: { key: ACCEPT_CHANGE_KEY, question: ACCEPT_CHANGE_QUESTION, options: [...ACCEPT_CHANGE_OPTIONS], table: st.acceptChange.table, record: `wf_decide { "op": "decide add", "slug": "${slug}", "key": "${ACCEPT_CHANGE_KEY}", "by": "person" } with the question as asked` } } : {};
+    return { command: null, needs: { what: `the person acts first: ${st.finishBlocked}`, ...ask }, after: goal ? `run \`${goal}\`, say what blocks the finish, and end the turn` : 'end the run' };
+  }
   switch (next.action) {
     case 'baseline': case 'round-open': case 'round-close': case 'checkpoint': case 'merge-close': case 'prune': case 'ablate':
       return plain();

@@ -1648,3 +1648,82 @@ test('a paired gain of 3% under a noise of 4%: kept as exact with results: uncha
     rmSync(parent, { recursive: true, force: true });
   }
 });
+
+/**
+ * A may-change loop with one exact keep (src/value.txt) and one keep that changes results
+ * (src/extra.txt): the exact command fails when src/extra.txt exists, and the compare command
+ * prints the total and the extra part as statistics.
+ */
+function mayChange() {
+  const repo = makeRepo();
+  const { root, wt } = repo;
+  writeFileSync(path.join(root, 'exact.js'), "process.exit(require('fs').existsSync('src/extra.txt') ? 1 : 0);\n");
+  writeFileSync(path.join(root, 'compare.js'), "const fs = require('fs'); const n = (f) => (fs.existsSync(f) ? Number(fs.readFileSync(f, 'utf8').trim()) : 0); console.log('playing'); console.log(JSON.stringify({ total: { mean: n('src/value.txt') + n('src/extra.txt'), se: 1 }, extra: n('src/extra.txt') }));\n");
+  git(root, 'add', 'exact.js', 'compare.js');
+  git(root, 'commit', '-q', '-m', 'exact and compare');
+  respec(root, 'at: ["0%"]', 'at: []', 'guard:\n', 'results: may-change\nexact:\n  command: "node exact.js"\ncompare:\n  command: "node compare.js"\nguard:\n');
+  assert.equal(run(root, 'baseline').ok, true);
+  assert.equal(step(root, wt, 'h1', 90).t.verdict, 'kept');
+  assert.equal(step(root, wt, 'h2', 90, { 'src/extra.txt': '-10' }).t.verdict, 'kept');
+  assert.deepEqual(ledger(root).filter((l) => l.event === 'trial').map((l) => [l.exact, l.exactCheck]), [[true, 'pass'], [false, 'fail']]);
+  return repo;
+}
+function answerChange(root, answer) {
+  const at = new Date(Date.now() + 1500).toISOString();
+  writeFileSync(path.join(root, '.ai', 'workflows', S, 'decisions.yaml'), `schema: sdlc/v1\ntype: decisions\ndecisions:\n  - id: D-001\n    at: "${at}"\n    kind: answer\n    key: optimize-accept-change\n    question: "Accept the changed results, or keep the exact changes only?"\n    answer: "${answer}"\n    by: person\n    scope: {}\n    superseded-by: null\n`);
+}
+
+test('results may change: finish stops with the compare table until the person accepts, then commits every keep', () => {
+  const { parent, root } = mayChange();
+  try {
+    const head = git(root, 'rev-parse', 'HEAD');
+    const blocked = run(root, 'finish', '--no-ablate');
+    assert.equal(blocked.ok, false, JSON.stringify(blocked));
+    assert.deepEqual([blocked.compare.changed, blocked.compare.moved], [[2], ['total']]);
+    assert.match(blocked.compare.table, /\| total \| 100 ± 1 \| 80 ± 1 \| -20 \| yes \|/);
+    assert.equal(git(root, 'rev-parse', 'HEAD'), head, 'nothing is committed before the answer');
+    const st = run(root, 'status');
+    assert.match(st.finishBlocked, /^accept-change: trial\(s\) 2 change results/);
+    assert.equal(st.next.command, null);
+    assert.equal(st.next.needs.ask.key, 'optimize-accept-change');
+    assert.equal(ledger(root).filter((l) => l.event === 'compare').length, 1);
+    answerChange(root, 'Accept the changed results');
+    assert.equal(run(root, 'status').finishBlocked, undefined);
+    const fin = run(root, 'finish', '--no-ablate');
+    assert.deepEqual([fin.ok, fin.commits?.length, fin.dropped], [true, 2, undefined], JSON.stringify(fin));
+    assert.equal(ledger(root).filter((l) => l.event === 'compare').length, 1, 'the table of the same code is not run again');
+    const body = readDoc(path.join(root, '.ai', 'workflows', S), '05-implement-optimize.md').body;
+    assert.match(body, /## Results[\s\S]*\| total \| 100 ± 1 \| 80 ± 1 \| -20 \| yes \|/);
+    assert.match(body, /The person accepted the changed results of trial\(s\) 2\./);
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('results may change: the refusal reverts the keep that changes results and commits the exact one only', () => {
+  const { parent, root } = mayChange();
+  try {
+    const head = git(root, 'rev-parse', 'HEAD');
+    assert.equal(run(root, 'finish', '--no-ablate').ok, false);
+    answerChange(root, 'Keep the exact changes only');
+    const fin = run(root, 'finish', '--no-ablate');
+    assert.deepEqual([fin.ok, fin.history, fin.commits?.length, fin.dropped], [true, 'per-change', 1, [2]], JSON.stringify(fin));
+    assert.deepEqual(git(root, 'log', '--format=%s', `${head}..HEAD`).split(/\r?\n/), ['set the value to 90']);
+    assert.deepEqual([readFileSync(path.join(root, 'src', 'value.txt'), 'utf8').trim(), existsSync(path.join(root, 'src', 'extra.txt'))], ['90', false]);
+    assert.match(readDoc(path.join(root, '.ai', 'workflows', S), '05-implement-optimize.md').body, /kept the exact changes only: trial\(s\) 2 changed results and were reverted at finish/);
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('a may-change spec without compare.command is refused at the baseline', () => {
+  const { parent, root } = makeRepo();
+  try {
+    respec(root, 'guard:\n', 'results: may-change\nguard:\n');
+    const b = run(root, 'baseline');
+    assert.equal(b.ok, false);
+    assert.match(b.error, /compare\.command is empty/);
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});

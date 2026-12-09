@@ -50,7 +50,7 @@ Ask per [_gate-question.md](../_gate-question.md), in one round:
 1. **The objective.** What number moves, and why does it matter?
 2. **The metric command.** Which command prints the number? The last line of its standard output is one number, or a JSON object with the number under one key. A command that does the measured work several times after one start prints a JSON array of numbers there: the loop uses their median as the value of the run.
 3. **The direction.** Is lower better, or higher?
-4. **The guard.** Which command must exit 0 after every change? It is the narrowest command that proves the metric still holds (the tests of the code that the metric exercises), not the whole suite: the guard runs after every trial. Run the `full` suite once, before `optimize finish`, with `profile run`. When the objective keeps results unchanged and the guard compares outputs (a golden file, a hash, byte-equal output), write `results: unchanged` in the spec: an exact trial then needs only `min-gain`. Ask no question for it; the person confirms it with the spec.
+4. **The guard.** Which command must exit 0 after every change? It is the narrowest command that proves the metric still holds (the tests of the code that the metric exercises), not the whole suite: the guard runs after every trial. Run the `full` suite once, before `optimize finish`, with `profile run`. When the objective keeps results unchanged and the guard compares outputs (a golden file, a hash, byte-equal output), write `results: unchanged` in the spec: an exact trial then needs only `min-gain`. Ask no question for it; the person confirms it with the spec. When the objective lets results change (`results: may-change`), ask in the same round for the compare command (its last line is one JSON object of named statistics, each a number or `{ "mean": n, "se": n }`) and for a command that proves a change leaves results unchanged, if one exists (`exact.command`).
 5. **The stack confirm**, from Step 0.
 6. **The commit type**, only in a repo of typed commit subjects. Before the round, read the last 100 subjects of the branch: `git log -100 --no-merges --format=%s`. When 80% or more read `<type>(<scope>)?: <subject>` (`fix: …`, `perf(sim): …`), ask which type the loop's commits use, and recommend `perf` for a time or a size metric. Write the answer as `commit-type` in the spec. Otherwise ask nothing and leave the field out. The baseline makes the same read and refuses a typed repo whose spec has no `commit-type`.
 
@@ -98,7 +98,7 @@ next-invocation: "/wf loop optimize <slug>"
 |---|---|---|
 | `metric.repeat` | 5 | Runs for each measurement. The noise floor is half the spread of the baseline runs; from 3 trial blocks on, it follows their spread, up or down |
 | `metric.min-gain` | `2%` | The smallest gain to keep, absolute or percent. A keep also needs a gain above 2 × noise |
-| `results` | none | `unchanged` when the guard proves every result unchanged: a paired trial then needs only `min-gain` |
+| `results` | none | `unchanged` when the guard proves every result unchanged: a paired trial then needs only `min-gain`. `may-change`: the person accepts changed results once, at finish, from the table of `compare.command` |
 | `metric.paired` | `true` for a new spec | Compare each trial with the best of its lane in turns. A block takes `2 × repeat + 2` metric runs, and it cancels the drift of the machine |
 | `metric.coarse-steps` | 20 | The metric is coarse when its baseline values tie and the keep threshold is narrower than this many steps of the metric |
 | `metric.step-floor` | 3 | The smallest gain that a coarse metric can keep, in steps. `0` turns it off |
@@ -141,7 +141,9 @@ metric:
   paired: true
 guard:
   command: "<command>"
-results: unchanged   # only when the guard proves every result unchanged; leave the line out otherwise
+results: unchanged   # or may-change with exact and compare below; leave the line out otherwise
+# exact: { command: "<command>" }     # may-change only, optional
+# compare: { command: "<command>" }   # may-change only, required
 holdout:
   command: null
   tolerance: 1%
