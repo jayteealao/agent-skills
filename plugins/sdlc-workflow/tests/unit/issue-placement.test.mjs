@@ -87,6 +87,15 @@ test('an investigation that misses a slice runs again, then goes to the person',
   assert.equal(placeIssue(inv, { slices: STATES, final: true }).status, 'ask');
 });
 
+test('with no proposal the placer never recommends "add a slice"', () => {
+  const { proposal, ...inv } = base();
+  const p = placeIssue(inv, { slices: STATES });
+  assert.deepEqual([p.status, p.rung], ['ask', 7]);
+  assert.deepEqual(p.gate.failed, ['no proposal of the new slice (slice, scope, ac)']);
+  assert.equal(p.ask.recommended, 'Park it');
+  assert.ok(proposal);
+});
+
 test('the slug-wide review takes an issue when no slice is left; the next packet before a new one', () => {
   const doneStates = sliceStates([{ slice: 'a', roster: 'complete' }, { slice: 'b', roster: 'complete' }]);
   const review = placeIssue(base({ coverage: [] }), { slices: doneStates, reviewOpen: true });
@@ -186,6 +195,26 @@ test('an issue outside the scope is held for the person, and the answer places i
     assert.equal(issuesNow()[0].answered, true, 'the read of the driver at its next boundary sees the answer');
     const parked = JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']).stdout);
     assert.equal(parked.placement.action, 'park');
+    assert.ok(issuesOf(readTalk(f.dir))[0].closed);
+  } finally { f.done(); }
+});
+
+test('an "add a slice" answer with no proposal keeps the thread open until a proposal comes', () => {
+  const f = fixture();
+  try {
+    const id = post(f.dir, { by: 'implement:a', issue: true, text: 'offline mode drops saves' }).entry.id;
+    const record = issueRecordOf('t1');
+    const { proposal, ...inv } = base({ scope: { inside: false, cites: 'out of scope: offline' } });
+    writeDoc(f.dir, record, { frontmatter: { type: 'issue-investigation', issue: id, ...inv } });
+    assert.equal(JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']).stdout).placement.status, 'ask');
+    assert.equal(run(['decide', 'add', f.root, 'demo', '--key', 'issue-t1', '--answer', 'Add a slice in this workflow', '--by', 'person']).status, 0);
+    const waits = JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']).stdout);
+    assert.deepEqual([waits.placement.status, waits.placement.action], ['incomplete', 'investigate-again']);
+    assert.match(waits.placement.why, /proposes none/);
+    assert.ok(!issuesOf(readTalk(f.dir))[0].closed, 'the answer is not turned into a park');
+    writeDoc(f.dir, record, { frontmatter: { ...frontmatterOfDoc(f.dir, record), proposal } });
+    const added = JSON.parse(run(['issue', 'place', f.root, 'demo', id, '--apply', '--json']).stdout);
+    assert.deepEqual([added.placement.action, added.placement.target], ['add', 'cache-key']);
     assert.ok(issuesOf(readTalk(f.dir))[0].closed);
   } finally { f.done(); }
 });

@@ -220,8 +220,10 @@ export function placeAndApply(dir, issueId, { projectRoot, apply = false, runnin
   const refused = issue.refused.length > 0 || priorTargetDone;
   if (prior?.applied && !refused && prior.status !== 'ask') return { issue: issueId, record, already: true, placement: prior };
   const decisions = decisionsOf(dir);
-  const packetAnswer = prior?.status === 'ask' ? answeredBy(decisions, packetKey) : null;
-  const answer = prior?.status === 'ask' ? (packetAnswer ?? answeredBy(decisions, issueQuestionKey(key))) : null;
+  // An answer that waits for a proposal still counts when the issue is placed again.
+  const asked = prior?.status === 'ask' || (prior?.status === 'incomplete' && prior.answer);
+  const packetAnswer = asked ? answeredBy(decisions, packetKey) : null;
+  const answer = asked ? (packetAnswer ?? answeredBy(decisions, issueQuestionKey(key))) : null;
   if (prior?.status === 'ask' && prior.applied && !answer) return { issue: issueId, record, already: true, waiting: issueQuestionKey(key), placement: prior };
   if (prior?.status === 'ask' && prior.applied && prior.ask?.key === packetKey && !packetAnswer) return { issue: issueId, record, already: true, waiting: packetKey, placement: prior };
 
@@ -305,7 +307,9 @@ function fromAnswer(fm, answer, states, laters, index = {}, { packetKey = null, 
   const choice = answerChoice(a);
   if (choice === 'add') {
     const name = String(fm.proposal?.slice ?? '').trim();
-    if (!name) return { status: 'ask', rung: null, target: null, action: 'park', why: `the person chose a new slice, but the investigation proposes none (${answer.id}); add it with slice add --by person`, lower, gate: null };
+    // The answer stays the person's: with no proposal the thread stays open, and the issue is
+    // investigated again for one, never parked in its place.
+    if (!name) return { status: 'incomplete', rung: null, target: null, action: 'investigate-again', missing: ['proposal'], why: `the person chose a new slice (${answer.id}), but the investigation proposes none: it needs a proposal (slice, scope, ac), or the person adds it with slice add --by person`, lower, gate: null };
     return { status: 'placed', rung: 5, target: name, action: 'add', why: `the person chose a new slice (${answer.id})`, lower, gate: { pass: true, failed: [], by: 'person' } };
   }
   // A new packet, or a later packet when no packet of the list is next: the list gets a proposal,

@@ -196,7 +196,10 @@ function askOf(inv, reason, missing = [], gate = null) {
     incomplete: `The run found an issue that two investigations could not place (${missing.join(', ')}): ${what}.`,
     rung7: `The run found an issue that no open slice and no next packet can take: ${what}.`,
   }[reason];
-  const recommended = reason === 'scope' ? options[1] : gate && gate.failed.length === 1 && /proposal/.test(gate.failed[0]) ? options[0] : options[1];
+  // "Add a slice" is never recommended without a proposal to add: when the proposal is all the
+  // gate lacks, park is the option the code can carry out.
+  const onlyProposal = gate && gate.failed.length === 1 && /proposal/.test(gate.failed[0]);
+  const recommended = reason === 'scope' ? options[1] : onlyProposal ? options[2] : options[1];
   return { reason, question: `${lead} Where does it go?`, options, recommended };
 }
 
