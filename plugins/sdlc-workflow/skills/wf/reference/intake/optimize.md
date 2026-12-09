@@ -52,6 +52,7 @@ Ask per [_gate-question.md](../_gate-question.md), in one round:
 3. **The direction.** Is lower better, or higher?
 4. **The guard.** Which command must exit 0 after every change? It is the narrowest command that proves the metric still holds (the tests of the code that the metric exercises), not the whole suite: the guard runs after every trial. Run the `full` suite once, before `optimize finish`, with `profile run`.
 5. **The stack confirm**, from Step 0.
+6. **The commit type**, only in a repo of typed commit subjects. Before the round, read the last 100 subjects of the branch: `git log -100 --no-merges --format=%s`. When 80% or more read `<type>(<scope>)?: <subject>` (`fix: …`, `perf(sim): …`), ask which type the loop's commits use, and recommend `perf` for a time or a size metric. Write the answer as `commit-type` in the spec. Otherwise ask nothing and leave the field out. The baseline makes the same read and refuses a typed repo whose spec has no `commit-type`.
 
 Write the draft `<wf-dir>/.draft/01-optimize.md` with this frontmatter, and the body sections `## Objective`, `## Metric`, and `## Guard`, then run `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`):
 
@@ -115,6 +116,7 @@ next-invocation: "/wf loop optimize <slug>"
 | `checkpoint-every` | 5 | Trunk trials between two holdout checks |
 | `ablate` | `on` | Before the commits of finish, revert each kept change alone and measure what it still gives. `off` commits the changes with no check |
 | `format` | `null` | A command that formats each change before its commit. Propose it from the commit hooks |
+| `commit-type` | none | The type of the loop's commit subjects, for example `perf`. Only in a repo of typed subjects (Step 1) |
 | `shared-build` | `null` | The variable that moves the build folder. The loop sets it to one folder for every worktree |
 | `profile` | `null` | A command that prints the profile as JSON lines, or `agent` for the profiler agent. The proposers start from it |
 
@@ -161,6 +163,7 @@ width: 1
 checkpoint-every: 5
 ablate: on
 format: null
+commit-type: perf   # only in a repo of typed commit subjects; leave the line out otherwise
 shared-build: null
 profile: agent
 created-at: "<iso-8601>"

@@ -67,6 +67,7 @@ import {
   ablationDue, ablationTable, ablationVerdict, nearMisses, normTarget, proposeOvertime, overtimeRefusal, pauseGapMs, tickClock, keepMessage,
   instrumentOf, warningsOf, pushNoise, holdoutKind, countDryRound, dryRoundsOf, parseAmount, amountOf, parseDuration,
   nextSteps, reuseText, mechanismReport, sumMechanismReports, mechanismTable, trunkLineage,
+  STYLE_SUBJECTS, commitStyleOf, commitStyleFor, trialSubject, typedSubject, TYPED_SUBJECT,
 } from '../lib/optimize.mjs';
 import { appendStep, commitIdentity, readSteps } from '../lib/steps.mjs';
 import { workflowDir, workflowsRoot } from '../lib/records-root.mjs';
@@ -645,6 +646,8 @@ function statusOf(root, slug) {
     merge: state.merge ? { ...state.merge, candidates: state.merge.candidates.map((c) => mergeView(root, slug, c, ideas, results, state.rounds.find((x) => x.n === state.merge.round)?.winner?.name ?? null)) } : null,
     rounds: state.rounds.length,
     metric: { command: spec.metric.command, unit: spec.metric.unit, direction: spec.metric.direction },
+    // The convention of the loop's commits: typed subjects with the spec's type, and the subject limit of the branch.
+    ...(state.commitStyle ? { commitStyle: { ...state.commitStyle, type: spec.commitType ?? null } } : {}),
     worktree: state.worktree,
     profile: spec.profile ? { mode: spec.profile === 'agent' ? 'agent' : 'command', last: state.profile ?? null, patch: existsSync(profilePatch(root, slug)) ? profilePatch(root, slug) : null } : null,
   };
@@ -732,6 +735,12 @@ function baseline(root, slug) {
   const slugBranch = String(index?.branch ?? '').trim() || currentBranch(root);
   const base = git(root, ['rev-parse', '--verify', `${slugBranch || 'HEAD'}^{commit}`]);
   if (!base.ok) throw refuse(`the slug branch ${slugBranch} does not resolve`, personFix(`The branch ${slugBranch || 'HEAD'} that the index of ${slug} names does not exist. Ask the person which branch the loop starts from.`));
+  // The commits of the loop follow the convention of the branch: a branch of typed subjects needs the spec's commit-type.
+  const style = commitStyleOf(git(root, ['log', `-${STYLE_SUBJECTS}`, '--no-merges', '--format=%s', base.out]).out.split(/\r?\n/));
+  if (style.typed && !spec.commitType) {
+    throw refuse(`${Math.round(style.share * 100)}% of the last ${style.subjects} commit subjects of ${slugBranch || 'HEAD'} read <type>: <subject>, and ${SPEC_FILE} has no commit-type`, personFix(`The commits of this repo have typed subjects, and a commit hook may refuse the loop's commits without one. Ask the person which type the loop's commits use (perf for a time or a size), write it as commit-type in the spec of ${slug}, and run the baseline again.`));
+  }
+  const commitStyle = { typed: style.typed, share: style.share, limit: style.limit, ...(spec.commitType ? { type: spec.commitType } : {}) };
   const wt = spec.worktree ? resolve(root, spec.worktree) : join(dirname(root), `${basename(root)}.optimize`, slug);
   const trunk = `optimize/${slug}`;
   if (existsSync(wt)) {
@@ -773,7 +782,7 @@ function baseline(root, slug) {
     if (aa.timeout || aa.crashed) return { ok: false, error: 'the metric failed in the paired A/A block of the baseline', output: aa.output, fix: specCommandFix('metric command') };
     pairedNoise = noiseOf(aa.gains);
   }
-  const state = newState({ slug, worktree: wt, baseCommit: base.out, values: m.values, holdoutValue: holdout, startedAt: nowIso(), slugBranch, pairedNoise, holdoutNoise });
+  const state = newState({ slug, worktree: wt, baseCommit: base.out, values: m.values, holdoutValue: holdout, startedAt: nowIso(), slugBranch, pairedNoise, holdoutNoise, commitStyle });
   state.buildDir = build.buildDir ?? null;
   // Every value here is of one code state, so equal values and the gaps between them show the resolution of the metric.
   const instrument = instrumentOf([...m.values, ...(aa ? [...aa.ref, ...aa.cand] : [])], keepThreshold(spec, state.baseline.median, pairedNoise ?? state.baseline.noise), spec.metric.coarseSteps);
@@ -1102,7 +1111,12 @@ function trial(root, slug, id, f) {
       writeFileAtomic(join(patchesDir(root, slug), `${n}.patch`), gitDiff(wt, [`${line.commit}~1`, line.commit]));
       line.patch = `patches/${n}.patch`;
     }
-    if (ideaId) withIdeas(root, slug, (book) => settleIdea(book, ideaId, { trial: n, verdict, gain: line.delta, patch: keepPatch }));
+    if (ideaId) withIdeas(root, slug, (book) => settleIdea(book, ideaId, { trial: n, verdict, gain: line.delta, patch: keepPatch, cause: line.cause ?? null }));
+    // Two hook refusals in a row stop the loop: the hook is a fault of the setup, and more trials only use up the budget.
+    state.hookStreak = line.cause === 'hook' ? (state.hookStreak ?? 0) + 1 : 0;
+    if (state.hookStreak >= 2 && !state.stopped) {
+      state.stopped = { reason: 'hook', detail: `a commit hook refused ${state.hookStreak} trial commits in a row; its output: ${tail(line.output ?? '', 6)}`, output: line.output ?? '', at: nowIso() };
+    }
     const together = bundle ?? (nearSet ? port.ideas ?? [] : null);
     if (together?.length && verdict === 'kept') withIdeas(root, slug, (book) => { for (const i of book.ideas) if (together.includes(i.id)) { i.status = 'bundled'; i.trials.push(n); } });
     // A set of ideas that was tried together is not tried again as a bundle of the trunk.
@@ -1145,9 +1159,10 @@ function trial(root, slug, id, f) {
   if (bad.length) return finish('rejected', { reason: `path check: ${bad.map((b) => `${b.path} (${b.reason})`).join(', ')}`, paths });
   gitOk(wt, ['add', '-A'], 'add');
   // The repo hooks run on this commit. A hook that refuses it rejects the trial. The loop never
-  // skips the hooks, because the commits of finish must pass the same hooks.
-  const c = git(wt, ['commit', '-q', '-m', `experiment ${id}${text ? `: ${text.split(/\r?\n/)[0].slice(0, 60)}` : ''}`]);
-  if (!c.ok) return finish('rejected', { reason: 'the commit hook refused the change', paths, output: tail(`${c.out}\n${c.err}`) });
+  // skips the hooks, because the commits of finish must pass the same hooks. The subject follows
+  // the commit convention of the branch.
+  const c = git(wt, ['commit', '-q', '-m', trialSubject(commitStyleFor(spec, state), { id, n, text })]);
+  if (!c.ok) return finish('rejected', { reason: 'the commit hook refused the change', cause: 'hook', paths, output: tail(`${c.out}\n${c.err}`) });
   try {
     line.commit = headOf(wt);
     line.paths = paths;
@@ -1320,6 +1335,8 @@ function resumeLoop(root, slug, f) {
   }
   // The person chose to go on after a plateau: the count of plateau rounds with no gain starts again.
   if (stop.reason === 'plateau') state.dryRounds = 0;
+  // The person repaired the hook or the spec: the count of refusals in a row starts again.
+  if (stop.reason === 'hook') state.hookStreak = 0;
   state.stopped = null;
   appendResult(root, slug, event);
   saveState(root, slug, state);
@@ -1515,7 +1532,9 @@ function mergeTrial(root, slug, f) {
     return { ...optimizeStatus(root, slug), ok: true, trial: n, lane: 'trunk', branch: cand.name, verdict, reason: line.reason ?? null, median: line.median, delta: line.delta, threshold: line.threshold ?? null, checkpoint: cp, ...(line.output ? { output: line.output } : {}) };
   };
   // The merge commit passes the repo hooks, as a trial commit does.
-  const m = git(wt, ['merge', '--no-ff', '-q', '-m', `experiment merge r${mg.round}b${cand.k}: ${(cand.hypotheses[0] ?? '').split(/\r?\n/)[0].slice(0, 50)}`, cand.commit]);
+  const type = commitStyleFor(spec, state).type;
+  const mergeSubject = type ? `${type}: merge round ${mg.round} branch ${cand.k}` : `experiment merge r${mg.round}b${cand.k}: ${(cand.hypotheses[0] ?? '').split(/\r?\n/)[0].slice(0, 50)}`;
+  const m = git(wt, ['merge', '--no-ff', '-q', '-m', mergeSubject, cand.commit]);
   if (!m.ok) return done('rejected', { reason: /CONFLICT/.test(`${m.out}\n${m.err}`) ? 'the merge conflicts' : 'the commit hook refused the merge', output: tail(`${m.out}\n${m.err}`) });
   line.commit = headOf(wt);
   const paths = git(wt, ['diff', '--name-only', best.commit, line.commit]).out.split(/\r?\n/).filter(Boolean);
@@ -1780,6 +1799,7 @@ function buildHistory(root, slug, state, spec, results, f) {
   const fail = (message, fix = hookFix) => { close(); return refuse(message, fix); };
 
   const unit = spec.metric.unit ? ` ${spec.metric.unit}` : '';
+  const style = commitStyleFor(spec, state);
   const kept = trunkLineage(results).kept.filter((r) => r.commit);
   const verdicts = new Map((state.ablation?.changes ?? []).map((c) => [c.commit, c.verdict]));
   const commits = git(root, ['rev-list', '--first-parent', '--reverse', `${state.baseCommit}..${state.best.commit}`]).out.split(/\r?\n/).filter(Boolean);
@@ -1800,7 +1820,7 @@ function buildHistory(root, slug, state, spec, results, f) {
     // A change that the slug branch holds already gives no commit: finish never makes an empty one.
     if (git(wt, ['diff', '--cached', '--quiet']).ok) { c.note = 'the slug branch holds this change already'; continue; }
     const merged = c.row.merge ? kept.filter((r) => r.round === c.row.merge.round && r.branch === c.row.merge.branch) : [];
-    const msg = keepMessage(c.row, { before: c.before, after: c.after, spec, merged });
+    const msg = keepMessage(c.row, { before: c.before, after: c.after, spec, merged, style });
     const made = git(wt, ['commit', '-q', '-m', msg.subject, '-m', msg.body]);
     if (!made.ok) throw fail(`the commit of trial ${c.trial} failed, and the finish is undone: ${made.err || made.out}`);
     Object.assign(c, { commit: headOf(wt), subject: msg.subject });
@@ -1813,13 +1833,15 @@ function buildHistory(root, slug, state, spec, results, f) {
     const m = git(wt, ['merge', '--squash', state.best.commit]);
     if (!m.ok) throw fail(`the kept changes of ${state.trunk} do not apply cleanly to ${where}: ${m.err || m.out}`, conflictFix);
     if (git(wt, ['diff', '--cached', '--quiet']).ok) throw fail(`${where} holds every kept change already: finish has nothing to commit`, nothingFix);
-    const subject = String(f.message ?? '').trim() || `${spec.objective}: ${state.baseline.median}${unit} to ${state.best.value}${unit}`;
+    const given = String(f.message ?? '').trim() || `${spec.objective}: ${state.baseline.median}${unit} to ${state.best.value}${unit}`;
+    // With a commit type, the one commit is typed too, unless the message is typed already.
+    const subject = style.type && !TYPED_SUBJECT.test(given) ? typedSubject(style.type, given, style.limit) : given;
     const trials = changes.map((c) => c.trial).filter((t) => t !== null);
     const body = `One commit holds every kept change, because ${reason}.${trials.length ? `\nTrials: ${trials.join(', ')}.` : ''}`;
     const made = git(wt, ['commit', '-q', '-m', subject, '-m', body]);
     if (!made.ok) throw fail(`the commit of finish failed, and the finish is undone: ${made.err || made.out}`);
     const one = headOf(wt);
-    for (const c of changes) Object.assign(c, { commit: one, subject: c.row ? keepMessage(c.row, { before: c.before, after: c.after, spec }).subject : null, note: undefined });
+    for (const c of changes) Object.assign(c, { commit: one, subject: c.row ? keepMessage(c.row, { before: c.before, after: c.after, spec, style }).subject : null, note: undefined });
     if (treeOf(wt) !== want) throw fail('the commit of finish does not give the tree of the trunk, and the finish is undone', personFix(`The commit of finish does not hold the code of ${state.trunk}, so the finish is undone and ${where} did not move. A hook may change files at commit: show this to the person.`));
   }
   const tip = headOf(wt);

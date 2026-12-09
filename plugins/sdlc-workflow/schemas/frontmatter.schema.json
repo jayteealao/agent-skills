@@ -2707,6 +2707,7 @@
         },
         "setup": { "type": ["string", "null"] },
         "format": { "type": ["string", "null"], "description": "A command that formats the change in the worktree before each trial commit, so the commit hooks of the repo do not refuse it." },
+        "commit-type": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9-]*$", "description": "The type of the loop's commit subjects (<type>: <subject>), for example perf. Needed when 80% or more of the last 100 commit subjects of the slug branch are typed; the baseline refuses such a repo without it." },
         "shared-build": { "type": ["string", "null"], "pattern": "^[A-Za-z_][A-Za-z0-9_]*$", "description": "The environment variable that moves the build folder, for example CARGO_TARGET_DIR. The loop sets it to one folder beside the trunk worktree for every command, so a new branch worktree does not start with a cold build." },
         "profile": { "type": ["string", "null"], "description": "A command that prints one JSON line for each part of the work (name, share, calls, where), or agent for the profiler agent. The profile runs before the first trial and before each round." },
         "allowed-paths": { "type": "array", "minItems": 1, "items": { "type": "string" } },

@@ -1556,3 +1556,72 @@ test('a holdout that differs from the metric only in a number: metric-check and 
     rmSync(parent, { recursive: true, force: true });
   }
 });
+
+/** Commits with typed subjects on the slug branch: the repo then uses `<type>: <subject>`. */
+function typedHistory(root, n = 15) {
+  mkdirSync(path.join(root, 'notes'), { recursive: true });
+  for (let i = 1; i <= n; i++) {
+    writeFileSync(path.join(root, 'notes', `${i}.txt`), `${i}\n`);
+    git(root, 'add', 'notes');
+    git(root, 'commit', '-q', '-m', `docs: note ${i}`);
+  }
+}
+
+function useHook(parent, root, name, body) {
+  const hooks = path.join(parent, 'hooks');
+  mkdirSync(hooks, { recursive: true });
+  writeFileSync(path.join(hooks, name), `#!/bin/sh\n${body}\n`);
+  chmodSync(path.join(hooks, name), 0o755);
+  git(root, 'config', 'core.hooksPath', hooks.replace(/\\/g, '/'));
+}
+
+test('a repo of typed commit subjects: the baseline needs commit-type, and the trial and finish commits are typed', () => {
+  const { parent, root, wt } = makeRepo();
+  try {
+    respec(root, 'at: ["0%"]', 'at: []');
+    typedHistory(root);
+    const refused = run(root, 'baseline');
+    assert.equal(refused.ok, false, JSON.stringify(refused));
+    assert.match(refused.error, /commit subjects of main read <type>: <subject>, and 02-optimize-spec\.md has no commit-type/);
+    assert.match(JSON.stringify(refused.fix), /commit-type/);
+    assert.equal(existsSync(wt), false, 'the refusal comes before the worktree');
+
+    respec(root, 'objective:', 'commit-type: perf\nobjective:');
+    // The commit-msg hook of the project wants a typed subject.
+    useHook(parent, root, 'commit-msg', 'head -n 1 "$1" | grep -qE "^[a-z]+(\\(.+\\))?: " || { echo "the subject must read <type>: <subject>"; exit 1; }');
+    const b = run(root, 'baseline');
+    assert.equal(b.ok, true, JSON.stringify(b));
+    assert.equal(b.commitStyle.typed, true);
+    assert.equal(b.commitStyle.type, 'perf');
+    const t = step(root, wt, 'h1', 90).t;
+    assert.equal(t.verdict, 'kept', JSON.stringify(t));
+    assert.equal(git(wt, 'log', '-1', '--format=%s'), 'perf: try trial 1');
+
+    const fin = run(root, 'finish', '--no-ablate');
+    assert.equal(fin.ok, true, JSON.stringify(fin));
+    assert.equal(git(root, 'log', '-1', '--format=%s', 'main'), 'perf: set the value to 90');
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('a commit hook that refuses every trial commit stops the loop after two trials', () => {
+  const { parent, root, wt } = makeRepo();
+  try {
+    respec(root, 'at: ["0%"]', 'at: []');
+    useHook(parent, root, 'pre-commit', 'echo "refused by the project hook"; exit 1');
+    assert.equal(run(root, 'baseline').ok, true);
+    const first = step(root, wt, 'h1', 90).t;
+    assert.equal(first.verdict, 'rejected', JSON.stringify(first));
+    assert.equal(ledger(root).find((l) => l.trial === 1).cause, 'hook');
+    assert.notEqual(first.next.action, 'person', 'one refusal does not stop the loop');
+    const second = step(root, wt, 'h2', 80).t;
+    assert.equal(second.verdict, 'rejected');
+    const st = run(root, 'status');
+    assert.deepEqual([st.state, st.reason, st.next.action], ['stopped', 'hook', 'person']);
+    assert.match(st.detail, /refused 2 trial commits in a row[\s\S]*refused by the project hook/);
+    assert.equal(run(root, 'trial', 'h3').ok, false, 'no trial after the stop');
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});

@@ -76,6 +76,51 @@ function fraction(v) {
   return NaN;
 }
 
+/** A commit type: one lower-case word, such as `perf`. */
+const COMMIT_TYPE = /^[a-z][a-z0-9-]*$/;
+/** A typed commit subject: `<type>(<scope>)?: <subject>`, with an optional `!`. */
+export const TYPED_SUBJECT = /^[a-z][a-z0-9-]*(\([^()\r\n]*\))?!?: \S/;
+/** The commit subjects that the commit style reads, newest first. */
+export const STYLE_SUBJECTS = 100;
+
+/**
+ * The commit convention of a branch, from its last subjects. `typed`: 80% or more read
+ * `<type>(<scope>)?: <subject>`; the loop's commits then need the spec's `commit-type`. `limit`:
+ * the longest subject, at most 72, so a subject of the loop is no longer than the project's. It is
+ * at least 50, the length that git's own guidance gives a subject: a branch of short subjects
+ * would leave a hypothesis a few words. A branch with fewer than 10 subjects says little about a
+ * length, so its limit is 72.
+ */
+export function commitStyleOf(subjects) {
+  const list = (subjects ?? []).map((s) => String(s ?? '').trim()).filter(Boolean).slice(0, STYLE_SUBJECTS);
+  const typedCount = list.filter((s) => TYPED_SUBJECT.test(s)).length;
+  const share = list.length ? Number((typedCount / list.length).toFixed(2)) : 0;
+  const longest = list.reduce((m, s) => Math.max(m, s.length), 0);
+  const limit = list.length >= 10 ? Math.max(SUBJECT_FLOOR, Math.min(72, longest)) : 72;
+  return { typed: list.length > 0 && typedCount / list.length >= 0.8, share, subjects: list.length, limit };
+}
+const SUBJECT_FLOOR = 50;
+
+/** The style of the loop's commits: the spec's type, and the subject limit of the baseline. */
+export const commitStyleFor = (spec, state) => ({ type: spec?.commitType ?? null, limit: state?.commitStyle?.limit ?? 72 });
+
+/** The first letter of a typed subject is lower case, unless the first word is an acronym or a name with capitals inside. */
+const lowerFirst = (t) => (/^[A-Z][a-z]/.test(t) && !/^\S*[A-Z]\S*[A-Z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
+
+/** `<type>: <text>`, the text cut at a word to fit the limit. */
+export function typedSubject(type, text, limit = 72) {
+  return `${type}: ${lowerFirst(shortSubject(text, Math.max(10, limit - type.length - 2)))}`;
+}
+
+/**
+ * The subject of a trial commit. With a commit type, `<type>: try trial <n>`; without one, the
+ * form of a repo with no typed subjects, `experiment <id>: <the hypothesis>`.
+ */
+export function trialSubject(style, { id, n, text }) {
+  if (style?.type) return `${style.type}: try trial ${n}`;
+  return `experiment ${id}${text ? `: ${String(text).split(/\r?\n/)[0].slice(0, 60)}` : ''}`;
+}
+
 /** The default trials of a branch in a round: 6% of budget.trials, rounded down, at least 3. */
 export const defaultBranchTrials = (trials) => Math.max(3, Math.floor(0.06 * trials));
 
@@ -144,6 +189,8 @@ export function parseSpec(fm) {
   if (!['on', 'off'].includes(ablate)) errors.push('ablate must be on or off');
   const checkpointEvery = Number(fm['checkpoint-every'] ?? DEFAULT_SPEC['checkpoint-every']);
   if (!Number.isInteger(checkpointEvery) || checkpointEvery < 1) errors.push('checkpoint-every must be a positive integer');
+  const commitType = str(fm['commit-type']) || null;
+  if (commitType && !COMMIT_TYPE.test(commitType)) errors.push('commit-type must be one lower-case word, for example perf');
   const spec = {
     objective: str(fm.objective),
     metric: { command: str(metric.command), key: str(metric.key) || null, direction, unit: str(metric.unit), target, repeat, minGain, coarseSteps, stepFloor, paired: metric.paired === true || str(metric.paired) === 'true' },
@@ -160,6 +207,7 @@ export function parseSpec(fm) {
     width,
     checkpointEvery,
     ablate,
+    commitType,
     worktree: str(fm.worktree) || null,
     tags: Array.isArray(fm.tags) ? fm.tags.map(str).filter(Boolean) : [],
     confirmedBy: str(fm['confirmed-by']) || null,
@@ -648,6 +696,7 @@ export function personNext(reason) {
     case 'holdout-regression': return 'look at the trials since the last good checkpoint; then finish, resume --revert to go back to that checkpoint, or resume to go on';
     case 'state-error': return 'report; do not repair. state.json and results.jsonl disagree, or the branch moved outside the loop';
     case 'guard-red': return 'the guard fails at the baseline: fix it first. A loop cannot start from a red guard';
+    case 'hook': return 'a commit hook of the project refused two trial commits in a row: show its output to the person. The hook, or the commit-type of the spec, is repaired first; then resume';
     default: return 'read the reason';
   }
 }
@@ -681,8 +730,13 @@ const IDEA_RANK = { open: 0, failed: 1, marginal: 2, kept: 3, bundled: 3 };
 export const normTarget = (t) => str(t).toLowerCase().replace(/\s+/g, ' ');
 export const emptyIdeas = () => ({ next: 1, ideas: [] });
 
-/** The status that one verdict gives an idea: a revert with a real but small gain is marginal. */
-export function ideaStatusOf(verdict, gain) {
+/**
+ * The status that one verdict gives an idea: a revert with a real but small gain is marginal. A
+ * commit that a hook of the project refused (`cause: 'hook'`) measured nothing, and the fault is
+ * the setup's, not the idea's: the idea stays open.
+ */
+export function ideaStatusOf(verdict, gain, { cause = null } = {}) {
+  if (verdict === 'rejected' && cause === 'hook') return 'open';
   if (verdict === 'kept') return 'kept';
   if (verdict === 'reverted' && Number.isFinite(gain) && gain > 0) return 'marginal';
   return 'failed';
@@ -730,10 +784,15 @@ export function claimIdea(book, { lane, target, family, again = null }) {
 }
 
 /** Record the verdict of a trial on its idea. The status keeps the best result: a kept idea stays kept. */
-export function settleIdea(book, id, { trial, verdict, gain, patch = false }) {
+export function settleIdea(book, id, { trial, verdict, gain, patch = false, cause = null }) {
   const idea = book.ideas.find((i) => i.id === id);
   if (!idea) return null;
   idea.claim = null;
+  // A trial whose commit a hook refused tried nothing: the idea stays open, and a later claim needs no new reason.
+  if (ideaStatusOf(verdict, gain, { cause }) === 'open') {
+    idea.refused = [...(idea.refused ?? []), trial];
+    return idea;
+  }
   idea.trials.push(trial);
   if (Number.isFinite(gain)) idea.gains.push(gain);
   idea.pooled = pooledOf(idea.gains);
@@ -919,7 +978,7 @@ export function laneWorktree(state, lane) {
 }
 
 /** A new state after the baseline. */
-export function newState({ slug, worktree, baseCommit, values, holdoutValue, startedAt, slugBranch, pairedNoise = null, holdoutNoise = null }) {
+export function newState({ slug, worktree, baseCommit, values, holdoutValue, startedAt, slugBranch, pairedNoise = null, holdoutNoise = null, commitStyle = null }) {
   const med = median(values);
   return {
     version: STATE_VERSION,
@@ -944,6 +1003,8 @@ export function newState({ slug, worktree, baseCommit, values, holdoutValue, sta
     profile: null,
     ablation: null,
     leftovers: [],
+    ...(commitStyle ? { commitStyle } : {}),
+    hookStreak: 0,
     stopped: null,
     finished: null,
   };
@@ -1316,11 +1377,14 @@ export function shortSubject(text, max = 72) {
  * the measured gain, the metric before and after, the trial, and where the change came from.
  * `row` is the kept trial line of the trunk; a merged branch names its own kept trials in `merged`.
  */
-export function keepMessage(row, { before, after, spec, merged = [] }) {
+export function keepMessage(row, { before, after, spec, merged = [], style = null }) {
   const unit = spec.metric.unit ? ` ${spec.metric.unit}` : '';
   const more = row.merge && merged.length > 1 ? `, and ${merged.length - 1} more` : '';
   const text = row.merge ? merged[0]?.hypothesis?.text : row.hypothesis?.text;
-  const subject = `${shortSubject(text, 72 - more.length) || `The change of trial ${row.trial}`}${more}`;
+  // With a commit type, the subject is `<type>: <the hypothesis>` within the subject limit of the branch.
+  const subject = style?.type
+    ? `${typedSubject(style.type, shortSubject(text, 200) || `the change of trial ${row.trial}`, (style.limit ?? 72) - more.length)}${more}`
+    : `${shortSubject(text, 72 - more.length) || `The change of trial ${row.trial}`}${more}`;
   const origin = row.merge ? `Merges the branch ${row.merge.branch} of round ${row.merge.round}: trial${merged.length === 1 ? '' : 's'} ${merged.map((m) => m.trial).join(', ') || 'none'}.`
     : row.port?.kind === 'bundle' ? `Applies the near misses ${row.port.trials.join(', ')} of ${row.port.branch} together.`
       : row.port ? `Ports trial ${row.port.trial} of ${row.port.branch}.`
