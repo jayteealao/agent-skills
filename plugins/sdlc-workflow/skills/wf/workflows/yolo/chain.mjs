@@ -10,6 +10,13 @@ export const MAX_ROUTE_BACKS = 2
 // The stages of a slice, in walk order. A route back runs its target and every later stage again.
 export const CHAIN_ORDER = ['plan', 'implement', 'verify', 'review']
 
+// The verify agents of one slice in one run, at the tip or behind: two rounds, then one more verify
+// that fixes its reds, and no fourth. A verify behind counts as one round.
+export const VERIFY_ROUND_CAP = 3
+export function verifyRoundsLeft(used) {
+  return Math.max(0, VERIFY_ROUND_CAP - (Number(used) || 0))
+}
+
 export async function driveChain(stages, sliceArg, idx, opts = {}) {
   const entry = idx.slices.find(s => s.slice === sliceArg)
   const done = (entry && entry.stages) || {}
@@ -39,6 +46,7 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
   // fixes it, and nothing goes back to implement. The last commit of the implement goes to the caller.
   let usedAhead = false
   let again = null
+  let verifyRoundsUsed = Number(opts.verifyRoundsBefore) || 0
   let implHead = null
   // The commit that the last verify of this chain ended at: a verify at the tip may add fix commits.
   let verifyHead = null
@@ -175,7 +183,7 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
     if (stage === 'implement') selfVerified = null
     const dispatched = pre ? pre
       : stage === 'implement' ? await implementSlice(sliceArg, idx, entry, answered, selfVerify, { ...(opts.side ? { side: opts.side } : {}), ...(opts.beside ? { beside: opts.beside } : {}) })
-      : stage === 'verify' ? await driveVerify(sliceArg, idx, { answered, ...(firstVerify ? { first: firstVerify } : {}), ...(again && again.carry ? { carry: again.carry } : opts.carry ? { carry: opts.carry } : {}) })
+      : stage === 'verify' ? await driveVerify(sliceArg, idx, { answered, maxRounds: Math.max(1, Math.min(2, verifyRoundsLeft(verifyRoundsUsed))), ...(firstVerify ? { first: firstVerify } : {}), ...(again && again.carry ? { carry: again.carry } : opts.carry ? { carry: opts.carry } : {}) })
       : stage === 'review' ? await driveReview(sliceArg, idx, { answered })
       : stage === 'plan' && refresh ? await runStage(stage, sliceArg, idx, { stopCheck: true, refresh, answered })
       : await runStage(stage, sliceArg, idx, { stopCheck: true, answered })
@@ -186,6 +194,7 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
       return stopOut('stop-request', `${res.stopReason || 'stop request'} — stopped before ${stage}:${sliceArg}`, { slice: sliceArg, ran, stopRequest: true })
     }
     ranStages.push(stage)
+    if (stage === 'verify' && res && !firstVerify) verifyRoundsUsed += Number(res.verifyRounds) || 0
     // An intent-bearing decision waits for the person: the chain stops, and the run with it.
     if (stop === 'questions') {
       const q = questionStop({ ...res, stage, slice: sliceArg })
@@ -199,6 +208,7 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
         return stopOut(stage, `${stage} of '${sliceArg}' routed back to ${back} ${routeBacks + 1} times on one answer — the answer does not settle; ask the person again`, { slice: sliceArg, ran })
       }
       routeBacks++
+      verifyRoundsUsed = 0
       const again = CHAIN_ORDER.slice(CHAIN_ORDER.indexOf(back)).filter(s => s === back || stages.includes(s))
       log(`${stage}:${sliceArg} routes back to ${back} on the answer ${answered.key || ''} — running ${again.join(' → ')} again`)
       again.forEach(s => forced.add(s))
@@ -214,8 +224,9 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
     // (the stage that finds a red fixes it). It starts from this verify. The run stops only when
     // that also fails. A red is never sent back to implement. The verify in an implement agent
     // (xs or s) is not a verify stage: no verify agent follows it, and a failing one stops the
-    // run (verify.mjs).
-    if (stage === 'verify' && res && !again && !firstVerify && opts.bounded !== true && fixRoundLeft(res)) {
+    // run (verify.mjs). The verify that runs once more counts in VERIFY_ROUND_CAP: it gets the
+    // rounds that are left, and a slice that used them all stops here, as one verified behind does.
+    if (stage === 'verify' && res && !again && !firstVerify && opts.bounded !== true && verifyRoundsLeft(verifyRoundsUsed) > 0 && fixRoundLeft(res)) {
       const at = shaOf(res.headEnd) || implHead || shaOf(entry && entry.lastStepSha) || 'HEAD'
       again = { reason: res.hardStopReason || 'verify did not converge',
         carry: { sha: at, artifact: res.artifactPath || null, result: (res.terminal && res.terminal.result) || res.status || null, failed: failedItems(res), fixHere: true } }

@@ -5,16 +5,25 @@ import { acKey, notRuntimeAcs, probeGaps, runtimeDeferralCount, verifyClean } fr
 // that is clean — including one whose only residual is environment-DEFERRED
 // evidence — proceeds. Still-substantively-escalated after round 2 → HARD-STOP.
 // An answered verify can accept the slice on the answer, or route back.
+// The rounds that one call may run: 2, or fewer when the slice has used part of its cap (chain.mjs).
+// The result carries verifyRounds, the verify agents that this call ran.
 export async function driveVerify(sliceArg, idx, extra = {}) {
+  const used = { n: 0 }
+  const res = await verifyRounds(sliceArg, idx, extra, used)
+  return res ? { ...res, verifyRounds: used.n } : res
+}
+
+async function verifyRounds(sliceArg, idx, extra, used) {
+  const max = Math.max(1, Math.min(2, Number(extra.maxRounds) || 2))
   let last
   let probeCorrection = null   // set when a prior round was clean but its deferrals lacked probe receipts
-  for (let round = 1; round <= 2; round++) {
+  for (let round = 1; round <= max; round++) {
     // Only the first round checks for a stop request: a stop never lands inside the fix loop.
     // The answer goes to every round: a fix round that drops it would undo the person's decision.
     // Round 1 of an xs or s slice is the verify that its implement agent ran in the same session.
     last = round === 1 && extra.first
       ? { stage: 'verify', slice: sliceArg, artifactPath: '', ...extra.first }
-      : await runStage('verify', sliceArg, idx, { round, probeAcs: probeCorrection, stopCheck: round === 1 && !probeCorrection, answered: extra.answered || null, ...(extra.carry ? { carry: extra.carry } : {}) })
+      : (used.n++, await runStage('verify', sliceArg, idx, { round, probeAcs: probeCorrection, stopCheck: round === 1 && !probeCorrection, answered: extra.answered || null, ...(extra.carry ? { carry: extra.carry } : {}) }))
     // A null return = the verify subagent was skipped or died on a terminal API
     // error after retries (not a quality failure). Stop cleanly; resume retries it.
     if (!last) return { stage: 'verify', slice: sliceArg, status: 'hard-stop', artifactPath: '', terminal: {}, transient: true, hardStopReason: 'verify did not return (subagent skipped or hit a transient API error) — re-run to retry this slice; resume skips completed stages' }
@@ -29,7 +38,7 @@ export async function driveVerify(sliceArg, idx, extra = {}) {
       return { ...last, status: 'complete', accepted: true }
     }
     // A first round that stopped for a code reason gets the second fix round.
-    if (round === 1 && !extra.first && fixRoundLeft(last)) {
+    if (round < max && !extra.first && fixRoundLeft(last)) {
       log(`verify:${sliceArg} round 1 stopped for a code reason (result=${(last.terminal || {}).result}) — the second fix round runs`)
       continue
     }
@@ -70,7 +79,7 @@ export async function driveVerify(sliceArg, idx, extra = {}) {
         log(`verify:${sliceArg} the wall probe did not confirm every wall of ${gaps.map(g => g.ac).join(', ')} — the full verify runs again`)
       }
       if (gaps.length) {
-        if (round < 2 && !probeCorrection) {
+        if (round < max && !probeCorrection) {
           probeCorrection = gaps.map(g => g.ac)
           log(`verify:${sliceArg} clean but ${gaps.length} deferral(s) carry no capability-probe receipt (${probeCorrection.join(', ')}) — one corrective re-run to attach receipts (or produce evidence if the wall fell)`)
           continue
@@ -92,8 +101,8 @@ export async function driveVerify(sliceArg, idx, extra = {}) {
     if (extra.first) {
       return { ...last, status: 'hard-stop', hardStopReason: `the verify in the implement agent of '${sliceArg}' did not converge after its 2 fix rounds (substantive issues remain)` }
     }
-    if (round === 2) {
-      return { ...last, status: 'hard-stop', hardStopReason: 'verify did not converge after 2 autonomous fix rounds (substantive issues remain)' }
+    if (round === max) {
+      return { ...last, status: 'hard-stop', hardStopReason: `verify did not converge after ${max} autonomous fix round${max === 1 ? '' : 's'} (substantive issues remain)` }
     }
   }
   return last

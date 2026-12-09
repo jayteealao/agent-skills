@@ -260,7 +260,8 @@ if (idx.workflowType === 'update-deps') {
     const fixHere = !passed && fixRoundLeft(raw)
     if (fixHere) log(`the verify of '${p.slice}' that ran behind failed for a code reason (${raw.hardStopReason || (t.result || raw.status)}) — a verify at the tip fixes its reds`)
     else if (!passed) log(`the verify of '${p.slice}' that ran behind did not pass (${raw ? raw.hardStopReason || raw.status : 'no result'}) — it runs again in the main checkout, at the tip`)
-    const v = await driveChain(['verify'], p.slice, idx, { ...(carry ? { carry: fixHere ? { ...carry, fixHere: true } : carry } : {}), ...(fixHere ? { verifyAgain: true } : {}) })
+    // A verify behind that did not pass is one of the slice's verify rounds (VERIFY_ROUND_CAP).
+    const v = await driveChain(['verify'], p.slice, idx, { ...(carry ? { carry: fixHere ? { ...carry, fixHere: true } : carry } : {}), ...(fixHere ? { verifyAgain: true } : {}), ...(raw && !passed ? { verifyRoundsBefore: 1 } : {}) })
     settledHead = (v && !v.stopped && v.verifyHead) || null
     p.chain.ran.push(...(v.ran || []))
     if (!v.stopped) return null

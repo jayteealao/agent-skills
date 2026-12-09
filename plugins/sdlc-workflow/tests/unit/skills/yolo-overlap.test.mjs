@@ -275,12 +275,12 @@ test('a verify that still fails after its fix rounds runs once more as a verify 
   assert.match(r.prompt('verify:a', 3), /THE STAGE THAT FINDS A RED FIXES IT/);
   assert.match(r.prompt('verify:a', 3), /AC-3 still fails/);
   assert.doesNotMatch(r.prompt('verify:a', 1), /THE STAGE THAT FINDS A RED/);
-  // Still failing after that verify: the run stops, and runs no further verify.
+  // Still failing after that verify: the run stops at the cap of 3 verify rounds of the slice.
   const twice = await run([slice('a')], { answer: (c) => (c.label === 'verify:a' ? fail : undefined) });
   assert.equal(twice.outcome.stopped, true);
   assert.equal(twice.outcome.stoppedAt, 'verify');
   assert.equal(twice.count('implement:a'), 1);
-  assert.equal(twice.count('verify:a'), 4);
+  assert.equal(twice.count('verify:a'), 3);
 });
 
 test('two slices with no shared file are built together, and the side branch is merged before its verify', async () => {

@@ -216,3 +216,49 @@ test('without an answer, items with by person do not accept a failing verify', a
   assert.equal(res.accepted, undefined);
   assert.equal(res.status, 'hard-stop');
 });
+
+// The verify rounds of a slice: 2, then one more verify that fixes its reds, at most 3 in all.
+const FAIL_VERIFY = (rounds) => ({ stage: 'verify', status: 'hard-stop', artifactPath: 'v.md', hardStopReason: 'AC-3 still fails', verifyRounds: rounds, terminal: { convergence: 'escalated', result: 'fail', substantiveResidual: true } });
+
+function roundsHarness(results) {
+  const asked = [];
+  const values = {
+    projectRoot: '/r', WF_CMD: 'node "/p/scripts/wf.mjs"', wf, codeMoved: 0, PRIOR_BUILD: null, CARRIED_BRANCHES: new Map(), WF_BUGS: [],
+    slug: 'demo', ANSWERED: [], log: () => {},
+    planOlderThanBuild: () => false, planFreshness: async () => ({ fresh: true }),
+    driveVerify: async (slice, idx, extra) => { asked.push(extra.maxRounds); return results[Math.min(asked.length - 1, results.length - 1)]; },
+    classifyDecisions: async (r) => r,
+    writeBackSliceStatus: async () => ({ ok: true, wrote: ['00-index.md'] }),
+  };
+  const { driveChain } = scope(values);
+  return { asked, driveChain: (...a) => { scope(values); return driveChain(...a); } };
+}
+const TODO = { slices: [{ slice: 'auth', stages: { plan: 'done', implement: 'done' } }], priorDeferrals: [] };
+
+test('the verify rounds of a slice are capped at 3: the verify that runs once more gets the round that is left', async () => {
+  const { VERIFY_ROUND_CAP, verifyRoundsLeft } = scope({});
+  assert.equal(VERIFY_ROUND_CAP, 3);
+  assert.deepEqual([0, 1, 2, 3, 4].map(verifyRoundsLeft), [3, 2, 1, 0, 0]);
+  const h = roundsHarness([FAIL_VERIFY(2), FAIL_VERIFY(1)]);
+  const chain = await h.driveChain(['verify'], 'auth', TODO);
+  assert.deepEqual(h.asked, [2, 1]);
+  assert.equal(chain.stopped, true);
+});
+
+test('a slice that used its 3 verify rounds gets no verify that runs once more', async () => {
+  // A verify behind that did not pass, then 2 rounds at the tip: 3 rounds, and the run stops.
+  const h = roundsHarness([FAIL_VERIFY(2)]);
+  const chain = await h.driveChain(['verify'], 'auth', TODO, { verifyRoundsBefore: 1 });
+  assert.deepEqual(h.asked, [2]);
+  assert.equal(chain.stopped, true);
+});
+
+test('a verify given one round runs one agent and reports it', async () => {
+  const one = verifyHarness([FAIL_VERIFY(undefined)], null);
+  const res = await one.driveVerify('auth', { priorDeferrals: [] }, { maxRounds: 1 });
+  assert.equal(one.calls.verify, 1);
+  assert.equal(res.verifyRounds, 1);
+  assert.equal(res.status, 'hard-stop');
+  const two = verifyHarness([FAIL_VERIFY(undefined)], null);
+  assert.equal((await two.driveVerify('auth', { priorDeferrals: [] })).verifyRounds, 2);
+});
