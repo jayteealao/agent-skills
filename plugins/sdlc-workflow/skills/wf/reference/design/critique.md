@@ -113,6 +113,8 @@ After the report, ask the person two to four targeted questions in one batch per
 
 When the report lists fewer than three issues, you can skip the questions. Then write: "Questions skipped: <count> issues."
 
+As a review scout (`/wf review`), ask nothing. Return each question as a finding whose fix names its two or three options, so that review fixes it or brings it to the person. Run alone, ask as above.
+
 ## Output in SDLC context
 
 When invoked as `/wf design <slug> critique`:

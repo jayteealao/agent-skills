@@ -141,7 +141,7 @@ function schemaOf(tool) {
     pageFrom: { type: 'integer', description: 'a later page of a large result, as its next call gives it' },
   };
   if (tool === 'wf_context') return { type: 'object', properties: { argv: { type: 'array', items: { type: 'string' }, description: 'the words after /wf' }, slug: common.slug, stage: { type: 'string' }, slice: common.slice, op: { type: 'string', enum: opsOf(tool) }, full: { type: 'boolean', description: 'the whole output, not its summary' }, view: { type: 'string', enum: ['metrics', 'trace'], description: 'status: a read-only view (metrics of the project; trace of a slug)' }, period: { type: 'string', description: 'status view metrics: the period in words ("since November"); the last 30 days by default' }, pageFrom: common.pageFrom } };
-  if (tool === 'wf_read') return { type: 'object', required: ['items'], properties: { slug: common.slug, items: { type: 'array', items: { type: 'object', required: ['op'], properties: { op: { type: 'string', enum: opsOf(tool) } } } }, pageFrom: common.pageFrom } };
+  if (tool === 'wf_read') return { type: 'object', required: ['items'], properties: { slug: common.slug, checkout: common.checkout, items: { type: 'array', items: { type: 'object', required: ['op'], properties: { op: { type: 'string', enum: opsOf(tool) } } } }, pageFrom: common.pageFrom } };
   const ops = opsOf(tool);
   const code = tool === 'wf_query' || tool === 'wf_run';
   return {

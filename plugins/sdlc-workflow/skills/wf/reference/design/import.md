@@ -33,7 +33,7 @@ When the account of the session can read only a summary of a link (the account c
 ## Step 1 — Copy the source
 
 1. **A local folder, a zip, or image files.** Copy each path into `.ai/design/references/import-<n>/`, and unpack a zip there.
-2. **A design canvas link.** Read the canvas with the tool of the host (`_host-surfaces.md`, row "Design canvas"). Save each artboard into `.ai/design/references/import-<n>/`: the HTML when the tool gives it, and a PNG otherwise. Record the link and the canvas version in `SOURCE.md` of the import folder.
+2. **A design canvas link.** Read the canvas with the read tool that `_host-surfaces.md`, row "Canvas link", names. Save each artboard into `.ai/design/references/import-<n>/`: the HTML when the tool gives it, and a PNG otherwise. Record the link and the canvas version in `SOURCE.md` of the import folder.
 3. **A claude.ai/design project.** Use the design sync tool of the host when the session has one. Otherwise ask the person to export the project as a zip, then use item 1.
 4. When the host cannot read the link, say so, and ask the person for an export. Do not guess the content of a link.
 

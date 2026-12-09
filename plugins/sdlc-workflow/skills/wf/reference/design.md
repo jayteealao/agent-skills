@@ -1,6 +1,6 @@
 ---
 description: The design stage, which only a person runs, and the design record. `/wf design <slug>` runs the design stage between intake and slice. It draws each changed screen on the design surface of the repo, checks it, takes the approval of the person from the answer event, and writes the visual contract `02c-craft.md`, so no driven stage decides a design. `amend` reopens an approved design. `import` turns outside design work into screens. `explore` sketches ideas and settles nothing. `record`, `extract`, `direction` and `sync` keep the design record of the project. `audit` and `critique` run the design dimensions of the review on demand.
-argument-hint: "<slug> [amend|import <link|path>...] [instructions] | explore [slug] [instructions] | more: <slug> <move> | [slug] audit|critique|extract | record|direction|sync"
+argument-hint: "<slug> [amend|import <link|path>...] [instructions] | explore [slug] [instructions] | more: <slug> <move> | [slug] audit|critique|extract | [slug] record|direction|sync"
 ---
 
 You are running `/wf design`. It has four jobs: the design stage of a workflow, explore sketches, the upkeep of the design record of the project, and a design review on demand.
@@ -87,6 +87,7 @@ Resolve the first token by an exact existence check. Do not match a near name: a
    | a move | stage, focused on that move; on an approved design, the move pass | `stage`, or `move-pass` |
    | `audit` or `critique` | review | that word |
    | `extract` | upkeep; the report attaches to the slug | `upkeep`, `extract` |
+   | `record`, `setup`, `teach`, `direction` or `sync` | upkeep of the project record, as in table 2; at the end, return to the slug | as in table 2 |
    | `explore` | explore, linked to the slug | `explore` |
    | anything else | stage; `token1` and the rest are the instructions of the person | `stage` |
 
@@ -118,7 +119,7 @@ Usage:
 More:
   /wf design <slug> <move>                  Focus the stage on a move; on an approved design, run its checks.
   /wf design [slug] audit|critique|extract  Run a design review now; read the design system out of the code.
-  /wf design record|direction|sync          Complete the design record; change the direction; sync DESIGN.md.
+  /wf design [slug] record|direction|sync   Complete the design record; change the direction; sync DESIGN.md.
   /wf design system                         Migrate the design system of the repo: typed tokens, layout, component specs.
   /wf design comments                       Read the open comments of the canvas.
   /wf design <move> <instructions>          Start a new workflow that records the move.
