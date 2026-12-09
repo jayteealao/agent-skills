@@ -2,11 +2,11 @@
 // `contracts:` line that the dispatch prints.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { CONTRACTS, contractsFor, contractsLine, hostSections, talkOpen } from '../../lib/contracts.mjs';
+import { CONTRACTS, HOST_SPLIT, REFERENCE_ROOT, contractsFor, contractsLine, hostSections, talkOpen } from '../../lib/contracts.mjs';
 import { loadRegistry } from '../../lib/registry.mjs';
 
 const names = (list) => list.map((c) => c.file);
@@ -45,6 +45,16 @@ test('a host-split contract gives the common section and the section of the host
   assert.deepEqual(hostSections('claude', '_decisions.md'), []);
   const line = contractsLine(host);
   assert.match(line, /^contracts: reference\/_host-invocation\.md \(Every host; Codex\), reference\/_decisions\.md, /);
+});
+
+test('each section that a host-split contract loads has one heading, so no rule hides under a second copy', () => {
+  for (const [file, common] of Object.entries(HOST_SPLIT)) {
+    const text = readFileSync(path.join(REFERENCE_ROOT, file), 'utf8');
+    for (const name of [common, ...hostSections(null, file).slice(1)]) {
+      const hits = text.split(/\r?\n/).filter((l) => /^#+ /.test(l) && l.replace(/^#+ /, '').trim().toLowerCase().startsWith(name.toLowerCase()));
+      assert.equal(hits.length, 1, `${file}: the heading "${name}" appears ${hits.length} times`);
+    }
+  }
 });
 
 test('the talk is open when the log of the workflow holds a message', () => {

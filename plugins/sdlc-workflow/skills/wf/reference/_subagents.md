@@ -2,82 +2,14 @@
 
 ## Rules that hold under every host
 
-Read the section of your host below too: the dispatch names it on its `contracts:` line.
+Read your host's section too. Other files cite this one and name no dispatch tool, agent type, model or isolation flag.
 
-Read-only fan-outs (research perspectives, review dimensions, verify concerns)
-run **parallel by default** — the constraint is cost and the limits below, not
-availability. Delegation only happens when the model actually makes the host's
-dispatch call: prose that says "launch sub-agents" means one dispatch call per
-child, then collect the results. Every reference that dispatches sub-agents
-cites this file instead of restating the rules. No other skill file names a
-dispatch tool, an agent type, a model name, or an isolation flag.
-
-A **research sub-agent** is a read-only child that returns findings as text
-and writes nothing (Claude Code `Explore`; Codex `explorer`; pi `Explore`). A **research
-pass** is one wave of them.
-
-## Rules that hold under every host
-
-- **Children read, the coordinator writes.** Mutation leases, sibling `.yaml`
-  files, and `00-index.md` updates stay PARENT-owned. Children return
-  findings and evidence as text (or files outside `.ai/`); the parent merges
-  and writes. One exception: a stage file may delegate a named artifact to a
-  child (the parallel plan mode of `plan.md` gives each child its own
-  `04-plan-<slice>.md`). The
-  managed-artifact enforcement of the host still covers such a write. A child
-  that must edit source files gets write isolation (the section of your host) so parallel
-  children never collide; children whose fixes must touch the same file run
-  serially, in severity order.
-- **Paths in a child prompt are absolute.** A child has no citing file, so a
-  citing-file-relative path (`../review/x.md`, `_timestamp.md`) means nothing
-  to it. Write `<skill-dir>/reference/…` in prompt templates and resolve every
-  `<skill-dir>` per [_host-invocation.md](_host-invocation.md) before dispatch.
-- **The first line of every child prompt is the `skill-dir:` line** of the
-  dispatch result: `skill-dir: <the absolute skill folder>`. The files that a
-  child reads say `<skill-dir>` too, and the child has no other way to know
-  the folder. A child with no folder searched the disk for `wf.mjs`, and those
-  searches never ended.
-- **Children never ask.** A child must never reach for any rung of the
-  gate-question ladder ([_gate-question.md](_gate-question.md)) — it will fail
-  or stall. Gates belong to the coordinator; give children everything they
-  need up front.
-- **A child never writes in the name of the person.** It never calls
-  `wf_person`, and a child host (`claude -p`, `codex exec`, `hc`) proves
-  nothing: an entry by the person, a steer or an approval from it is refused.
-  It returns the words, and the main session records them.
-- **Depth 1.** Children never spawn grandchildren. The coordinator is always
-  the session-level agent.
-- **Effort tiering, not model pinning.** Prose names a tier; this file maps
-  the tier to the host (the section of your host). **low** for mechanical, bounded extraction
-  (inventories, structured reads, per-package research) and for rubric-driven
-  review dimensions; **medium** for standard research, the judgment-heavy
-  review rubrics (`correctness`, `architecture`, `security`), and fix
-  dispatch; **high** only for judge and verify children (causal diagnosis is **medium**);
-  **summary** only for the look-in reader of the watch (C7 of
-  [yolo/_commentary.md](yolo/_commentary.md)), a read-only child that reads
-  the run and returns a few sentences, and for the reviewers of the design
-  review team ([design/review-team.md](design/review-team.md)), each of which
-  reads a few screens against fixed rules and posts comment threads. A child must not silently
-  inherit an expensive parent configuration for mechanical work.
-- **Waves bounded by the host's concurrency.** Batch a larger fan-out (for
-  example the 11-rubric review `all` aggregate) into waves of at most the
-  host's advertised concurrency (default 6): dispatch a wave, collect it, then
-  dispatch the next.
-- **Non-interactive runs.** Under a headless run, children
-  inherit the approval posture; any child action that needs an approval
-  becomes an error. Keep children read-only there.
-- **No sub-agents for trivial work.** Token cost scales linearly with
-  fan-out. A single read or a one-file check is the coordinator's own job; so
-  is any task cheaper to do than to delegate.
-- **Name the inputs a prompt carries.** When a child writes a stage artifact
-  and its prompt carries the full text of an input from that stage's
-  `## Requires` table, add one line to the prompt:
-  `Prompt-fed inputs: <input>, <input>`, and name the output artifact path in
-  the same prompt. That writer then counts those inputs as read
-  ([_requires.md](_requires.md)). Do not name an input that the prompt only
-  summarizes.
-- **Steering rows travel with the child.** Inject the live `steer` entries
-  in scope into every child prompt — see [_decisions.md](_decisions.md).
+- "Launch sub-agents" means one dispatch call per child, then collect. Read-only fan-outs run in parallel, in waves of at most the host's concurrency (default 6). A **research sub-agent** writes nothing and returns text; a research pass is one wave.
+- **Children read, the coordinator writes** leases, sibling `.yaml` and `00-index.md`, unless the stage gives a child its own artifact (parallel `plan.md`). A child that edits source gets write isolation; children on one file run serially, by severity.
+- A child prompt starts `skill-dir: <folder>`, uses absolute paths ([_host-invocation.md](_host-invocation.md)), carries the steers in scope ([_decisions.md](_decisions.md)), and, when it writes a stage artifact from the full text of `## Requires` inputs, names them on `Prompt-fed inputs:` with the output path ([_requires.md](_requires.md)).
+- Children never ask ([_gate-question.md](_gate-question.md)), never write for the person (no `wf_person`; return the words), and never spawn.
+- Name a tier; a child never inherits the parent's model. **low**: extraction, rubric review; **medium**: research, `correctness`/`architecture`/`security` review, fixes, diagnosis; **high**: judge and verify children; **summary**: the watch look-in reader, the design review team.
+- Headless children inherit the approval posture: keep them read-only. Do trivial work yourself.
 
 ## No sub-agent tool
 
@@ -87,10 +19,10 @@ When a step dispatches a sub-agent and you have no tool that starts one (a stage
 
 - **Dispatch call:** the `Agent` tool, one call per child; independent children in one message run concurrently.
 - **Agent types:** built-in `general-purpose`; `Explore` for read-only research.
-- **Effort tier:** pass `model:` on the call: low and medium = `sonnet`, high = `opus`, summary = `haiku` (Haiku 5.5; the summary tier is its only use in prose: the look-in reader and the design review team). In a prose dispatch, use `opus` only for the high tier. Never omit the pin — a child must not inherit the parent's model. The `/wf yolo` Workflow driver takes a full model id: it pins orient, the stage agents (the `models` block of `.ai/sdlc-config.json` may set a stage to `sonnet`), the review writer and update-deps exec to `claude-opus-5-5` at `medium` effort, the bookkeeping agents that run fixed commands or copy data (`branch`, `writeback`, `run-end`, `roster`, `pair`, `place`) to `claude-haiku-5-5` at `medium` effort, and every other agent to `claude-sonnet-5-5` at `high` effort (`OPUS`, `HAIKU` and `SONNET` in `workflows/yolo.js`). These ids are defaults: `models.opus`, `models.sonnet` and `models.haiku` of `.ai/sdlc-config.json` override them.
-- **Write isolation** for a child that edits files: pass `isolation: worktree` on the call; the coordinator merges the child's branch result.
-- **Waves:** cost only; keep waves at 6. **Depth:** do not give a child the `Agent` tool.
-- **Non-interactive posture:** a headless session; any prompt is an error.
+- **Effort tier:** pass `model:` on every call: low and medium = `sonnet`, high = `opus`, summary = `haiku`. The `/wf yolo` driver pins full ids (`OPUS`, `HAIKU`, `SONNET` of `workflows/yolo.js`; `models.opus`, `models.sonnet`, `models.haiku` of `.ai/sdlc-config.json` override them): `claude-opus-5-5` at `medium` for orient, the stage agents (`models` may set a stage to `sonnet`), the review writer and update-deps exec; `claude-haiku-5-5` at `medium` for the bookkeeping agents (`branch`, `writeback`, `run-end`, `roster`, `pair`, `place`); `claude-sonnet-5-5` at `high` for the rest.
+- **Write isolation:** pass `isolation: worktree`; the coordinator merges the child's branch.
+- **Waves:** 6. **Depth:** do not give a child the `Agent` tool.
+- **Headless:** any prompt is an error.
 
 ## Codex
 
