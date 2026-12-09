@@ -148,7 +148,7 @@ Run these steps in [_done.md](_done.md) step 5. Run the commands from the projec
    - a sketch that is still an idea, or a carried sketch that is in no work packet;
    - a citation of `.scratch/` or another gitignored path (see the sources rules in [_artifact.md](_artifact.md)).
 
-   The check warns on a build work packet with no `estimated-slices`, and on an estimate above 14 or below 6. On a warning, propose a split or a merge to the person, with its reason. The person may keep the work packet.
+   The check warns on a build work packet with no `estimated-slices`, and on an estimate outside the band of "Size" above (items 4 and 5): above the slice limit (`slices.maxPerPacket`, default 14) or the step budget, or below 6 (or the slice limit, when that is lower). The warning names the numbers of the project. On a warning, propose a split or a merge to the person, with its reason. The person may keep the work packet.
 
    Bring each failure to the person in plain words, with your proposal. Record the person's answer on the board, then check again. The check must pass before you continue.
 2. Run each write-now work packet (above).

@@ -53,7 +53,7 @@ Work through these sources, in this order, and write a note for each one that yo
 3. **Dependencies.** The installed source of each library that the question touches, per [_source-study.md](../_source-study.md) (the `study-sources` skill).
 4. **Outside sources.** Documents, standards, issue trackers, release notes. Copy what you cite into `references/`.
 
-Up to three read-only research sub-agents per [_subagents.md](../_subagents.md) may gather at once, one per source kind; each returns its claims and writes its note.
+Up to three read-only research sub-agents at the **medium** tier per [_subagents.md](../_subagents.md) may gather at once, one per source kind; each returns its claims and writes its note.
 
 # Step 3 — Weigh and write `01-research.md`
 Write the draft `<wf-dir>/.draft/01-research.md`, then `wf_run { "op": "record put", "slug": "<slug>" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record put "<root>" <slug>`).

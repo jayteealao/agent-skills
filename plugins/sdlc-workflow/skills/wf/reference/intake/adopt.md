@@ -93,7 +93,7 @@ Prompt with:
 - **Goal** — what the change accomplishes, in one sentence, phrased as intent.
 - **Scope-in** — exactly the changed surface. **Scope-out** — explicitly everything else ("no changes to X, Y").
 - **Acceptance criteria** — derived from the *observed behavior* of the change, each objectively verifiable, authored under the verifiability-first rules (an AC verify cannot evidence is a defect in the AC, not a fact to accept). Apply the force-scope rule of the plan stage (its `## Verification Strategy`) to each AC with an environment dependency.
-- **One slice, always.** The workflow slug doubles as the one slice's `slice-slug`, and the `04-plan.md` and `05-implement.md` templates are single un-suffixed files. Separable concerns (disjoint file sets that revert on their own) are two adopt runs.
+- **One slice by default.** The workflow slug doubles as the one slice's `slice-slug`, and the `04-plan.md` and `05-implement.md` templates are single un-suffixed files. When the diff holds separable concerns (disjoint file sets that revert on their own), offer the split in the Step 3 gate, one slice for each concern; it holds only when the person confirms it there.
 
 # Step 3 — Confirmation gate (before any artifact is written)
 

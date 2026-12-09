@@ -14,7 +14,7 @@ raw-candidates: <N>
 culled-count: <N>
 survivor-count: <N>
 shown-count: <N>
-modes: []             # [steer] when a round of _rounds.md ran
+modes: []             # [steer] when a round of _rounds.md ran; [sources] when Step 1 read sources; [pick] after a pick
 selected: []          # the ideas at triage: take, stamped at done (_loop.md)
 ideas:
   - id: IDEA-001

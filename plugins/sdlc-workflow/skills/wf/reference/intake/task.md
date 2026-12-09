@@ -55,7 +55,7 @@ In slug-mode, the blast-radius class and its gate (Step 1) still apply, and the 
    - Otherwise this is a **new task**. Name it per "New slug" of [_intake-context.md](_intake-context.md), with the form `task-<short-description>`.
 
 1b. **Provenance check.** Apply `intake/_intake-provenance.md`:
-   - Detect an inherited analysis decision: a trailing `from <source-slug>` token. It is implied when this task runs from a work packet ([../intake.md](../intake.md), "List work packet").
+   - Detect an inherited analysis decision: a trailing `from <source-slug>` token. It is implied when this task runs from a work packet ([../intake.md](../intake.md), Step 0, branch `packet`).
    - Use the matching row of the Consume table.
    - Link back: record `origin-<type>` here, and `origin-packet` when the source is a work packet.
 

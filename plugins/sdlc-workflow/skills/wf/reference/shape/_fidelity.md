@@ -3,7 +3,7 @@
 Steps 7 to 7b of [shape.md](../shape.md).
 
 ## Step 7 — Adversarial pre-mortem (run before Step 7a)
-The pre-mortem generates RIMs. It runs in a fresh sub-agent that sees only the intent, so it cannot rationalize decisions it never saw.
+The pre-mortem generates RIMs. It runs in a fresh sub-agent at the **medium** tier ([_subagents.md](../_subagents.md)) that sees only the intent, so it cannot rationalize decisions it never saw.
 1. Give it only `01-intake.md` and the live entries of the decision store (`decide list`); not the draft `02-shape.md`, and no decision of this run. It derives its own expectation of the product and writes the post-mortems against that.
 2. Prompt it: *"It is N weeks later and the shipped product betrayed its intake; write the two most likely post-mortems."* Scale N to the `appetite:` of `00-index.md`: a week for small, a quarter for large.
 3. Each post-mortem names one specific drift from what the person asked: a narrowed capability, an inverted control authority (deterministic code owning what the intake gave to the model or an agent), or a deferred wall that never cleared.

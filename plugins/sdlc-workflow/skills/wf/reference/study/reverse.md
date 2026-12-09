@@ -26,6 +26,7 @@ When the dispatcher selected slug-mode, follow [_compressed-slice.md](../_compre
 | `decisions.yaml` | artifact | if-present | |
 | `intake/_intake-context.md` | procedure | always | |
 | `intake/_intake-provenance.md` | procedure | always | |
+| `intake/_intake-provenance-consume.md` | procedure | mode:from | |
 | `intake/_light-index.md` | procedure | always | |
 | `study/brainstorm/_artifact.md` | procedure | always | Sources |
 | `_compressed-slice.md` | procedure | mode:slug | |

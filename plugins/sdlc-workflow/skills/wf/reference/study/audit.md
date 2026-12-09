@@ -30,6 +30,7 @@ In slug-mode, write no entry of `findings.yaml` and no `07-review.md`.
 | `findings.yaml` | artifact | on-resume | |
 | `decisions.yaml` | artifact | if-present | |
 | `intake/_intake-context.md` | procedure | always | |
+| `intake/_intake-provenance.md` | procedure | always | |
 | `_findings-ledger.md` | procedure | always | |
 | `_subagents.md` | procedure | always | |
 | `intake/_intake-provenance-consume.md` | procedure | mode:from | |

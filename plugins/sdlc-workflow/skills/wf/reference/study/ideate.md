@@ -95,7 +95,7 @@ You find opportunities and you challenge them. You do not solve them.
 
 # Step 1 — Take in the sources, then explore
 
-1. **Sources.** When Step 0 found a source argument or `research`, follow [_sources.md](ideate/_sources.md): read each source, save its reference copy, and write the `sources:` and `source-items:` rosters. Lens 7 then runs in item 2.
+1. **Sources.** When Step 0 found a source argument or `research`, follow [_sources.md](ideate/_sources.md): read each source, save its reference copy, and write the `sources:` and `source-items:` rosters. Add `sources` to `modes:` of `01-ideate.md`. Lens 7 then runs in item 2.
 2. **Lenses.** Launch the exploration sub-agents in parallel, one per lens. Launch only the lenses of the focus, or all six when there is no focus. Each sub-agent returns structured findings: specific evidence from this codebase, not generic advice. `study/ideate/_lenses.md` holds the six lens charters, Lens 7 (source fit, when the source roster is not empty), the research rules, the shared evidence rule, and the effort tiers.
 
 ---

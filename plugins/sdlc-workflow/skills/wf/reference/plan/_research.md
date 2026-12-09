@@ -2,7 +2,7 @@
 
 Load this file from [plan.md](../plan.md) → "The run, in order", for a new plan (single or parallel plan mode, `mode:research`).
 
-Launch the research sub-agents in parallel before you write the plan. Each has its own skip rule; do not skip one because the work looks trivial. Every finding cites file:line. Pass each block marked CONTRACT to the agent exactly.
+Launch the research sub-agents in parallel before you write the plan, each at the **medium** tier per [_subagents.md](../_subagents.md). Each has its own skip rule; do not skip one because the work looks trivial. Every finding cites file:line. Pass each block marked CONTRACT to the agent exactly.
 
 ### research sub-agent 1 — Affected Code Deep Dive
 Charter: read every file in the `## Likely Files / Areas to Touch` of the slice. Report the modification surface (changed and new files, generated files included), the call graph in and out, the data flow through the affected path, the conventions of the area, and the integration surfaces (events, middleware, configuration, migrations). CONTRACT:

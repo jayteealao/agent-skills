@@ -109,7 +109,7 @@ A free-text answer whose first token is a control word is a command (2.3), not a
 | `park <thread>` · `pull <thread>` | `park` sets the thread `parked`: no further question on it until `pull` sets it `live`. The person names the thread in words; you find its key. |
 | `drop <thread>` | The thread's state becomes `dropped`, with the person's one-line reason. |
 | `board` | Show where we are (2.6). No question this batch. |
-| `look it up` | Dispatch one research sub-agent per [_subagents.md](../_subagents.md) on the last unverified statement. Write its result as a research note in `research/`, record the finding with `evidence` pointing at the note, then continue. |
+| `look it up` | Dispatch one research sub-agent at the **low** tier per [_subagents.md](../_subagents.md) on the last unverified statement. Write its result as a research note in `research/`, record the finding with `evidence` pointing at the note, then continue. |
 | `second opinion` | Run `/consult` with the live threads and open tensions as the brief (2.7). |
 | `cohere` | Run a coherence pass ([brainstorm/_cohere.md](brainstorm/_cohere.md)). |
 | `pause` | Tell the story of this sitting ([brainstorm/_talk.md](brainstorm/_talk.md)), record it on the board, run the page agent ([brainstorm/_page.md](brainstorm/_page.md)), and return (Step 4). The board stays open. |
@@ -149,7 +149,7 @@ Enter this step only when the person's reply is the control word `done`. Load [b
 # What this command is NOT
 
 - Not a build: no branch, no slice, no plan, no code.
-- No question floor and no ambiguity inventory. The floor note of the session aid does not apply here.
+- No question floor and no ambiguity inventory.
 
 # Step 4 — Chat return contract
 After writing files, return per [_chat-return.md](../_chat-return.md) — narrative lead is the story of this sitting ([brainstorm/_talk.md](brainstorm/_talk.md)), then this receipt:

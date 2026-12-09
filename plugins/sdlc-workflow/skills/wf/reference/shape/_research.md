@@ -2,6 +2,8 @@
 
 Step 1 of [shape.md](../shape.md) launches these children. Each reads its own section.
 
+**Effort tier for every research sub-agent:** **medium** (per [_subagents.md](../_subagents.md)). Required on every dispatch.
+
 ## Sub-agent 1 — the codebase
 
 Charter (a goal, not a script): map the codebase surface this work touches: the modules and entry points; the conventions of the area (naming, error handling, dependency wiring, configuration, logging); the integration surfaces in and out (callers, callees, events, middleware); the main data flow with its models and serialization boundaries; and the test structure, with the coverage gaps that matter here. Every finding cites file:line.

@@ -66,7 +66,7 @@ Infer the kind from the person's words. Name the kind and the question in the fi
 | `document` | write down the pipeline as it is now | `01-prototype.md`, current, with rejected paths excluded |
 | `talk` | ask a question that needs no work | An answer in chat that cites code. Only the round log changes |
 
-A round can run independent proofs in parallel, one sub-agent per proof ([_subagents.md](_subagents.md)). The round is still one round. Record the count in `agents`.
+A round can run independent proofs in parallel, one sub-agent per proof, each at the **medium** tier ([_subagents.md](_subagents.md)). Run proofs in parallel only when they write disjoint files in the POC worktree, with no write isolation of their own, so the paths of the ledger name their files; proofs that share a file run one after another. Each child returns its result, and you write the ledger. The round is still one round. Record the count in `agents`.
 
 ## Step 2 — Run the round
 

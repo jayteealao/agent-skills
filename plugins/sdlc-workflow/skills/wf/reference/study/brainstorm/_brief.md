@@ -8,7 +8,7 @@ A brief is a document the person brings that says what good looks like for one p
    - each common failure (`part: failure`);
    - each acceptance check (`part: check`);
    - each other requirement (`part: other`).
-2. **Map the coverage.** For each criterion, find the board items that answer it, run a bounded read of what the code does today, and read the documents of existing work. One research sub-agent per [_subagents.md](../../_subagents.md) may do the reads, as in [_cohere.md](_cohere.md) step 2. The sub-agent's result is a research note in `research/`. Give each criterion a status:
+2. **Map the coverage.** For each criterion, find the board items that answer it, run a bounded read of what the code does today, and read the documents of existing work. One research sub-agent at the **low** tier per [_subagents.md](../../_subagents.md) may do the reads, as in [_cohere.md](_cohere.md) step 2. The sub-agent's result is a research note in `research/`. Give each criterion a status:
    - `covered` — it has a decision, the decision's cost against the budgets, and a way to check it;
    - `partial` — some of the three are missing;
    - `open` — nothing on the board answers it.
