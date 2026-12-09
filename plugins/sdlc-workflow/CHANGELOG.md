@@ -5,6 +5,68 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.66] - 2026-12-09
+
+- test(sdlc-workflow): the CLI golden output leaves out the since-away view, which depends on wall-clock gaps
+- fix(sdlc-workflow): keeping the exact changes only measures what is left, and the exact bar keeps the coarse floor
+- fix(sdlc-workflow): a brief says to read the stage reference whole, and every cut names a real read of its whole
+- fix(sdlc-workflow): the small path with no remote offers the local merge, and a kept branch is named
+- fix(sdlc-workflow): with no remote, ship runs no remote step and finishes every branch strategy on the local base
+- fix(sdlc-workflow): an unattended ship merges only in its Ship phase, on the yes option itself, and stops on a stack with no destroy pattern
+- fix(sdlc-workflow): the destroy gate reads the plan JSON, and its answer covers one run and one destroy list
+- fix(sdlc-workflow): the sub-agent rules keep what the shorter form had dropped
+- fix(sdlc-workflow): the design skip command sets ux-impact: none, so the record write takes it
+- fix(sdlc-workflow): an issue with no proposed slice is never left waiting in silence
+- fix(sdlc-workflow): a Stop ends the design stage, and the approval is asked once
+- fix(sdlc-workflow): a picked consent option with a condition in its lead-in is no consent
+- fix(sdlc-workflow): benchmark and tune work per slice when every slice is planned up front
+- fix(sdlc-workflow): the last verify round of a slice gets its receipt re-run and the delegate accept, and every verify behind counts toward the cap
+- fix(sdlc-workflow): a stage brief's bound is 30,000 characters, an implement keeps its whole plan, and no cut makes a section longer
+- feat(sdlc-workflow): an optimize loop may change results, and the person accepts the change once at finish
+- feat(sdlc-workflow): the optimize loop profiles again after a keep that moved the metric more than 10%
+- feat(sdlc-workflow): a change the guard proves exact clears a lower keep bar
+- test(sdlc-workflow): the CLI golden file follows the new help, brief and ship forms
+- feat(sdlc-workflow): the wf tools load in less context, and help names every op
+- feat(sdlc-workflow): a stage reads the parts of its references it needs, and waits and reads come compact
+- feat(sdlc-workflow): a stage brief keeps to its bound, and says so when it cannot
+- fix(sdlc-workflow): the design approval is recorded from the picked Approve, so the person is asked once
+- fix(sdlc-workflow): an extension stops on a study workflow of every study mode
+- fix(sdlc-workflow): a closed brainstorm board refuses quick capture
+- fix(sdlc-workflow): the sub-agent rules sit under one heading, so every dispatch loads all of them
+- fix(sdlc-workflow): the ship reference stays within its load budget
+- feat(sdlc-workflow): yolo asks once at the start whether a clean run ships, then ships
+- feat(sdlc-workflow): a repo with no remote finishes ship on its local base
+- fix(sdlc-workflow): every adb example names the emulator, and the android adapter uses the android CLI where it can
+- fix(sdlc-workflow): augmentations measure every slice and register once, and the ship-plan and observability references follow their own rules
+- fix(sdlc-workflow): design record, direction and sync after a slug reach the upkeep, and the design references say what each host and scout can do
+- fix(sdlc-workflow): design next and check print the ask they name, yolo reads the design gate from code, and a review counts only when a reviewer or the person ran it
+- fix(sdlc-workflow): every cut text says where it was cut and where the whole is
+- feat(sdlc-workflow): ship asks before an infrastructure apply destroys or replaces
+- fix(sdlc-workflow): "add a slice" needs a proposed slice, and the person's answer is never swapped
+- fix(sdlc-workflow): a picked "Yes — <step>" option gives the consent
+- fix(sdlc-workflow): the design contract check runs inline when no sub-agent tool is there
+- fix(sdlc-workflow): review runs its second pass inline when no sub-agent tool is there
+- fix(sdlc-workflow): the verify that runs once more counts in the cap of 3 verify rounds of a slice
+- fix(sdlc-workflow): the optimize noise floor follows the run as the machine gets quieter
+- fix(sdlc-workflow): optimize commits follow the project's commit convention, and a hook refusal is not the idea's fault
+- feat(sdlc-workflow): the cost ledger measures each stage's context
+- fix(sdlc-workflow): shared references stay within their load budget
+- fix(sdlc-workflow): the person's answers reach the person, and one rule says how each is recorded
+- fix(sdlc-workflow): the update-deps exec hands over like every stage, and driver and brief text follow the code
+- fix(sdlc-workflow): intake, study, shape and plan references follow the code, and every dispatch names its tier
+- fix(sdlc-workflow): stage and core references say what the code does, and the audit triage gate covers every ledger
+- fix(sdlc-workflow): messages, waits and tool forms say what the host can do
+- fix(sdlc-workflow): record names say where they live on disk
+- feat(sdlc-workflow): the models block names the model of each tier
+- fix(sdlc-workflow): a single-lens audit resolves only the findings of its own lens
+- fix(sdlc-workflow): a close by hand keeps the design rounds in the history
+- fix(sdlc-workflow): the rollback workflow withdraws the bad release, and a No-Go stamps nothing
+- fix(sdlc-workflow): references, hook text and comments agree with what the code does
+- feat(sdlc-workflow): a well-defined job of up to two slices takes the small path by default
+- fix(sdlc-workflow): the review references name the refuter tier, not a model, as every host maps its own
+- fix(sdlc-workflow): bookkeeping agents that copy command output run on Haiku, and the refuter tiers say what runs
+- fix(sdlc-workflow): references and drivers agree with the code they drive
+
 ## [10.0.0-next.65] - 2026-12-08
 
 - test(sdlc-workflow): two tests no longer depend on the gh login and git identity of the machine
