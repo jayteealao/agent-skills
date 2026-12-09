@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { BRIEF_BOUND, SECTION_CAP, absoluteLinks, boundSections, buildBrief, sectionOf } from '../../lib/brief.mjs';
+import { BRIEF_BOUND, SECTION_CAP, absoluteLinks, boundSections, buildBrief, sectionLinesOf, sectionOf } from '../../lib/brief.mjs';
 import { addDecision } from '../../lib/decisions.mjs';
 import { actAsPerson } from '../helpers/person.mjs';
 
@@ -200,6 +200,29 @@ test('wf.mjs brief warns when a brief passes its bound', () => {
     const r = spawnSync(process.execPath, [path.join(pluginRoot, 'scripts', 'wf.mjs'), 'brief', f.root, 'demo', 'implement', 'api'], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stderr, /the brief of implement api was \d+ characters, over its bound of 8000: cut Plan/);
+  } finally { f.done(); }
+});
+
+test('the context names the sections of the stage reference and of each procedure by their lines, and says to read them once', () => {
+  const f = fixture();
+  try {
+    const b = buildBrief({ projectRoot: f.root, referenceRoot: f.ref, slug: 'demo', stage: 'implement', slice: 'api' });
+    assert.match(b.parts.context, /The sections of .*\/implement\.md, by line: Card 3-7; Requires 8-\d+\./);
+    assert.match(b.parts.context, /A file that this session already holds whole, and that did not change, is not read again\./);
+    assert.deepEqual(sectionLinesOf(path.join(f.ref, 'implement.md')).map((s) => s.heading), ['Card', 'Requires']);
+  } finally { f.done(); }
+});
+
+test('wf.mjs record get gives the outline of a whole record over 8 KB, and its sections on request', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.dir, '02-shape.md'), `---\ntype: shape\n---\n## Acceptance Criteria\n\n- The list shows.\n\n## Notes\n\n${'a note line\n'.repeat(900)}`);
+    const wfCli = path.join(pluginRoot, 'scripts', 'wf.mjs');
+    const whole = spawnSync(process.execPath, [wfCli, 'record', 'get', f.root, 'demo', '02-shape'], { encoding: 'utf8' });
+    assert.equal(whole.status, 0, whole.stderr);
+    assert.match(whole.stdout, /is over 8 KB, so this is its outline/);
+    const one = spawnSync(process.execPath, [wfCli, 'record', 'get', f.root, 'demo', '02-shape', '--section', 'Acceptance Criteria'], { encoding: 'utf8' });
+    assert.match(one.stdout, /The list shows\./);
   } finally { f.done(); }
 });
 

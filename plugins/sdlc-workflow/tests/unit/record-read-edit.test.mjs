@@ -76,7 +76,7 @@ test('record get reads one section, one field or the outline', () => {
   } finally { f.done(); }
 });
 
-test('a record over 20 KB prints its outline and the read forms, and --full prints all of it', () => {
+test('a record over 8 KB prints its outline and the read forms, and --full prints all of it', () => {
   const f = fixture();
   try {
     const big = `## Log\n\n${'x'.repeat(200).concat('\n').repeat(120)}\n## End\n\ndone\n`;
@@ -86,7 +86,7 @@ test('a record over 20 KB prints its outline and the read forms, and --full prin
     assert.equal(plain.status, 0, plain.stderr);
     assert.match(plain.stdout, /^04-plan-api\.md: 2\d\.\d KB\n/);
     assert.match(plain.stdout, /## Log {2}2\d\.\d KB/);
-    assert.match(plain.stdout, /is over 20 KB, so this is its outline\. Read one part with --section <heading> or --field <path>, or all of it with --full\.\n$/);
+    assert.match(plain.stdout, /is over 8 KB, so this is its outline\. Read one part with --section <heading> or --field <path>, or all of it with --full\.\n$/);
     assert.doesNotMatch(plain.stdout, /x{200}/);
     const full = run(['record', 'get', f.root, 'demo', '04-plan-api', '--full']);
     assert.match(full.stdout, /^---\n[\s\S]*x{200}[\s\S]*## End\n\ndone\n$/);

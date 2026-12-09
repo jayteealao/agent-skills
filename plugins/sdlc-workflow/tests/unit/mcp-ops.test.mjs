@@ -16,7 +16,7 @@ import { statusHint } from '../../lib/progress.mjs';
 import { STORE_READS, readHint } from '../../lib/requires-resolve.mjs';
 import { coverage, refusal, registry } from '../../lib/ops/registry.mjs';
 import { callOfCommand, fullOp, inlineFields, toolList } from '../../mcp/tools.mjs';
-import { INSTRUCTIONS, PAGE_ARG, PAGE_LIMIT, handle, pageOf, toolResult } from '../../mcp/server.mjs';
+import { INSTRUCTIONS, PAGE_ARG, PAGE_LIMIT, compactResult, handle, pageOf, toolResult } from '../../mcp/server.mjs';
 
 // Claude Code cuts the instructions of a server and each description of a tool that loads at the
 // start at 4,096 characters, with no warning: the text past the cut is lost.
@@ -155,6 +155,16 @@ test('the server speaks both handshakes and returns its JSON once, as text', asy
   assert.deepEqual(JSON.parse(r.content[0].text), { ok: true, data: { a: 1 } });
   assert.equal(r.structuredContent, undefined, 'the JSON goes out once');
   assert.equal((await handle({ id: 3, method: 'nosuch' })).error.code, -32601);
+});
+
+test('a wait and a query come in their compact form: no empty warnings or next, and a wait that saw nothing gives its state and cursor', () => {
+  const waiting = { ok: true, data: { state: 'waiting', events: [], cursor: 'c1' }, warnings: [], next: [{ tool: 'wf_wait', arguments: { for: 'run', slug: 'demo', cursor: 'c1' } }] };
+  assert.deepEqual(compactResult(waiting, { name: 'wf_wait', args: {} }), { ok: true, data: { state: 'waiting', cursor: 'c1' }, next: waiting.next });
+  const read = { ok: true, data: { rows: [] }, warnings: [], next: [] };
+  assert.deepEqual(compactResult(read, { name: 'wf_query', args: { op: 'findings list' } }), { ok: true, data: { rows: [] } }, 'the data keeps its shape');
+  assert.deepEqual(compactResult(read, { name: 'wf_query', args: { full: true } }), read, 'full keeps the whole');
+  assert.deepEqual(compactResult(read, { name: 'wf_run', args: {} }), read, 'a write keeps its form');
+  assert.deepEqual(JSON.parse(toolResult(waiting, { name: 'wf_wait', args: {} }).content[0].text).data, { state: 'waiting', cursor: 'c1' });
 });
 
 test('a result over the page limit comes in pages: a list by items, a text by lines, each with the call of the next page', () => {

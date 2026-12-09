@@ -24,7 +24,7 @@ const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'];
 // form. Claude Code loads it at the start of every session, also when the tools are deferred, and
 // cuts it at 4,096 characters (tests/unit/mcp-ops.test.mjs). wf_query help holds the rest.
 export const INSTRUCTIONS = [
-  'The wf tools run /wf: use them, not a shell call of wf.mjs. An op is the words of the CLI ("step done"); a tool also takes its last words ("done"). Each result has `next`: the calls to make after it. A write of records or steps returns `after`, the state it changed: it needs no read back. A read gives a summary; `full: true` gives all of it. A result over 12,000 characters comes in pages: its `next` reads the next one.',
+  'The wf tools run /wf: use them, not a shell call of wf.mjs. An op is the words of the CLI ("step done"); a tool also takes its last words ("done"). A result has `next` when there are calls to make after it. A write of records or steps returns `after`, the state it changed: it needs no read back. A read gives a summary; `full: true` gives all of it. A result over 12,000 characters comes in pages: its `next` reads the next one.',
   'Start: wf_context { "slug", "stage" } gives the brief and its ready calls; wf_context { "argv": ["<word>", …] } runs the /wf words.',
   'Read, several in one call: wf_read { "slug", "items": [{ "op": "record get", "name": ["index", "03-slice"] }, { "op": "decide list" }, { "op": "findings list", "open": true }] }. Read with code: wf_query { "slug", "code": "return wf.findings.list().filter((f) => f.severity === \'HIGH\')" }; wf.help(\'findings\') lists the functions.',
   'Write records: wf_run { "op": "record set", "slug", "name": "03-slice", "path": ["slices[s4].status=in-progress", "slices[s5].status=in-progress"] } (several paths, one call); wf_run { "op": "slice drop", "slug", "slice", "reason" }; wf_run { "op": "findings set", "slug", "id", "status", "commit" }; wf_run { "slug", "code": "…" } makes several writes with code.',
@@ -108,7 +108,27 @@ export function pageOf(r, call = null) {
  * read each result twice, so only the text goes out.
  */
 export function toolResult(r, call = null) {
-  return { content: [{ type: 'text', text: JSON.stringify(pageOf(r, call)) }], isError: !r.ok };
+  return { content: [{ type: 'text', text: JSON.stringify(pageOf(compactResult(r, call), call)) }], isError: !r.ok };
+}
+
+/** The tools whose results come in their compact form: a wait is polled often, and a read is read once. */
+const COMPACT_TOOLS = new Set(['wf_wait', 'wf_query']);
+
+/**
+ * The compact form of a result of wf_wait or wf_query (`full: true` keeps the whole): no empty
+ * `warnings` or `next`, and a wait that saw nothing gives its state and cursor, with no empty list
+ * of events. The data is not changed otherwise.
+ */
+export function compactResult(r, call = null) {
+  if (!r || typeof r !== 'object' || !COMPACT_TOOLS.has(call?.name) || call?.args?.full) return r;
+  const { warnings, next, ...rest } = r;
+  const out = { ...rest, ...(warnings?.length ? { warnings } : {}), ...(next?.length ? { next } : {}) };
+  const d = out.data;
+  if (d && typeof d === 'object' && !Array.isArray(d) && d.state === 'waiting' && Array.isArray(d.events) && !d.events.length) {
+    const { events, ...left } = d;
+    out.data = left;
+  }
+  return out;
 }
 
 /** The view of a Task: its state now, and the result of the call at its end. */

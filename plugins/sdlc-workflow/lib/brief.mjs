@@ -20,7 +20,7 @@ import { planDrift, planDriftLines } from './plan-drift.mjs';
 import { readRules, ruleCheckLine, ruleLine } from './project-rules.mjs';
 import { STAGE_SUITES, SUITES, budgetLine, checkLimit, profileLines, readProfile, timeBox } from './test-profile.mjs';
 import { coverageLine, coveredAt } from './suite-runs.mjs';
-import { INDEX_NAME, readDoc, redirectOf } from './records.mjs';
+import { INDEX_NAME, readDoc, redirectOf, sectionsOf } from './records.mjs';
 import { resolveRequires } from './requires-resolve.mjs';
 import { reviewBase } from './review-base.mjs';
 import { stepCheckout } from './steps.mjs';
@@ -117,15 +117,51 @@ export function sourceModeLines(referenceRoot, workflowType, stage) {
   return out;
 }
 
-/** The procedure files of the ## Requires table of a stage that apply to this run, as lines; [] when none. */
+/**
+ * The lines of each `##` section of a markdown file, 1-based and inclusive, by heading: what the
+ * offset and limit of a file read take. Null when the file cannot be read.
+ */
+export function sectionLinesOf(file) {
+  const text = read(file);
+  if (text == null) return null;
+  const { sections } = sectionsOf(text);
+  return sections.map((s) => ({ heading: s.heading, from: s.start + 1, to: s.end }));
+}
+
+/** The lines of one named section of a file, or null: the heading as it is written, its case aside, or a unique prefix. */
+function linesOfSection(map, name) {
+  const want = String(name).replace(/^#+\s*/, '').trim().toLowerCase();
+  const exact = (map ?? []).filter((s) => s.heading.replace(/`/g, '').toLowerCase() === want);
+  const hits = exact.length ? exact : (map ?? []).filter((s) => s.heading.replace(/`/g, '').toLowerCase().startsWith(want));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/**
+ * The procedure files of the ## Requires table of a stage that apply to this run, as lines; [] when
+ * none. A named section carries its lines, so the stage reads that part of the file, not all of it.
+ */
 function procedureLines(projectRoot, referenceRoot, slug, stage, slice) {
   try {
     const r = resolveRequires({ projectRoot, referenceDir: referenceRoot, slug, stage, slice });
     if (!r.ok) return [];
     const base = String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '');
-    return r.procedures.filter((p) => p.read).map((p) => `- ${base}/${p.input}${p.sections ? ` (sections: ${p.sections.join('; ')})` : ''} (${p.when})`);
+    return r.procedures.filter((p) => p.read).map((p) => {
+      const map = p.sections ? sectionLinesOf(join(referenceRoot, p.input)) : null;
+      const named = (h) => { const at = linesOfSection(map, h); return at ? `${h} (lines ${at.from}-${at.to})` : h; };
+      return `- ${base}/${p.input}${p.sections ? ` (sections: ${p.sections.map(named).join('; ')})` : ''} (${p.when})`;
+    });
   } catch { return []; }
 }
+
+/** The `##` sections of the stage reference with their lines, as one line; null when it has none. */
+function referenceMapLine(referenceRoot, stage) {
+  const map = sectionLinesOf(join(referenceRoot, `${stage}.md`));
+  if (!map?.length) return null;
+  return `The sections of ${String(referenceRoot).replace(/\\/g, '/').replace(/\/+$/, '')}/${stage}.md, by line: ${map.map((s) => `${s.heading.replace(/`/g, '')} ${s.from}-${s.to}`).join('; ')}.`;
+}
+
+/** How a stage reads the files that its brief names: the parts it needs, once. */
+export const READ_ONCE = 'Read a named section by its lines (the offset and limit of the file-read tool), not the whole file. A file that this session already holds whole, and that did not change, is not read again.';
 
 /** The card of a stage reference, or null when the reference has none. */
 export function cardOf(referenceRoot, stage) {
@@ -345,9 +381,11 @@ export function buildBrief({ projectRoot, referenceRoot, slug, stage, slice = nu
   try { index = readDoc(dir, INDEX_NAME)?.frontmatter ?? {}; } catch { index = {}; }
   const source = sourceModeLines(referenceRoot, index['workflow-type'] ?? null, stage);
   const procs = procedureLines(projectRoot, referenceRoot, slug, stage, slice);
+  const refMap = referenceMapLine(referenceRoot, stage);
   const contextText = [
     ...(source ? [`Source mode (the row of this workflow in ${refBase}/_source-modes.md):`, ...source] : [`Source mode: missing; read ${refBase}/_source-modes.md.`]),
     ...(procs.length ? ['', 'The procedure files of the ## Requires table that apply to this run:', ...procs] : []),
+    ...(refMap || procs.length ? ['', ...(refMap ? [refMap] : []), READ_ONCE] : []),
   ].join('\n');
   // The slug-wide review diffs from a base that code finds: base-branch alone is empty when a
   // mode kept the current branch as its own base.

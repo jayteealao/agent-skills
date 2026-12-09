@@ -829,7 +829,7 @@
  *             records as Markdown with frontmatter; several names in one call. --section prints
  *             the text under one ## heading, --field one value by a path of record set,
  *             --outline the fields and the ## headings with their sizes, --fields only those
- *             fields. A record over 20 KB prints its outline, in --json too; --full prints all of it
+ *             fields. A record over 8 KB prints its outline, in --json too; --full prints all of it
  *             Example: wf.mjs record get . demo 04-plan-api --section "Steps"
  *   record   draft <root> <slug> <name> [--json]
  *             write one record as its draft (.draft/<old name>.md) to change its body: edit the
@@ -2606,7 +2606,7 @@ export function fieldOf(arg) {
 const RECORD_VERBS = ['put', 'get', 'draft', 'set', 'edit', 'stage-done', 'list', 'where', 'migrate', 'evidence'];
 
 // A plain `record get` of a record over this size prints its outline, not the whole record.
-const BIG_RECORD = 20 * 1024;
+const BIG_RECORD = 8 * 1024;
 
 function outlineText(name, o) {
   const size = (b) => (b >= 1024 ? `${(b / 1024).toFixed(1)} KB` : `${b} B`);
@@ -2661,7 +2661,7 @@ function runRecord(pos, opt) {
     case 'get': {
       if (!rest.length) throw usage('record get: <name> is required');
       // Several names read in one call; --fields a,b prints only those frontmatter fields.
-      // --section, --field and --outline read one part; a record over 20 KB prints its outline
+      // --section, --field and --outline read one part; a record over 8 KB prints its outline
       // unless --full asks for all of it.
       const keys = opt.fields ? String(opt.fields).split(',').map((k) => k.trim()).filter(Boolean) : null;
       const docs = rest.map((name) => {
@@ -2688,7 +2688,7 @@ function runRecord(pos, opt) {
         const s = bindingScope(dir, { root: word(root) });
         if (s) process.stderr.write(`${s.text}\n`);
       }
-      // A whole record over 20 KB comes back as its outline in JSON too, with the read of each part.
+      // A whole record over 8 KB comes back as its outline in JSON too, with the read of each part.
       const whole = (d) => !opt.outline && opt.section === undefined && opt.field === undefined && !keys;
       const jsonPart = (d) => (whole(d) && !opt.full && Buffer.byteLength(docText(d.doc), 'utf8') > BIG_RECORD
         ? { outline: outlineOf(d.doc), truncated: true, read: `record get ${word(root)} ${word(slug)} ${d.n} --section "<heading>" (or --field <path>, or --full)` }
@@ -2708,7 +2708,7 @@ function runRecord(pos, opt) {
             if (opt.full || Buffer.byteLength(text, 'utf8') <= BIG_RECORD) process.stdout.write(text);
             else {
               process.stdout.write(`${outlineText(d.n, outlineOf(d.doc))}\n`);
-              process.stdout.write(`${d.n} is over 20 KB, so this is its outline. Read one part with --section <heading> or --field <path>, or all of it with --full.\n`);
+              process.stdout.write(`${d.n} is over 8 KB, so this is its outline. Read one part with --section <heading> or --field <path>, or all of it with --full.\n`);
             }
           }
           if (many) process.stdout.write('\n');
