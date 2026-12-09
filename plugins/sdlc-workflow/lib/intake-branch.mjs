@@ -74,7 +74,11 @@ export function intakeBranch(tokens, disk) {
     }
     // 1d. The shape phase again.
     if (t1 === 'shape') return { branch: 'shape', reference: 'reference/shape.md', slug: t0, seed: 2 };
-    // 2. Free scope, or nothing: an extension.
+    // 2. Free scope, or nothing: an extension. A study workflow, of any study mode, has no roster to extend.
+    const studyType = String(index['workflow-type'] ?? '');
+    if (STUDY_MODES.includes(studyType)) {
+      return { branch: 'stop', reference: null, slug: t0, stop: `${t0} is a ${studyType} study: it has no slice roster to extend. Go on with it with /wf study ${studyType} ${t0} …, or start the follow-on work with /wf intake "<scope>" from ${t0}.` };
+    }
     return { branch: 'extension', reference: ref('extend'), slug: t0, seed: 1, ...(closed ? { closed: true } : {}) };
   }
 

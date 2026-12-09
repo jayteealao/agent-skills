@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { dispatch } from '../../lib/dispatch.mjs';
-import { branchLine, intakeBranch } from '../../lib/intake-branch.mjs';
+import { STUDY_MODES, branchLine, intakeBranch } from '../../lib/intake-branch.mjs';
 import { loadRegistry } from '../../lib/registry.mjs';
 
 /** demo: a feature with brief and shape; small: the small path; fresh: no brief yet; briefed: a brief and no shape; held: a brief with open questions; done: a closed workflow. */
@@ -53,6 +53,19 @@ test('a slug alone resumes what the intake of the workflow left', () => {
   assert.equal(b('demo', 'shape', 'the', 'auth').reference, 'reference/shape.md');
   assert.deepEqual(b('demo', 'add', 'export'), { branch: 'extension', reference: 'reference/intake/extend.md', slug: 'demo', seed: 1 });
   assert.equal(b('done', 'more').closed, true);
+});
+
+test('a study workflow of every study mode is not extended: the extension stops and names the study form', () => {
+  for (const mode of STUDY_MODES) {
+    const slug = `s-${mode}`;
+    const d = { ...disk, hasWorkflow: (s) => s === slug || s in RECORDS, recordOf: (s, name) => (s === slug ? (name === '00-index.md' ? { 'workflow-type': mode } : { status: 'complete' }) : disk.recordOf(s, name)) };
+    for (const tokens of [[slug], [slug, 'more', 'scope']]) {
+      const r = intakeBranch(tokens, d);
+      assert.equal(r.branch, 'stop', `${mode}: ${tokens.join(' ')}`);
+      assert.ok(r.stop.includes(`/wf study ${mode} ${slug}`), `${mode}: the stop names the study form`);
+    }
+  }
+  assert.equal(b('demo', 'more').branch, 'extension', 'a feature still extends');
 });
 
 test('a mode word with no slug runs the mode; a description runs the default; nothing asks', () => {
