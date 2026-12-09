@@ -34,7 +34,7 @@ When the wf tools are loaded (`wf_context`, `wf_read`, `wf_query`, `wf_run`, `wf
 
 Run this check before any read or write. Its result is your first visible output.
 
-1. Split `$ARGUMENTS` on whitespace into tokens. With the wf tools, call `wf_context { "argv": ["<token>", "…"] }`. Without them, run one shell call, with each token in single quotes: `wf_context { "op": "dispatch", "host": "<claude|codex|pi>", "token": ["'<token>'","…"] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" dispatch "<projectRoot>" --host <claude|codex|pi> -- '<token>' …`). In the shell call, pass a token as it is only when it matches `^[A-Za-z0-9#._/-]+$`, and pass every other token as `'@'`. Never put any other text of the person into the call.
+1. Split `$ARGUMENTS` on whitespace into tokens. With the wf tools, call `wf_context { "argv": ["<token>", "…"] }`. That is the one form with the tools. Without them, run one shell call, with each token in single quotes: `node "<skill-dir>/scripts/wf.mjs" dispatch "<projectRoot>" --host <claude|codex|pi> -- '<token>' …`. In the shell call, pass a token as it is only when it matches `^[A-Za-z0-9#._/-]+$`, and pass every other token as `'@'`. Never put any other text of the person into the call.
 2. The first line of the result is the `wf dispatch:` line. Print it, with your own token in place of each `@`. The tokens from `args=` on are the `$ARGUMENTS` of the reference, unchanged.
 3. Act on the other lines of the result:
    - `reason:` with `reference=reference/route.md`: the tokens did not fit a form of the key. The router gets every token and the reason.

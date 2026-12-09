@@ -29,8 +29,10 @@ question tool.
    into the gate's artifact — the `revisions:` ledger or an `assumptions:`
    field — and continue.
    An intent-bearing gate has no policy default, so rung 3 never settles it.
-   Record it as awaiting input and halt the run, per
-   [_decision-classes.md](_decision-classes.md) "The rule".
+   Hold it (`decide hold`), do the work that does not depend on it, and wait
+   for the answer in `decide wait`, as the drivers do, per
+   [_decision-classes.md](_decision-classes.md) "The rule". The run ends with
+   the question only when the wait itself fails.
 
 - **A question spec is host-neutral data.** A citing site may describe its
   question as a YAML block with `question`, `header`, `options` (each with a

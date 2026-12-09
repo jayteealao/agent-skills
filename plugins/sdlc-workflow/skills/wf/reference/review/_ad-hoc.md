@@ -6,7 +6,7 @@ Load this file from `review.md` Step 00 branch 2 only. A stage run (a slug) neve
 
 | Rubric | Invocation | Sections (aliases) |
 |---|---|---|
-| `correctness` | `/wf review correctness` | correctness, testing, metric-gaming, data-integrity, backend-concurrency, reliability |
+| `correctness` | `/wf review correctness` | correctness, testing, metric-gaming, data-integrity, backend-concurrency, reliability, data-pipelines |
 | `security` | `/wf review security` | security, infra-security, supply-chain, privacy |
 | `performance` | `/wf review performance` | performance, frontend-performance, scalability, cost |
 | `architecture` | `/wf review architecture` | architecture, maintainability, overengineering, code-simplification, style-consistency, refactor-safety |

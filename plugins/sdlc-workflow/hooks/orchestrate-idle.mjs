@@ -7,6 +7,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { emitStopBlock, findProjectRoot, readEvent } from './_adapter.mjs';
+import { isMainModule } from '../lib/proc.mjs';
+import { workflowDir, workflowsRoot } from '../lib/records-root.mjs';
 
 function main() {
   const event = readEvent();
@@ -15,23 +17,31 @@ function main() {
   const session = String(event.session_id ?? '').trim();
   if (!session) return;
   const root = findProjectRoot(event.cwd);
-  const wfRoot = join(root, '.ai', 'workflows');
-  if (!existsSync(wfRoot)) return;
+  const slug = leadRunOf(root, session);
+  if (slug) held(root, slug, session);
+}
+
+/**
+ * The slug of the orchestrate run whose run file names this session, or null. It reads the
+ * records folder of the project: its .ai/workflows, or the records repo it is linked to.
+ */
+export function leadRunOf(root, session) {
+  const wfRoot = workflowsRoot(root);
+  if (!existsSync(wfRoot)) return null;
   for (const slug of readdirSync(wfRoot)) {
     const runFile = join(wfRoot, slug, 'orchestrate', 'run.yaml');
     if (!existsSync(runFile)) continue;
     // A cheap look first: only the run whose lead is this session is read in full.
-    if (!readFileSync(runFile, 'utf8').includes(session)) continue;
-    held(root, slug, session);
-    return;
+    if (readFileSync(runFile, 'utf8').includes(session)) return slug;
   }
+  return null;
 }
 
 async function heldAsync(root, slug, session) {
   const { run } = await import('../scripts/orchestrate.mjs');
   const { parse } = await import('../lib/yaml.mjs');
   const { writeFileAtomic } = await import('../lib/atomic-write.mjs');
-  const r = parse(readFileSync(join(root, '.ai', 'workflows', slug, 'orchestrate', 'run.yaml'), 'utf8')) ?? {};
+  const r = parse(readFileSync(join(workflowDir(root, slug), 'orchestrate', 'run.yaml'), 'utf8')) ?? {};
   if (r.lead?.session !== session) return;
   const state = run(['state', root, slug]);
   const idle = state?.['idle-since'];
@@ -50,4 +60,6 @@ function held(root, slug, session) {
   heldAsync(root, slug, session).catch(() => {});
 }
 
-try { main(); } catch { /* the turn ends */ }
+if (isMainModule(import.meta.url)) {
+  try { main(); } catch { /* the turn ends */ }
+}

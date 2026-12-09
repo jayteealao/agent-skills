@@ -306,11 +306,13 @@ export function auditTriageViolation(data) {
 const AUDIT_LEDGERS = {
   'ship-plan-audit': { label: 'ship-plan', card: 'reference/ship-plan/audit.md' },
   'observability-audit': { label: 'observability', card: 'reference/observability/audit.md' },
+  'architecture-audit': { label: 'architecture', card: 'reference/architecture.md' },
+  'health-audit': { label: 'health', card: 'reference/health.md' },
 };
 
 function isAuditLedgerPath(filePath) {
   return isShipPlanAuditPath(filePath) ||
-    /(?:^|\/)\.ai\/observability-audit\.md$/.test(normalizePathForMatch(filePath));
+    /(?:^|\/)\.ai\/(?:observability|architecture|health)-audit\.md$/.test(normalizePathForMatch(filePath));
 }
 
 async function enforceAuditLedgerTriage(paths, config) {

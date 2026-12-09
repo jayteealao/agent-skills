@@ -296,7 +296,7 @@
       "needs": "none",
       "does": "Dashboard; per-slug detail with the next command; `INDEX.md` reconciliation; `deep` drift check; `advise` cross-slug sequencing, and on the person's yes a fleet of independent workflows run at the same time, each in its own worktree. `metrics` shows the delivery metrics over a period in words, each with its source. `recap` tells a workflow's or a branch's story, or explains one artifact; `recap <slug> trace` lists each acceptance criterion with its evidence and whether that evidence is current.",
       "summary": "Dashboard; per-slug detail with the next command; `deep` drift check; `advise` sequencing; `metrics` over a period in words. `status recap` is the plain-language catch-up for a slug or a branch; `recap <slug> trace` shows the evidence of each criterion.",
-      "writes": "none; `recap` writes `90-recap.md`",
+      "writes": "the registry `.ai/workflows/INDEX.md` (not `metrics`); `deep` writes `00-sync.md`; `recap` writes `90-recap.md` (not `trace`)",
       "artifacts": ["90-recap.md"],
       "reference": "reference/status.md",
       "hosts": { "claude": "full", "codex": "full", "pi": "full" },

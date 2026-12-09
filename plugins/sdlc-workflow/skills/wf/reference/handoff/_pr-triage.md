@@ -4,7 +4,7 @@ T5.1 is a **bounded loop**, not a one-shot pass. It runs until either no unresol
 
 ## Loop bound
 
-Maximum **5 iterations**. After the bound, set `readiness-verdict: awaiting-input` and stop. This avoids infinite ping-pong with bots that re-comment after every fix.
+The bound is the PR review threads row of [../_fix-loop.md](../_fix-loop.md) → Round budgets. After the bound, set `readiness-verdict: awaiting-input` and stop. This avoids infinite ping-pong with bots that re-comment after every fix.
 
 ## Default review-bots list
 
@@ -152,7 +152,7 @@ Re-run step 1. Compare the fresh unresolved-thread set against the prior iterati
 |---|---|
 | No unresolved 🔴 and user has triaged every 🟡 | `readiness-verdict` decided in T5.3 (likely `ready` or `awaiting-input`) |
 | User chose "defer remaining" | `has-deferred-comments: true`; verdict `awaiting-input` unless 🔴 deferred → `blocked` |
-| 5-iteration bound hit | `readiness-verdict: awaiting-input`. Stop. Tell the user the loop terminated by bound. |
+| Loop bound hit | `readiness-verdict: awaiting-input`. Stop. Tell the user the loop terminated by bound. |
 
 ## Frontmatter contract
 
