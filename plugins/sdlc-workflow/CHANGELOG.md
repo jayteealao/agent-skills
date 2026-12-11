@@ -5,6 +5,15 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.68] - 2026-12-11
+
+- feat(sdlc-workflow): verify always runs beside the next implement while a slice is open
+- feat(sdlc-workflow): independent long jobs start at once, and hosts are resources of the project
+- feat(sdlc-workflow): independent fixes of a verify or review run in parallel, and the stage merges and checks them
+- feat(sdlc-workflow): a run that proves waits until the work is settled, and a known red is named once
+- feat(sdlc-workflow): a held question reaches the person at once and parks only the work it blocks
+- fix(sdlc-workflow): the prose and the driver state the same verify rounds, fix slots and check cap
+
 ## [10.0.0-next.67] - 2026-12-11
 
 - fix(sdlc-workflow): a records sync never reads a remote it could not see as a remote with no files
