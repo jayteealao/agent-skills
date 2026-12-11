@@ -5,6 +5,10 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.67] - 2026-12-11
+
+- fix(sdlc-workflow): a records sync never reads a remote it could not see as a remote with no files
+
 ## [10.0.0-next.66] - 2026-12-09
 
 - test(sdlc-workflow): the CLI golden output leaves out the since-away view, which depends on wall-clock gaps
