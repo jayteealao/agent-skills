@@ -383,6 +383,7 @@ export function clauseStages() {
     refresh: ['plan'], ahead: ['plan'],
     steps: ['implement'], side: ['implement'], beside: ['implement'], selfVerify: ['implement'],
     scope: ['review'], scan: ['review'],
+    fanout: ['verify', 'review'],
   }
 }
 export function clauseIn(name, stage) {

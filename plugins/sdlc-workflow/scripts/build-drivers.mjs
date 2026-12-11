@@ -37,7 +37,7 @@ export const DRIVER_BUILDS = Object.freeze([
       'meta.mjs', 'args.js', 'calls.js', 'watch.js', 'rules.js', 'state.js',
       'schemas.mjs', 'gates.mjs', 'digest.mjs', 'roster.mjs', 'questions.mjs', 'prompts.mjs',
       'stages.mjs', 'verify.mjs', 'review.mjs', 'update-deps.mjs', 'chain.mjs', 'issues.mjs',
-      'merge.mjs', 'ship.mjs', 'run-end.mjs', 'main.js',
+      'merge.mjs', 'fanout.mjs', 'ship.mjs', 'run-end.mjs', 'main.js',
     ],
   },
 ]);

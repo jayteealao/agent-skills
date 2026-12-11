@@ -5,6 +5,7 @@ This file owns the prompt of a fix sub-agent. Three paths send it:
 - `/wf implement <slug> reviews` ([implement/_reviews-mode.md](implement/_reviews-mode.md)), for each open review finding.
 - The verify fix loop ([verify.md](verify.md) Step 8), for each issue triaged `Fix`.
 - The PR phase of ship ([handoff/_pr-ci-handoff.md](handoff/_pr-ci-handoff.md) `## Fix-subagent contract`), for each CI fix and each review-thread fix.
+- A parallel fixer of review Step 4c ([review/_stage.md](review/_stage.md)) or of a driven fan-out: one sub-agent per group of issues whose files no other group touches. It follows the prompt once per issue of its group, one after another, in its own copy, commits each fix on its branch as the `[handoff]` lines say, and does not merge.
 
 Send one sub-agent for each issue. Fill each `{slot}`. Send each line without a mark. Send a line marked `[verify]` or `[handoff]` only on that path. Send a line marked `[code bug]` only when the issue is a code bug, not a lint, format, config, tooling or docs finding. Remove the mark before you send the line. Do not copy the prompt into another file. [_fix-loop.md](_fix-loop.md) gives the rules of the dispatch and of the check of the patch.
 

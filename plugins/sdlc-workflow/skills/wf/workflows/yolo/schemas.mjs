@@ -194,10 +194,28 @@ export const STAGE_RESULT = {
     // 'questions' — the stage met intent-bearing decisions that no live answer settles.
     // 'handover' — the agent saved its place and handed over for a fresh context; the driver
     // starts a fresh agent of the same stage at once (runStage), so the run goes on.
-    status: { enum: ['complete', 'hard-stop', 'stopped', 'questions', 'handover'] },
-    // The step where a 'handover' resumes, and what the fresh agent needs that the records do not hold.
+    // 'fanout' — a verify or review fix round with causes whose files do not overlap: the driver runs
+    // one fixer per group of causes in parallel (fanout.mjs), then a fresh agent of the stage merges
+    // the fix branches and checks (FAN-OUT JOIN).
+    status: { enum: ['complete', 'hard-stop', 'stopped', 'questions', 'handover', 'fanout'] },
+    // The step where a 'handover' (or a 'fanout') resumes, and what the fresh agent needs that the records do not hold.
     handoverAt: { type: 'string' },
     handoverNotes: { type: 'string' },
+    // A 'fanout': the commit the fixers start from, and the causes to fix. files: the paths that the fix
+    // changes, relative to the project root; blockedBy: the key of a held question that the fix waits for.
+    fanoutHead: { type: 'string' },
+    causes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'files'],
+        properties: {
+          id: { type: 'string' }, why: { type: 'string' }, fix: { type: 'string' }, check: { type: 'string' },
+          files: { type: 'array', items: { type: 'string' } }, blockedBy: { type: 'string' },
+          changesBehaviour: { type: 'boolean' }, codeBug: { type: 'boolean' },
+        },
+      },
+    },
     // The questions of a 'questions' return (the question contract).
     questions: STAGE_QUESTIONS,
     // An answered implement or verify that needs a new plan or new code.
@@ -577,6 +595,21 @@ export const PAIR_CHECK = {
 // `head` is the commit the checkout is on after the merge: the next verify behind starts there.
 // `owed`: the names of the owed passes that step check --owe printed; `owedNone`: it owed none,
 // because the slice has no check. The driver reads the owe from these alone.
+// FIX_RESULT — one fixer of a fan-out: its branch and copy, and what it fixed or could not fix.
+export const FIX_RESULT = {
+  type: 'object',
+  required: ['ok'],
+  properties: {
+    ok: { type: 'boolean' }, branch: { type: 'string' }, worktree: { type: 'string' }, head: { type: 'string' },
+    fixed: {
+      type: 'array',
+      items: { type: 'object', required: ['id'], properties: { id: { type: 'string' }, commit: { type: 'string' }, check: { type: 'string' }, method: { type: 'string' }, regressionTest: { type: 'string' } } },
+    },
+    couldNotFix: { type: 'array', items: { type: 'object', required: ['id'], properties: { id: { type: 'string' }, reason: { type: 'string' } } } },
+    note: { type: 'string' },
+  },
+}
+
 export const MERGE_RESULT = {
   type: 'object',
   required: ['ok'],

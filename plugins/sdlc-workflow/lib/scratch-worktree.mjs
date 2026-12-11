@@ -182,13 +182,14 @@ function pruneEmpty(dir, stop) {
 /**
  * The side branches of a workflow that hold commits that HEAD does not have: the fix branch of a
  * verify that ran beside the next slice (`verify/<slug>/<slice>`), and the branch of a slice that
- * was built in a scratch copy (`side/<slug>/<slice>`). A run that stopped can leave one. The
+ * was built in a scratch copy (`side/<slug>/<slice>`), and the branch of a fixer of a fan-out
+ * (`fix/<slug>/<slice>/<group>`; its slice is `<slice>/<group>`). A run that stopped can leave one. The
  * next run takes its commits in before any other work, so no fix and no step is left behind.
  * Returns [{ branch, kind, slice, ahead }].
  */
 export function leftoverBranches(root, slug) {
   const out = [];
-  for (const kind of ['verify', 'side']) {
+  for (const kind of ['verify', 'side', 'fix']) {
     const refs = git(root, ['for-each-ref', '--format=%(refname:short)', `refs/heads/${kind}/${slug}/`]);
     if (!refs.ok) continue;
     for (const branch of refs.out.split(/\r?\n/).filter(Boolean)) {

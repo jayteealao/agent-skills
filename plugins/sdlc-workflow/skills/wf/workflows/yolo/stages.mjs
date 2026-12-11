@@ -214,25 +214,47 @@ export async function ensureBranch(idx) {
 // free, with zero duplicated stage logic. An agent that hands over for a fresh
 // context is followed at once by a fresh agent of the same stage (withHandovers).
 // ---------------------------------------------------------------------------
+// A verify or review agent may return 'fanout' (fanout.mjs): the driver runs the fixers, and the
+// next agent of the stage gets the join; a hand-over after the join keeps it.
 export async function runStage(stage, sliceArg, idx, extra = {}) {
   const label = `${stage}${sliceArg ? ':' + sliceArg : ''}`
-  return await withHandovers((handover) => runStageOnce(stage, sliceArg, idx, handover ? { ...extra, handover } : extra), label, log)
+  let join = null
+  const once = (h) => {
+    if (h && h.join) join = h.join
+    const more = { ...(h && !h.join ? { handover: h } : {}), ...(join ? { fanoutJoin: join } : {}) }
+    return runStageOnce(stage, sliceArg, idx, Object.keys(more).length ? { ...extra, ...more } : extra)
+  }
+  return await withHandovers(once, label, log, clauseIn('fanout', stage) ? (res) => runFixers(stage, sliceArg, res) : null)
 }
 
 // The hand-overs of one stage in a row. A stage that fills its context saves its place and returns
 // status 'handover'; it is not a stop of the run, and the person is not needed. `once(handover)` runs
 // one agent of the stage, with the hand-over before it (null for the first). Past MAX_HANDOVERS in a
 // row the stage hard-stops, so a stage that cannot make progress does not loop.
+// A 'fanout' result goes to `fanout` (runFixers), and the next agent gets { join }; past MAX_FANOUTS
+// the join holds no fixer, so the stage fixes the causes itself, and a stage that fans out after that hard-stops.
 export const MAX_HANDOVERS = 3
-export async function withHandovers(once, label, say = () => {}) {
+export async function withHandovers(once, label, say = () => {}, fanout = null) {
   let res = await once(null)
-  for (let n = 1; res && res.status === 'handover'; n++) {
+  let fans = 0
+  for (let n = 1; res && (res.status === 'handover' || res.status === 'fanout');) {
+    if (res.status === 'fanout') {
+      fans++
+      if (fans > MAX_FANOUTS + 1) {
+        return { ...res, status: 'hard-stop', hardStopReason: `${label} returned 'fanout' again after its fixers were joined: it makes no progress.` }
+      }
+      const join = fanout && fans <= MAX_FANOUTS ? await fanout(res) : serialJoin(res, fanout ? 'the stage fanned out once already' : 'this stage does not fan out')
+      say(`${label}: ${joinLine(join)}`)
+      res = await once({ join })
+      continue
+    }
     const at = res.handoverAt || null
     if (n > MAX_HANDOVERS) {
       return { ...res, status: 'hard-stop', hardStopReason: `${label} handed over for a fresh context ${MAX_HANDOVERS} times in a row${at ? `, the last at ${at}` : ''}: it makes no progress. ${res.stopReason || ''}`.trim() }
     }
     say(`${label}: handed over for a fresh context${at ? ` at ${at}` : ''}; a fresh agent goes on (${n} of ${MAX_HANDOVERS})`)
     res = await once({ n, at, reason: res.stopReason || null, notes: res.handoverNotes || null })
+    n++
   }
   return res
 }
@@ -476,6 +498,7 @@ export async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     `command that fails against its own docs, a missing option), not of the project, also return wfBug { title, body }: ` +
     `the run end files it as a report of wf.\n` +
     handoverRule(label) + resumeAfterHandover(extra.handover, label, sliceArg) +
+    (clauseIn('fanout', stage) ? (extra.fanoutJoin ? joinClause(extra.fanoutJoin, stage, sliceArg) : fanoutClause(stage)) : '') +
     (clauseIn('steps', stage) ? implementStepsClause(sliceArg || slug, extra.retry === true) : '') +
     sideClause + besideClause + carriedClause +
     (clauseIn('selfVerify', stage) && extra.selfVerify && sliceArg ? selfVerifyClause(sliceArg, idx, deferCmd) : '') +
@@ -484,6 +507,7 @@ export async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     `Return the terminal state: stage, slice, status ('complete' when the gate is clean, 'hard-stop' when you ` +
     `stopped, 'questions' when an intent-bearing decision waits for the person, 'handover' with handoverAt when you ` +
     `handed over for a fresh context` +
+    `${clauseIn('fanout', stage) && !extra.fanoutJoin ? ", 'fanout' with fanoutHead and causes when FAN-OUT OF FIXES applies" : ''}` +
     `${extra.stopCheck === true ? ", 'stopped' when the stop-request check stopped you" : ''}), the primary ` +
     `artifactPath, and terminal fields: ${terminalFieldsOf(stage)}${extra.selfVerify ? ` (and for the verify of SELF VERIFY: ${terminalFieldsOf('verify')})` : ''} — plus the questions, the class-stamped decisions you recorded, any ` +
     `residual (could-not-fix) notes, your recovered-error list, routeBack when the answered ` +

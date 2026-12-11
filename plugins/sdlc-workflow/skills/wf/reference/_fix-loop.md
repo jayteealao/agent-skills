@@ -29,8 +29,9 @@ The one table of fix rounds. A stage reference cites it and keeps no number of i
    yourself editing code outside the stage's fix-dispatch step, stop and return
    to the next unfinished workflow step. One exception: a verify that has no
    tool to start a sub-agent (a stage agent of a driver) makes each fix itself,
-   one after another, under the same prompt and rules 4 to 7. See "No sub-agent
-   tool" in `verify.md` Step 8.
+   one after another, under the same prompt and rules 4 to 7, or returns the
+   fixes whose files do not overlap to the driver as a fan-out, then merges and
+   checks them. See "No sub-agent tool" in `verify/_fix-round.md`.
 2. **User gate, with a mechanical carve-out.** A human decision (triage answer,
    approval of a proposed CI fix) precedes dispatch for any finding that is
    scope-changing, behavior-changing, or unclassified. A finding whose class is

@@ -68,10 +68,12 @@ for (const b of (idx.leftoverBranches || [])) {
   if (!b || !b.branch || !(b.ahead > 0)) continue
   const what = `the branch ${b.branch} holds ${b.ahead} commit${b.ahead === 1 ? '' : 's'} of an earlier run that HEAD does not have`
   let why = null
-  if (b.kind === 'verify') {
+  if (b.kind === 'verify' || b.kind === 'fix') {
     log(`${what} — the merge stage takes them in first`)
-    const m = await mergeSide(b.slice, { name: `verify-${b.slice}`, branch: b.branch }, null)
-    if (m && m.ok === true) { log(`merge:${b.slice} — the fix commits of the earlier run are in${(m.resolved || []).length ? ` (a conflict was resolved in ${m.resolved.join(', ')})` : ''}`); continue }
+    // A fixer's branch fix/<slug>/<slice>/<group> has the copy fix-<slice>-<group> (fanout.mjs fixBranch).
+    const own = b.kind === 'fix' ? String(b.slice).split('/')[0] : b.slice
+    const m = await mergeSide(own, { name: b.kind === 'fix' ? `fix-${String(b.slice).replace('/', '-')}` : `verify-${b.slice}`, branch: b.branch }, null)
+    if (m && m.ok === true) { log(`merge:${own} — the fix commits of the earlier run are in${(m.resolved || []).length ? ` (a conflict was resolved in ${m.resolved.join(', ')})` : ''}`); continue }
     why = `${what}, and they could not be merged: ${m && (m.conflicts || []).length ? `a conflict in ${m.conflicts.join(', ')}` : (m && m.note) || 'the merge agent did not return'}`
   } else {
     why = `${what}: the work of slice '${b.slice}' that was built in a scratch copy`

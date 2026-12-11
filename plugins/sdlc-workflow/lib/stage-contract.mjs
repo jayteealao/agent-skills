@@ -65,8 +65,9 @@ export function questionContract(stage, c) {
       ? `Otherwise follow DELEGATE MODE below.`
       : `Otherwise do not settle it yet. ` + holdAndWaitClause(stage, c)) +
     (stage === 'verify'
-      ? ` FIX ROUND (verify): when you have no tool that starts a sub-agent, make each fix of the fix round yourself, ` +
-        `one after another, per "No sub-agent tool" in ${c.referenceRoot}/verify/_fix-round.md. Never return ` +
+      ? ` FIX ROUND (verify): when you have no tool that starts a sub-agent, return the fixes whose files do not overlap ` +
+        `as a fan-out when your prompt says how (FAN-OUT OF FIXES), and make the others yourself, one after another, per ` +
+        `"No sub-agent tool" in ${c.referenceRoot}/verify/_fix-round.md. Never return ` +
         `'hard-stop' or routeBack because no fix sub-agent exists.` +
         ` RETURN CONTRACT (verify): set the terminal state honestly — convergence: not-needed | converged | ` +
         `escalated; result: pass | fail | partial | blocked-runtime-evidence-missing. Record each deferral ` +
@@ -80,8 +81,8 @@ export function questionContract(stage, c) {
       : '') +
     (stage === 'review'
       ? ` RETURN CONTRACT (review): the review asks the person nothing and routes nothing back. It fixes or ` +
-        `dismisses every finding at Steps 4b and 4c of review/_stage.md, one fix step and one commit at a time, in ` +
-        `your own session. Return status 'complete' with ` +
+        `dismisses every finding at Steps 4b and 4c of review/_stage.md, one fix step and one commit for each group, in ` +
+        `your own session or through the fixers of a fan-out, whose branches you merge and check. Return status 'complete' with ` +
         `terminal.couldNotFixBlockers (the BLOCKER findings set could-not-fix). Return status 'hard-stop' only ` +
         `when a BLOCKER is could-not-fix. Never return status 'questions' or routeBack.`
       : '') +

@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import os from 'node:os';
 import path from 'node:path';
 
-import { addScratchWorktree, removeScratchWorktrees, scratchWorktreeDir, worktrees } from '../../lib/scratch-worktree.mjs';
+import { addScratchWorktree, leftoverBranches, removeScratchWorktrees, scratchWorktreeDir, worktrees } from '../../lib/scratch-worktree.mjs';
 
 const PLUGIN_ROOT = path.resolve(import.meta.dirname, '..', '..');
 const WF = path.join(PLUGIN_ROOT, 'scripts', 'wf.mjs');
@@ -208,4 +208,20 @@ test('wf.mjs worktree add prints the path; remove exits 0, then 1 while a copy s
     assert.match(kept.stdout, /^kept .*holds links/);
     assert.match(wf('help', 'worktree').stdout, /worktree add <root> <slug> <name> <commit>/);
   } finally { r.done(); rmSync(outside, { recursive: true, force: true }); }
+});
+
+test('leftovers: the branch of a fixer of a fan-out (fix/<slug>/<slice>/<group>) with work that HEAD lacks is a leftover', () => {
+  const r = repo();
+  try {
+    git(r.root, 'branch', 'fix/wf1/a/verify1-1');
+    git(r.root, 'branch', 'fix/wf1/a/verify1-2');
+    git(r.root, 'switch', '-q', 'fix/wf1/a/verify1-2');
+    writeFileSync(path.join(r.root, 'a.txt'), 'three\n');
+    git(r.root, 'commit', '-q', '-am', 'three');
+    git(r.root, 'switch', '-q', 'main');
+    // A branch with nothing that HEAD lacks is no leftover.
+    assert.deepEqual(leftoverBranches(r.root, 'wf1'), [{ branch: 'fix/wf1/a/verify1-2', kind: 'fix', slice: 'a/verify1-2', ahead: 1 }]);
+  } finally {
+    r.done();
+  }
 });

@@ -1,6 +1,6 @@
 # Review stage — the scout and refuter prompts (Steps 3 and 3b of `_stage.md`)
 
-Load this file from `_stage.md` Step 3, in mode `select` only. It holds the prompt that every review scout receives (Step 3) and the prompt of a refuter (Step 3b). A scout and a refuter write no file: each returns its result in its reply, and the coordinator merges the results into the ledger of [_findings-ledger.md](../_findings-ledger.md). The review agent fixes the findings itself at Step 4c; it dispatches no fix sub-agent.
+Load this file from `_stage.md` Step 3, in mode `select` only. It holds the prompt that every review scout receives (Step 3) and the prompt of a refuter (Step 3b). A scout and a refuter write no file: each returns its result in its reply, and the coordinator merges the results into the ledger of [_findings-ledger.md](../_findings-ledger.md). The review agent owns the fixes of Step 4c: it makes them itself, or sends the groups with no shared file to fix sub-agents in parallel and merges and checks each one ([_stage.md](_stage.md) Step 4c, item 0).
 
 ## Step 3 — the scout prompt
 

@@ -13,7 +13,7 @@ Read your host's section too. Only this file names dispatch tools, agent types, 
 
 ## No sub-agent tool
 
-When a step dispatches a sub-agent and you have no tool that starts one (a stage agent of `/wf yolo` has none: the driver starts each one as the plain agent of the workflow runtime), do not stop and do not skip the step. Run the sub-agent's prompt yourself, one child after another, within its limits: read only the inputs it would get, and write only what it may write. A fresh-context check (a refuter, a contract check) reads its inputs again and judges against them, not against what you remember of the build. Record `inline` where the step says.
+When a step dispatches a sub-agent and you have no tool that starts one (a stage agent of `/wf yolo` has none: the driver starts each one as the plain agent of the workflow runtime), do not stop and do not skip the step. Run the sub-agent's prompt yourself, one child after another, within its limits: read only the inputs it would get, and write only what it may write. A fresh-context check (a refuter, a contract check) reads its inputs again and judges against them, not against what you remember of the build. Record `inline` where the step says. A fix step with independent fixes may instead return them to the driver as a fan-out, when your prompt says how: the driver runs the fixers, and you merge and check what they return.
 
 ## Claude Code
 

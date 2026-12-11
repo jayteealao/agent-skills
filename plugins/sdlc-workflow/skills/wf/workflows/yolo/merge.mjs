@@ -8,6 +8,21 @@ export async function pairCheck(a, b) {
     { schema: PAIR_CHECK, label: `pair:${a}+${b}`, phase: 'Drive', ...HAIKU }, // copies command output; Haiku approved 2026-12-09
   )
 }
+// Steps 2 and 3 of a merge: the uncommitted files that do not block, and a conflict resolved so that
+// the change of each side holds. The merge stage and the join of a fan-out (fanout.mjs) say the same.
+// forStage: the words of a stage agent, which returns a stage result, not a merge result.
+export function mergeConflictSteps(git, plans, ours, forStage = false, marks = ['2.', '3.']) {
+  return `${marks[0]} A file with an uncommitted change that the merge does not touch is not yours and does not block: leave ` +
+    `it as it is. When git refuses because the merge would overwrite an uncommitted change, change nothing and ` +
+    (forStage ? `return status 'hard-stop' with the files in hardStopReason.\n` : `return { ok: false, note: 'uncommitted changes in <the files> block the merge' }.\n`) +
+    `${marks[1]} When the merge stops on a conflict, resolve it. List the files with \`${git} diff --name-only ` +
+    `--diff-filter=U\`. Read both sides of each file, and the plan record of ${plans}. Write each file so that ` +
+    `the change of each side holds. Never take one whole side to make it merge, and never delete or weaken a ` +
+    `test to make it merge. A generated file (a snapshot, stored results, a lock file) is not merged by hand: ` +
+    `take the side of ${ours} (\`${git} checkout --ours -- <file>\`) and ${forStage ? 'generate it again after the merge' : 'name it in regenerate[]'}. Then run ` +
+    `the static check that the steps of the plan use (the build or the type check). When it passes, \`${git} ` +
+    `add -- <each file that you resolved>\` and run \`${git} commit --no-edit\`.${forStage ? '' : ' Name the files in resolved[].'}\n`
+}
 // owe: { to, sha, fixCommits } when the verify of the slice passed at sha. After a merge commit or a
 // resolved conflict (or nothing to merge because the implement beside it merged its fix commits),
 // its slice checks are owed passes of `to`: the stage that verifies next runs them on the merged
@@ -28,16 +43,7 @@ export async function mergeSide(sliceArg, side, withSlice = null, owe = null) {
     `1. Run \`${GIT} merge --no-ff -m "merge: <what the merged work does, in product words>" ${side.branch}\`. The ` +
     `message names no slug, slice or branch. When git answers that the branch is already up to date, there is ` +
     `nothing to merge: go to step 5 and return merged: false.\n` +
-    `2. A file with an uncommitted change that the merge does not touch is not yours and does not block: leave ` +
-    `it as it is. When git refuses because the merge would overwrite an uncommitted change, change nothing and ` +
-    `return { ok: false, note: 'uncommitted changes in <the files> block the merge' }.\n` +
-    `3. When the merge stops on a conflict, resolve it. List the files with \`${GIT} diff --name-only ` +
-    `--diff-filter=U\`. Read both sides of each file, and the plan record of ${plans}. Write each file so that ` +
-    `the change of each side holds. Never take one whole side to make it merge, and never delete or weaken a ` +
-    `test to make it merge. A generated file (a snapshot, stored results, a lock file) is not merged by hand: ` +
-    `take the side of ${projectRoot} (\`${GIT} checkout --ours -- <file>\`) and name it in regenerate[]. Then run ` +
-    `the static check that the steps of the plan use (the build or the type check). When it passes, \`${GIT} ` +
-    `add -- <each file that you resolved>\` and run \`${GIT} commit --no-edit\`. Name the files in resolved[].\n` +
+    mergeConflictSteps(GIT, plans, projectRoot) +
     `4. When you cannot write a file so that both changes hold, or the static check still fails after your ` +
     `resolution, run \`${GIT} merge --abort\` and return { ok: false, conflicts: [<the files>], note: '<why>' }.\n` +
     `5. When the merge commit is made, or there was nothing to merge, run ${wf(`${WF_CMD} worktree remove "${projectRoot}" ${slug} ${side.name}`)}, then \`${GIT} branch -d ${side.branch}\`.\n` +

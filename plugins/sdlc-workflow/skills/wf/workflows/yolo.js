@@ -383,8 +383,9 @@ function questionContract(stage, c) {
       ? `Otherwise follow DELEGATE MODE below.`
       : `Otherwise do not settle it yet. ` + holdAndWaitClause(stage, c)) +
     (stage === 'verify'
-      ? ` FIX ROUND (verify): when you have no tool that starts a sub-agent, make each fix of the fix round yourself, ` +
-        `one after another, per "No sub-agent tool" in ${c.referenceRoot}/verify/_fix-round.md. Never return ` +
+      ? ` FIX ROUND (verify): when you have no tool that starts a sub-agent, return the fixes whose files do not overlap ` +
+        `as a fan-out when your prompt says how (FAN-OUT OF FIXES), and make the others yourself, one after another, per ` +
+        `"No sub-agent tool" in ${c.referenceRoot}/verify/_fix-round.md. Never return ` +
         `'hard-stop' or routeBack because no fix sub-agent exists.` +
         ` RETURN CONTRACT (verify): set the terminal state honestly — convergence: not-needed | converged | ` +
         `escalated; result: pass | fail | partial | blocked-runtime-evidence-missing. Record each deferral ` +
@@ -398,8 +399,8 @@ function questionContract(stage, c) {
       : '') +
     (stage === 'review'
       ? ` RETURN CONTRACT (review): the review asks the person nothing and routes nothing back. It fixes or ` +
-        `dismisses every finding at Steps 4b and 4c of review/_stage.md, one fix step and one commit at a time, in ` +
-        `your own session. Return status 'complete' with ` +
+        `dismisses every finding at Steps 4b and 4c of review/_stage.md, one fix step and one commit for each group, in ` +
+        `your own session or through the fixers of a fan-out, whose branches you merge and check. Return status 'complete' with ` +
         `terminal.couldNotFixBlockers (the BLOCKER findings set could-not-fix). Return status 'hard-stop' only ` +
         `when a BLOCKER is could-not-fix. Never return status 'questions' or routeBack.`
       : '') +
@@ -1267,10 +1268,28 @@ const STAGE_RESULT = {
     // 'questions' — the stage met intent-bearing decisions that no live answer settles.
     // 'handover' — the agent saved its place and handed over for a fresh context; the driver
     // starts a fresh agent of the same stage at once (runStage), so the run goes on.
-    status: { enum: ['complete', 'hard-stop', 'stopped', 'questions', 'handover'] },
-    // The step where a 'handover' resumes, and what the fresh agent needs that the records do not hold.
+    // 'fanout' — a verify or review fix round with causes whose files do not overlap: the driver runs
+    // one fixer per group of causes in parallel (fanout.mjs), then a fresh agent of the stage merges
+    // the fix branches and checks (FAN-OUT JOIN).
+    status: { enum: ['complete', 'hard-stop', 'stopped', 'questions', 'handover', 'fanout'] },
+    // The step where a 'handover' (or a 'fanout') resumes, and what the fresh agent needs that the records do not hold.
     handoverAt: { type: 'string' },
     handoverNotes: { type: 'string' },
+    // A 'fanout': the commit the fixers start from, and the causes to fix. files: the paths that the fix
+    // changes, relative to the project root; blockedBy: the key of a held question that the fix waits for.
+    fanoutHead: { type: 'string' },
+    causes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'files'],
+        properties: {
+          id: { type: 'string' }, why: { type: 'string' }, fix: { type: 'string' }, check: { type: 'string' },
+          files: { type: 'array', items: { type: 'string' } }, blockedBy: { type: 'string' },
+          changesBehaviour: { type: 'boolean' }, codeBug: { type: 'boolean' },
+        },
+      },
+    },
     // The questions of a 'questions' return (the question contract).
     questions: STAGE_QUESTIONS,
     // An answered implement or verify that needs a new plan or new code.
@@ -1650,6 +1669,21 @@ const PAIR_CHECK = {
 // `head` is the commit the checkout is on after the merge: the next verify behind starts there.
 // `owed`: the names of the owed passes that step check --owe printed; `owedNone`: it owed none,
 // because the slice has no check. The driver reads the owe from these alone.
+// FIX_RESULT — one fixer of a fan-out: its branch and copy, and what it fixed or could not fix.
+const FIX_RESULT = {
+  type: 'object',
+  required: ['ok'],
+  properties: {
+    ok: { type: 'boolean' }, branch: { type: 'string' }, worktree: { type: 'string' }, head: { type: 'string' },
+    fixed: {
+      type: 'array',
+      items: { type: 'object', required: ['id'], properties: { id: { type: 'string' }, commit: { type: 'string' }, check: { type: 'string' }, method: { type: 'string' }, regressionTest: { type: 'string' } } },
+    },
+    couldNotFix: { type: 'array', items: { type: 'object', required: ['id'], properties: { id: { type: 'string' }, reason: { type: 'string' } } } },
+    note: { type: 'string' },
+  },
+}
+
 const MERGE_RESULT = {
   type: 'object',
   required: ['ok'],
@@ -2704,6 +2738,7 @@ function clauseStages() {
     refresh: ['plan'], ahead: ['plan'],
     steps: ['implement'], side: ['implement'], beside: ['implement'], selfVerify: ['implement'],
     scope: ['review'], scan: ['review'],
+    fanout: ['verify', 'review'],
   }
 }
 function clauseIn(name, stage) {
@@ -3021,25 +3056,47 @@ async function ensureBranch(idx) {
 // free, with zero duplicated stage logic. An agent that hands over for a fresh
 // context is followed at once by a fresh agent of the same stage (withHandovers).
 // ---------------------------------------------------------------------------
+// A verify or review agent may return 'fanout' (fanout.mjs): the driver runs the fixers, and the
+// next agent of the stage gets the join; a hand-over after the join keeps it.
 async function runStage(stage, sliceArg, idx, extra = {}) {
   const label = `${stage}${sliceArg ? ':' + sliceArg : ''}`
-  return await withHandovers((handover) => runStageOnce(stage, sliceArg, idx, handover ? { ...extra, handover } : extra), label, log)
+  let join = null
+  const once = (h) => {
+    if (h && h.join) join = h.join
+    const more = { ...(h && !h.join ? { handover: h } : {}), ...(join ? { fanoutJoin: join } : {}) }
+    return runStageOnce(stage, sliceArg, idx, Object.keys(more).length ? { ...extra, ...more } : extra)
+  }
+  return await withHandovers(once, label, log, clauseIn('fanout', stage) ? (res) => runFixers(stage, sliceArg, res) : null)
 }
 
 // The hand-overs of one stage in a row. A stage that fills its context saves its place and returns
 // status 'handover'; it is not a stop of the run, and the person is not needed. `once(handover)` runs
 // one agent of the stage, with the hand-over before it (null for the first). Past MAX_HANDOVERS in a
 // row the stage hard-stops, so a stage that cannot make progress does not loop.
+// A 'fanout' result goes to `fanout` (runFixers), and the next agent gets { join }; past MAX_FANOUTS
+// the join holds no fixer, so the stage fixes the causes itself, and a stage that fans out after that hard-stops.
 const MAX_HANDOVERS = 3
-async function withHandovers(once, label, say = () => {}) {
+async function withHandovers(once, label, say = () => {}, fanout = null) {
   let res = await once(null)
-  for (let n = 1; res && res.status === 'handover'; n++) {
+  let fans = 0
+  for (let n = 1; res && (res.status === 'handover' || res.status === 'fanout');) {
+    if (res.status === 'fanout') {
+      fans++
+      if (fans > MAX_FANOUTS + 1) {
+        return { ...res, status: 'hard-stop', hardStopReason: `${label} returned 'fanout' again after its fixers were joined: it makes no progress.` }
+      }
+      const join = fanout && fans <= MAX_FANOUTS ? await fanout(res) : serialJoin(res, fanout ? 'the stage fanned out once already' : 'this stage does not fan out')
+      say(`${label}: ${joinLine(join)}`)
+      res = await once({ join })
+      continue
+    }
     const at = res.handoverAt || null
     if (n > MAX_HANDOVERS) {
       return { ...res, status: 'hard-stop', hardStopReason: `${label} handed over for a fresh context ${MAX_HANDOVERS} times in a row${at ? `, the last at ${at}` : ''}: it makes no progress. ${res.stopReason || ''}`.trim() }
     }
     say(`${label}: handed over for a fresh context${at ? ` at ${at}` : ''}; a fresh agent goes on (${n} of ${MAX_HANDOVERS})`)
     res = await once({ n, at, reason: res.stopReason || null, notes: res.handoverNotes || null })
+    n++
   }
   return res
 }
@@ -3283,6 +3340,7 @@ async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     `command that fails against its own docs, a missing option), not of the project, also return wfBug { title, body }: ` +
     `the run end files it as a report of wf.\n` +
     handoverRule(label) + resumeAfterHandover(extra.handover, label, sliceArg) +
+    (clauseIn('fanout', stage) ? (extra.fanoutJoin ? joinClause(extra.fanoutJoin, stage, sliceArg) : fanoutClause(stage)) : '') +
     (clauseIn('steps', stage) ? implementStepsClause(sliceArg || slug, extra.retry === true) : '') +
     sideClause + besideClause + carriedClause +
     (clauseIn('selfVerify', stage) && extra.selfVerify && sliceArg ? selfVerifyClause(sliceArg, idx, deferCmd) : '') +
@@ -3291,6 +3349,7 @@ async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     `Return the terminal state: stage, slice, status ('complete' when the gate is clean, 'hard-stop' when you ` +
     `stopped, 'questions' when an intent-bearing decision waits for the person, 'handover' with handoverAt when you ` +
     `handed over for a fresh context` +
+    `${clauseIn('fanout', stage) && !extra.fanoutJoin ? ", 'fanout' with fanoutHead and causes when FAN-OUT OF FIXES applies" : ''}` +
     `${extra.stopCheck === true ? ", 'stopped' when the stop-request check stopped you" : ''}), the primary ` +
     `artifactPath, and terminal fields: ${terminalFieldsOf(stage)}${extra.selfVerify ? ` (and for the verify of SELF VERIFY: ${terminalFieldsOf('verify')})` : ''} — plus the questions, the class-stamped decisions you recorded, any ` +
     `residual (could-not-fix) notes, your recovered-error list, routeBack when the answered ` +
@@ -4424,6 +4483,21 @@ async function pairCheck(a, b) {
     { schema: PAIR_CHECK, label: `pair:${a}+${b}`, phase: 'Drive', ...HAIKU }, // copies command output; Haiku approved 2026-12-09
   )
 }
+// Steps 2 and 3 of a merge: the uncommitted files that do not block, and a conflict resolved so that
+// the change of each side holds. The merge stage and the join of a fan-out (fanout.mjs) say the same.
+// forStage: the words of a stage agent, which returns a stage result, not a merge result.
+function mergeConflictSteps(git, plans, ours, forStage = false, marks = ['2.', '3.']) {
+  return `${marks[0]} A file with an uncommitted change that the merge does not touch is not yours and does not block: leave ` +
+    `it as it is. When git refuses because the merge would overwrite an uncommitted change, change nothing and ` +
+    (forStage ? `return status 'hard-stop' with the files in hardStopReason.\n` : `return { ok: false, note: 'uncommitted changes in <the files> block the merge' }.\n`) +
+    `${marks[1]} When the merge stops on a conflict, resolve it. List the files with \`${git} diff --name-only ` +
+    `--diff-filter=U\`. Read both sides of each file, and the plan record of ${plans}. Write each file so that ` +
+    `the change of each side holds. Never take one whole side to make it merge, and never delete or weaken a ` +
+    `test to make it merge. A generated file (a snapshot, stored results, a lock file) is not merged by hand: ` +
+    `take the side of ${ours} (\`${git} checkout --ours -- <file>\`) and ${forStage ? 'generate it again after the merge' : 'name it in regenerate[]'}. Then run ` +
+    `the static check that the steps of the plan use (the build or the type check). When it passes, \`${git} ` +
+    `add -- <each file that you resolved>\` and run \`${git} commit --no-edit\`.${forStage ? '' : ' Name the files in resolved[].'}\n`
+}
 // owe: { to, sha, fixCommits } when the verify of the slice passed at sha. After a merge commit or a
 // resolved conflict (or nothing to merge because the implement beside it merged its fix commits),
 // its slice checks are owed passes of `to`: the stage that verifies next runs them on the merged
@@ -4444,16 +4518,7 @@ async function mergeSide(sliceArg, side, withSlice = null, owe = null) {
     `1. Run \`${GIT} merge --no-ff -m "merge: <what the merged work does, in product words>" ${side.branch}\`. The ` +
     `message names no slug, slice or branch. When git answers that the branch is already up to date, there is ` +
     `nothing to merge: go to step 5 and return merged: false.\n` +
-    `2. A file with an uncommitted change that the merge does not touch is not yours and does not block: leave ` +
-    `it as it is. When git refuses because the merge would overwrite an uncommitted change, change nothing and ` +
-    `return { ok: false, note: 'uncommitted changes in <the files> block the merge' }.\n` +
-    `3. When the merge stops on a conflict, resolve it. List the files with \`${GIT} diff --name-only ` +
-    `--diff-filter=U\`. Read both sides of each file, and the plan record of ${plans}. Write each file so that ` +
-    `the change of each side holds. Never take one whole side to make it merge, and never delete or weaken a ` +
-    `test to make it merge. A generated file (a snapshot, stored results, a lock file) is not merged by hand: ` +
-    `take the side of ${projectRoot} (\`${GIT} checkout --ours -- <file>\`) and name it in regenerate[]. Then run ` +
-    `the static check that the steps of the plan use (the build or the type check). When it passes, \`${GIT} ` +
-    `add -- <each file that you resolved>\` and run \`${GIT} commit --no-edit\`. Name the files in resolved[].\n` +
+    mergeConflictSteps(GIT, plans, projectRoot) +
     `4. When you cannot write a file so that both changes hold, or the static check still fails after your ` +
     `resolution, run \`${GIT} merge --abort\` and return { ok: false, conflicts: [<the files>], note: '<why>' }.\n` +
     `5. When the merge commit is made, or there was nothing to merge, run ${wf(`${WF_CMD} worktree remove "${projectRoot}" ${slug} ${side.name}`)}, then \`${GIT} branch -d ${side.branch}\`.\n` +
@@ -4464,6 +4529,211 @@ async function mergeSide(sliceArg, side, withSlice = null, owe = null) {
     WORK_RULES + talkClause('merge', sliceArg) + heartbeatClause(`merge:${sliceArg}`, 'Drive', 'merge', sliceArg),
     { schema: MERGE_RESULT, label: `merge:${sliceArg}`, phase: 'Drive', ...OPUS }
   )
+}
+// --- module: fanout ---
+// THE FAN-OUT OF FIXES. A stage agent has no tool that starts a sub-agent, so a verify fix round or
+// a review Step 4c with causes in files that do not overlap returns status 'fanout' with the causes.
+// The driver groups the causes whose files overlap (one group stays one chain, in one fixer), runs
+// one fixer per group, at most FIX_SLOTS at once (under the AGENT_SLOTS of spawnAgent), each in its
+// own scratch copy on the branch fix/<slug>/<slice>/<group>, then starts a fresh agent of the stage
+// with the branches (FAN-OUT JOIN). That agent merges each branch, removes each copy and branch,
+// fixes itself what no fixer fixed, and checks once. lib/settled.mjs counts an unmerged fix branch
+// as work that is not settled, so a proving run waits for the join.
+
+// The fan-outs of one stage call: a fan-out is the fix round of the call, and the join returns no fan-out.
+const MAX_FANOUTS = 1
+// The fan-outs of this run, for the names of the groups: a group name is never used twice in a run.
+const FANOUT_SEQ = { n: 0 }
+
+/** The causes of a 'fanout' result, cleaned: an id, the files relative to the project root. */
+function fanoutCauses(res) {
+  const list = Array.isArray(res && res.causes) ? res.causes : []
+  return list.filter(c => c && String(c.id || '').trim()).map(c => ({
+    ...c,
+    id: String(c.id).trim(),
+    files: [...new Set((Array.isArray(c.files) ? c.files : []).map(repoPath).filter(Boolean))],
+    blockedBy: c.blockedBy && String(c.blockedBy).trim() ? String(c.blockedBy).trim() : null,
+  }))
+}
+
+/**
+ * The groups of the causes: causes that share a file, directly or through another cause, are one
+ * group and stay one chain. A cause that waits for a held question is blocked; a cause that names no
+ * file may touch any file, so no fixer takes it.
+ * Returns { groups: [[cause, …]], blocked: [cause], unknown: [cause] }.
+ */
+function fanoutGroups(causes) {
+  const blocked = causes.filter(c => c.blockedBy)
+  const unknown = causes.filter(c => !c.blockedBy && !c.files.length)
+  const open = causes.filter(c => !c.blockedBy && c.files.length)
+  const parent = open.map((_, i) => i)
+  const root = (i) => (parent[i] === i ? i : (parent[i] = root(parent[i])))
+  const owner = new Map()
+  open.forEach((c, i) => {
+    for (const f of c.files) {
+      const key = f.toLowerCase()
+      if (owner.has(key)) parent[root(i)] = root(owner.get(key))
+      else owner.set(key, i)
+    }
+  })
+  const byRoot = new Map()
+  open.forEach((c, i) => byRoot.set(root(i), [...(byRoot.get(root(i)) || []), c]))
+  return { groups: [...byRoot.values()], blocked, unknown }
+}
+
+/** Run the jobs (functions that return a promise) through parallel(), at most `limit` at once. */
+async function inSlots(jobs, limit) {
+  let running = 0
+  const waiters = []
+  const take = () => (running < limit ? (running++, Promise.resolve()) : new Promise(r => waiters.push(r)))
+  const free = () => { const next = waiters.shift(); if (next) next(); else running-- }
+  return await parallel(jobs.map(job => async () => {
+    await take()
+    try { return await job() } finally { free() }
+  }))
+}
+
+/** The branch and the copy of one group. */
+function fixBranch(sliceArg, group) {
+  const seg = sliceArg || 'packet'
+  return { group, branch: `fix/${slug}/${seg}/${group}`, name: `fix-${seg}-${group}` }
+}
+
+/** A join in which no fixer ran: the stage fixes every cause itself, one after another. */
+function serialJoin(res, why) {
+  const causes = fanoutCauses(res)
+  return {
+    head: (res && res.fanoutHead) || null, why, notes: (res && res.handoverNotes) || null, at: (res && res.handoverAt) || null,
+    groups: [],
+    serial: causes.filter(c => !c.blockedBy).map(c => ({ id: c.id, reason: why })),
+    blocked: causes.filter(c => c.blockedBy).map(c => ({ id: c.id, blockedBy: c.blockedBy })),
+  }
+}
+
+/** One line for the log: what the fixers did. */
+function joinLine(join) {
+  if (!join.groups.length) return `no fixer ran (${join.why}); the stage fixes ${join.serial.length} cause(s) itself`
+  const n = (s) => join.groups.filter(g => g.status === s).length
+  return `${join.groups.length} fixer(s) ran at most ${FIX_SLOTS} at once: ${n('fixed')} fixed, ${n('partial')} in part, ` +
+    `${n('could-not-fix')} could not fix, ${n('failed')} failed; a fresh agent merges and checks` +
+    `${join.serial.length ? `, and fixes ${join.serial.length} cause(s) itself` : ''}`
+}
+
+/** The fix agent of one group: it fixes the causes of the group one after another in its own copy, on its own branch. */
+async function fixAgent(stage, sliceArg, causes, spec, head) {
+  const label = `fix:${sliceArg || 'packet'}:${spec.group}`
+  const lines = causes.map(c => `- ${c.id}: ${c.why || ''}${c.fix ? ` Fix: ${c.fix}` : ''} Files: ${c.files.join(', ')}.` +
+    `${c.check ? ` Check: ${c.check}` : ''}${c.codeBug ? ' (a code bug)' : ''}`).join('\n')
+  return await spawnAgent(
+    `FIX AGENT of the ${stage} of ${sliceArg ? `slice '${sliceArg}'` : 'the work packet'} of slug '${slug}'. The ` +
+    `${stage} stage found these causes, and no other fixer touches their files:\n${lines}\n\n` +
+    `(1) Run ${wf(`${WF_CMD} worktree add "${projectRoot}" ${slug} ${spec.name} ${head}`)}. It prints the path of your copy. In the ` +
+    `copy, run \`git switch -c ${spec.branch}\`. When git says the branch exists, change nothing and return { ok: false, note: 'the branch exists' }.\n` +
+    `(2) Fix the causes one after another, in the order above. For each one, follow the prompt of ` +
+    `${referenceRoot}/_fix-prompt.md yourself${stage === 'verify' ? ' (with its [verify] lines)' : ''}, with its [code bug] lines for a code bug: the minimal ` +
+    `patch, the method of the fix, and its check run to an exit status. Run only the check of the code you touched: ` +
+    `no whole or long suite (the ${stage} agent checks once after the merge). Edit, build and check only in the copy ` +
+    `(\`cd "<the copy>" && …\`, or \`git -C "<the copy>" …\`), never in ${projectRoot}. Install or build inside the copy; ` +
+    `never link node_modules or a build folder into it with a junction or a symlink.\n` +
+    `(3) Commit each fix in the copy, on ${spec.branch}, with the files of the fix by path: \`<type>: <what the fix does>\`, ` +
+    `in product words, with no slug, stage, slice or id.\n` +
+    `(4) When the check of a cause still fails after a second try, revert your change of that cause in the copy ` +
+    `(\`git -C "<the copy>" reset --hard <the commit before it>\`, or \`git checkout -- <its files>\` before a commit) and name it in couldNotFix with the reason. Do not improve it with a third patch.\n` +
+    `(5) Write no record, no finding, no decision and no step: the ${stage} agent records each fix. Do not merge, and do not remove the copy.\n` +
+    `Return { ok: true, branch: '${spec.branch}', worktree: <the copy>, head: <\`git -C "<the copy>" rev-parse HEAD\`>, ` +
+    `fixed: [{ id, commit, check: '<command> → exit <N>', method: 'as-prescribed' | 'deviated: <why>', regressionTest }], ` +
+    `couldNotFix: [{ id, reason }], note }.` +
+    WORK_RULES + heartbeatClause(label, 'Drive', 'fix', sliceArg),
+    { schema: FIX_RESULT, label, phase: 'Drive', ...SONNET }
+  )
+}
+
+/**
+ * The fan-out of a stage result: the groups, the fixers (at most FIX_SLOTS at once), and the join
+ * that the fresh agent of the stage merges. A fixer that did not return, or returned ok: false,
+ * leaves its causes to the stage, which fixes them itself.
+ */
+async function runFixers(stage, sliceArg, res) {
+  const causes = fanoutCauses(res)
+  const head = res && typeof res.fanoutHead === 'string' && res.fanoutHead.trim() ? res.fanoutHead.trim() : null
+  if (!head) return serialJoin(res, 'the fan-out named no fanoutHead to start the fixers from')
+  const { groups, blocked, unknown } = fanoutGroups(causes)
+  if (groups.length < 2) return serialJoin(res, groups.length ? 'the causes share files, so they stay one chain' : 'no cause names its files')
+  FANOUT_SEQ.n += 1
+  const specs = groups.map((g, i) => fixBranch(sliceArg, `${stage}${FANOUT_SEQ.n}-${i + 1}`))
+  const out = await inSlots(groups.map((g, i) => () => fixAgent(stage, sliceArg, g, specs[i], head)), FIX_SLOTS)
+  const join = {
+    head, why: null, notes: (res && res.handoverNotes) || null, at: (res && res.handoverAt) || null,
+    groups: groups.map((g, i) => {
+      const r = out[i]
+      const ids = g.map(c => c.id)
+      const base = { group: specs[i].group, branch: specs[i].branch, name: specs[i].name, causes: ids }
+      if (!r || r.ok !== true) return { ...base, status: 'failed', fixed: [], couldNotFix: [], note: (r && r.note) || 'the fixer did not return' }
+      const fixed = (Array.isArray(r.fixed) ? r.fixed : []).filter(x => x && ids.includes(String(x.id)))
+      const fixedIds = fixed.map(x => String(x.id))
+      const couldNotFix = ids.filter(id => !fixedIds.includes(id)).map(id => {
+        const c = (Array.isArray(r.couldNotFix) ? r.couldNotFix : []).find(x => x && String(x.id) === id)
+        return { id, reason: (c && c.reason) || 'the fixer did not name it fixed' }
+      })
+      const status = !couldNotFix.length ? 'fixed' : fixed.length ? 'partial' : 'could-not-fix'
+      return { ...base, status, fixed, couldNotFix, worktree: r.worktree || null, note: r.note || null }
+    }),
+    serial: unknown.map(c => ({ id: c.id, reason: 'it names no file, so it may touch the files of a fixer' })),
+    blocked: blocked.map(c => ({ id: c.id, blockedBy: c.blockedBy })),
+  }
+  return join
+}
+
+/** The prompt clause of a verify or review agent that may fan its fixes out. */
+function fanoutClause(stage) {
+  const where = stage === 'review' ? 'Step 4c of review/_stage.md' : 'the fix round of verify.md (Step 8)'
+  return `\n\nFAN-OUT OF FIXES. You have no tool that starts a sub-agent; the driver has. When ${where} has at least ` +
+    `two causes to fix whose files do not overlap (a cause: ${stage === 'review' ? 'a root-cause group of Step 4b' : 'an issue triaged Fix'}), do not fix them ` +
+    `one after another. Edit no code first. Save your place as for a hand-over (record the step you are in, write the ` +
+    `stage record as it stands), and return status 'fanout' with fanoutHead (\`git rev-parse HEAD\` of the checkout ` +
+    `you work in), handoverNotes (your triage and what the next agent needs) and causes: [{ id, why, fix, check, files, ` +
+    `codeBug, changesBehaviour, blockedBy }], one entry per cause: files are the paths that its fix changes, relative ` +
+    `to the project root; blockedBy is the key of a held question whose answer the fix waits for. The driver runs one ` +
+    `fixer per group of causes, at most ${FIX_SLOTS} at once, each in its own copy on fix/${slug}/<slice>/<group>; causes ` +
+    `that share a file go to one fixer, one after another. Then a fresh agent of this stage merges the branches and ` +
+    `checks (FAN-OUT JOIN). With one cause, or causes that all share files, fix them yourself.`
+}
+
+/** The prompt clause of the fresh agent after a fan-out: merge each branch, clean up, fix the rest, check once. */
+function joinClause(join, stage, sliceArg) {
+  if (!join) return ''
+  const plans = sliceArg ? `the slice (\`${REC('get', `04-plan-${sliceArg}.md`)}\`)` : 'the slices in scope'
+  const git = 'git -C "<your checkout>"'
+  const merged = join.groups.filter(g => g.status === 'fixed' || g.status === 'partial')
+  const rows = join.groups.map(g => `- ${g.branch} (copy ${g.name}): ${g.status}; causes ${g.causes.join(', ')}` +
+    `${g.fixed.length ? `; fixed ${g.fixed.map(x => `${x.id}${x.commit ? ` in ${x.commit}` : ''}${x.method ? ` (${x.method})` : ''}${x.regressionTest ? `, test ${x.regressionTest}` : ''}`).join(', ')}` : ''}` +
+    `${g.couldNotFix.length ? `; could not fix ${g.couldNotFix.map(x => `${x.id} (${x.reason})`).join(', ')}` : ''}${g.note ? `; note: ${g.note}` : ''}`).join('\n')
+  const rest = [
+    ...join.serial.map(x => `${x.id} (${x.reason})`),
+    ...join.groups.filter(g => g.status === 'failed').flatMap(g => g.causes.map(id => `${id} (its fixer failed: ${g.note})`)),
+  ]
+  const left = join.groups.flatMap(g => g.couldNotFix.map(x => x.id))
+  return `\n\nFAN-OUT JOIN. You are the ${stage} agent after a fan-out: an earlier agent returned 'fanout' at ${join.head || 'its HEAD'}${join.at ? ` (at ${join.at})` : ''}, ` +
+    `and the driver ${join.groups.length ? 'ran the fixers' : `ran no fixer: ${join.why}`}. Go on from its place: do not triage again, and do not return 'fanout' again.` +
+    `${join.notes ? ` Its notes: ${clip(String(join.notes), 4000, 'the stage record holds the rest')}` : ''}\n` +
+    (rows ? `The fixers:\n${rows}\n` : '') +
+    `<your checkout> is the checkout where you work (the copy when you verify behind).\n` +
+    (merged.length
+      ? `(a) Merge each branch with a fix, one after another: \`${git} merge --no-ff -m "merge: <what the fix does, in product words>" <branch>\`. ` +
+        `The message names no slug, slice or branch.\n` +
+        mergeConflictSteps(git, plans, 'your checkout', true, ['(a1)', '(a2)']) +
+        `When you cannot make both changes hold, run \`${git} merge --abort\`, and fix the causes of that branch yourself (read its diff as a guide).\n` +
+        `(b) Read each merged fix against its cause and the method of its fix (rule 5 of ${referenceRoot}/_fix-loop.md). Revert a wrong one (\`${git} revert -m 1 <the merge>\`) and treat its cause as could-not-fix.\n`
+      : '') +
+    (join.groups.length
+      ? `(c) Remove every copy and branch of the fixers, merged or not: ${wf(`${WF_CMD} worktree remove "${projectRoot}" ${slug} <copy>`)} for each copy, then ` +
+        `\`${git} branch -d <branch>\` (\`-D\` for a branch whose work you did not merge). No fix branch may stay: a proving run waits until none is left.\n`
+      : '') +
+    (rest.length ? `(d) Fix these causes yourself, one after another, as your reference says for a stage with no sub-agent tool: ${rest.join('; ')}.\n` : '') +
+    (left.length ? `(e) A fixer could not fix ${left.join(', ')}: try each once yourself, or record it could-not-fix with the fixer's reason.\n` : '') +
+    (join.blocked.length ? `Causes that wait for an answer: ${join.blocked.map(x => `${x.id} (${x.blockedBy})`).join(', ')}. They wait for it.\n` : '') +
+    `(f) Record each fix as your reference says (${stage === 'review' ? 'findings set <id> fixed --commit <the fix commit>' : '## Verify-Owned Fixes, with Method and the commit'}). ` +
+    `Then check once: screen what each fix touched, then ${stage === 'review' ? 'run item 4 of Step 4c' : 'run the re-check of verify/_fix-round.md (every slice check once at HEAD when nothing is open)'}.`
 }
 // --- module: ship ---
 // shipRun() — the person said yes at the start of this run that a clean run ships on its own
@@ -4643,10 +4913,12 @@ for (const b of (idx.leftoverBranches || [])) {
   if (!b || !b.branch || !(b.ahead > 0)) continue
   const what = `the branch ${b.branch} holds ${b.ahead} commit${b.ahead === 1 ? '' : 's'} of an earlier run that HEAD does not have`
   let why = null
-  if (b.kind === 'verify') {
+  if (b.kind === 'verify' || b.kind === 'fix') {
     log(`${what} — the merge stage takes them in first`)
-    const m = await mergeSide(b.slice, { name: `verify-${b.slice}`, branch: b.branch }, null)
-    if (m && m.ok === true) { log(`merge:${b.slice} — the fix commits of the earlier run are in${(m.resolved || []).length ? ` (a conflict was resolved in ${m.resolved.join(', ')})` : ''}`); continue }
+    // A fixer's branch fix/<slug>/<slice>/<group> has the copy fix-<slice>-<group> (fanout.mjs fixBranch).
+    const own = b.kind === 'fix' ? String(b.slice).split('/')[0] : b.slice
+    const m = await mergeSide(own, { name: b.kind === 'fix' ? `fix-${String(b.slice).replace('/', '-')}` : `verify-${b.slice}`, branch: b.branch }, null)
+    if (m && m.ok === true) { log(`merge:${own} — the fix commits of the earlier run are in${(m.resolved || []).length ? ` (a conflict was resolved in ${m.resolved.join(', ')})` : ''}`); continue }
     why = `${what}, and they could not be merged: ${m && (m.conflicts || []).length ? `a conflict in ${m.conflicts.join(', ')}` : (m && m.note) || 'the merge agent did not return'}`
   } else {
     why = `${what}: the work of slice '${b.slice}' that was built in a scratch copy`
