@@ -617,12 +617,15 @@
  *             the shared resources that the config of the project names (`resources`), and
  *             who holds each one now
  *             Example: wf.mjs talk resources . demo
- *   talk     job <root> <slug> --as a [--name n] [--claim r] [--cwd d] [--max-min m] [--json] -- <command>
+ *   talk     job <root> <slug> --as a [--name n] [--claim r] [--cwd d] [--max-min m] [--reason r] [--json] -- <command>
  *             start a long command as its own process, with its output in a log file, and
  *             return at once. --max-min ends it after m minutes (2 hours by default). A command
  *             line runs in a POSIX shell: Git Bash on Windows. It runs in the folder of the call
  *             (the checkout of a tool call); --cwd names another. With --claim the job keeps the resource that you hold and gives
- *             it back at its end. Wait for the end with talk wait --job
+ *             it back at its end. Wait for the end with talk wait --job. A job that proves (the
+ *             whole command of the full, heavy or golden suite, the command of a measure) while
+ *             a held question of the slice waits or a fix branch of it is not merged is refused
+ *             unless --reason says why it runs now; the reason is recorded
  *             Example: wf.mjs talk job . demo --as verify:api --name end-run --claim test-machine -- npm test
  *   talk     jobs <root> <slug> [--stop [--as a]] [--json]
  *             the jobs of the workflow; --stop ends the ones that still run (with --as, only
@@ -655,9 +658,9 @@
  *             before its start was recorded), and --sha a commit made since that start, or
  *             --no-change when the step changed no file
  *             Example: wf.mjs step done . demo api 3 --sha HEAD
- *   step     check <root> <slug> <slice> [--name n (--run "<command>" | --job <id> |
+ *   step     check <root> <slug> <slice> [--name n [--name n2 ...] (--run "<command>" | --job <id> |
  *                --result not-met|not-run [--sha s|HEAD] | --env-fault "<reason>" | --unchanged)
- *                [--optional] [--note t] [--carried-from <base commit> --base-job <id> |
+ *                [--optional] [--note t] [--known "<red test>" --reason r] [--carried-from <base commit> --base-job <id> |
  *                --carry-to <slice>|<slug>:<slice> --reason r [--red "<binary_id> <test>"]] |
  *                --owe <slice>|@review [--sha <verified head>] [--reason r]] [--json]
  *             record the result of one slice check of the plan, with the commit that it ran
@@ -685,9 +688,16 @@
  *             "<slice>: <check>". That slice records it met, and its verify does not pass before.
  *             --unchanged meets an owed pass with no run when no file outside the records changed
  *             since that verified head. A run of the command of a profile suite writes the suite
- *             receipt, as profile run does (--job: not of a suite that selects from SDLC_BASE)
+ *             receipt, as profile run does (--job: not of a suite that selects from SDLC_BASE).
+ *             --name more than once, with --job: each check is judged from that one job (the
+ *             measures that one command prints). --known names a red test of the run (--job or
+ *             --run) as a known red of the slice, once, with --reason; a run whose only red tests
+ *             are known reds meets the check, and its proof names them. A --run of the whole
+ *             full, heavy or golden suite while the work of the slice is not settled (a held
+ *             question waits, a fix branch is not merged) needs --reason, which is recorded
  *             Example: wf.mjs step check . demo api --name "guard set" --run "npm run guards"
  *             Example: wf.mjs step check . demo api --owe web
+ *             Example: wf.mjs step check . demo api --name "guard set" --job J-1 --known "net retries" --reason "flaky on the shared runner"
  *   step     stop <root> <slug> <slice> [--reason r] [--kind fail|gate|question]
  *             Example: wf.mjs step stop . demo api --kind gate --reason "the plan names a manual check"
  *   step     retry <root> <slug> <slice>
@@ -713,7 +723,9 @@
  *   profile  run <root> <suite> [--reason r] [--json]
  *             run the command of a suite in the root, record its time and a suite receipt; exit 1
  *             when it fails. A suite that profile covered reports covered does not run again, and
- *             a fourth whole run in one stage is refused, unless --reason says why
+ *             a fourth whole run in one stage is refused, unless --reason says why. A whole run of
+ *             the full, heavy or golden suite while the work of the stage is not settled (a held
+ *             question waits, a fix branch is not merged) is refused too, unless --reason says why
  *             Example: wf.mjs profile run . fast
  *   profile  covered <root> <suite> [--sha s] [--json]
  *             what the suite receipts cover at the code as it is (or at --sha): covered (do not run
@@ -1038,7 +1050,7 @@ import { addScratchWorktree, removeScratchWorktrees, leftoverBranches } from '..
 import { fleetReport, fleetText, orderReport, orderText, pairOf, samePlace, sliceFiles } from '../lib/slice-files.mjs';
 import { addDecision, answeredBy, applyTidy, decisionBrief, decisionLine, decisionShort, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
 import { rosterOf } from '../lib/roster-edit.mjs';
-import { OLD_LIST, REVIEW_TARGET, passName, runOf, testOf, addCarried, addOwedPasses, carriedInto, carriedLine, carriedNow, carryTarget, checkCarry, dropCarried, isPass, knownNames, parseCarriedList, planImport, readCarried, readUnplaced, writeUnplaced } from '../lib/carried-reds.mjs';
+import { OLD_LIST, REVIEW_TARGET, passName, runOf, testOf, addCarried, addKnownRed, knownRedsOf, unknownReds, addOwedPasses, carriedInto, carriedLine, carriedNow, carryTarget, checkCarry, dropCarried, isPass, knownNames, parseCarriedList, planImport, readCarried, readUnplaced, writeUnplaced } from '../lib/carried-reds.mjs';
 import { SCOPE_RECORDS, bindingScope } from '../lib/scope-hint.mjs';
 import { auditOf, auditRules, auditText, existsIn } from '../lib/rules-audit.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
@@ -1088,8 +1100,9 @@ import { runTalk } from '../lib/talk-cli.mjs';
 import { implementNameOf, lateSteerLine, lateSteers, openRedirects, openRequests, stageStartOf, unhonouredSteers, unreadNoticeIn } from '../lib/talk-notice.mjs';
 import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, checksSection, fixRounds, isProse, planChecks, readChecks, sliceCheckState } from '../lib/slice-checks.mjs';
 import { CHECK_RUN_MINUTES } from '../lib/enums.mjs';
+import { noteUnsettled, provesSuite, settledState, unsettledMessage } from '../lib/settled.mjs';
 import { judgeMeasure, measureChecks, measureOfCheck, measureOfSliceCheck, measuresOf, packetPairWarnings, rejudgeRow } from '../lib/measures.mjs';
-import { jobState } from '../lib/jobs.mjs';
+import { jobState, listJobs } from '../lib/jobs.mjs';
 import { owedAtReviewGate, redTestGate, verifyGate } from '../lib/stage-gates.mjs';
 import { actorOf, markRead, markSeen, messageLine, post as talkPost, readTalk, unreadFor } from '../lib/talk.mjs';
 import { STAGE_SUITES, SUITES, BUDGET_PRESETS, budgetLine, expectedRun, noCommand, overLongBudget, overrunVerdict, profileLines, readBudget, readProfile, recordRun, setBudget, setSuite, suiteCommand, timeBox } from '../lib/test-profile.mjs';
@@ -1157,8 +1170,9 @@ function flags(argv) {
         const warn = unrepairedWarning(`--${name}`, value);
         if (warn) process.stderr.write(warn);
         // `--mode` may repeat (requires): the values join with a comma. `--part` repeats (slice
-        // split), one part each: the values join with a semicolon.
-        opt[name] = name === 'mode' && opt.mode != null ? `${opt.mode},${value}` : name === 'part' && opt.part != null ? `${opt.part};${value}` : value;
+        // split), one part each: the values join with a semicolon. `--name` and `--known` repeat
+        // (step check: several checks of one job, several known reds): the values join with a newline.
+        opt[name] = name === 'mode' && opt.mode != null ? `${opt.mode},${value}` : name === 'part' && opt.part != null ? `${opt.part};${value}` : (name === 'name' || name === 'known') && opt[name] != null ? `${opt[name]}\n${value}` : value;
       }
     } else pos.push(fromGitBashPath(a));
   }
@@ -1375,6 +1389,7 @@ function statusText(s) {
   for (const e of c?.owed ?? []) lines.push(`  ${e.kind === 'pass' ? 'pass' : 'carried red'} owed by ${e.slice}: ${e.name} (from ${e.from}: ${e.reason})`);
   for (const e of c?.out ?? []) lines.push(`  carried red out of ${e.slice}: ${e.name} to ${e.to} (${e.reason})`);
   for (const e of c?.base ?? []) lines.push(`  red at the base of ${e.slice}: ${e.name}`);
+  for (const e of c?.known ?? []) lines.push(`  known red of ${e.slice}: ${e.name} (${e.reason})`);
   // Why the last run stopped: what, why, and the next action.
   for (const l of s.stopped?.lines ?? []) lines.push(`  ${l}`);
   lines.push(`next: ${s.next.invocation ?? '-'}`);
@@ -1931,6 +1946,9 @@ function controlRedirect(projectRoot, slug, opt) {
 ${note}`;
 }
 
+// The writer of the result of one step check of several (--name given more than once).
+const EMIT = Symbol('emit');
+
 export function runStep(pos, opt) {
   const [verb, root, slug, slice, n] = pos;
   if (!verb || !root || !slug) throw usage('step: <start|done|stop|retry|complete|check|where> <root> <slug> are required');
@@ -2001,6 +2019,26 @@ export function runStep(pos, opt) {
   if (verb === 'check') {
     const refused = sliceRefusal(dir, slug, slice);
     if (refused) throw refuse(`step check: ${refused}`, agentFix('Run the command again with a slice that the error names.'));
+    // Several --name with one --job: each check is judged from the one run (the measures that one
+    // command prints), in one call.
+    const names = String(opt.name ?? '').split('\n').map((s) => s.trim()).filter(Boolean);
+    if (names.length > 1) {
+      if (!opt.job) throw refuse('step check: several --name record the checks of one job: give --job <id>', agentFix('Start the command once as a job (talk job), wait for its end with talk wait --job, then run step check again with one --name for each check and --job <its id>.'));
+      const alone = ['run', 'result', 'env-fault', 'unchanged', 'owe', 'carry-to', 'carried-from', 'base-job', 'red'].filter((k) => opt[k] != null && opt[k] !== false);
+      if (alone.length) throw refuse(`step check: several --name take no --${alone[0]}`, agentFix(`Run step check once for the check that needs --${alone[0]}.`));
+      const each = [];
+      for (const name of names) runStep(pos, { ...opt, name, [EMIT]: (v) => each.push(v) });
+      out(opt.json ? each : each.join('\n'));
+      return 0;
+    }
+    if (names.length) opt = { ...opt, name: names[0] };
+    // A run that proves, while the work of the slice is not settled (lib/settled.mjs), runs only for a reason.
+    const unsettledGate = (what, command, via) => {
+      const st = settledState(dir, { slug, slice, checkout });
+      if (st.settled) return;
+      if (!opt.reason) throw refuse(`step check: ${unsettledMessage(what, st)}`, agentFix('Record this check once the work is settled, or run step check again with --reason "<why it runs now>".'));
+      noteUnsettled(projectRoot, slug, { stage: runningStage(projectRoot)?.stage ?? null, slice, via, command, reason: opt.reason, state: st });
+    };
     const planBody = planDocOf(dir, slice)?.body ?? '';
     // --owe: the verify of this slice passed at its verified head, and its fix commits then joined
     // other work. Each slice check of the plan is owed once more on the merged code: by the next
@@ -2170,7 +2208,13 @@ export function runStep(pos, opt) {
         if (suiteName) {
           const gate = budgetGate(projectRoot, prof, suiteName, { stage: runningStage(projectRoot) ?? { stage: 'implement' }, reason: opt.reason ? String(opt.reason) : null, files: () => suiteEnv(checkout, { slug, slice, dir }).SDLC_CHANGED_FILES.split('\n').filter(Boolean), what: 'step check' });
           if (gate.expected.seconds != null && gate.expected.seconds > CHECK_RUN_MINUTES * 60) throw refuse(`step check: ${gate.line}: longer than the ${CHECK_RUN_MINUTES} minutes of a check that wf runs here`, agentFix('A longer check is a job: start it with talk job, wait with talk wait --job, then run step check again with --job <its id>.'));
+          if (provesSuite(prof, suiteName)) unsettledGate(`the whole run of the ${suiteName} suite`, String(opt.run), 'step check --run');
           process.stderr.write(`${gate.line}\n`);
+        } else {
+          // A command that ran longer than a check that wf runs here, the last time it ran as a job, is a job again.
+          const last = listJobs(projectRoot, slug).find((j) => !j.stopped && sameCommand(j.command) === sameCommand(opt.run) && Number.isFinite(Date.parse(j.endedAt)) && Number.isFinite(Date.parse(j.startedAt)));
+          const secs = last ? (Date.parse(last.endedAt) - Date.parse(last.startedAt)) / 1000 : 0;
+          if (secs > CHECK_RUN_MINUTES * 60) throw refuse(`step check: ${opt.run} ran ${Math.round(secs / 60)} minutes as the job ${last.id}, longer than the ${CHECK_RUN_MINUTES} minutes of a check that wf runs here`, agentFix('Start it as a job with talk job, wait with talk wait --job, then run step check again with --job <its id> (several measure checks of one job: one --name each, in one call).'));
         }
         const logDir = join(runRoot(projectRoot), SUITE_LOG_DIR);
         mkdirSync(logDir, { recursive: true });
@@ -2198,6 +2242,21 @@ export function runStep(pos, opt) {
       band = judgeMeasure(measure, { exit: proof.exit, text });
       proof = { ...proof, ...(band.value != null ? { value: band.value } : {}), ...(measure.band ? { band: measure.band } : {}) };
       if (result === 'met' && !band.met) result = 'not-met';
+    }
+    // Known reds (lib/carried-reds.mjs): --known names red tests of this run once as known reds of
+    // the slice; a run whose only red tests are known reds meets the check, and its proof names them.
+    const knownAsked = String(opt.known ?? '').split('\n').map((s) => s.trim()).filter(Boolean);
+    const testRun = proof && (proof.by === 'job' || proof.by === 'run') && proof.log && !measure;
+    if (knownAsked.length && !testRun) throw refuse('step check: --known names red tests of a test run: give it with --job <id> or --run "<command>"', agentFix(measure ? `A measure is judged by its band, not by red tests: run step check --name ${opt.name} again without --known.` : 'Run the command again with --job <the id of the job that ran the tests> and --known "<the red test>".'));
+    if (knownAsked.length && carry) throw refuse('step check: give --known or --carry-to, not both', agentFix('A known red stays with this slice; a red that a later slice fixes is carried. Run the command again with one of them.'));
+    const failedNow = testRun && proof.exit !== 0 ? failedTestsOfLog(proof.log) : [];
+    const sameTest = (a, b) => String(a).replace(/\s+/g, ' ').trim() === String(b).replace(/\s+/g, ' ').trim();
+    const notRed = knownAsked.filter((t) => !failedNow.some((f) => sameTest(f, t)));
+    if (notRed.length) throw refuse(`step check: ${notRed[0]} is no red test of this run${failedNow.length ? ` (its red tests: ${failedNow.slice(0, 5).join('; ')})` : ': its log names no red test'}`, agentFix('Give --known each red test as the log of the run names it, or leave --known out.'));
+    for (const t of knownAsked) addKnownRed(dir, { name: t, check: opt.name, from: { slug, slice }, slice, reason: opt.reason, sha, log: proof.log });
+    if (result === 'not-met' && failedNow.length && !notFound && !unknownReds(failedNow, knownRedsOf(dir, slice)).length) {
+      result = 'met';
+      proof = { ...proof, known: failedNow };
     }
     // The base job of a carried measure ran its command, and is red when its value is out of band.
     const base = opt['base-job'] ? endedJob(opt['base-job'], '--base-job') : null;
@@ -2250,7 +2309,7 @@ export function runStep(pos, opt) {
       `carried${carriedOut.check ? ` the test ${carriedOut.name}` : ''} to ${carry.to.slug}:${carry.to.slice}: owed there until that slice records "${row.name}" met`,
       ...(testOf(carriedOut.name) ? [] : [`note: the carried red is named "${carriedOut.name}", which is no "<binary_id> <test>": carried list --names leaves it out. Name the red test with --red when you carry a check.`]),
     ] : [];
-    out(opt.json ? { ...row, ...(carriedOut ? { carriedTo: carriedOut } : {}), ...(routeBack ? { warning: `rounds out: ${routeBack.message}`, next: routeBack.fix } : {}), ...(undone.length ? { undoes: undone } : {}) } : [checkLine(row), ...carriedNote, ...missing, ...named, ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : []), ...(routeBack ? [`warning: rounds out: ${routeBack.message}`, `next: ${routeBack.fix}`] : []), ...undone.map((u) => `warning: ${u}`)].join('\n'));
+    (opt[EMIT] ?? out)(opt.json ? { ...row, ...(carriedOut ? { carriedTo: carriedOut } : {}), ...(knownAsked.length ? { knownAdded: knownAsked } : {}), ...(routeBack ? { warning: `rounds out: ${routeBack.message}`, next: routeBack.fix } : {}), ...(undone.length ? { undoes: undone } : {}) } : [checkLine(row), ...carriedNote, ...missing, ...named, ...(knownAsked.length ? [`known reds of ${slice} now: ${knownAsked.join('; ')} (${opt.reason})`] : []), ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : []), ...(routeBack ? [`warning: rounds out: ${routeBack.message}`, `next: ${routeBack.fix}`] : []), ...undone.map((u) => `warning: ${u}`)].join('\n'));
     return 0;
   }
   const step = n == null ? null : Number(n);
@@ -2469,6 +2528,12 @@ export function runProfile(pos, opt) {
       const v = wholeRunVerdict(wholeRunsOf(projectRoot, stage.slug, stage.stage, stage.slice).length, { reason, suite: a });
       if (!v.allow) throw refuse(`profile run: ${v.message.replace(/^wf: /, '')}`, agentFix('Run the failed tests and the tests of the changed files with profile affected. When the whole run is needed, run profile run again with --reason "<why>".', `wf.mjs profile affected ${word(root)}`));
       if (v.warn) process.stderr.write(`${v.message}\n`);
+      // A run that proves waits until the work of the stage is settled, or runs for a reason.
+      if (provesSuite(profile, a)) {
+        const st = settledState(join(wfRoot(projectRoot), stage.slug), { slug: stage.slug, slice: stage.slice, checkout: projectRoot });
+        if (!st.settled && !reason) throw refuse(`profile run: ${unsettledMessage(`the whole run of the ${a} suite`, st)}`, agentFix('Screen with profile affected or the fast suite until the work is settled, then run the whole suite once. When it must run now, run profile run again with --reason "<why it runs now>".', `wf.mjs profile affected ${word(root)}`));
+        if (!st.settled) noteUnsettled(projectRoot, stage.slug, { stage: stage.stage, slice: stage.slice, via: 'profile run', command: suite.command, reason, state: st });
+      }
       noteWholeRun(projectRoot, { suite: a, command: suite.command, via: 'profile run', reason, stage });
     }
     const t0 = Date.now();

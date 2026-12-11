@@ -10,6 +10,9 @@ import { jobLine, jobState, listJobs, startJob, stopJobs, tailOf } from './jobs.
 import { rosterOf } from './roster-edit.mjs';
 import { runRoot, workflowsRoot } from './records-root.mjs';
 import { readProgress } from './progress.mjs';
+import { measuresOf } from './measures.mjs';
+import { noteUnsettled, provingRun, settledState, unsettledMessage } from './settled.mjs';
+import { readProfile } from './test-profile.mjs';
 import { hostname } from 'node:os';
 import {
   LEASE_MS, WAIT_CALL_MS, actorOf, checkActor, claim, close, inboxOf, issuesOf, markRead, messageLine, messagesOf, ping, post, readTalk,
@@ -166,7 +169,25 @@ export function runTalk(pos, opt, { out, journal = () => {}, command = [] } = {}
       const own = Number(process.env.SDLC_DRIVER_PID);
       const p = readProgress(dir);
       const hostPid = Number.isInteger(own) && own > 0 ? own : p && p.status === 'running' && p.host === hostname() && Number.isInteger(p.hostPid) ? p.hostPid : null;
-      const job = startJob(projectRoot, slug, { hostPid, command: commandLine(command), by: actor, name: opt.name ?? 'job', cwd: resolve(opt.cwd ?? process.cwd()), hold, ...(Number(opt['max-min']) > 0 ? { maxMs: Number(opt['max-min']) * 60_000 } : {}) });
+      // A job that proves (a whole run of the full, heavy or golden suite, the command of a measure)
+      // while the work of the slice is not settled runs only for a reason (lib/settled.mjs).
+      const line = commandLine(command);
+      const cwd = resolve(opt.cwd ?? process.cwd());
+      let unsettled = null;
+      let measures = [];
+      try { measures = measuresOf(dir); } catch { measures = []; }
+      const proves = provingRun(readProfile(projectRoot), measures, line);
+      if (proves) {
+        const [stage, of] = actor.includes(':') ? actor.split(/:(.*)/s) : [actor, null];
+        const slice = opt.slice ?? (of && of !== 'slug-wide' ? of : null);
+        const st = settledState(dir, { slug, slice, checkout: cwd });
+        if (!st.settled && !opt.reason) throw refuse(`talk job: ${unsettledMessage(proves, st)}`, agentFix('Screen meanwhile (profile affected, the fast suite, the checks of the touched code) and start the job when the work is settled. When it must run now, run talk job again with --reason "<why it runs now>".'));
+        if (!st.settled) {
+          unsettled = { reason: String(opt.reason).trim(), ...(st.held.length ? { held: st.held } : {}), ...(st.branches.length ? { branches: st.branches } : {}) };
+          noteUnsettled(projectRoot, slug, { stage, slice, via: 'talk job', command: line, reason: opt.reason, state: st });
+        }
+      }
+      const job = startJob(projectRoot, slug, { hostPid, command: line, by: actor, name: opt.name ?? 'job', cwd, hold, unsettled, ...(Number(opt['max-min']) > 0 ? { maxMs: Number(opt['max-min']) * 60_000 } : {}) });
       out(opt.json ? job : `started ${job.id}: output in ${job.log}\nWait for its end with: talk wait --as ${actor} --job ${job.id}. Do not end your turn while it runs.`);
       return 0;
     }

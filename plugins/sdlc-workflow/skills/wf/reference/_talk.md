@@ -51,6 +51,8 @@ The command line runs in a POSIX shell: a login Git Bash on Windows, so a pipe, 
 
 A job ends by itself in two cases. It ends at its time limit: 2 hours, or `--max-min <minutes>` (`"max-min"` in the tool call). Give a limit with `--max-min`, not with a `timeout` command around the command line. It ends when the host process of its run is gone, so a run that died leaves no command behind. A job that ended this way has no exit code and proves nothing.
 
+A job that proves (the whole command of the `full`, `heavy` or `golden` suite, or the command of a measure) waits until the work of the slice is settled: no question held for it waits, and no fix branch of it is unmerged. Before that, `talk job` refuses it unless `--reason "<why it runs now>"` says why; the reason is recorded with the job ([_long-runs.md](_long-runs.md), "Settle, then prove").
+
 A slice check takes its result from a job: `step check --name "<the check>" --job <id>` records met or not-met from the exit code, with the commit that the job ran on ([implement/_steps.md](implement/_steps.md)).
 
 The wait also returns when a message arrives for you. Act on the message, then run the wait again.

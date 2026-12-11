@@ -164,7 +164,9 @@ export function addCheck(dir, c, { now = nowIso(), resolve = () => null, isAnces
   if (c.envFault != null && !envFault) throw redo('step check: --env-fault needs the reason', 'Run the command again with --env-fault "<what failed in the environment>", such as "the emulator did not boot".');
   if (envFault && c.result !== 'not-run') throw redo('step check: --env-fault records a check that did not run', 'Give --env-fault alone, with no --run, --job or --result: the check is recorded as not run.');
   if (c.result === 'met' && c.proof?.band && !(c.proof.value >= c.proof.band[0] && c.proof.value <= c.proof.band[1])) throw redo('step check: a measure is met only inside its band', 'Record the run as wf judges it: step check --name measure:<id> --run "<its command>".');
-  if (c.result === 'met' && !(c.proof && c.proof.exit === 0)) {
+  // A run whose only red tests are known reds of the slice (lib/carried-reds.mjs) meets it too, with them named.
+  const knownOnly = Array.isArray(c.proof?.known) && c.proof.known.length > 0 && !c.proof.band;
+  if (c.result === 'met' && !(c.proof && (c.proof.exit === 0 || knownOnly))) {
     throw redo('step check: a check is met by its exit code, not by your word', `Run the check through wf, so that wf sees its exit code: step check --name "<the check>" --run "<the command>" for a command under ${CHECK_RUN_MINUTES} minutes, or start it with talk job and give step check --job <the id> when it ended.`);
   }
   let sha = null;
@@ -191,7 +193,7 @@ export function addCheck(dir, c, { now = nowIso(), resolve = () => null, isAnces
   const row = {
     at: now, slice: c.slice, name, result: c.result, required: c.required !== false,
     ...(sha ? { sha } : {}), ...(c.owes ? { owes: String(c.owes) } : {}), ...(c.note ? { note: String(c.note) } : {}), ...(envFault ? { envFault } : {}), ...(carried ? { carried } : {}),
-    ...(c.proof ? { proof: { by: c.proof.by, ...(c.proof.id ? { id: c.proof.id } : {}), exit: c.proof.exit, ...(c.proof.log ? { log: c.proof.log } : {}), ...(c.proof.command ? { command: c.proof.command } : {}), ...(c.proof.shell ? { shell: c.proof.shell } : {}), ...(c.proof.notFound ? { notFound: c.proof.notFound } : {}), ...(c.proof.value != null ? { value: c.proof.value } : {}), ...(Array.isArray(c.proof.band) ? { band: c.proof.band } : {}), ...(c.proof.since ? { since: c.proof.since } : {}), ...(Array.isArray(c.proof.dirty) && c.proof.dirty.length ? { dirty: c.proof.dirty } : {}) } } : {}),
+    ...(c.proof ? { proof: { by: c.proof.by, ...(c.proof.id ? { id: c.proof.id } : {}), exit: c.proof.exit, ...(c.proof.log ? { log: c.proof.log } : {}), ...(c.proof.command ? { command: c.proof.command } : {}), ...(c.proof.shell ? { shell: c.proof.shell } : {}), ...(c.proof.notFound ? { notFound: c.proof.notFound } : {}), ...(c.proof.value != null ? { value: c.proof.value } : {}), ...(Array.isArray(c.proof.band) ? { band: c.proof.band } : {}), ...(c.proof.since ? { since: c.proof.since } : {}), ...(Array.isArray(c.proof.dirty) && c.proof.dirty.length ? { dirty: c.proof.dirty } : {}), ...(knownOnly ? { known: c.proof.known.map(String) } : {}) } } : {}),
   };
   appendRecord(join(dir, CHECKS_FILE), `${JSON.stringify(row)}\n`);
   return row;
@@ -275,7 +277,7 @@ export function sliceCheckState(dir, slice, { checkout, planBody = '' }) {
 
 /** One line of a check. */
 export function checkLine(c) {
-  return `${c.name}: ${c.result}${c.required === false ? ' (optional)' : ''}${c.sha ? ` at ${c.sha.slice(0, 8)}` : ''}${c.proof ? ` (${c.proof.by === 'job' ? `job ${c.proof.id}` : c.proof.by === 'unchanged' ? `no code change since ${String(c.proof.since ?? '').slice(0, 8)}` : 'run by wf'}, exit ${c.proof.exit}${c.proof.value != null ? `, value ${c.proof.value}${c.proof.band ? ` for the band [${c.proof.band.join(', ')}]` : ''}` : ''})` : ''}${c.carried?.base ? ` (carried from ${c.carried.base.slice(0, 8)}, proof ${c.carried.job ?? c.carried.log})` : ''}${c.carried?.to ? ` (carried to ${c.carried.to}: ${c.carried.reason})` : ''}${c.envFault ? ` (environment fault: ${c.envFault})` : ''}${c.note ? ` — ${c.note}` : ''}`;
+  return `${c.name}: ${c.result}${c.required === false ? ' (optional)' : ''}${c.sha ? ` at ${c.sha.slice(0, 8)}` : ''}${c.proof ? ` (${c.proof.by === 'job' ? `job ${c.proof.id}` : c.proof.by === 'unchanged' ? `no code change since ${String(c.proof.since ?? '').slice(0, 8)}` : 'run by wf'}, exit ${c.proof.exit}${c.proof.value != null ? `, value ${c.proof.value}${c.proof.band ? ` for the band [${c.proof.band.join(', ')}]` : ''}` : ''}${c.proof.known?.length ? `, only known reds: ${c.proof.known.join('; ')}` : ''})` : ''}${c.carried?.base ? ` (carried from ${c.carried.base.slice(0, 8)}, proof ${c.carried.job ?? c.carried.log})` : ''}${c.carried?.to ? ` (carried to ${c.carried.to}: ${c.carried.reason})` : ''}${c.envFault ? ` (environment fault: ${c.envFault})` : ''}${c.note ? ` — ${c.note}` : ''}`;
 }
 
 /** The lines of the brief of a verify: the checks that the implement left not met (a red carried to a later slice is not one). */

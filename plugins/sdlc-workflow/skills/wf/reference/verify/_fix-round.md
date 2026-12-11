@@ -27,7 +27,7 @@
 3. Write `Method: as-prescribed | deviated` on the issue's row of `## Verify-Owned Fixes`.
 Then run the re-check, the convergence and the commit below as usual. Put the files of each landed fix in the commit by path.
 
-**Re-check.** Run again only the checks whose failures were triaged `Fix`: the failing lint; the test file, or the smallest suite that covers it; the AC, evaluated again against the patched code (for a user-observable AC, with its interactive adapter); the adapter capture for an AC that missed evidence. Do not run an unrelated check, or the check of a `Skip` or `Escalate` issue. Compute `metric-issues-found-final` over the state after the fixes.
+**Re-check.** While you fix, screen only what each `Fix` touched: the failing lint; the test file, or the smallest suite that covers it; the AC, evaluated again against the patched code (for a user-observable AC, with its interactive adapter); the adapter capture for an AC that missed evidence. Do not run the check of a `Skip` or `Escalate` issue. When every fix is in and no question that you hold waits (settled, [../_long-runs.md](../_long-runs.md)), run every slice check of the plan once at HEAD, the whole runs among them: `record stage-done verify` needs each one met on the verified head. Compute `metric-issues-found-final` over the state after the fixes.
 
 **Convergence.** The first row that matches:
 

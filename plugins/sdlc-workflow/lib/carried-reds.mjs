@@ -22,6 +22,12 @@
 // one (only the gap: a covered suite reuses its receipt, a tree with no code change since V is met
 // by `--unchanged`), and its verify does not pass while one is owed; the packet review does not end
 // while any is owed.
+//
+// It holds known reds too (`kind: 'known'`): a red test of a slice that is known (a flaky test, a
+// red that is not the slice's) and named once with `step check --known <test> --reason <why>`. A
+// run of a check of the slice whose only red tests are known reds meets the check, with the known
+// reds named in its proof, so the run is not made again for them. A known red is never owed: the
+// brief of each stage, the review and the status name it until `carried drop` takes it out.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { appendRecord, writeFileAtomic } from './atomic-write.mjs';
@@ -33,6 +39,9 @@ export const CARRIED_FILE = 'carried-reds.jsonl';
 export const REVIEW_TARGET = '@review';
 /** An owed pass, not a red. */
 export const isPass = (e) => e?.kind === 'pass';
+/** A known red of a slice: never owed. */
+export const isKnown = (e) => e?.kind === 'known';
+const testKey = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
 
 const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 const redo = (message, fix) => refuse(message, agentFix(fix));
@@ -148,13 +157,40 @@ export function carriedInto(dir, slice, rows) {
     const named = (r.slice === slice && r.name === e.name) || (r.slice === e.from?.slice && (r.name === e.name || r.name === e.of));
     return named && (!e.command || !r.proof?.command || norm(r.proof.command) === norm(e.command));
   };
-  return all.filter((e) => e.to === slice && !e.dropped && !droppedAfter(e)).map((e) => {
+  return all.filter((e) => e.to === slice && !isKnown(e) && !e.dropped && !droppedAfter(e)).map((e) => {
     const since = Date.parse(e.at ?? '');
     const runs = Number.isInteger(e.after) ? rows.filter((r, i) => i >= e.after && meets(e, r)) : rows.filter((r) => meets(e, r) && (!Number.isFinite(since) || Date.parse(r.at ?? '') >= since));
     const last = runs[runs.length - 1] ?? null;
     return { ...e, state: last && last.result === 'met' ? 'cleared' : 'owed', ...(last ? { last: { result: last.result, sha: last.sha ?? null, at: last.at } } : {}) };
   });
 }
+
+/** The live known reds of a slice, oldest first: one entry for each test. */
+export function knownRedsOf(dir, slice) {
+  const all = readCarried(dir);
+  const seen = new Map();
+  for (const e of all) {
+    if (!isKnown(e) || e.to !== slice) continue;
+    const dropped = all.some((d) => d.dropped && d.to === slice && testKey(d.name) === testKey(e.name) && String(d.at ?? '') >= String(e.at ?? ''));
+    if (!dropped && !seen.has(testKey(e.name))) seen.set(testKey(e.name), e);
+  }
+  return [...seen.values()];
+}
+
+/**
+ * Name a red test of `slice` as a known red, once: a test already known is not written again.
+ * Returns the entry, or null when it was known.
+ */
+export function addKnownRed(dir, { name, check = null, from, slice, reason, sha = null, log = null }, { now = nowIso() } = {}) {
+  if (!String(reason ?? '').trim()) throw redo('step check: --known needs --reason: why the red is known (a flaky test, a red that is not this slice\'s)', 'Run the command again with --reason "<why the red is known>".');
+  if (knownRedsOf(dir, slice).some((e) => testKey(e.name) === testKey(name))) return null;
+  const entry = { at: now, kind: 'known', name: testKey(name), ...(check ? { check: String(check) } : {}), from: { ...from, ...(sha ? { sha } : {}), ...(log ? { log } : {}) }, to: slice, reason: String(reason).trim() };
+  appendRecord(join(dir, CARRIED_FILE), `${JSON.stringify(entry)}\n`);
+  return entry;
+}
+
+/** The failed tests of a run that are not known reds of the slice. */
+export const unknownReds = (failed, known) => failed.filter((t) => !known.some((e) => testKey(e.name) === testKey(t)));
 
 /**
  * The step check that settles a carried entry owed by `to`: a pass owed to the review is recorded
@@ -201,6 +237,7 @@ export function carriedLines(dir, slice, rows) {
     for (const e of carriedInto(dir, s, rows)) out.push(`- ${tag}${isPass(e) ? 'owed pass' : 'carried in'}: ${carriedLine(e)}`);
     for (const r of carriedOutOf(rows, s)) out.push(`- ${tag}carried out: ${r.name} to ${r.to} (${r.reason})`);
     for (const r of carriedFromBase(rows, s)) out.push(`- ${tag}red at the base: ${r.name} (red at ${String(r.base).slice(0, 8)})`);
+    for (const e of knownRedsOf(dir, s)) out.push(`- ${tag}known red: ${e.name} (${e.reason}): a run whose only reds are known reds meets its check`);
   }
   return out;
 }

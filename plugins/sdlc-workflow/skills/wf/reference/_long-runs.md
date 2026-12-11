@@ -9,6 +9,13 @@ A **long run** is a command that is expected to take longer than `budget.slice` 
 - **Boundary check:** a check that the plan runs once at a named point of the packet (after the slice whose change would make its result stale, L2), as a `## Packet Checks` entry. The review runs it at the packet end unless the plan names an earlier slice, whose implement then runs it as its last slice check.
 - **Packet end:** the review of the work packet, after its fix steps. It runs the `full`, `heavy` and `golden` suites and the `## Packet Checks` once, each one only when `profile covered` does not report it covered.
 
+## Settle, then prove
+
+A stage that fixes things settles first: it fixes the open reds and findings and gets the answers to its held questions. Meanwhile it runs only screens: `profile affected`, the `fast` suite, the checks of the touched code. The work is settled when no question held for the slice waits and no fix branch of the slice (`fix/<slug>/<slice>/...`) is unmerged. Then the end runs and the measure jobs run once, at that tip.
+
+- `profile run`, `step check --run`, `talk job` and the shell hook refuse a whole `full`, `heavy` or `golden` run (or a whole run over `budget.long`), and a job of the command of a measure, before the work is settled, unless the call gives a reason (`--reason`, or `# wf: reason <why>` on a shell command). The reason is recorded in `.ai/run/<slug>/suite-runs.jsonl`.
+- A red test that is known (flaky, or not the slice's) is named once with `step check --known` ([implement/_steps.md](implement/_steps.md)). A run whose only reds are known reds meets its check: no end run is made again for them.
+
 ## L1 — Measure first
 
 Before a long run, write one line in chat or in the hand-back: what the run proves, the expected time from a measurement, and the machine.

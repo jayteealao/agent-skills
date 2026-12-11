@@ -12,7 +12,7 @@ import { recordsLogTail } from './records-sync.mjs';
 import { standingRule } from './standing.mjs';
 import { readSuiteReceipts } from './suite-runs.mjs';
 import { readWatchEventsAfter, watchEventsPath } from './watch-events.mjs';
-import { carriedFromBase, carriedInto, carriedOutOf, readCarried, readUnplaced } from './carried-reds.mjs';
+import { carriedFromBase, carriedInto, carriedOutOf, knownRedsOf, readCarried, readUnplaced } from './carried-reds.mjs';
 import { readChecks } from './slice-checks.mjs';
 import { aggregateCost, readCostRows, rebookedEntries, stageContexts } from './cost-ledger.mjs';
 import { openDeferrals } from './deferrals.mjs';
@@ -261,7 +261,7 @@ export async function statusOf(root, slug = null, now = Date.now()) {
 
 /**
  * The carried reds of a workflow (lib/carried-reds.mjs): owed here, carried out, red at the base of
- * a slice, and the reds of the project that no slice owns yet and wait for the person.
+ * a slice, the known reds of a slice, and the reds of the project that no slice owns yet and wait for the person.
  */
 export function carriedSummary(dir) {
   let rows = [];
@@ -273,6 +273,7 @@ export function carriedSummary(dir) {
     cleared: into.filter((e) => e.state === 'cleared').length,
     out: slices.flatMap((s) => carriedOutOf(rows, s).map((r) => ({ slice: s, name: r.name, to: r.to, reason: r.reason }))),
     base: slices.flatMap((s) => carriedFromBase(rows, s).map((r) => ({ slice: s, name: r.name }))),
+    known: slices.flatMap((s) => knownRedsOf(dir, s).map((e) => ({ slice: s, name: e.name, reason: e.reason }))),
     waiting: (() => { try { return readUnplaced(dirname(dir)).map((u) => ({ name: u.name, why: u.why ?? '', guesses: u.guesses ?? [] })); } catch { return []; } })(),
   };
 }

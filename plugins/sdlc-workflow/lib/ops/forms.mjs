@@ -167,7 +167,8 @@ export function argvOf(opName, fields = {}) {
     const v = f.boolean ? fields[f.name] : jsonList(fields[f.name]);
     if (v === undefined || v === null || v === false) continue;
     if (f.boolean) { flags.push(`--${f.name}`); continue; }
-    if (f.name === 'mode' && Array.isArray(v)) for (const x of v) flags.push('--mode', String(x));
+    // `--mode` repeats, and `--name` and `--known` of step check: one flag for each value of a list.
+    if ((f.name === 'mode' || (opName === 'step check' && (f.name === 'name' || f.name === 'known'))) && Array.isArray(v)) for (const x of v) flags.push(`--${f.name}`, String(x));
     else flags.push(`--${f.name}`, Array.isArray(v) ? v.join(',') : String(v));
   }
   return [...o.words, ...before, ...flags, ...(after.length ? ['--', ...after] : [])];

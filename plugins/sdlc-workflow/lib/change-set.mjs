@@ -806,7 +806,7 @@ function viewOf(dir) {
   const slices = rosterOf(dir).map((s) => ({ slug: s.slug, status: String(s.status ?? 'defined'), deps: dependsOf(s) }));
   let decisions = [];
   try { decisions = readDecisions(dir).filter(isLive).map((e) => `${e.id} ${e.kind}${e.key ? ` ${e.key}` : ''}${cleanScope(e.scope).slice ? ` (${cleanScope(e.scope).slice})` : ''}`); } catch { decisions = []; }
-  const reds = readCarried(dir).filter((e) => !e.dropped && e.to).map((e) => `${e.kind === 'pass' ? 'owed pass ' : ''}${e.name} → ${e.to}`);
+  const reds = readCarried(dir).filter((e) => !e.dropped && e.to).map((e) => `${e.kind === 'pass' ? 'owed pass ' : e.kind === 'known' ? 'known red ' : ''}${e.name} → ${e.to}`);
   let findings = [];
   try { findings = (readLedger(dir).findings ?? []).filter((f) => ['open', 'deferred'].includes(String(f.status))).map((f) => `${f.id}${f['placed-slice'] ? ` (${f['placed-slice']})` : ''}`); } catch { findings = []; }
   // The measures of its stores (its own, and its list's when it is a source), and the ones that its open slices own.

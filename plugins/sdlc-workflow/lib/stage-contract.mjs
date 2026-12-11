@@ -31,7 +31,7 @@ export function holdAndWaitClause(stage, c) {
     `\`standing list\` covers. When the hold prints "settled ... by standing rule", the person chose that answer before: ` +
     `settle the question by it, list it in decisions with standingKey <key>, and go on with no wait. Otherwise the command puts the question in the index, and ` +
     `the person is told when you hold it, so they can answer it while you work. Keep doing the work that the answer does not block. ` +
-    `The work it blocks waits: do not start a long or whole run whose result the answer could change. When no work that the answer does not block is left, wait for the answer: run ${c.wf(`${c.wfCmd} decide wait "${c.projectRoot}" ${c.slug} --key <each key that you hold, with commas between the keys> --stage ${stage}`)}, ` +
+    `The work it blocks waits: do not start a long or whole run whose result the answer could change (wf refuses one without --reason). When no work that the answer does not block is left, wait for the answer: run ${c.wf(`${c.wfCmd} decide wait "${c.projectRoot}" ${c.slug} --key <each key that you hold, with commas between the keys> --stage ${stage}`)}, ` +
     `with --slice <your slice> when you run on a slice. One wf_wait tool call blocks for 9 minutes at most. ` +
     `A shell call blocks for 4 minutes at most: give it a timeout of 5 minutes (300000 ms). The hold sent the question to the person already. The wait ` +
     `prints one of two results. "answered": the line gives the answer. "still waiting": run the same ` +
@@ -95,7 +95,12 @@ export function questionContract(stage, c) {
 export function testRunsClause(c) {
   return ` TEST RUNS: the ## Tests section of your brief says what the suite receipts cover. Run no whole suite ` +
     `that \`${c.wfCmd} profile covered "${c.projectRoot}" <suite>\` reports covered; rerun only what failed and ` +
-    `what changed, with the command that \`${c.wfCmd} profile affected "${c.projectRoot}"\` prints.`
+    `what changed, with the command that \`${c.wfCmd} profile affected "${c.projectRoot}"\` prints. ` +
+    `SETTLE, THEN PROVE: while a question that you hold waits for its answer, or a fix branch of your slice is not merged, ` +
+    `screen only (profile affected, the fast suite, the checks of the touched code). wf refuses a whole full, heavy or golden ` +
+    `run, and a job of the command of a measure, until then, unless you give --reason "<why it runs now>". Run them once, ` +
+    `when nothing is open. Name a red test that is known (flaky, or not your slice's) once, with step check --known "<test>" ` +
+    `--reason "<why>": a run whose only red tests are known reds meets its check, so it does not run again for them.`
 }
 
 // A verify at the tip after an earlier verify of the slice failed: it starts from that verify's

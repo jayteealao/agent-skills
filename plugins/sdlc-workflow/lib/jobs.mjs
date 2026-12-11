@@ -61,9 +61,10 @@ export function writeJob(file, change) {
  * @param {string} [o.name] a short name for the log file
  * @param {string} [o.cwd] the folder of the command; the project root when absent (the CLI passes the folder of the call)
  * @param {{ dir: string, resource: string, epoch: number, leaseMs?: number }} [o.hold] the claim that the job keeps
+ * @param {{ reason: string, held?: string[], branches?: string[] }} [o.unsettled] a job that proves, started while the work was not settled (lib/settled.mjs)
  * @returns {object} the job record
  */
-export function startJob(projectRoot, slug, { command, argv = null, env = null, unset = null, key = null, by, name = 'job', cwd = null, hold = null, maxMs = JOB_MAX_MS, hostPid = null, now = Date.now(), run = spawn } = {}) {
+export function startJob(projectRoot, slug, { command, argv = null, env = null, unset = null, key = null, by, name = 'job', cwd = null, hold = null, unsettled = null, maxMs = JOB_MAX_MS, hostPid = null, now = Date.now(), run = spawn } = {}) {
   const words = Array.isArray(argv) && argv.length ? argv.map(String) : null;
   if (words) command = words.map((a) => (/[\s"]/.test(a) ? JSON.stringify(a) : a)).join(' ');
   if (!String(command ?? '').trim()) {
@@ -85,7 +86,7 @@ export function startJob(projectRoot, slug, { command, argv = null, env = null, 
   const job = {
     id, name: safe(name), by, command: String(command), cwd: cwd ?? projectRoot, log: join(logDir, `${safe(name)}-${stamp}-${id.slice(-4)}.log`),
     ...(words ? { argv: words } : {}), ...(env ? { env } : {}), ...(unset?.length ? { unset } : {}), ...(key ? { key } : {}),
-    state: 'running', startedAt: iso(now), ...(hold ? { hold } : {}), maxMs, ...(Number.isInteger(hostPid) && hostPid > 0 ? { hostPid } : {}), projectRoot, slug,
+    state: 'running', startedAt: iso(now), ...(hold ? { hold } : {}), ...(unsettled ? { unsettled } : {}), maxMs, ...(Number.isInteger(hostPid) && hostPid > 0 ? { hostPid } : {}), projectRoot, slug,
   };
   writeFileAtomic(file, `${JSON.stringify(job, null, 2)}\n`);
   if (keyFile) writeFileAtomic(keyFile, `${id}\n`);
@@ -211,5 +212,5 @@ export function stopJobs(projectRoot, slug, { by = null, kill = killTree, alive 
 /** One line of a job. */
 export function jobLine(j) {
   const end = j.state === 'done' ? (j.hostGone ? 'ended, because the host of its run was gone' : j.stopped ? 'stopped' : j.timedOut ? `ended at its time limit of ${Math.round(j.maxMs / 60000)} minutes` : `exit ${j.exit}${j.notFound ? `, but the shell did not find a command (${j.notFound}): it proves nothing` : ''}`) : j.state;
-  return `${j.id} ${j.name} by ${j.by}: ${end}, started ${String(j.startedAt).slice(11, 16)}${j.endedAt ? `, ended ${String(j.endedAt).slice(11, 16)}` : ''}${j.hold ? `, holds ${j.hold.resource}` : ''}${j.shell ? `, in ${j.shell}` : ''}${j.cwd && j.projectRoot && j.cwd !== j.projectRoot ? `, in the folder ${j.cwd}` : ''} — ${j.log}`;
+  return `${j.id} ${j.name} by ${j.by}: ${end}, started ${String(j.startedAt).slice(11, 16)}${j.endedAt ? `, ended ${String(j.endedAt).slice(11, 16)}` : ''}${j.hold ? `, holds ${j.hold.resource}` : ''}${j.unsettled ? `, started before the work was settled (${j.unsettled.reason})` : ''}${j.shell ? `, in ${j.shell}` : ''}${j.cwd && j.projectRoot && j.cwd !== j.projectRoot ? `, in the folder ${j.cwd}` : ''} — ${j.log}`;
 }
