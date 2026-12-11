@@ -22,15 +22,16 @@ An answer reaches only the stage and the slice that asked it. A stage that stopp
 
 ## A held question during a run
 
-A stage that reaches an intent-bearing decision holds it and goes on with the work that does not depend on it. The stage publishes the held question in `open-questions` of the index with `decide hold`, under its exact key. When no such work is left, the stage waits for the answer in `decide wait`. The stage agent stays in that command and keeps its context, so an answer in time needs no new run of the stage.
+A stage that reaches an intent-bearing decision holds it and goes on with the work that does not depend on it. The stage publishes the held question in `open-questions` of the index with `decide hold`, under its exact key, and names with `--blocks` the causes (a red, a finding, a check) whose work waits for the answer. The work it blocks waits: the stage starts no long or whole run whose result the answer could change. When no other work is left, the stage waits for the answer in `decide wait`. The stage agent stays in that command and keeps its context, so an answer in time needs no new run of the stage.
 
 - One call of `decide wait` blocks for a bounded time (wait times: [../_decisions.md](../_decisions.md)), and the stage calls it again until each question has an answer. The wait has no limit.
-- The first call makes the watch send a `question` event with each held question: its key, its question, its options and its recommended option ([yolo/_commentary.md](_commentary.md) C8).
+- The hold makes the watch send a `question` event at once, in a delegate run too, with each held question: its key, its question, its options, its recommended option and what it blocks ([yolo/_commentary.md](_commentary.md) C8). The wait sends it only when the hold sent none.
+- `decide list` shows each held question with state `held` until it is answered.
 - The stage returns the question only when the command itself fails. The run then stops as the list above says.
 
 A look-in also names each held question with its key ([yolo/_commentary.md](_commentary.md) C7).
 
-1. When a `question` event or a look-in names a held question, ask it at once with the host question tool ([_gate-question.md](../_gate-question.md)). The stage does no work until the answer is in the store.
+1. When a `question` event or a look-in names a held question, ask it at once with the host question tool ([_gate-question.md](../_gate-question.md)). The work it blocks waits until the answer is in the store; the stage goes on with the rest.
 2. Record the answer with `decide add` and the held key, exactly as the event or `open-questions` shows it. Add `--stage` and `--slice` as the held entry shows them. When the person is away and the host answers for them, settle the question by the rules of that mode of the host, and record the answer with `--by delegate`; a question that a steer, a rule or a note keeps for the person is never settled so: it waits for the person. Say in one chat line what you chose and the words that reverse it.
 3. Tell the person that the stage goes on with the answer.
 4. Do not stop or relaunch the driver. When the stage still returns the question, step 2 of the list above moves it to `answered`.

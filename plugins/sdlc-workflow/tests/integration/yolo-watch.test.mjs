@@ -9,7 +9,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSyn
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { judgeSilence } from '../../lib/live-events.mjs';
+import { applyLines, freshRunState, judgeSilence } from '../../lib/live-events.mjs';
 import { watchEventsPath } from '../../lib/watch-events.mjs';
 import { actAsPerson } from '../helpers/person.mjs';
 
@@ -263,6 +263,70 @@ test('a stage that waits for an answer gives one question event, and its wait is
     now = T0 + 50 * 60000;
     assert.deepEqual(b.pollJournals().map((e) => e.event), ['stage-end']);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('applyLines: a held line raises the question once, the waiting line of the same hold adds none, and a hold is no wait for the silence rule', () => {
+  const st = freshRunState();
+  const q = { key: 'fatigue', question: 'Keep the fatigue curve?', 'held-at': '2026-10-03T10:01:00Z', blocks: ['red-goals'] };
+  const questionsOf = (keys) => (keys.includes('fatigue') ? [q] : []);
+  const base = { run: RUN, seq: 1, agent: 'verify:carry', stage: 'verify', slice: 'carry' };
+  let ev = applyLines(SLUG, st, [{ ...base, at: at(0), event: 'agent-start' }, { ...base, at: at(1), event: 'held', keys: ['fatigue'], key: 'fatigue' }], { questionsOf });
+  assert.deepEqual(ev.map((e) => e.event), ['stage-start', 'question']);
+  assert.deepEqual(ev[1].questions, [q]);
+  assert.equal(st.newest.event, 'agent-start', 'the agent works on: the held line is not its newest state');
+  // Past the liveness limit the silent agent is stale: a hold does not cover silence as a wait does.
+  assert.deepEqual(judgeSilence(SLUG, st, T0 + 120 * 60000, T0).map((e) => e.event), ['stale']);
+  ev = applyLines(SLUG, st, [{ ...base, at: at(121), event: 'waiting', keys: ['fatigue'], until: at(125) }], { questionsOf });
+  assert.deepEqual(ev, [], 'the wait of the same hold sends no second question');
+  // A question answered before the watch read the held line sends nothing.
+  const st2 = freshRunState();
+  assert.deepEqual(applyLines(SLUG, st2, [{ ...base, at: at(1), event: 'held', keys: ['gone'] }], { questionsOf }), []);
+});
+
+test('a held question gives its question event at the hold, in a delegated run too; the later wait sends nothing new; a look-in names it', async () => {
+  const D = await import(new URL('../../lib/decisions.mjs', import.meta.url));
+  const root = makeRepo();
+  const lockDir = tmpDir('locks');
+  const projectsDir = tmpDir('projects');
+  const wfCli = (...a) => execFileSync(process.execPath, [path.join(pluginRoot, 'scripts', 'wf.mjs'), 'decide', ...a], { encoding: 'utf8' });
+  try {
+    const dir = path.join(root, '.ai', 'workflows', SLUG);
+    writeFileSync(path.join(dir, 'state.yaml'), ['schema: sdlc/v1', 'type: index', `slug: ${SLUG}`, 'status: active', ''].join('\n'));
+    // The run decides for the person: a question that a steer keeps for the person is still sent.
+    D.addDecision(dir, { kind: 'steer', by: 'person', key: 'run-decisions', answer: 'take the recommended option' });
+    assert.equal(W.runDelegated(root, SLUG), true);
+    journal(root, { at: at(0), seq: 1, event: 'agent-start', agent: 'verify:carry', stage: 'verify', slice: 'carry' });
+    let now = T0;
+    const w = W.createWatcher({ projectRoot: root, slugs: [SLUG], now: () => now, lockDir, projectsDir });
+    w.pollJournals();
+    wfCli('hold', root, SLUG, '--key', 'fatigue', '--question', 'Keep the fatigue curve?', '--stage', 'verify', '--slice', 'carry', '--options', 'keep|flatten', '--recommended', 'keep', '--blocks', 'red-goals,calib');
+    // One apply of the journal gives the question: the agent did not wait.
+    now = T0 + 60000;
+    const ev = w.pollJournals();
+    assert.deepEqual(ev.map((e) => e.event), ['question']);
+    assert.deepEqual([ev[0].stage, ev[0].slice, ev[0].agent, ev[0].until], ['verify', 'carry', 'verify:carry', null]);
+    assert.deepEqual(ev[0].questions.map((q) => [q.key, q.recommended, q.blocks]), [['fatigue', 'keep', ['red-goals', 'calib']]]);
+    assert.equal(W.isNews(ev[0]), true, 'a held question wakes the session in a delegated run');
+    assert.equal(W.keptWhileAway(ev[0]), false, 'a question that no standing answer settles is not kept while the person is away');
+    // The agent waits later: the waiting line of the same hold sends nothing new.
+    wfCli('wait', root, SLUG, '--key', 'fatigue', '--stage', 'verify', '--slice', 'carry', '--seconds', '0.05');
+    assert.deepEqual(w.pollJournals(), []);
+    // A look-in lists the open held questions; in a delegated run it is quiet, and commentary.md names the question.
+    now = T0 + 31 * 60000;
+    const look = w.pollLookIn();
+    assert.equal(look.length, 1);
+    assert.equal(look[0].quiet, true);
+    assert.deepEqual(look[0].held.map((q) => [q.slug, q.key, q.slice, q.blocks]), [[SLUG, 'fatigue', 'carry', ['red-goals', 'calib']]]);
+    w.recordFacts(look);
+    assert.match(readFileSync(W.commentaryPath(root, SLUG), 'utf8'), /look-in · held for the person · fatigue · slice carry · Keep the fatigue curve\?/);
+    // The CLI of a delegated run prints the question event of the hold.
+    rmSync(W.statePath(root, SLUG), { force: true });
+    const env = { SDLC_WATCH_LOCK_DIR: lockDir, SDLC_CLAUDE_PROJECTS_DIR: projectsDir, SDLC_USAGE_DIR: projectsDir };
+    const r = await runCli([root, SLUG, '--since', '0', '--once', '--look-in', '0', '--max-minutes', '0.05'], env);
+    const q = r.lines.filter((l) => l.event === 'question');
+    assert.equal(q.length, 1, JSON.stringify(r.lines));
+    assert.equal(q[0].questions[0].key, 'fatigue');
+  } finally { for (const d of [root, lockDir, projectsDir]) rmSync(d, { recursive: true, force: true }); }
 });
 
 test('the liveness limit is the run\'s own longest gap when that exceeds the floor', () => {

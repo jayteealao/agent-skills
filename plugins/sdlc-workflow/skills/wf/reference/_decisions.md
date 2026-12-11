@@ -37,7 +37,7 @@ The kind of a common word:
 
 - `decide list`: the live entries of a scope; `--kind steer,note --slice <slice> --rules` gives the rules, steers and notes of a slice, and `--since <id>` only the newer ones. `--grep` filters.
 - `decide answered` (one key) and `decide drop` (a batch of questions): whether a question is already answered.
-- `decide hold` and `decide wait`: a question that a running stage holds for the person, with `--class intent`, or `--class default:<key>` of a standing key. A hold that a standing answer covers prints `settled ... by standing rule`: go on with that answer. **Wait times** (and of `talk wait`): a `wf_wait` call blocks 9 minutes at most; a shell call 4 minutes (give it a 5-minute timeout). Run it again at `still waiting`.
+- `decide hold` and `decide wait`: a question that a running stage holds for the person, with `--class intent`, or `--class default:<key>` of a standing key. The hold tells the person at once; `--blocks` names what it blocks. A hold that a standing answer covers prints `settled ... by standing rule`: go on with that answer. **Wait times** (and of `talk wait`): a `wf_wait` call blocks 9 minutes at most; a shell call 4 minutes (give it a 5-minute timeout). Run it again at `still waiting`.
 - `decide add`: an answer (`--file` for several), or a `settled` entry that a stage decided itself.
 - `decide end` (a steer that no longer holds, a note that was handled) and `decide tidy` (the steers and notes against the roster).
 - `rule add|list|end|candidates|adopt`: a rule of the whole project.
@@ -57,7 +57,7 @@ With neither, the write is refused; an entry with no `by` is by `stage`.
 
 1. **Read.** A stage agent reads the entries of its scope in its brief. Without a brief, run `decide list` for the scope of the stage once, at Step 0; later, `decide list --since <id>` gives only the newer entries. No entry means no decision: continue, and add no steering fields.
 2. **Do not ask a decided question.** Before a question, run `decide answered` for its key, or `decide drop` for a batch. When a live entry answers the question, use the answer, cite its id, and do not ask. Ask again only when a fact changed, and say which fact.
-3. **Record every answer.** After the person answers, run `decide add` with a stable key, the question, the exact answer and the stage. Give `--slice` or `--files` when the answer binds one slice or some files only. The command also takes the key out of `open-questions` of the index, so the status no longer shows the workflow as blocked on that question.
+3. **Record every answer.** After the person answers, run `decide add` with a stable key, the question, the exact answer and the stage. Give `--slice` or `--files` when the answer binds one slice or some files only. The command also takes the key out of `open-questions` of the index, so the workflow no longer shows as blocked on it.
 4. **State the limit of an answer.** An answer decides only the question that was asked. When an answer closes an approach (a vendor, a library, a budget), the requirement that the approach served is not dropped. The stage either (a) shows that the requirement is still met another way, or (b) asks the person a follow-up question about the requirement itself. A vendor answer ("no Neon; only Cloudflare backends") does not decide a requirement ("no sync in v1"): that is a second decision. Put the limit in the answer: `scope: chooses the sync vendor; does NOT decide whether v1 syncs.` The Intake Fidelity table of shape and the intent-fidelity review read this limit.
 5. **Rewrite what the answer changes.** When an answer changes the build, rewrite the plan section that it changes in the same step. Pass the changed files with `--rewrote`.
 6. **Precedence.** A live instruction of the person in this session outranks a `steer` entry, and a `steer` entry outranks a default of a stage reference. A `steer` entry never overrides a mandatory gate: the External Output Boundary, AC verifiability, the plan and verify constraint rule, or "A step only writes" of [_workflow-rules.md](_workflow-rules.md) (a test run after each step costs a run per step, and the slice checks catch the same faults once). When an entry tries to, show it to the person. Do not obey it.
@@ -76,7 +76,6 @@ A `steer` entry is a standing constraint or preference of the person, for exampl
 - In an autonomous run (`/wf yolo`), a `steer` veto outranks every policy default.
 - A `steer` entry can answer one NAMED intent-bearing question (per [_decision-classes.md](_decision-classes.md)) in advance. It cannot give an autonomous run standing leave to settle intent-bearing decisions in general.
 - `status <slug> deep` reads the `steer` entries as signal. An artifact that contradicts a live `steer` entry is a drift finding.
-- A recurring `steer` can also become a solutions-corpus learning at retro.
 - A stage acts on each `note` of its slice, and ends the note with `decide end` when it is handled.
 - An entry that was ended has `superseded-by: ended`, with `ended-at` and `ended-why`. It names no other entry.
 

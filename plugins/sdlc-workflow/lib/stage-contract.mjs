@@ -19,19 +19,21 @@ export function sameQuestionClause(c) {
   return `Before you ask, run ${c.wf(`${c.wfCmd} decide answered "${c.projectRoot}" ${c.slug} --key <key>`)}: a live answer settles it. `
 }
 
-// HOLD AND WAIT. How a stage asks the person and stays alive: it holds the question, does the work
-// that does not depend on it, and blocks in `decide wait` until the answer comes. Both modes use
+// HOLD AND WAIT. How a stage asks the person and stays alive: it holds the question (the watch
+// sends it to the person at once), names the work that the answer blocks, does the rest, and
+// blocks in `decide wait` until the answer comes. Both modes use
 // it. In delegate mode it is for the questions that the person kept: a steer, a rule or a note
 // that says "ask me first" outranks the delegation, and a return of 'questions' would end the run.
 export function holdAndWaitClause(stage, c) {
-  return `Hold the question: run ${c.wf(`${c.wfCmd} decide hold "${c.projectRoot}" ${c.slug} --key <key> --question "<the question>" --stage ${stage} --options "<a>|<b>" --recommended "<a>" --class intent`)}, with --slice <your slice> when you run on a slice. ` +
+  return `Hold the question: run ${c.wf(`${c.wfCmd} decide hold "${c.projectRoot}" ${c.slug} --key <key> --question "<the question>" --stage ${stage} --options "<a>|<b>" --recommended "<a>" --class intent --blocks <cause ids>`)}, with --slice <your slice> when you run on a slice. ` +
+    `--blocks names what the answer blocks: the ids of the causes (a red, a finding, a check) whose work waits for it; leave it out when the answer blocks all of your work. ` +
     `Give --class intent to a question of intent, and --class default:<key> to a question that a key of ` +
     `\`standing list\` covers. When the hold prints "settled ... by standing rule", the person chose that answer before: ` +
-    `settle the question by it, list it in decisions with standingKey <key>, and go on with no wait. Otherwise the command puts the question in the index, so ` +
-    `the person can answer it while you work. When other work of this stage does not depend on the decision, ` +
-    `continue with that work. When no such work is left, wait for the answer: run ${c.wf(`${c.wfCmd} decide wait "${c.projectRoot}" ${c.slug} --key <each key that you hold, with commas between the keys> --stage ${stage}`)}, ` +
+    `settle the question by it, list it in decisions with standingKey <key>, and go on with no wait. Otherwise the command puts the question in the index, and ` +
+    `the person is told when you hold it, so they can answer it while you work. Keep doing the work that the answer does not block. ` +
+    `The work it blocks waits: do not start a long or whole run whose result the answer could change. When no work that the answer does not block is left, wait for the answer: run ${c.wf(`${c.wfCmd} decide wait "${c.projectRoot}" ${c.slug} --key <each key that you hold, with commas between the keys> --stage ${stage}`)}, ` +
     `with --slice <your slice> when you run on a slice. One wf_wait tool call blocks for 9 minutes at most. ` +
-    `A shell call blocks for 4 minutes at most: give it a timeout of 5 minutes (300000 ms). The wait sends the question to the person. It ` +
+    `A shell call blocks for 4 minutes at most: give it a timeout of 5 minutes (300000 ms). The hold sent the question to the person already. The wait ` +
     `prints one of two results. "answered": the line gives the answer. "still waiting": run the same ` +
     `command again at once, and do nothing else between the calls. The wait has no limit: run the command ` +
     `again each time it prints "still waiting", for as long as it takes. A long wait is not a failure, and it ` +

@@ -780,6 +780,7 @@ export function createWatcher({
           if (!r.due) continue;
           fact([r.slug], `look-in · ${r.stage || r.agent}${r.slice ? ` · slice ${r.slice}` : ''} · ${r.minutes} min, expected ${r.expectedMinutes} min`, ev.at);
         }
+        for (const q of ev.held || []) fact([q.slug], `look-in · held for the person · ${q.key}${q.slice ? ` · slice ${q.slice}` : ''} · ${q.question}`, ev.at);
       }
       // An event kept while the person is away: the digest of their return reads it here.
       if (ev.away && !['commit', 'look-in'].includes(ev.event)) fact(Array.isArray(ev.slugs) ? ev.slugs : ev.slug ? [ev.slug] : [], `kept while away · ${ev.event}${ev.stage ? ` · ${ev.stage}` : ''}${ev.slice ? ` · slice ${ev.slice}` : ''}${ev.reason ? ` · ${ev.reason}` : ''}`, ev.at);
@@ -841,7 +842,15 @@ export function createWatcher({
     }
     if (!dueSlugs.size) return [];
     const quiet = [...dueSlugs].every((slug) => runDelegated(root, slug));
-    return [{ event: 'look-in', slugs: [...states.keys()], running, ...(quiet ? { quiet: true } : {}), at: iso(t) }];
+    // Each question that a stage holds for the person, by its exact key: the look-in names it
+    // whether or not its question event was answered.
+    const held = [];
+    for (const slug of states.keys()) {
+      let open = [];
+      try { open = heldQuestions(workflowDir(root, slug)); } catch { open = []; }
+      for (const q of open) held.push({ slug, ...q });
+    }
+    return [{ event: 'look-in', slugs: [...states.keys()], running, ...(held.length ? { held } : {}), ...(quiet ? { quiet: true } : {}), at: iso(t) }];
   }
 
   // The fidelity look: each FIDELITY_EVERY steps that a slice records as done, the session asks a

@@ -181,6 +181,44 @@ test('wf.mjs decide hold publishes a held question; a second hold replaces it; a
   } finally { f.done(); }
 });
 
+test('wf.mjs decide hold --blocks: decide list shows each held question with state held and what it blocks; a hold writes a journal line only in a live run', () => {
+  const f = fixture();
+  const cli = (...args) => spawnSync(process.execPath, [wf, 'decide', ...args], { encoding: 'utf8' });
+  try {
+    writeFileSync(path.join(f.dir, 'state.yaml'), 'schema: sdlc/v1\ntype: index\nslug: demo\nstatus: active\nupdated-at: "2026-10-25T10:00:00Z"\n');
+    addDecision(f.dir, { by: 'person', key: 'store', question: 'Which store?', answer: 'sqlite' });
+    const journalFile = path.join(f.dir, '.driver-journal.jsonl');
+    // No journal: no run, no line, and no journal is made.
+    let r = cli('hold', f.root, 'demo', '--key', 'fatigue', '--question', 'Keep the fatigue curve?', '--stage', 'verify', '--slice', 'carry', '--options', 'keep|flatten', '--recommended', 'keep', '--blocks', 'red-goals, calib', '--json');
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout).entry.blocks, ['red-goals', 'calib']);
+    assert.equal(existsSync(journalFile), false, 'a hold outside a run makes no journal');
+    // A journal whose newest run ended gets no line: it would read as a run that still runs.
+    writeFileSync(journalFile, `${JSON.stringify({ at: '2026-11-12T10:00:00Z', run: 'r1', seq: 9, event: 'run-end' })}\n`);
+    cli('hold', f.root, 'demo', '--key', 'other', '--question', 'Ship the carry first?', '--stage', 'verify');
+    assert.equal(readFileSync(journalFile, 'utf8').trim().split('\n').length, 1);
+    // The text list: the entries, then each held question.
+    r = cli('list', f.root, 'demo');
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, '');
+    assert.match(r.stdout, /^D-001 \[store\]/m);
+    assert.match(r.stdout, /^HELD \[fatigue\] Keep the fatigue curve\? \(held for the person since \d{4}-\d{2}-\d{2}T[^;]*; stage=verify slice=carry blocks=red-goals,calib; decide wait --key fatigue\)$/m);
+    assert.match(r.stdout, /^HELD \[other\]/m);
+    // The JSON list: a held question has no id and state held.
+    const rows = JSON.parse(cli('list', f.root, 'demo', '--json').stdout);
+    const held = rows.find((x) => x.key === 'fatigue');
+    assert.deepEqual([held.state, held.stage, held.slice, held.blocks, held.recommended, held.id], ['held', 'verify', 'carry', ['red-goals', 'calib'], 'keep', undefined]);
+    // A search by key finds it; a read of the slice keeps the held questions of that slice and the slug-wide ones.
+    assert.deepEqual(JSON.parse(cli('list', f.root, 'demo', '--grep', 'fatigue', '--json').stdout).map((x) => x.key), ['fatigue']);
+    assert.deepEqual(JSON.parse(cli('list', f.root, 'demo', '--slice', 'other-slice', '--json').stdout).filter((x) => x.state === 'held').map((x) => x.key), ['other']);
+    // A read of kinds is a read of entries only.
+    assert.deepEqual(JSON.parse(cli('list', f.root, 'demo', '--kind', 'answer', '--json').stdout).map((x) => x.key), ['store']);
+    // An answer settles the question, and the list no longer shows it held.
+    cli('add', f.root, 'demo', '--by', 'person', '--key', 'fatigue', '--question', 'Keep the fatigue curve?', '--answer', 'keep', '--stage', 'verify', '--slice', 'carry');
+    assert.equal(JSON.parse(cli('list', f.root, 'demo', '--json').stdout).some((x) => x.state === 'held' && x.key === 'fatigue'), false);
+  } finally { f.done(); }
+});
+
 test('wf.mjs decide: add, list, answered, drop and import from the command line', () => {
   const f = fixture();
   const cli = (...args) => spawnSync(process.execPath, [wf, 'decide', ...args], { encoding: 'utf8' });
@@ -355,16 +393,18 @@ test('wf.mjs decide wait prints the answer, or says to call again, and writes th
     const journalFile = path.join(f.dir, '.driver-journal.jsonl');
     writeFileSync(journalFile, `${JSON.stringify({ at: '2026-11-12T10:00:00Z', run: 'r1', seq: 4, event: 'agent-start', agent: 'plan:api', phase: 'Plan', stage: 'plan', slice: 'api' })}\n`);
     assert.match(cli('wait', f.root, 'demo', '--key', 'db').stderr, /no held question has the key db/);
-    cli('hold', f.root, 'demo', '--key', 'db', '--question', 'Which database?', '--stage', 'plan', '--slice', 'api');
+    cli('hold', f.root, 'demo', '--key', 'db', '--question', 'Which database?', '--stage', 'plan', '--slice', 'api', '--blocks', 'red-1');
     let r = cli('wait', f.root, 'demo', '--key', 'db', '--stage', 'plan', '--slice', 'api', '--seconds', '0.05');
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /^still waiting for: db\. Run this command again now\./);
     const lines = readFileSync(journalFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     assert.deepEqual(lines.slice(1).map((l) => [l.event, l.run, l.seq, l.agent, l.stage, l.slice]),
-      [['waiting', 'r1', 4, 'plan:api', 'plan', 'api'], ['wait-end', 'r1', 4, 'plan:api', 'plan', 'api']], 'the lines carry the run and the seq of the waiting agent');
-    assert.deepEqual(lines[1].keys, ['db']);
-    assert.match(lines[1].until, /^\d{4}-\d{2}-\d{2}T/);
-    assert.equal(lines[2].state, 'waiting');
+      [['held', 'r1', 4, 'plan:api', 'plan', 'api'], ['waiting', 'r1', 4, 'plan:api', 'plan', 'api'], ['wait-end', 'r1', 4, 'plan:api', 'plan', 'api']], 'the lines carry the run and the seq of the agent');
+    // The hold writes its line at once, so the watch sends the question while the stage works on.
+    assert.deepEqual([lines[1].keys, lines[1].key, lines[1].question, lines[1].blocks], [['db'], 'db', 'Which database?', ['red-1']]);
+    assert.deepEqual(lines[2].keys, ['db']);
+    assert.match(lines[2].until, /^\d{4}-\d{2}-\d{2}T/);
+    assert.equal(lines[3].state, 'waiting');
     cli('add', f.root, 'demo', '--by', 'person', '--key', 'db', '--question', 'Which database?', '--answer', 'sqlite', '--stage', 'plan', '--slice', 'api');
     r = cli('wait', f.root, 'demo', '--key', 'db', '--stage', 'plan', '--slice', 'api');
     assert.match(r.stdout, /^answered: D-\d{3} \[db\] Which database\? → sqlite/);

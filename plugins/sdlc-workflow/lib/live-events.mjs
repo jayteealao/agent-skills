@@ -191,15 +191,23 @@ export function applyLines(slug, st, lines, { emitFrom = null, artifactOf = () =
         return at.stage === stage && (at.slice || null) === slice;
       }) ?? (slice ? `${stage}:${slice}` : stage);
     }
-    // A stage agent blocks in `decide wait` for the person's answer. The line gives one
-    // `question` event with each held question that no earlier line sent. The agent calls the
-    // command again every few minutes, and those lines send nothing new.
-    if (line.event === 'waiting') {
-      if (before && before.event !== 'waiting') st.waitingFrom = before;
-      const until = Date.parse(line.until || '');
-      if (Number.isFinite(until)) st.newest.until = until;
+    // A stage agent holds a question (`decide hold`, a `held` line) and goes on with the work that
+    // does not depend on it, or blocks in `decide wait` (a `waiting` line) for the person's answer.
+    // Either line gives one `question` event with each held question that no earlier line sent, so
+    // the person sees a question at its hold; the later waiting line of the same hold, and the
+    // calls of the wait every few minutes, send nothing new.
+    if (line.event === 'waiting' || line.event === 'held') {
+      if (line.event === 'held') {
+        // A hold is no wait: the agent works on, and its silence is judged as before the line.
+        st.newest = before;
+      } else {
+        if (before && before.event !== 'waiting') st.waitingFrom = before;
+        const until = Date.parse(line.until || '');
+        if (Number.isFinite(until)) st.newest.until = until;
+      }
+      const keys = Array.isArray(line.keys) ? line.keys.map(String) : line.key ? [String(line.key)] : [];
       const seen = st.questionsSeen || [];
-      const fresh = questionsOf(Array.isArray(line.keys) ? line.keys.map(String) : [])
+      const fresh = questionsOf(keys)
         .filter((q) => q && q.key && !seen.includes(`${q.key}@${q['held-at'] || ''}`));
       if (fresh.length) {
         st.questionsSeen = [...seen, ...fresh.map((q) => `${q.key}@${q['held-at'] || ''}`)].slice(-200);

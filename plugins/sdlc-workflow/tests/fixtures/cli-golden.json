@@ -1766,12 +1766,12 @@
    "s3"
   ],
   "exit": 0,
-  "out": "D-001 [db] Which database? → postgres (answer; by stage)\n",
-  "err": "wf.mjs: 5 question(s) held for the person, not in this list until answered: q1, q2, q3, q4, q5 (decide answered --key <key>; decide wait --key <key>)\n",
+  "out": "D-001 [db] Which database? → postgres (answer; by stage)\nHELD [q1] Which database? (held for the person; decide wait --key q1)\nHELD [q2] Which queue? (held for the person; decide wait --key q2)\nHELD [q3] Which auth? (held for the person; decide wait --key q3)\nHELD [q4] Keep the old endpoint? (held for the person; decide wait --key q4)\nHELD [q5] Which region? (held for the person; decide wait --key q5)\n",
+  "err": "",
   "changed": [],
   "bare": {
    "exit": 0,
-   "out": "decide   list <root> <slug> [--packet p] [--slice s] [--files f,g] [--by b] [--kind k[,k2]] [--rules] [--since D-012] [--id D-1,D-2] [--grep text] [--limit n] [--all] [--full] [--json]\n          the live entries in a scope (--id: those entries by id or key, live or not; --grep: the\n          entries and rules whose key, question or answer match the text, any case) (--all: every entry, the history too; --by standing: the\n          cases that a standing answer settled), one short line each, the newest that fit\n          12,000 characters (--limit n: the newest n; --full: every field). Use it to read what is decided;\n          use decide answered to test one key before a question is asked\n          Example: wf.mjs decide list . demo --slice api\nvalues: --by person|policy|delegate|stage|standing; --kind answer|steer|approval|try-out|delegate|note|settled\n",
+   "out": "decide   list <root> <slug> [--packet p] [--slice s] [--files f,g] [--by b] [--kind k[,k2]] [--rules] [--since D-012] [--id D-1,D-2] [--grep text] [--limit n] [--all] [--full] [--json]\n          the live entries in a scope (--id: those entries by id or key, live or not; --grep: the\n          entries and rules whose key, question or answer match the text, any case) (--all: every entry, the history too; --by standing: the\n          cases that a standing answer settled), one short line each, the newest that fit\n          12,000 characters (--limit n: the newest n; --full: every field), then the held\n          questions (state held). Use it to read what is decided;\n          use decide answered to test one key before a question is asked\n          Example: wf.mjs decide list . demo --slice api\nvalues: --by person|policy|delegate|stage|standing; --kind answer|steer|approval|try-out|delegate|note|settled\n",
    "err": ""
   }
  },
@@ -2039,7 +2039,7 @@
   ],
   "bare": {
    "exit": 0,
-   "out": "decide   hold <root> <slug> --key k --question q --stage s [--slice s]\n             [--options \"a|b\"] [--recommended a] [--class intent|default:<key>] [--json]\n          publish a question that a running stage holds while it continues: the entry goes\n          into open-questions of the index, so a look-in can ask it by its exact key; a\n          second hold of the key replaces it; an answer of the person, a delegate or a\n          standing rule settles it, and decide add refuses a stage answer under the key.\n          --class default:<key> (or a key of the standing keys): when a standing answer of\n          the key is the recommended option, or the person chose it the last three times,\n          the question is recorded by standing rule and not held; --class intent is always held\n          Example: wf.mjs decide hold . demo --key db --question \"Which database?\" --stage implement\n",
+   "out": "decide   hold <root> <slug> --key k --question q --stage s [--slice s]\n             [--options \"a|b\"] [--recommended a] [--class intent|default:<key>] [--blocks id,id] [--json]\n          publish a question that a running stage holds while it continues: the entry goes\n          into open-questions of the index, sent at once (--blocks: the causes it blocks); a\n          second hold of the key replaces it; an answer of the person, a delegate or a\n          standing rule settles it, and decide add refuses a stage answer under the key.\n          --class default:<key> (or a key of the standing keys): when a standing answer of\n          the key is the recommended option, or the person chose it the last three times,\n          the question is recorded by standing rule and not held; --class intent is always held\n          Example: wf.mjs decide hold . demo --key db --question \"Which database?\" --stage implement\n",
    "err": ""
   }
  },
@@ -3501,8 +3501,8 @@
  },
  "11: decide list . codemode --json": {
   "exit": 0,
-  "out": "[{\"id\":\"D-001\",\"at\":\"<time>\",\"kind\":\"answer\",\"key\":\"db\",\"answer\":\"postgres\",\"by\":\"stage\"},{\"id\":\"D-002\",\"at\":\"<time>\",\"kind\":\"approval\",\"key\":\"packet-findings:all\",\"answer\":\"approved: every open packet finding\",\"by\":\"person\"},{\"id\":\"D-003\",\"at\":\"<time>\",\"kind\":\"answer\",\"key\":\"q2\",\"answer\":\"sqs\",\"by\":\"person\"},{\"id\":\"D-004\",\"at\":\"<time>\",\"kind\":\"answer\",\"key\":\"q3\",\"answer\":\"oauth\",\"by\":\"person\"},{\"id\":\"D-005\",\"at\":\"<time>\",\"kind\":\"answer\",\"key\":\"q5\",\"answer\":\"eu-west-1\",\"by\":\"person\"}]\n",
-  "err": "wf.mjs: 3 question(s) held for the person, not in this list until answered: q1, q4, db (decide answered --key <key>; decide wait --key <key>)\n",
+  "out": "[{\"id\":\"D-001\",\"at\":\"<time>\",\"kind\":\"answer\",\"key\":\"db\",\"answer\":\"postgres\",\"by\":\"stage\"},{\"id\":\"D-002\",\"at\":\"<time>\",\"kind\":\"approval\",\"key\":\"packet-findings:all\",\"answer\":\"approved: every open packet finding\",\"by\":\"person\"},{\"id\":\"D-003\",\"at\":\"<time>\",\"kind\":\"answer\",\"key\":\"q2\",\"answer\":\"sqs\",\"by\":\"person\"},{\"id\":\"D-004\",\"at\":\"<time>\",\"kind\":\"answer\",\"key\":\"q3\",\"answer\":\"oauth\",\"by\":\"person\"},{\"id\":\"D-005\",\"at\":\"<time>\",\"kind\":\"answer\",\"key\":\"q5\",\"answer\":\"eu-west-1\",\"by\":\"person\"},{\"key\":\"q1\",\"state\":\"held\",\"question\":\"Which database?\"},{\"key\":\"q4\",\"state\":\"held\",\"question\":\"Keep the old endpoint?\"},{\"key\":\"db\",\"state\":\"held\",\"question\":\"Which database?\",\"stage\":\"implement\",\"held-at\":\"<time>\"}]\n",
+  "err": "",
   "changed": []
  },
  "12: decide answered . codemode --key q2 --json": {

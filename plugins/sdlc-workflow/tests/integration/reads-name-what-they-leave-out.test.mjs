@@ -31,7 +31,7 @@ test('the intake read, decide list and decide answered name the steers and the h
     assert.match(r.stdout, /^---/, 'the record itself is unchanged on stdout');
     assert.match(r.stderr, /what binds corners beyond this record: 1 live steer\(s\) of corners .*; 1 question\(s\) held for the person/);
     r = cli('decide', 'list', root, 'corners');
-    assert.match(r.stderr, /1 question\(s\) held for the person, not in this list until answered: first-corner/);
+    assert.match(r.stdout, /^HELD \[first-corner\] Which corner comes first\? \(held for the person; stage=slice; decide wait --key first-corner\)/m, 'the list shows the held question');
     r = cli('decide', 'answered', root, 'corners', '--key', 'first-corner');
     assert.equal(r.status, 1);
     assert.match(r.stdout, /first-corner: held for the person, not answered yet: Which corner comes first\?\. Wait for the answer with decide wait --key first-corner/);

@@ -474,7 +474,8 @@
  *             the live entries in a scope (--id: those entries by id or key, live or not; --grep: the
  *             entries and rules whose key, question or answer match the text, any case) (--all: every entry, the history too; --by standing: the
  *             cases that a standing answer settled), one short line each, the newest that fit
- *             12,000 characters (--limit n: the newest n; --full: every field). Use it to read what is decided;
+ *             12,000 characters (--limit n: the newest n; --full: every field), then the held
+ *             questions (state held). Use it to read what is decided;
  *             use decide answered to test one key before a question is asked
  *             Example: wf.mjs decide list . demo --slice api
  *   decide   end <root> <slug> <id>[,<id>...] --reason r [--json]
@@ -546,9 +547,9 @@
  *             Use it before a question is asked; use decide list to read every decision
  *             Example: wf.mjs decide answered . demo --key db
  *   decide   hold <root> <slug> --key k --question q --stage s [--slice s]
- *                [--options "a|b"] [--recommended a] [--class intent|default:<key>] [--json]
+ *                [--options "a|b"] [--recommended a] [--class intent|default:<key>] [--blocks id,id] [--json]
  *             publish a question that a running stage holds while it continues: the entry goes
- *             into open-questions of the index, so a look-in can ask it by its exact key; a
+ *             into open-questions of the index, sent at once (--blocks: the causes it blocks); a
  *             second hold of the key replaces it; an answer of the person, a delegate or a
  *             standing rule settles it, and decide add refuses a stage answer under the key.
  *             --class default:<key> (or a key of the standing keys): when a standing answer of
@@ -560,8 +561,7 @@
  *             block until each held question of the keys has an answer. One call blocks for
  *             4 minutes at most (--seconds sets that time): give the shell call a timeout of
  *             5 minutes. It prints each answer, or "still waiting" (run the command again at
- *             once; the wait has no limit). It writes a waiting line to the driver journal, so
- *             the watch sends the question to the session
+ *             once; the wait has no limit). It writes a waiting line to the driver journal
  *             Example: wf.mjs decide wait . demo --key db --stage implement
  *   decide   drop <root> <slug> <questions.json> [--packet p] [--slice s] [--json]
  *             split a list of questions ({key, ...}) into the ones to ask and the answered ones
@@ -1619,6 +1619,32 @@ function waitingAgent(journal, stage, slice) {
     : pick({ stage, slice });
 }
 
+// The held line of a question: news for the watch of the live run, never a gate. A journal with no
+// run, or whose newest run has ended, gets no line: no watch reads it, and a line after the run
+// end would read as a run that still runs.
+function heldLine(projectRoot, slug, q) {
+  try {
+    const journal = journalPath(projectRoot, slug);
+    if (!existsSync(journal)) return;
+    const last = parseJsonLines(readFileSync(journal, 'utf8')).lines.findLast((l) => l && typeof l === 'object');
+    if (!last || last.event === 'run-end') return;
+    const who = waitingAgent(journal, q.stage, q.slice ?? null);
+    appendJournalLine(journal, null, { ...who, event: 'held', fields: JSON.stringify({ keys: [q.key], key: q.key, question: q.question, ...(q.blocks?.length ? { blocks: q.blocks } : {}) }) });
+  } catch { /* the hold stands: the look-in and decide list still name it */ }
+}
+
+/** A held question in `decide list --json`: no id yet, state held. */
+const heldBrief = (q) => Object.fromEntries(Object.entries({
+  key: q.key, state: 'held', question: q.question, stage: q.stage ?? null, slice: q.slice ?? null,
+  options: q.options, recommended: q.recommended, blocks: q.blocks, 'held-at': q['held-at'],
+}).filter(([, v]) => v !== undefined && v !== null && !(Array.isArray(v) && !v.length)));
+
+/** A held question in the text of `decide list`. */
+function heldListLine(q) {
+  const where = [q.stage ? `stage=${q.stage}` : null, q.slice ? `slice=${q.slice}` : null, q.blocks?.length ? `blocks=${q.blocks.join(',')}` : null].filter(Boolean).join(' ');
+  return `HELD [${q.key}] ${clip(q.question ?? '', 100)} (held for the person${q['held-at'] ? ` since ${q['held-at']}` : ''}${where ? `; ${where}` : ''}; decide wait --key ${q.key})`;
+}
+
 export function runDecide(pos, opt) {
   const [verb, root, slug0, arg] = pos;
   if (!verb || !root || !slug0) throw usage('decide: <add|list|answered|end|tidy|hold|wait|drop|import> <root> <slug> are required');
@@ -1689,11 +1715,12 @@ export function runDecide(pos, opt) {
     }
     case 'list': {
       const all = decisionsOf(dir, { all: Boolean(opt.all) });
-      // The questions held for the person are in the index until they are answered: say so, on
-      // stderr, so a search of the list for a held key does not read as "never asked".
-      const heldNow = heldQuestions(dir);
-      if (heldNow.length) process.stderr.write(`wf.mjs: ${heldNow.length} question(s) held for the person, not in this list until answered: ${heldNow.map((q) => q.key).join(', ')} (decide answered --key <key>; decide wait --key <key>)
-`);
+      // The questions held for the person are in the index until they are answered: the list shows
+      // each one with state held, so a search of the list for a held key finds it. A read of kinds
+      // or of one author is a read of entries only.
+      let held = opt.kind || opt.by ? [] : heldQuestions(dir);
+      if (opt.slice && opt.slice !== 'slug-wide') held = held.filter((q) => !q.slice || q.slice === opt.slice);
+      if (opt.id) { const ids = new Set(String(opt.id).split(',').map((s) => s.trim()).filter(Boolean)); held = held.filter((q) => ids.has(q.key)); }
       let rows = opt.all ? all : liveDecisions(all, scopeOf(opt), { by: opt.by, kind: opt.kind });
       // --rules: the standing rules of the project come first, so one command gives an agent
       // every rule that binds it.
@@ -1707,6 +1734,7 @@ export function runDecide(pos, opt) {
         try { re = new RegExp(String(opt.grep), 'i'); } catch { re = new RegExp(String(opt.grep).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); }
         rows = rows.filter((e) => re.test(`${e.key ?? ''}\n${e.question ?? ''}\n${e.answer ?? ''}`));
         rules = rules.filter((r) => re.test(`${r.key ?? ''}\n${r.text ?? ''}`));
+        held = held.filter((q) => re.test(`${q.key ?? ''}\n${q.question ?? ''}`));
       }
       // --since <id>: only the entries that are newer, for an agent that reads the list again while it works.
       if (opt.since) {
@@ -1729,11 +1757,11 @@ export function runDecide(pos, opt) {
       const tell = `${dropped} older entries not shown: narrow with --slice, --kind or --since <id>, page with --limit n, or read every field with --full`;
       if (opt.json) {
         if (dropped) process.stderr.write(`wf.mjs: ${tell}\n`);
-        const list = opt.full ? rows : rows.map(decisionBrief);
+        const list = [...(opt.full ? rows : rows.map(decisionBrief)), ...held.map(heldBrief)];
         out(opt.rules ? { rules, decisions: list } : list);
         return 0;
       }
-      const lines = [...rules.map((r) => [`RULE ${ruleLine(r)} (project rule)`, ruleCheckLine(r)].filter(Boolean).join('\n  ')),...(dropped ? [tell] : []), ...rows.map(opt.full ? decisionLine : decisionShort)];
+      const lines = [...rules.map((r) => [`RULE ${ruleLine(r)} (project rule)`, ruleCheckLine(r)].filter(Boolean).join('\n  ')),...(dropped ? [tell] : []), ...rows.map(opt.full ? decisionLine : decisionShort), ...held.map(heldListLine)];
       out(lines.length ? lines.join('\n') : opt.since ? `no entries after ${opt.since}` : 'no decisions');
       return 0;
     }
@@ -1817,7 +1845,11 @@ export function runDecide(pos, opt) {
         key: opt.key, question: opt.question, stage: opt.stage, slice: opt.slice,
         options: opt.options ? String(opt.options).split('|').map((s) => s.trim()).filter(Boolean) : [],
         recommended: opt.recommended,
+        blocks: opt.blocks ? String(opt.blocks).split(',').map((s) => s.trim()).filter(Boolean) : [],
       });
+      // The watch tells the session at once: a held line in the journal of a live run raises the
+      // question event, as the waiting line of decide wait does.
+      heldLine(resolve(root), slug, r.entry);
       // A plain question: an id with no words, or a workflow word, comes back as a warning.
       const plain = questionWarning([r.entry.question, ...(r.entry.options ?? [])].filter((t) => typeof t === 'string'));
       // While the person is away (status --away), a question that a standing answer could settle

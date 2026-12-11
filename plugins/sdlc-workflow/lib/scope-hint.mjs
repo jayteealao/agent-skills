@@ -40,6 +40,6 @@ export function bindingScope(dir, { root = '.' } = {}) { // root: the project as
   const parts = [];
   if (steers) parts.push(`${steers} live steer(s) of ${slug} (decide list ${r} ${slug} --kind steer)`);
   if (brainstorm) parts.push(`${brainstorm} steer(s) of the brainstorm ${p.source} in the scope of this packet, ${aimed} of them aimed at it (decide list ${r} ${p.source} --kind steer --packet ${p.packet})`);
-  if (held) parts.push(`${held} question(s) held for the person (the open-questions of the index; decide list does not show them until they are answered)`);
+  if (held) parts.push(`${held} question(s) held for the person (the open-questions of the index; decide list shows them with state held until they are answered)`);
   return parts.length ? { steers, brainstorm, aimed, held, text: `what binds ${slug} beyond this record: ${parts.join('; ')}. Read them before you judge what the work plans.` } : null;
 }

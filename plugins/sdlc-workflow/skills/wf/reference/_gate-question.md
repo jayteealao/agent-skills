@@ -29,7 +29,8 @@ question tool.
    into the gate's artifact — the `revisions:` ledger or an `assumptions:`
    field — and continue.
    An intent-bearing gate has no policy default, so rung 3 never settles it.
-   Hold it (`decide hold`), do the work that does not depend on it, and wait
+   Hold it (`decide hold` tells the person at once), do the work that it does
+   not block, and wait
    for the answer in `decide wait`, as the drivers do, per
    [_decision-classes.md](_decision-classes.md) "The rule". The run ends with
    the question only when the wait itself fails.

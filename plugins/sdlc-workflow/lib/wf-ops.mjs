@@ -75,7 +75,8 @@ export function settleQuestion(dir, key) {
 }
 
 // A stage that holds a question and continues with other work publishes it in `open-questions`
-// of the index, so the watch and a look-in can name its exact key. A second hold of the same key
+// of the index, so the watch, a look-in and decide list can name its exact key; `blocks` names
+// the work that waits for the answer. A second hold of the same key
 // replaces the entry. `settleQuestion` removes it when an answer with that key is recorded.
 export function holdQuestion(dir, q) {
   if (!q?.key) throw refuse('decide hold: --key is required', agentFix('Run decide hold again with --key, a short stable name of the question.'));
@@ -85,6 +86,8 @@ export function holdQuestion(dir, q) {
     ...(q.slice && q.slice !== 'slug-wide' ? { slice: q.slice } : {}),
     ...(q.options?.length ? { options: q.options } : {}),
     ...(q.recommended ? { recommended: q.recommended } : {}),
+    // The causes (a red, a finding, a check) whose work waits for the answer; the rest goes on.
+    ...(q.blocks?.length ? { blocks: q.blocks } : {}),
     'held-at': q.heldAt ?? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
   };
   // A question is held by its key and its slice: two stages that work at the same time can hold the
