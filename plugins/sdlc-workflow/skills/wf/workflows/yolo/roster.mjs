@@ -146,11 +146,11 @@ export function rewalk(left, fresh, known, { designSettled = false } = {}) {
 }
 
 // sliceRange() — the commits of one slice for its review: from the parent of its first step commit
-// to HEAD. With no step commit on record, the review reads the commits that the step records name.
-export function sliceRange(sliceArg, idx) {
+// to HEAD, or to `tip` (the branch of a review that runs behind). With no step commit on record, the review reads the commits that the step records name.
+export function sliceRange(sliceArg, idx, tip = 'HEAD') {
   const e = ((idx && idx.slices) || []).find(s => s && s.slice === sliceArg)
   const first = e && typeof e.firstStepSha === 'string' && /^[0-9a-f]{7,40}$/.test(e.firstStepSha.trim()) ? e.firstStepSha.trim() : null
-  return first ? `${first}^..HEAD` : `<the parent of the first step commit that ${WF_CMD} step where names for '${sliceArg}'>..HEAD`
+  return first ? `${first}^..${tip}` : `<the parent of the first step commit that ${WF_CMD} step where names for '${sliceArg}'>..${tip}`
 }
 
 // newestBuild() — the slice whose implement was written last, from the status rows that orient copied.

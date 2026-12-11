@@ -379,7 +379,7 @@ export function clauseStages() {
     output: ['implement', 'verify', 'review'],
     resources: ['implement', 'verify', 'review'],
     round: ['verify'], probe: ['verify'], runs: ['verify'], carry: ['verify'], reChallenge: ['verify'],
-    settledItems: ['verify'], delegateAccept: ['verify'], behind: ['verify'], sliceStatus: ['verify'],
+    settledItems: ['verify'], delegateAccept: ['verify'], behind: ['verify', 'review'], sliceStatus: ['verify'],
     refresh: ['plan'], ahead: ['plan'],
     steps: ['implement'], side: ['implement'], beside: ['implement'], selfVerify: ['implement'],
     scope: ['review'], scan: ['review'],

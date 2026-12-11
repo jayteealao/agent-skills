@@ -105,7 +105,7 @@ Workflow({
 })
 ```
 
-**Overlapping work.** In slug mode one slice is built at a time. `planAhead` (on), `verifyBehind` (on) and `pairSlices` (off) let other work overlap that build; none changes a gate. Read [yolo/_overlap.md](yolo/_overlap.md) when the person asks about them, or when a verify behind or a paired slice merges, conflicts or stops the run.
+**Overlapping work.** In slug mode one slice is built at a time. `planAhead` (on), `verifyBehind` (on) and `pairSlices` (off) let other work overlap that build; none changes a gate. With `verifyBehind`, a verify never runs alone while a slice is open: it runs beside the next implement. Read [yolo/_overlap.md](yolo/_overlap.md) when the person asks about them, or when a verify behind or a paired slice merges, conflicts or stops the run.
 
 Pass `pairSlices` only when the person asks for it by name or in plain words ("build two slices at once"). On the Codex launch, `drive` takes `--pair-slices`, `--no-plan-ahead` and `--no-verify-behind`.
 

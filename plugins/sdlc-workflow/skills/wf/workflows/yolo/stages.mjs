@@ -338,51 +338,12 @@ export async function runStageOnce(stage, sliceArg, idx, extra = {}) {
       `against the code before its implement starts.`
     : ''
   // A verify that runs behind: in a copy of the repo, on a side branch at the last commit of the
-  // slice. It runs its fix loop there; the driver merges the branch at the next slice boundary.
-  const behindClause = clauseIn('behind', stage) && extra.behind
-    ? `\n\nVERIFY BEHIND. The next slice is being built in ${projectRoot} now, so the code there is not the code ` +
-      `of this slice. Verify slice '${sliceArg}' at commit ${extra.behind.sha}, in its own copy of the repo:\n` +
-      `(1) Run ${wf(`${WF_CMD} worktree add "${projectRoot}" ${slug} ${extra.behind.name} ${extra.behind.sha}`)}. It prints the ` +
-      `path of the copy. In the copy, run \`git switch -c ${extra.behind.branch}\`. When git says that the branch exists, it holds the fix commits of an earlier run: stop, change nothing, and return status 'hard-stop' with that as the reason.\n` +
-      `(2) Read the code, build, and run every check in the copy: start each such command there ` +
-      `(\`cd "<the copy>" && …\`, or \`git -C "<the copy>" …\`), never in ${projectRoot}. Each wf.mjs command and ` +
-      `each record keeps the project root ${projectRoot}. Install or build inside the copy; never link ` +
-      `node_modules or a build folder into it with a junction or a symlink.\n` +
-      `(3) Run the fix loop as verify.md says (Step 8), in the copy: make each fix and each commit there, on ` +
-      `${extra.behind.branch}. Never edit or commit in ${projectRoot}.\n` +
-      `(3a) Hand each fix commit over at once${extra.behind.next ? `, to slice '${extra.behind.next}', which is being built now` : ''}: ` +
-      `${wf(`${WF_CMD} talk post "${projectRoot}" ${slug} --as verify:${sliceArg} --to ${extra.behind.next || 'driver'} --kind handover --refs <the commit>,<each file> --key fix-<the commit> --text "<what the fix changes, and whether it changes behaviour or only tests>"`)}. That agent merges ${extra.behind.branch} at its next safe step, so a ` +
-      `fix is never lost and never waits for the end. What is still on the branch at the end, the driver merges.\n` +
-      `(3b) When that agent asks whether more fixes are coming, reply with what is left and how long you expect ` +
-      `it to take.\n` +
-      `(3c) When your verdict is written, post it: \`--kind done --to ${extra.behind.next || 'driver'} --text "the verify of ` +
-      `${sliceArg}: <pass or fail>, <n> fix commits, the last one <commit>"\`.\n` +
-      `(4) Do not remove the copy and do not merge. Return the HEAD of the copy as headEnd ` +
-      `(\`git -C "<the copy>" rev-parse HEAD\`); it is ${extra.behind.sha} when you made no commit.`
-    : ''
-  // An implement while the verify of the slice before it runs behind: the fix commits of that
-  // verify reach this agent as hand-overs in the talk, and it merges them at a safe step.
-  const besideClause = clauseIn('beside', stage) && extra.beside
-    ? `\n\nVERIFY BESIDE YOU. The verify of slice '${extra.beside.slice}' runs now, in its own copy of the repo, on ` +
-      `the branch ${extra.beside.branch}. It may fix code that you build on.\n` +
-      `(1) A message of kind handover from verify:${extra.beside.slice} names a fix commit. Merge the branch at the ` +
-      `end of the step that you are in: \`${GIT} merge --no-ff -m "merge: <what the fix does, in product words>" ` +
-      `${extra.beside.branch}\`. The message names no slug, slice or branch. Reply in the thread with the merge ` +
-      `commit, and close the thread.\n` +
-      `(2) On a conflict, resolve it: read both sides, and write the file so that the change of each side holds. ` +
-      `Never take one whole side to make it merge, and never delete or weaken a test to make it merge. A ` +
-      `generated file (a snapshot, stored results, a lock file) is not merged by hand: take your side, and make ` +
-      `it again in the step that generates it. Run the static check of your step after the merge. When you ` +
-      `cannot make both changes hold, run \`${GIT} merge --abort\`, say so in the thread, and go on: the driver's ` +
-      `merge stage takes it at the end of your slice.\n` +
-      `(3) Before a step that the plan marks (after-merge), and before any step that generates stored results or ` +
-      `takes a measurement, ask whether more fixes are coming: ${wf(`${WF_CMD} talk post "${projectRoot}" ${slug} --as implement:${sliceArg} --to verify:${extra.beside.slice} --wants-reply --fallback "go on with the step" --text "I am about to <the step>. Are more fixes coming, and how long?"`)}, then wait with \`talk wait\`. When the ` +
-      `reply says that a fix comes soon, do other steps first when the plan allows it, else wait for the hand-over.\n` +
-      `(4) Before your slice checks, merge the branch once more, so the checks run on both changes.\n` +
-      `(5) Do not delete the branch or its copy: the driver does. When the verify has not posted its verdict ` +
-      `at your end, post \`--kind done --to verify:${extra.beside.slice}\` with your last commit: the driver merges ` +
-      `the fixes that come after it.`
-    : ''
+  // slice. It runs its fix loop there; the driver merges the branch at the next slice boundary. A
+  // per-slice review follows it in the same copy, on the same branch.
+  const behindClause = clauseIn('behind', stage) && extra.behind ? behindText(stage, sliceArg, extra.behind, idx) : ''
+  // An implement while the work of slices before it runs behind: their fix commits reach this
+  // agent as hand-overs in the talk, and it merges them at a safe step.
+  const besideClause = clauseIn('beside', stage) && extra.beside ? besideText(sliceArg, extra.beside) : ''
   // An implement that takes the fix branch of an earlier verify that the merge stage could not merge.
   const carriedBranch = stage === 'implement' ? CARRIED_BRANCHES.get(sliceArg) : null
   const carriedClause = carriedBranch
@@ -419,7 +380,7 @@ export async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     clauseIn('scope', stage)
       ? ` Review scope is '${idx.reviewScope}' (per 00-index.md): ${idx.reviewScope === 'slug-wide'
           ? 'write the single 07-review.md over the whole branch diff (git diff ' + idx.branch.base + '...HEAD)'
-          : 'write 07-review-' + sliceArg + '.md over git diff ' + sliceRange(sliceArg, idx) + ' for this slice'}.${dimensionHint}` +
+          : 'write 07-review-' + sliceArg + '.md over git diff ' + sliceRange(sliceArg, idx, extra.behind ? extra.behind.branch : 'HEAD') + ' for this slice'}.${dimensionHint}` +
         SECOND_PASS_INLINE
       : ''
   // The review fan-out ran the scouts and the refuters: the writer merges their findings into the ledger.
@@ -672,4 +633,67 @@ export async function driveWallProbe(sliceArg, idx, fresh = null) {
     WORK_RULES + talkClause('wall-probe', sliceArg) + heartbeatClause(`wall-probe:${sliceArg}`, 'Drive', 'wall-probe', sliceArg),
     { schema: WALL_PROBE_RESULT, label: `wall-probe:${sliceArg}`, phase: 'Drive', ...SONNET }
   )
+}
+
+// The words of the work behind, for its agent: a verify makes the copy and the branch, a per-slice
+// review takes them over. When a fix touches a file that the slice being built also changes, the two
+// agents settle it in the talk; neither waits for the end of the other.
+export function behindText(stage, sliceArg, b, idx) {
+  const me = `${stage}:${sliceArg}`
+  const to = b.next || 'driver'
+  const review = stage === 'review'
+  return `\n\n${review ? 'REVIEW' : 'VERIFY'} BEHIND. The next slice is being built in ${projectRoot} now, so the code there is not the code ` +
+    `of this slice. ${review ? 'Review' : 'Verify'} slice '${sliceArg}' at commit ${b.sha}, in its own copy of the repo:\n` +
+    (review
+      ? `(1) Its verify made the copy on the branch ${b.branch}. Run ${wf(`${WF_CMD} worktree add "${projectRoot}" ${slug} ${b.name} ${b.sha}`)}: it prints ` +
+        `the path of that copy. Check that \`git -C "<the copy>" branch --show-current\` prints ${b.branch}; when it does not, change nothing and return status 'hard-stop' with what it prints.\n` +
+        `(2) Read the code of the slice in the copy, and the diff \`git diff ${sliceRange(sliceArg, idx, b.branch)}\`. Build and run every check in the copy ` +
+        `(\`cd "<the copy>" && …\`), never in ${projectRoot}. Each wf.mjs command and each record keeps the project root ${projectRoot}.\n` +
+        `(3) Make each fix and each commit in the copy, on ${b.branch}. Never edit or commit in ${projectRoot}.\n`
+      : `(1) Run ${wf(`${WF_CMD} worktree add "${projectRoot}" ${slug} ${b.name} ${b.sha}`)}. It prints the ` +
+        `path of the copy. In the copy, run \`git switch -c ${b.branch}\`. When git says that the branch exists, it holds the fix commits of an earlier run: stop, change nothing, and return status 'hard-stop' with that as the reason.\n` +
+        `(2) Read the code, build, and run every check in the copy: start each such command there ` +
+        `(\`cd "<the copy>" && …\`, or \`git -C "<the copy>" …\`), never in ${projectRoot}. Each wf.mjs command and ` +
+        `each record keeps the project root ${projectRoot}. Install or build inside the copy; never link ` +
+        `node_modules or a build folder into it with a junction or a symlink.\n` +
+        `(3) Run the fix loop as verify.md says (Step 8), in the copy: make each fix and each commit there, on ` +
+        `${b.branch}. Never edit or commit in ${projectRoot}.\n`) +
+    `(3a) Hand each fix commit over at once${b.next ? `, to slice '${b.next}', which is being built now` : ''}: ` +
+    `${wf(`${WF_CMD} talk post "${projectRoot}" ${slug} --as ${me} --to ${to} --kind handover --refs <the commit>,<each file> --key fix-<the commit> --text "<what the fix changes, and whether it changes behaviour or only tests>"`)}. That agent merges ${b.branch} at its next safe step, so a ` +
+    `fix is never lost and never waits for the end. What is still on the branch at the end, the driver merges. When a ` +
+    `fix touches a file that the slice being built changes too, say so in the text, and settle the file with that agent in the talk; neither of you waits for the end of the other.\n` +
+    `(3b) When that agent asks whether more fixes are coming, or tells you that it changes a file, reply with what is left and how long you expect ` +
+    `it to take.\n` +
+    `(3c) When your verdict is written, post it: \`--kind done --to ${to} --text "the ${stage} of ` +
+    `${sliceArg}: <pass or fail>, <n> fix commits, the last one <commit>"\`.\n` +
+    `(4) Do not remove the copy and do not merge. Return the HEAD of the copy as headEnd ` +
+    `(\`git -C "<the copy>" rev-parse HEAD\`); it is ${b.sha} when you made no commit.`
+}
+export function besideText(sliceArg, beside) {
+  const list = (Array.isArray(beside) ? beside : [beside]).filter(b => b && b.slice && b.branch)
+  if (!list.length) return ''
+  const one = list.length === 1 ? list[0] : null
+  const who = (b) => `verify:${b.slice}${b.review ? ` or review:${b.slice}` : ''}`
+  const branch = one ? one.branch : '<the branch of that slice>'
+  const ask = one ? `verify:${one.slice}` : 'verify:<that slice>'
+  return `\n\nVERIFY BESIDE YOU. ${list.map(b => `The verify of slice '${b.slice}'${b.review ? ', then its review,' : ''} runs now, in its own copy of the repo, on ` +
+      `the branch ${b.branch}.`).join(' ')} It may fix code that you build on.\n` +
+    `(1) A message of kind handover from ${list.map(who).join(' or ')} names a fix commit. Merge the branch${one ? '' : ' of that slice'} at the ` +
+    `end of the step that you are in: \`${GIT} merge --no-ff -m "merge: <what the fix does, in product words>" ` +
+    `${branch}\`. The message names no slug, slice or branch. Reply in the thread with the merge ` +
+    `commit, and close the thread.\n` +
+    `(2) On a conflict, resolve it: read both sides, and write the file so that the change of each side holds. ` +
+    `Never take one whole side to make it merge, and never delete or weaken a test to make it merge. A ` +
+    `generated file (a snapshot, stored results, a lock file) is not merged by hand: take your side, and make ` +
+    `it again in the step that generates it. Run the static check of your step after the merge. When you ` +
+    `cannot make both changes hold, run \`${GIT} merge --abort\`, say so in the thread, and go on: the driver's ` +
+    `merge stage takes it at the end of your slice.\n` +
+    `(3) Before a step that the plan marks (after-merge), and before any step that generates stored results or ` +
+    `takes a measurement, ask whether more fixes are coming: ${wf(`${WF_CMD} talk post "${projectRoot}" ${slug} --as implement:${sliceArg} --to ${ask} --wants-reply --fallback "go on with the step" --text "I am about to <the step>. Are more fixes coming, and how long?"`)}, then wait with \`talk wait\`. When the ` +
+    `reply says that a fix comes soon, do other steps first when the plan allows it, else wait for the hand-over. ` +
+    `Before you change a file that a fix of it touched, tell it in the talk (\`--to ${ask} --text "I change <file>: <what>"\`): the two of you settle a shared file there, and neither waits for the end of the other.\n` +
+    `(4) Before your slice checks, merge the branch once more, so the checks run on both changes.\n` +
+    `(5) Do not delete the branch or its copy: the driver does. When the verify has not posted its verdict ` +
+    `at your end, post \`--kind done --to ${ask}\` with your last commit: the driver merges ` +
+    `the fixes that come after it.`
 }

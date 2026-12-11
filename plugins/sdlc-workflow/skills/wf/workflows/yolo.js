@@ -1788,13 +1788,14 @@ function recordAccepted(rec) {
 
 // behindPassed() — the verify that ran behind, at the last commit of its slice, settles the slice:
 // a clean result whose deferrals carry their probe receipts, or a partial whose failing items a
-// decision accepted (in its terminal, or in the verify record on a held accept), as driveVerify
-// accepts it. Such a slice is not verified again because the next slice moved the branch: when fix
-// commits join the tip, its checks are owed passes of the stage that verifies next.
-function behindPassed(raw, priorDeferrals) {
-  if (!raw || raw.status === 'stopped' || raw.status === 'questions') return false
+// decision accepted (in its terminal, or in the verify record on a held accept, or on the answer
+// that reached it), as driveVerify accepts it. Such a slice is not verified again because the next
+// slice moved the branch: when fix commits join the tip, its checks are owed passes of the stage that verifies next.
+function behindPassed(raw, priorDeferrals, answered = null) {
+  if (!raw || raw.status === 'stopped' || raw.status === 'questions' || (answered && raw.routeBack)) return false
   const t = raw.terminal || {}
   if (recordAccepted(t.record)) return true
+  if (answered && personAccepted(t, { answered })) return true
   return raw.status === 'complete' && verifyClean(t, raw.residual) && probeGaps(t, raw.residual, notRuntimeAcs(raw, priorDeferrals)).length === 0
 }
 
@@ -2243,11 +2244,11 @@ function rewalk(left, fresh, known, { designSettled = false } = {}) {
 }
 
 // sliceRange() — the commits of one slice for its review: from the parent of its first step commit
-// to HEAD. With no step commit on record, the review reads the commits that the step records name.
-function sliceRange(sliceArg, idx) {
+// to HEAD, or to `tip` (the branch of a review that runs behind). With no step commit on record, the review reads the commits that the step records name.
+function sliceRange(sliceArg, idx, tip = 'HEAD') {
   const e = ((idx && idx.slices) || []).find(s => s && s.slice === sliceArg)
   const first = e && typeof e.firstStepSha === 'string' && /^[0-9a-f]{7,40}$/.test(e.firstStepSha.trim()) ? e.firstStepSha.trim() : null
-  return first ? `${first}^..HEAD` : `<the parent of the first step commit that ${WF_CMD} step where names for '${sliceArg}'>..HEAD`
+  return first ? `${first}^..${tip}` : `<the parent of the first step commit that ${WF_CMD} step where names for '${sliceArg}'>..${tip}`
 }
 
 // newestBuild() — the slice whose implement was written last, from the status rows that orient copied.
@@ -2736,7 +2737,7 @@ function clauseStages() {
     output: ['implement', 'verify', 'review'],
     resources: ['implement', 'verify', 'review'],
     round: ['verify'], probe: ['verify'], runs: ['verify'], carry: ['verify'], reChallenge: ['verify'],
-    settledItems: ['verify'], delegateAccept: ['verify'], behind: ['verify'], sliceStatus: ['verify'],
+    settledItems: ['verify'], delegateAccept: ['verify'], behind: ['verify', 'review'], sliceStatus: ['verify'],
     refresh: ['plan'], ahead: ['plan'],
     steps: ['implement'], side: ['implement'], beside: ['implement'], selfVerify: ['implement'],
     scope: ['review'], scan: ['review'],
@@ -3182,51 +3183,12 @@ async function runStageOnce(stage, sliceArg, idx, extra = {}) {
       `against the code before its implement starts.`
     : ''
   // A verify that runs behind: in a copy of the repo, on a side branch at the last commit of the
-  // slice. It runs its fix loop there; the driver merges the branch at the next slice boundary.
-  const behindClause = clauseIn('behind', stage) && extra.behind
-    ? `\n\nVERIFY BEHIND. The next slice is being built in ${projectRoot} now, so the code there is not the code ` +
-      `of this slice. Verify slice '${sliceArg}' at commit ${extra.behind.sha}, in its own copy of the repo:\n` +
-      `(1) Run ${wf(`${WF_CMD} worktree add "${projectRoot}" ${slug} ${extra.behind.name} ${extra.behind.sha}`)}. It prints the ` +
-      `path of the copy. In the copy, run \`git switch -c ${extra.behind.branch}\`. When git says that the branch exists, it holds the fix commits of an earlier run: stop, change nothing, and return status 'hard-stop' with that as the reason.\n` +
-      `(2) Read the code, build, and run every check in the copy: start each such command there ` +
-      `(\`cd "<the copy>" && …\`, or \`git -C "<the copy>" …\`), never in ${projectRoot}. Each wf.mjs command and ` +
-      `each record keeps the project root ${projectRoot}. Install or build inside the copy; never link ` +
-      `node_modules or a build folder into it with a junction or a symlink.\n` +
-      `(3) Run the fix loop as verify.md says (Step 8), in the copy: make each fix and each commit there, on ` +
-      `${extra.behind.branch}. Never edit or commit in ${projectRoot}.\n` +
-      `(3a) Hand each fix commit over at once${extra.behind.next ? `, to slice '${extra.behind.next}', which is being built now` : ''}: ` +
-      `${wf(`${WF_CMD} talk post "${projectRoot}" ${slug} --as verify:${sliceArg} --to ${extra.behind.next || 'driver'} --kind handover --refs <the commit>,<each file> --key fix-<the commit> --text "<what the fix changes, and whether it changes behaviour or only tests>"`)}. That agent merges ${extra.behind.branch} at its next safe step, so a ` +
-      `fix is never lost and never waits for the end. What is still on the branch at the end, the driver merges.\n` +
-      `(3b) When that agent asks whether more fixes are coming, reply with what is left and how long you expect ` +
-      `it to take.\n` +
-      `(3c) When your verdict is written, post it: \`--kind done --to ${extra.behind.next || 'driver'} --text "the verify of ` +
-      `${sliceArg}: <pass or fail>, <n> fix commits, the last one <commit>"\`.\n` +
-      `(4) Do not remove the copy and do not merge. Return the HEAD of the copy as headEnd ` +
-      `(\`git -C "<the copy>" rev-parse HEAD\`); it is ${extra.behind.sha} when you made no commit.`
-    : ''
-  // An implement while the verify of the slice before it runs behind: the fix commits of that
-  // verify reach this agent as hand-overs in the talk, and it merges them at a safe step.
-  const besideClause = clauseIn('beside', stage) && extra.beside
-    ? `\n\nVERIFY BESIDE YOU. The verify of slice '${extra.beside.slice}' runs now, in its own copy of the repo, on ` +
-      `the branch ${extra.beside.branch}. It may fix code that you build on.\n` +
-      `(1) A message of kind handover from verify:${extra.beside.slice} names a fix commit. Merge the branch at the ` +
-      `end of the step that you are in: \`${GIT} merge --no-ff -m "merge: <what the fix does, in product words>" ` +
-      `${extra.beside.branch}\`. The message names no slug, slice or branch. Reply in the thread with the merge ` +
-      `commit, and close the thread.\n` +
-      `(2) On a conflict, resolve it: read both sides, and write the file so that the change of each side holds. ` +
-      `Never take one whole side to make it merge, and never delete or weaken a test to make it merge. A ` +
-      `generated file (a snapshot, stored results, a lock file) is not merged by hand: take your side, and make ` +
-      `it again in the step that generates it. Run the static check of your step after the merge. When you ` +
-      `cannot make both changes hold, run \`${GIT} merge --abort\`, say so in the thread, and go on: the driver's ` +
-      `merge stage takes it at the end of your slice.\n` +
-      `(3) Before a step that the plan marks (after-merge), and before any step that generates stored results or ` +
-      `takes a measurement, ask whether more fixes are coming: ${wf(`${WF_CMD} talk post "${projectRoot}" ${slug} --as implement:${sliceArg} --to verify:${extra.beside.slice} --wants-reply --fallback "go on with the step" --text "I am about to <the step>. Are more fixes coming, and how long?"`)}, then wait with \`talk wait\`. When the ` +
-      `reply says that a fix comes soon, do other steps first when the plan allows it, else wait for the hand-over.\n` +
-      `(4) Before your slice checks, merge the branch once more, so the checks run on both changes.\n` +
-      `(5) Do not delete the branch or its copy: the driver does. When the verify has not posted its verdict ` +
-      `at your end, post \`--kind done --to verify:${extra.beside.slice}\` with your last commit: the driver merges ` +
-      `the fixes that come after it.`
-    : ''
+  // slice. It runs its fix loop there; the driver merges the branch at the next slice boundary. A
+  // per-slice review follows it in the same copy, on the same branch.
+  const behindClause = clauseIn('behind', stage) && extra.behind ? behindText(stage, sliceArg, extra.behind, idx) : ''
+  // An implement while the work of slices before it runs behind: their fix commits reach this
+  // agent as hand-overs in the talk, and it merges them at a safe step.
+  const besideClause = clauseIn('beside', stage) && extra.beside ? besideText(sliceArg, extra.beside) : ''
   // An implement that takes the fix branch of an earlier verify that the merge stage could not merge.
   const carriedBranch = stage === 'implement' ? CARRIED_BRANCHES.get(sliceArg) : null
   const carriedClause = carriedBranch
@@ -3263,7 +3225,7 @@ async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     clauseIn('scope', stage)
       ? ` Review scope is '${idx.reviewScope}' (per 00-index.md): ${idx.reviewScope === 'slug-wide'
           ? 'write the single 07-review.md over the whole branch diff (git diff ' + idx.branch.base + '...HEAD)'
-          : 'write 07-review-' + sliceArg + '.md over git diff ' + sliceRange(sliceArg, idx) + ' for this slice'}.${dimensionHint}` +
+          : 'write 07-review-' + sliceArg + '.md over git diff ' + sliceRange(sliceArg, idx, extra.behind ? extra.behind.branch : 'HEAD') + ' for this slice'}.${dimensionHint}` +
         SECOND_PASS_INLINE
       : ''
   // The review fan-out ran the scouts and the refuters: the writer merges their findings into the ledger.
@@ -3517,6 +3479,69 @@ async function driveWallProbe(sliceArg, idx, fresh = null) {
     { schema: WALL_PROBE_RESULT, label: `wall-probe:${sliceArg}`, phase: 'Drive', ...SONNET }
   )
 }
+
+// The words of the work behind, for its agent: a verify makes the copy and the branch, a per-slice
+// review takes them over. When a fix touches a file that the slice being built also changes, the two
+// agents settle it in the talk; neither waits for the end of the other.
+function behindText(stage, sliceArg, b, idx) {
+  const me = `${stage}:${sliceArg}`
+  const to = b.next || 'driver'
+  const review = stage === 'review'
+  return `\n\n${review ? 'REVIEW' : 'VERIFY'} BEHIND. The next slice is being built in ${projectRoot} now, so the code there is not the code ` +
+    `of this slice. ${review ? 'Review' : 'Verify'} slice '${sliceArg}' at commit ${b.sha}, in its own copy of the repo:\n` +
+    (review
+      ? `(1) Its verify made the copy on the branch ${b.branch}. Run ${wf(`${WF_CMD} worktree add "${projectRoot}" ${slug} ${b.name} ${b.sha}`)}: it prints ` +
+        `the path of that copy. Check that \`git -C "<the copy>" branch --show-current\` prints ${b.branch}; when it does not, change nothing and return status 'hard-stop' with what it prints.\n` +
+        `(2) Read the code of the slice in the copy, and the diff \`git diff ${sliceRange(sliceArg, idx, b.branch)}\`. Build and run every check in the copy ` +
+        `(\`cd "<the copy>" && …\`), never in ${projectRoot}. Each wf.mjs command and each record keeps the project root ${projectRoot}.\n` +
+        `(3) Make each fix and each commit in the copy, on ${b.branch}. Never edit or commit in ${projectRoot}.\n`
+      : `(1) Run ${wf(`${WF_CMD} worktree add "${projectRoot}" ${slug} ${b.name} ${b.sha}`)}. It prints the ` +
+        `path of the copy. In the copy, run \`git switch -c ${b.branch}\`. When git says that the branch exists, it holds the fix commits of an earlier run: stop, change nothing, and return status 'hard-stop' with that as the reason.\n` +
+        `(2) Read the code, build, and run every check in the copy: start each such command there ` +
+        `(\`cd "<the copy>" && …\`, or \`git -C "<the copy>" …\`), never in ${projectRoot}. Each wf.mjs command and ` +
+        `each record keeps the project root ${projectRoot}. Install or build inside the copy; never link ` +
+        `node_modules or a build folder into it with a junction or a symlink.\n` +
+        `(3) Run the fix loop as verify.md says (Step 8), in the copy: make each fix and each commit there, on ` +
+        `${b.branch}. Never edit or commit in ${projectRoot}.\n`) +
+    `(3a) Hand each fix commit over at once${b.next ? `, to slice '${b.next}', which is being built now` : ''}: ` +
+    `${wf(`${WF_CMD} talk post "${projectRoot}" ${slug} --as ${me} --to ${to} --kind handover --refs <the commit>,<each file> --key fix-<the commit> --text "<what the fix changes, and whether it changes behaviour or only tests>"`)}. That agent merges ${b.branch} at its next safe step, so a ` +
+    `fix is never lost and never waits for the end. What is still on the branch at the end, the driver merges. When a ` +
+    `fix touches a file that the slice being built changes too, say so in the text, and settle the file with that agent in the talk; neither of you waits for the end of the other.\n` +
+    `(3b) When that agent asks whether more fixes are coming, or tells you that it changes a file, reply with what is left and how long you expect ` +
+    `it to take.\n` +
+    `(3c) When your verdict is written, post it: \`--kind done --to ${to} --text "the ${stage} of ` +
+    `${sliceArg}: <pass or fail>, <n> fix commits, the last one <commit>"\`.\n` +
+    `(4) Do not remove the copy and do not merge. Return the HEAD of the copy as headEnd ` +
+    `(\`git -C "<the copy>" rev-parse HEAD\`); it is ${b.sha} when you made no commit.`
+}
+function besideText(sliceArg, beside) {
+  const list = (Array.isArray(beside) ? beside : [beside]).filter(b => b && b.slice && b.branch)
+  if (!list.length) return ''
+  const one = list.length === 1 ? list[0] : null
+  const who = (b) => `verify:${b.slice}${b.review ? ` or review:${b.slice}` : ''}`
+  const branch = one ? one.branch : '<the branch of that slice>'
+  const ask = one ? `verify:${one.slice}` : 'verify:<that slice>'
+  return `\n\nVERIFY BESIDE YOU. ${list.map(b => `The verify of slice '${b.slice}'${b.review ? ', then its review,' : ''} runs now, in its own copy of the repo, on ` +
+      `the branch ${b.branch}.`).join(' ')} It may fix code that you build on.\n` +
+    `(1) A message of kind handover from ${list.map(who).join(' or ')} names a fix commit. Merge the branch${one ? '' : ' of that slice'} at the ` +
+    `end of the step that you are in: \`${GIT} merge --no-ff -m "merge: <what the fix does, in product words>" ` +
+    `${branch}\`. The message names no slug, slice or branch. Reply in the thread with the merge ` +
+    `commit, and close the thread.\n` +
+    `(2) On a conflict, resolve it: read both sides, and write the file so that the change of each side holds. ` +
+    `Never take one whole side to make it merge, and never delete or weaken a test to make it merge. A ` +
+    `generated file (a snapshot, stored results, a lock file) is not merged by hand: take your side, and make ` +
+    `it again in the step that generates it. Run the static check of your step after the merge. When you ` +
+    `cannot make both changes hold, run \`${GIT} merge --abort\`, say so in the thread, and go on: the driver's ` +
+    `merge stage takes it at the end of your slice.\n` +
+    `(3) Before a step that the plan marks (after-merge), and before any step that generates stored results or ` +
+    `takes a measurement, ask whether more fixes are coming: ${wf(`${WF_CMD} talk post "${projectRoot}" ${slug} --as implement:${sliceArg} --to ${ask} --wants-reply --fallback "go on with the step" --text "I am about to <the step>. Are more fixes coming, and how long?"`)}, then wait with \`talk wait\`. When the ` +
+    `reply says that a fix comes soon, do other steps first when the plan allows it, else wait for the hand-over. ` +
+    `Before you change a file that a fix of it touched, tell it in the talk (\`--to ${ask} --text "I change <file>: <what>"\`): the two of you settle a shared file there, and neither waits for the end of the other.\n` +
+    `(4) Before your slice checks, merge the branch once more, so the checks run on both changes.\n` +
+    `(5) Do not delete the branch or its copy: the driver does. When the verify has not posted its verdict ` +
+    `at your end, post \`--kind done --to ${ask}\` with your last commit: the driver merges ` +
+    `the fixes that come after it.`
+}
 // --- module: verify ---
 // driveVerify() — verify gets up to N=2 autonomous fix rounds (the reference
 // does one fix round per invocation; a second invocation is round 2). A slice
@@ -3754,18 +3779,27 @@ async function driveReview(sliceArg, idx, extra = {}) {
   if (extra.ledgerOnly) {
     return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, ledgerOnly: true, fidelityMissing: extra.fidelityMissing || [] }), idx)
   }
+  // A per-slice review behind (extra.behind): it reads and fixes the branch of its slice, in the copy
+  // that its verify made, while the next slice is built in the checkout.
+  const behind = extra.behind || null
+  const behindArg = behind ? { behind } : {}
   if (OPT.reviewFanout === false) {
-    return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, answered: extra.answered || null }), idx)
+    return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, answered: extra.answered || null, ...behindArg }), idx)
   }
   phase('Review')
   // The fan-out agents journal too, so the watch and the status see the review run.
   const beat = (label) => heartbeatClause(label, 'Review', 'review', sliceArg) +
     ` The two journal lines are the only writes of this agent.`
   const base = idx.branch.base
-  const diffRange = sliceArg ? sliceRange(sliceArg, idx) : `${base}...HEAD`
+  const diffRange = sliceArg ? sliceRange(sliceArg, idx, behind ? behind.branch : 'HEAD') : `${base}...HEAD`
+  // The readers of a review behind read the files of the branch, not of the checkout.
+  const where = behind
+    ? ` The code of this slice is on the branch ${behind.branch}; ${projectRoot} holds the next slice, which is being built now. ` +
+      `Read a file of this slice with \`${GIT} show ${behind.branch}:<path>\`, not from the checkout.`
+    : ''
   // An answered review runs the writer again with the answer, over the ledger of the last run.
   if (extra.answered) {
-    return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, answered: extra.answered }), idx)
+    return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, answered: extra.answered, ...behindArg }), idx)
   }
   // 0. Select the rubrics the way the wrapped review stage does (review/_stage.md Step 2 +
   //    review/_select.md), so the fan-out reviews the same dimensions a manual review would.
@@ -3775,7 +3809,7 @@ async function driveReview(sliceArg, idx, extra = {}) {
     `SELECT REVIEW RUBRICS for slug '${slug}'${sliceArg ? `, slice '${sliceArg}'` : ''}. READ-ONLY — write nothing.\n\n` +
     `Read ${referenceRoot}/review/_stage.md "# Step 2: Select Review Commands" and ${referenceRoot}/review/_select.md, ` +
     `then apply them to this change: read the index with ${wf(`${REC('get')} index`)} (workflow-type), the ` +
-    `shape and slice records with ${wf(`${REC('get')} <name>`)}, and \`${GIT} diff --stat ${diffRange}\` plus the diff itself. Honor ` +
+    `shape and slice records with ${wf(`${REC('get')} <name>`)}, and \`${GIT} diff --stat ${diffRange}\` plus the diff itself.${where} Honor ` +
     `the core set (correctness, security, performance, architecture, and intent-fidelity for a lifecycle slug), ` +
     `the signal-driven rules, and the selection constraints (minimum and maximum). Read the project rules with ` +
     `${wf(`${WF_CMD} rule list "${projectRoot}" --json`)}: when a live rule has a check, always include ` +
@@ -3845,7 +3879,7 @@ async function driveReview(sliceArg, idx, extra = {}) {
       `READ-ONLY review of slug '${slug}'${sliceArg ? `, slice '${sliceArg}'` : ''} along the '${r.rubric}' rubric ONLY` +
       `${r.focus ? ` (focus: ${r.focus})` : ''}. Read ${referenceRoot}/${r.file}` +
       `${r.focus ? ` — only the '${r.focus}' section` : ' in full'}, and ${referenceRoot}/review/_severity.md for the ` +
-      `severity scale and the finding rules. The change: \`${GIT} diff ${diffRange}\`. Use dimension '${r.rubric}'.` +
+      `severity scale and the finding rules. The change: \`${GIT} diff ${diffRange}\`.${where} Use dimension '${r.rubric}'.` +
       `${goal}${talkLine(r.rubric)}${openLine(r.rubric)}${leadLine(r.rubric)}${packetLine}${method}${shape}\n\n${EOB}` + steer('context') + beat(label),
       { schema: FINDINGS_SCHEMA, label, phase: 'Review', ...SONNET }
     ).then(scoutOut(label, r.rubric))
@@ -3857,7 +3891,7 @@ async function driveReview(sliceArg, idx, extra = {}) {
   if (steering) {
     scoutJobs.push(() => spawnAgent(
       `READ-ONLY review of slug '${slug}'${sliceArg ? `, slice '${sliceArg}'` : ''} along the standing-steering ` +
-      `rubric ONLY. The change: \`${GIT} diff ${diffRange}\`. Use dimension 'steering'.` +
+      `rubric ONLY. The change: \`${GIT} diff ${diffRange}\`.${where} Use dimension 'steering'.` +
       `${goal}${talkLine('steering')}${openLine('steering')}${packetLine}${method}${shape}\n\n${EOB}` + steer('scout') + beat('scout:steering'),
       { schema: FINDINGS_SCHEMA, label: 'scout:steering', phase: 'Review', ...SONNET }
     ).then(scoutOut('scout:steering', 'steering')))
@@ -3884,8 +3918,8 @@ async function driveReview(sliceArg, idx, extra = {}) {
   const refutePrompt = (g, angle, label) =>
     `Adversarially REFUTE ${g.length === 1 ? 'this code-review finding' : `each of these ${g.length} code-review findings`}. ` +
     `A finding is refuted when the code does not do what it says, when a guard elsewhere prevents the failure, ` +
-    `or when the failure cannot happen with the inputs that reach the code. Read the code at HEAD in ` +
-    `${projectRoot} (read-only); do not reason from the finding's text alone. When you cannot refute a finding, ` +
+    `or when the failure cannot happen with the inputs that reach the code. Read the code ${behind ? `of the branch ${behind.branch} (\`${GIT} show ${behind.branch}:<path>\`)` : `at HEAD in ${projectRoot}`} ` +
+    `(read-only); do not reason from the finding's text alone. When you cannot refute a finding, ` +
     `it stands.${angle ? ` Angle: ${angle.text}` : ''} Findings: ${JSON.stringify(g)}. Return { verdicts: [{ id, refuted, reason }] }, ` +
     `one for each finding, each reason with file:line.` + steer('refute') + beat(label)
   const verdictOf = (v, id) => (v && Array.isArray(v.verdicts) ? v.verdicts.find(x => x && x.id === id) : null) || null
@@ -3910,6 +3944,7 @@ async function driveReview(sliceArg, idx, extra = {}) {
   const res = await runStage('review', sliceArg, idx, {
     scan: { dimensions, findings, affectedFiles: affected, files: [...new Set(rubrics.map(r => r.file))], cleared, coverage, noScenario },
     ...(extra.answered ? { answered: extra.answered } : {}),
+    ...behindArg,
   })
   return await classifyDecisions(res, idx)
 }
@@ -4719,7 +4754,7 @@ function joinClause(join, stage, sliceArg) {
     `and the driver ${join.groups.length ? 'ran the fixers' : `ran no fixer: ${join.why}`}. Go on from its place: do not triage again, and do not return 'fanout' again.` +
     `${join.notes ? ` Its notes: ${clip(String(join.notes), 4000, 'the stage record holds the rest')}` : ''}\n` +
     (rows ? `The fixers:\n${rows}\n` : '') +
-    `<your checkout> is the checkout where you work (the copy when you verify behind).\n` +
+    `<your checkout> is the checkout where you work (the copy when you verify or review behind).\n` +
     (merged.length
       ? `(a) Merge each branch with a fix, one after another: \`${git} merge --no-ff -m "merge: <what the fix does, in product words>" <branch>\`. ` +
         `The message names no slug, slice or branch.\n` +
@@ -5009,11 +5044,12 @@ if (idx.workflowType === 'update-deps') {
 
   // OVERLAPPING WORK. The slices still run in roster order, and every gate stays where it is.
   // plansAhead: the plan of the next slice, started when the implement of this one starts.
-  // pendingVerify: the verify of a slice, running in a scratch worktree at its last commit
-  // while the next slice is built; it is settled at the next slice boundary.
+  // lanes: the work behind, each the verify of a slice (and its per-slice review) running in a
+  // scratch worktree while the next slice is built; each is settled at the next slice boundary. A
+  // verify that did not pass behind runs behind the next implement again, so two lanes can run at once.
   const stagesOf = (name) => ((idx.slices.find(x => x.slice === name) || {}).stages) || {}
   const plansAhead = new Map()
-  let pendingVerify = null
+  let lanes = []
   // The commit that holds the fixes of the slice before: the merge of its verify behind that stood,
   // or the head that its verify at the tip ended at. The next verify behind starts there.
   let settledHead = null
@@ -5023,23 +5059,52 @@ if (idx.workflowType === 'update-deps') {
   const retiredNow = (x) => x.status === 'skipped' || x.status === 'dropped'
   const wroteAny = (w) => w && w.ok === true && Array.isArray(w.wrote) && w.wrote.length > 0
 
-  // settleBehind() — take the result of the verify that ran behind. Its fix commits join the tip
+  // startBehind() — the verify of slice `name`, behind: in a scratch worktree at `at`, on its own
+  // branch, while `next` is built. With a per-slice review, the review of the slice follows it in the
+  // same copy, on the same branch. `rounds` counts the verifies of the slice that ran behind before
+  // this one; `carry` is the evidence of the last of them.
+  function startBehind(name, at, next, chain, { rounds = 0, carry = null } = {}) {
+    const side = { name: `verify-${name}`, branch: `verify/${slug}/${name}` }
+    const answered = answeredFor(ANSWERED, 'verify', name)
+    const round = rounds + 1
+    log(`yolo → verify ${slug} ${name} (behind, at ${at}, during the next implement${round > 1 ? `, verify round ${round} of ${VERIFY_ROUND_CAP}` : ''}${answered ? `, answered: ${answered.key || 'answer'}` : ''})`)
+    const behind = { sha: at, ...side, next }
+    const lane = async () => {
+      const verify = await runStage('verify', name, idx, { stopCheck: true, behind, ...(answered ? { answered } : {}), ...(carry ? { carry } : {}), ...(round > 1 ? { sliceRound: round, roundsOf: VERIFY_ROUND_CAP, lastRound: round >= VERIFY_ROUND_CAP } : {}) }).catch(() => null)
+      if (!reviewPer || !behindPassed(verify, idx.priorDeferrals, answered)) return { verify, review: null }
+      log(`yolo → review ${slug} ${name} (behind, after its verify, during the next implement)`)
+      const review = await driveReview(name, idx, { answered: answeredFor(ANSWERED, 'review', name), behind: { ...behind, sha: (verify && verify.headEnd) || at } }).catch(() => null)
+      return { verify, review }
+    }
+    lanes.push({ slice: name, sha: at, chain, side, next, rounds: round, answered, promise: lane() })
+  }
+
+  // settleBehind() — take the result of each lane behind, oldest first. Its fix commits join the tip
   // first: the implement beside it merged the ones that were handed over, and the merge stage takes
   // the rest. A merge that cannot be made is carried, with the branch kept, into the implement of
   // `carryTo` (the next slice that has not been built), and the run goes on; with no such slice
   // the run stops. A clean result stands: when a merge joined its fix commits with other work, the
   // merge stage records its slice checks as owed passes of `oweTo` (the slice whose verify runs
   // next, or the packet review), and that stage runs them on the merged code. Generated files to
-  // make again, or any other result, run the verify again in the main checkout, at the tip; after
-  // a failure for a code reason, that verify fixes the reds itself (the stage that finds a red
-  // fixes it), and no further verify runs after it. Returns a stop, or null. `settledHead` is the
-  // merge commit when the result stood, or the head of the verify at the tip.
+  // make again, or any other result, run the verify again: behind the implement of `carryTo` while
+  // that slice is open and the slice has verify rounds left (VERIFY_ROUND_CAP), else in the main
+  // checkout, at the tip, which is the only place where a verify runs alone. After a failure for a
+  // code reason, that verify fixes the reds itself (the stage that finds a red fixes it). Returns a
+  // stop, or null. `settledHead` is the last merge commit, or the head of the verify at the tip.
   async function settleBehind(carryTo = null, oweTo = null) {
     settledHead = null
-    if (!pendingVerify) return null
-    const p = pendingVerify
-    pendingVerify = null
-    const raw = await p.promise
+    const todo = lanes
+    lanes = []
+    let stop = null
+    for (const p of todo) {
+      const late = await settleLane(p, carryTo, oweTo)
+      stop = bothStops(stop, late)
+    }
+    return stop
+  }
+  async function settleLane(p, carryTo, oweTo) {
+    const out = await p.promise
+    const raw = out && out.verify
     const stopOf = (why) => stopOut('stop-request', `${STOP_SEEN.reason} — ${why}`, { mode: 'slug', reviewScope: idx.reviewScope, results, stoppedSlice: p.slice, route: `/wf yolo ${slug}` })
     // The verify behind found the stop request first and did no work: it made no copy and no
     // branch, so nothing is merged, and the next run verifies the slice.
@@ -5049,7 +5114,7 @@ if (idx.workflowType === 'update-deps') {
     }
     // A partial whose failing items a decision accepted settles like a pass: the next slice moving
     // the branch does not verify it again.
-    const passed = behindPassed(raw, idx.priorDeferrals)
+    const passed = behindPassed(raw, idx.priorDeferrals, p.answered)
     const verifiedAt = (raw && raw.headEnd) || p.sha
     const m = await mergeSide(p.slice, p.side, p.next || null, passed ? { to: oweTo || REVIEW_OWED, sha: verifiedAt, fixCommits: verifiedAt !== p.sha } : null)
     const merged = !!m && m.ok === true
@@ -5064,6 +5129,7 @@ if (idx.workflowType === 'update-deps') {
     }
     if (m.note) log(`merge:${p.slice} — ${m.note}`)
     if ((m.resolved || []).length) log(`merge:${p.slice} — a conflict was resolved in ${m.resolved.join(', ')}`)
+    if (m.head) settledHead = m.head
     const t = (raw && raw.terminal) || {}
     const acceptedItems = passed ? (recordAccepted(t.record) ? t.record.acceptedItems : (Array.isArray(t.acceptedItems) ? t.acceptedItems.map(a => a && a.item).filter(Boolean) : [])) : []
     const accepted = acceptedItems.length > 0
@@ -5092,29 +5158,65 @@ if (idx.workflowType === 'update-deps') {
       }
     }
     if (!clean && passed && STOP_SEEN.reason) return stopOf(`the fix branch of the verify of '${p.slice}' is merged; its verify at the tip runs in the next run`)
+    const stopAt = (v) => stopOut(v.stoppedAt, v.reason, { mode: 'slug', reviewScope: idx.reviewScope, results, stoppedSlice: p.slice, route: v.route || `address the gate at '${v.stoppedAt}' on slice '${p.slice}', then re-run /wf yolo ${slug}`, ...(v.questions ? { questions: v.questions } : {}) })
     if (clean) {
-      settledHead = (m && m.head) || null
       const { res } = await settle({ ...raw, stage: 'verify', slice: p.slice, ...(accepted ? { status: 'complete', accepted: true } : {}) }, idx, p.chain.ran)
       log(accepted
         ? `verify:${p.slice} settled behind, from ${p.sha}: result=${t.result || 'partial'} with its failing items accepted (${acceptedItems.join(', ')})`
         : `verify:${p.slice} passed behind, from ${p.sha}, during the next implement`)
-      if (!wroteAny(res && res.sliceWriteBack)) await writeBackSliceStatus(p.slice, idx, ['plan', 'implement', 'verify'])
+      if (reviewPer) {
+        // The review of the slice ran behind after its verify, in the same copy: its fix commits are
+        // in the merge. A review that did not clear runs again at the tip, where its gates stop the run.
+        const rv = out && out.review
+        if (rv && rv.status === 'complete' && evaluateGate('review', rv) !== 'hard-stop') {
+          await settle({ ...rv, stage: 'review', slice: p.slice }, idx, p.chain.ran)
+          log(`review:${p.slice} passed behind, after its verify`)
+        } else {
+          log(`the review of '${p.slice}' that ran behind did not clear (${rv ? rv.hardStopReason || rv.status : 'no result'}) — it runs again at the tip`)
+          const r = await driveChain(['review'], p.slice, idx, { noWriteBack: true })
+          p.chain.ran.push(...(r.ran || []))
+          if (r.stopped) return stopAt(r)
+        }
+      }
+      if (reviewPer || !wroteAny(res && res.sliceWriteBack)) await writeBackSliceStatus(p.slice, idx, perSliceStages)
       return null
     }
-    // The verify at the tip starts from the evidence of the one that ran behind: it reruns what did
-    // not pass there and the tests of what changed since, not the whole suite from scratch.
+    // An answer that sends the slice back to its plan or its implement changes code: that work, and
+    // the stages after it, run in the main checkout, at the tip.
+    const back = raw && p.answered && (raw.routeBack === 'plan' || raw.routeBack === 'implement') ? raw.routeBack : null
+    if (back) {
+      log(`verify:${p.slice} routes back to ${back} on the answer ${p.answered.key || ''} — running ${back} and the stages after it at the tip`)
+      const v = await driveChain(perSliceStages.slice(perSliceStages.indexOf(back)), p.slice, idx, { forceFrom: back, carried: p.answered })
+      settledHead = (v && !v.stopped && v.verifyHead) || settledHead
+      p.chain.ran.push(...(v.ran || []))
+      return v.stopped ? stopAt(v) : null
+    }
+    // The next verify starts from the evidence of the one that ran behind: it reruns what did not
+    // pass there and the tests of what changed since, not the whole suite from scratch.
     const carry = raw ? { sha: p.sha, artifact: raw.artifactPath || null, result: t.result || raw.status || null, failed: failedItems(raw) } : null
-    // A verify behind that failed for a code reason after its fix rounds: the verify at the tip
-    // fixes those reds itself, and is the last verify of the slice in this run.
+    // A verify behind that failed for a code reason after its fix rounds: the next verify fixes
+    // those reds itself.
     const fixHere = !passed && fixRoundLeft(raw)
-    if (fixHere) log(`the verify of '${p.slice}' that ran behind failed for a code reason (${raw.hardStopReason || (t.result || raw.status)}) — a verify at the tip fixes its reds`)
-    else if (!passed) log(`the verify of '${p.slice}' that ran behind did not pass (${raw ? raw.hardStopReason || raw.status : 'no result'}) — it runs again in the main checkout, at the tip`)
+    const carried = carry ? (fixHere ? { ...carry, fixHere: true } : carry) : null
     // Every verify behind that ran is one of the slice's verify rounds (VERIFY_ROUND_CAP), passed or not.
-    const v = await driveChain(['verify'], p.slice, idx, { ...(carry ? { carry: fixHere ? { ...carry, fixHere: true } : carry } : {}), ...(fixHere ? { verifyAgain: true } : {}), ...(raw ? { verifyRoundsBefore: 1 } : {}) })
+    const used = raw ? p.rounds : p.rounds - 1
+    // While a slice is still open, the verify runs behind its implement again: it never runs alone at the tip.
+    const at = settledHead || verifiedAt
+    if (carryTo && carryTo !== p.slice && verifyRoundsLeft(used) > 0) {
+      log(`the verify of '${p.slice}' that ran behind did not pass (${raw ? raw.hardStopReason || (t.result || raw.status) : 'no result'}) — it runs behind the implement of '${carryTo}' again${fixHere ? ', and fixes its reds' : ''}`)
+      startBehind(p.slice, at, carryTo, p.chain, { rounds: used, carry: carried })
+      return null
+    }
+    if (carryTo && carryTo !== p.slice) {
+      return stopOut('verify', `the verify of '${p.slice}' did not pass after ${used} verify rounds (${raw ? raw.hardStopReason || (t.result || raw.status) : 'no result'}): the rounds of the slice are used`, { mode: 'slug', reviewScope: idx.reviewScope, results, stoppedSlice: p.slice, route: `read the verify record of '${p.slice}', then re-run /wf yolo ${slug}` })
+    }
+    if (fixHere) log(`the verify of '${p.slice}' that ran behind failed for a code reason (${raw.hardStopReason || (t.result || raw.status)}) — no slice is open, so a verify at the tip fixes its reds`)
+    else if (!passed) log(`the verify of '${p.slice}' that ran behind did not pass (${raw ? raw.hardStopReason || raw.status : 'no result'}) — no slice is open, so it runs again in the main checkout, at the tip`)
+    const v = await driveChain(['verify'], p.slice, idx, { ...(carried ? { carry: carried } : {}), ...(fixHere ? { verifyAgain: true } : {}), ...(used > 0 ? { verifyRoundsBefore: used } : {}) })
     settledHead = (v && !v.stopped && v.verifyHead) || null
     p.chain.ran.push(...(v.ran || []))
     if (!v.stopped) return null
-    return stopOut(v.stoppedAt, v.reason, { mode: 'slug', reviewScope: idx.reviewScope, results, stoppedSlice: p.slice, route: v.route || `address the gate at '${v.stoppedAt}' on slice '${p.slice}', then re-run /wf yolo ${slug}`, ...(v.questions ? { questions: v.questions } : {}) })
+    return stopAt(v)
   }
 
   // driveRoster() — walk one partition, then settle the work that still overlaps. Returns a
@@ -5207,7 +5309,7 @@ if (idx.workflowType === 'update-deps') {
     let changed = false
     if (ids.length) {
       const finals = ids.filter(id => (issueRuns.get(id) || {}).final)
-      const running = pendingVerify ? [`verify:${pendingVerify.slice}`] : []
+      const running = lanes.map(l => `verify:${l.slice}`)
       const placed = await placeIssues(ids, { after, running, reviewOpen: !reviewPer, final: finals })
       for (const r of (placed && placed.results) || []) {
         const run = issueRuns.get(r.id)
@@ -5322,18 +5424,20 @@ if (idx.workflowType === 'update-deps') {
         plansAhead.set(n.slice, { during: s.slice, codeMoved, promise: runStage('plan', n.slice, idx, { ahead: s.slice }).catch(() => null) })
       }
       // ---- the verify of this slice, behind (verifyBehind) -------------------
-      // Not for an xs or s slice (its implement agent verifies), not for the last slice, not for a
-      // slice that carries an answer for its verify, and not on a branch that takes no commit. Not
-      // when the next slice's implement is already done (a run that resumes): nothing would build
-      // beside the verify, and its code is on the tip already, so the verify runs at the tip.
-      const behind = VERIFY_BEHIND && !bounded && !reviewPer && idx.branch.commits === true && !SELF_VERIFY_SIZES.includes(s.complexity) && mine.verify !== 'done' && !answeredFor(ANSWERED, 'verify', s.slice) && !!nextUp() && stagesOf(nextUp().slice).implement !== 'done'
+      // The verify of every slice runs behind while a next slice is open: with an answer for it, and
+      // with its per-slice review, which follows it in the same copy. Not for an xs or s slice (its
+      // implement agent verifies), not for the last slice (no slice is open), not on a branch that
+      // takes no commit, and not in the bounded sweep. Not when the next slice's implement is already
+      // done (a run that resumes): nothing would build beside the verify, so it runs at the tip.
+      const behind = VERIFY_BEHIND && !bounded && idx.branch.commits === true && !SELF_VERIFY_SIZES.includes(s.complexity) && mine.verify !== 'done' && !!nextUp() && stagesOf(nextUp().slice).implement !== 'done'
       const ahead = plansAhead.get(s.slice)
       plansAhead.delete(s.slice)
       // While a verify runs behind, this slice stops after its implement: the fix commits of that
       // verify join the tip before this slice is verified.
-      const split = behind || !!pendingVerify
+      const split = behind || lanes.length > 0
       const stagesNow = (split ? ['plan', 'implement'] : perSliceStages).filter(x => !(x === 'plan' && plannedEarly.has(s.slice)))
-      const chain = await driveChain(stagesNow, s.slice, idx, { bounded, beforeImplement, ...(CARRIED_ISSUES.delete(s.slice) ? { carriedIssues: true } : {}), ...(ahead ? { planAhead: ahead } : {}), ...(split ? { noWriteBack: true } : {}), ...(pendingVerify ? { beside: { slice: pendingVerify.slice, branch: pendingVerify.side.branch } } : {}) })
+      const beside = lanes.map(l => ({ slice: l.slice, branch: l.side.branch, review: reviewPer }))
+      const chain = await driveChain(stagesNow, s.slice, idx, { bounded, beforeImplement, ...(CARRIED_ISSUES.delete(s.slice) ? { carriedIssues: true } : {}), ...(ahead ? { planAhead: ahead } : {}), ...(split ? { noWriteBack: true } : {}), ...(beside.length ? { beside } : {}) })
       results.push(chain)
       if ((chain.ran || []).length > 0) workSinceCheckpoint = true
       if (touchesCharter(chain.ran, idx.charter)) charterTouched = true
@@ -5350,10 +5454,7 @@ if (idx.workflowType === 'update-deps') {
         // there is one (its merge, or its verify at the tip): it also holds this slice.
         const at = settledHead || chain.headEnd
         if (behind && at && nextUp()) {
-          log(`yolo → verify ${slug} ${s.slice} (behind, at ${at}, during the next implement)`)
-          const side = { name: `verify-${s.slice}`, branch: `verify/${slug}/${s.slice}` }
-          const nextSlice = (nextUp() || {}).slice || null
-          pendingVerify = { slice: s.slice, sha: at, chain, side, next: nextSlice, promise: runStage('verify', s.slice, idx, { stopCheck: true, behind: { sha: at, ...side, next: nextSlice } }).catch(() => null) }
+          startBehind(s.slice, at, (nextUp() || {}).slice || null, chain)
         } else {
           // No commit id to verify at, or no slice left to build: the rest of the slice runs here.
           const v = await driveChain(perSliceStages.filter(x => x !== 'plan' && x !== 'implement'), s.slice, idx, {})

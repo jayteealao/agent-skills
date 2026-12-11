@@ -299,7 +299,8 @@ test('a ledger-only review scans only its own fix commits, in the second pass', 
 
 test('every verify behind that ran counts toward the cap of the slice, passed or not', () => {
   const main = readFileSync(path.join(pluginRoot, 'skills', 'wf', 'workflows', 'yolo', 'main.js'), 'utf8');
-  assert.ok(main.includes('...(raw ? { verifyRoundsBefore: 1 } : {})'));
+  assert.ok(main.includes('const used = raw ? p.rounds : p.rounds - 1'));
+  assert.ok(main.includes('...(used > 0 ? { verifyRoundsBefore: used } : {})'));
   assert.ok(!main.includes('raw && !passed ? { verifyRoundsBefore'));
 });
 

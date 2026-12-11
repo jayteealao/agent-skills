@@ -225,16 +225,21 @@ test('a verify behind that made fix commits owes its slice checks to the next ve
   assert.ok(none.logs.some((m) => /'a' has no slice checks, so nothing is owed/.test(m)), none.logs.join('\n'));
 });
 
-test('after the slice before is verified again at the tip, the next verify behind starts at the head that verify ended at', async () => {
+test('a slice verified again while a slice is open runs behind again, beside the verify of the next slice, both at the merge commit', async () => {
   const r = await run([slice('a'), slice('b'), slice('c')], { answer: (c) => {
     if (c.label === 'verify:a' && c.n === 1) return { stage: 'verify', slice: 'a', status: 'complete', artifactPath: 'x', terminal: PASS, headEnd: 'fff00001', sliceWriteBack: { ok: true, wrote: ['00-index.md'] } };
-    if (c.label === 'verify:a' && c.n === 2) return { stage: 'verify', slice: 'a', status: 'complete', artifactPath: 'x', terminal: PASS, headEnd: 'eee00002', sliceWriteBack: { ok: true, wrote: ['00-index.md'] } };
-    if (c.label === 'merge:a') return { ok: true, merged: true, regenerate: ['snap.json'] };
+    if (c.label === 'merge:a' && c.n === 1) return { ok: true, merged: true, head: 'abcd1234', regenerate: ['snap.json'] };
     return undefined;
   } });
   assert.equal(r.outcome.ok, true, r.outcome.reason);
   assert.equal(r.count('verify:a'), 2);
-  assert.match(r.prompt('verify:b'), /VERIFY BEHIND\. .*at commit eee00002/s);
+  assert.match(r.prompt('verify:a', 2), /VERIFY BEHIND\. .*at commit abcd1234/s);
+  assert.match(r.prompt('verify:b'), /VERIFY BEHIND\. .*at commit abcd1234/s);
+  assert.ok(r.at('verify:a', 2) < r.at('implement:c') && r.at('verify:b') < r.at('implement:c'), r.labels.join(' '));
+  const i = r.prompt('implement:c');
+  assert.match(i, /The verify of slice 'a' runs now, .* on the branch verify\/demo\/a\. The verify of slice 'b' runs now, .* on the branch verify\/demo\/b\./s);
+  assert.match(i, /handover from verify:a or verify:b/);
+  assert.equal(r.count('merge:a'), 2, 'the second verify behind is merged at the next boundary too');
 });
 
 test('a verify that fails behind for a code reason is fixed by a verify at the tip, never sent back to implement', async () => {

@@ -49,18 +49,27 @@ export async function driveReview(sliceArg, idx, extra = {}) {
   if (extra.ledgerOnly) {
     return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, ledgerOnly: true, fidelityMissing: extra.fidelityMissing || [] }), idx)
   }
+  // A per-slice review behind (extra.behind): it reads and fixes the branch of its slice, in the copy
+  // that its verify made, while the next slice is built in the checkout.
+  const behind = extra.behind || null
+  const behindArg = behind ? { behind } : {}
   if (OPT.reviewFanout === false) {
-    return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, answered: extra.answered || null }), idx)
+    return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, answered: extra.answered || null, ...behindArg }), idx)
   }
   phase('Review')
   // The fan-out agents journal too, so the watch and the status see the review run.
   const beat = (label) => heartbeatClause(label, 'Review', 'review', sliceArg) +
     ` The two journal lines are the only writes of this agent.`
   const base = idx.branch.base
-  const diffRange = sliceArg ? sliceRange(sliceArg, idx) : `${base}...HEAD`
+  const diffRange = sliceArg ? sliceRange(sliceArg, idx, behind ? behind.branch : 'HEAD') : `${base}...HEAD`
+  // The readers of a review behind read the files of the branch, not of the checkout.
+  const where = behind
+    ? ` The code of this slice is on the branch ${behind.branch}; ${projectRoot} holds the next slice, which is being built now. ` +
+      `Read a file of this slice with \`${GIT} show ${behind.branch}:<path>\`, not from the checkout.`
+    : ''
   // An answered review runs the writer again with the answer, over the ledger of the last run.
   if (extra.answered) {
-    return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, answered: extra.answered }), idx)
+    return await classifyDecisions(await runStage('review', sliceArg, idx, { stopCheck: true, answered: extra.answered, ...behindArg }), idx)
   }
   // 0. Select the rubrics the way the wrapped review stage does (review/_stage.md Step 2 +
   //    review/_select.md), so the fan-out reviews the same dimensions a manual review would.
@@ -70,7 +79,7 @@ export async function driveReview(sliceArg, idx, extra = {}) {
     `SELECT REVIEW RUBRICS for slug '${slug}'${sliceArg ? `, slice '${sliceArg}'` : ''}. READ-ONLY — write nothing.\n\n` +
     `Read ${referenceRoot}/review/_stage.md "# Step 2: Select Review Commands" and ${referenceRoot}/review/_select.md, ` +
     `then apply them to this change: read the index with ${wf(`${REC('get')} index`)} (workflow-type), the ` +
-    `shape and slice records with ${wf(`${REC('get')} <name>`)}, and \`${GIT} diff --stat ${diffRange}\` plus the diff itself. Honor ` +
+    `shape and slice records with ${wf(`${REC('get')} <name>`)}, and \`${GIT} diff --stat ${diffRange}\` plus the diff itself.${where} Honor ` +
     `the core set (correctness, security, performance, architecture, and intent-fidelity for a lifecycle slug), ` +
     `the signal-driven rules, and the selection constraints (minimum and maximum). Read the project rules with ` +
     `${wf(`${WF_CMD} rule list "${projectRoot}" --json`)}: when a live rule has a check, always include ` +
@@ -140,7 +149,7 @@ export async function driveReview(sliceArg, idx, extra = {}) {
       `READ-ONLY review of slug '${slug}'${sliceArg ? `, slice '${sliceArg}'` : ''} along the '${r.rubric}' rubric ONLY` +
       `${r.focus ? ` (focus: ${r.focus})` : ''}. Read ${referenceRoot}/${r.file}` +
       `${r.focus ? ` — only the '${r.focus}' section` : ' in full'}, and ${referenceRoot}/review/_severity.md for the ` +
-      `severity scale and the finding rules. The change: \`${GIT} diff ${diffRange}\`. Use dimension '${r.rubric}'.` +
+      `severity scale and the finding rules. The change: \`${GIT} diff ${diffRange}\`.${where} Use dimension '${r.rubric}'.` +
       `${goal}${talkLine(r.rubric)}${openLine(r.rubric)}${leadLine(r.rubric)}${packetLine}${method}${shape}\n\n${EOB}` + steer('context') + beat(label),
       { schema: FINDINGS_SCHEMA, label, phase: 'Review', ...SONNET }
     ).then(scoutOut(label, r.rubric))
@@ -152,7 +161,7 @@ export async function driveReview(sliceArg, idx, extra = {}) {
   if (steering) {
     scoutJobs.push(() => spawnAgent(
       `READ-ONLY review of slug '${slug}'${sliceArg ? `, slice '${sliceArg}'` : ''} along the standing-steering ` +
-      `rubric ONLY. The change: \`${GIT} diff ${diffRange}\`. Use dimension 'steering'.` +
+      `rubric ONLY. The change: \`${GIT} diff ${diffRange}\`.${where} Use dimension 'steering'.` +
       `${goal}${talkLine('steering')}${openLine('steering')}${packetLine}${method}${shape}\n\n${EOB}` + steer('scout') + beat('scout:steering'),
       { schema: FINDINGS_SCHEMA, label: 'scout:steering', phase: 'Review', ...SONNET }
     ).then(scoutOut('scout:steering', 'steering')))
@@ -179,8 +188,8 @@ export async function driveReview(sliceArg, idx, extra = {}) {
   const refutePrompt = (g, angle, label) =>
     `Adversarially REFUTE ${g.length === 1 ? 'this code-review finding' : `each of these ${g.length} code-review findings`}. ` +
     `A finding is refuted when the code does not do what it says, when a guard elsewhere prevents the failure, ` +
-    `or when the failure cannot happen with the inputs that reach the code. Read the code at HEAD in ` +
-    `${projectRoot} (read-only); do not reason from the finding's text alone. When you cannot refute a finding, ` +
+    `or when the failure cannot happen with the inputs that reach the code. Read the code ${behind ? `of the branch ${behind.branch} (\`${GIT} show ${behind.branch}:<path>\`)` : `at HEAD in ${projectRoot}`} ` +
+    `(read-only); do not reason from the finding's text alone. When you cannot refute a finding, ` +
     `it stands.${angle ? ` Angle: ${angle.text}` : ''} Findings: ${JSON.stringify(g)}. Return { verdicts: [{ id, refuted, reason }] }, ` +
     `one for each finding, each reason with file:line.` + steer('refute') + beat(label)
   const verdictOf = (v, id) => (v && Array.isArray(v.verdicts) ? v.verdicts.find(x => x && x.id === id) : null) || null
@@ -205,6 +214,7 @@ export async function driveReview(sliceArg, idx, extra = {}) {
   const res = await runStage('review', sliceArg, idx, {
     scan: { dimensions, findings, affectedFiles: affected, files: [...new Set(rubrics.map(r => r.file))], cleared, coverage, noScenario },
     ...(extra.answered ? { answered: extra.answered } : {}),
+    ...behindArg,
   })
   return await classifyDecisions(res, idx)
 }

@@ -186,7 +186,7 @@ export function joinClause(join, stage, sliceArg) {
     `and the driver ${join.groups.length ? 'ran the fixers' : `ran no fixer: ${join.why}`}. Go on from its place: do not triage again, and do not return 'fanout' again.` +
     `${join.notes ? ` Its notes: ${clip(String(join.notes), 4000, 'the stage record holds the rest')}` : ''}\n` +
     (rows ? `The fixers:\n${rows}\n` : '') +
-    `<your checkout> is the checkout where you work (the copy when you verify behind).\n` +
+    `<your checkout> is the checkout where you work (the copy when you verify or review behind).\n` +
     (merged.length
       ? `(a) Merge each branch with a fix, one after another: \`${git} merge --no-ff -m "merge: <what the fix does, in product words>" <branch>\`. ` +
         `The message names no slug, slice or branch.\n` +

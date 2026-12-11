@@ -34,13 +34,14 @@ export function recordAccepted(rec) {
 
 // behindPassed() — the verify that ran behind, at the last commit of its slice, settles the slice:
 // a clean result whose deferrals carry their probe receipts, or a partial whose failing items a
-// decision accepted (in its terminal, or in the verify record on a held accept), as driveVerify
-// accepts it. Such a slice is not verified again because the next slice moved the branch: when fix
-// commits join the tip, its checks are owed passes of the stage that verifies next.
-export function behindPassed(raw, priorDeferrals) {
-  if (!raw || raw.status === 'stopped' || raw.status === 'questions') return false
+// decision accepted (in its terminal, or in the verify record on a held accept, or on the answer
+// that reached it), as driveVerify accepts it. Such a slice is not verified again because the next
+// slice moved the branch: when fix commits join the tip, its checks are owed passes of the stage that verifies next.
+export function behindPassed(raw, priorDeferrals, answered = null) {
+  if (!raw || raw.status === 'stopped' || raw.status === 'questions' || (answered && raw.routeBack)) return false
   const t = raw.terminal || {}
   if (recordAccepted(t.record)) return true
+  if (answered && personAccepted(t, { answered })) return true
   return raw.status === 'complete' && verifyClean(t, raw.residual) && probeGaps(t, raw.residual, notRuntimeAcs(raw, priorDeferrals)).length === 0
 }
 
