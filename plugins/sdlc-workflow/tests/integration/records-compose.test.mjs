@@ -166,6 +166,43 @@ test('a kill at each step loses no write that was on the disk', { timeout: 300_0
   } finally { x.done(); }
 });
 
+test('a remote branch that is gone after a sync is not a remote with no files: the folder keeps them', () => {
+  const x = world();
+  try {
+    const { d } = two(x);
+    // With no tracking ref either, the remote tip reads as nothing: the sync used to take that as
+    // a remote with no files, and removed every unchanged file of the folder.
+    git(x.bare, 'update-ref', '-d', 'refs/heads/main');
+    git(d, 'update-ref', '-d', 'refs/remotes/origin/main');
+    assert.throws(() => x.sync(d, 'd'), /has no branch main, and this clone synced with it before/);
+    for (const u of ['x', 'y', 'z']) assert.equal(x.r(d, `p/${u}/log`), '1\n', `p/${u}/log stays on the disk`);
+  } finally { x.done(); }
+});
+
+test('one sync removes at most the ceiling of files, sent or applied, and a smaller removal goes through', () => {
+  const x = world();
+  try {
+    const { c, d } = two(x);
+    const files = Array.from({ length: 8 }, (_, i) => `p/x/f${i}`);
+    for (const p of files) x.w(c, p, 'kept\n');
+    assert.equal(x.sync(c, 'c').pushed, true);
+    x.sync(d, 'd');
+    assert.equal(x.r(d, 'p/x/f0'), 'kept\n');
+    const run = (dir, me, maxRemovals) => composeSync(dir, { me, held: () => null, kill: null, maxRemovals });
+
+    for (const p of files) rmSync(join(c, p));
+    assert.throws(() => run(c, 'c', 3), /lost 8 of its \d+ files since the last sync .*one sync removes at most 3: nothing is sent/);
+    assert.equal(x.up('p/x/f0'), 'kept', 'the remote keeps the files');
+    assert.equal(run(c, 'c', 10).pushed, true, 'under the ceiling, the removal is sent');
+    assert.equal(x.up('p/x/f0'), null);
+
+    assert.throws(() => run(d, 'd', 3), /has 8 fewer files than the last sync .*nothing is sent or applied/);
+    for (const p of files) assert.equal(x.r(d, p), 'kept\n', `${p} stays on the disk`);
+    assert.ok(run(d, 'd', null).applied >= 8, 'the default ceiling applies a removal of one workflow');
+    assert.equal(x.r(d, 'p/x/f0'), null);
+  } finally { x.done(); }
+});
+
 test('a git failure says a timeout, and a warning before the error is not the error', () => {
   assert.equal(gitFailure({ status: null, err: "warning: in the working copy of 'a', CRLF will be replaced by LF" }, 120_000), 'stopped after 120 s with no answer');
   assert.equal(gitFailure({ status: 128, err: 'warning: CRLF will be replaced\nfatal: not a git repository\n' }, 1000), 'fatal: not a git repository');

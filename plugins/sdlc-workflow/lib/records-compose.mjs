@@ -10,6 +10,8 @@
 //   2. The local changes are the paths that differ between refs/wf/synced (the remote commit
 //      this computer last applied) and the snapshot.
 //   3. Fetch. Check each changed unit against its owner file (`<unit>/owner`: `<machine> <epoch>`).
+//      A remote branch that cannot be read is never read as an empty one, and a sync that would
+//      remove more files than `removalCeiling` allows (sent or applied) stops before any push.
 //   4. Park what is not allowed on conflict/<machine>-<tree>. Other units go on.
 //   5. Compose the allowed paths over the remote tree and push. At most 8 tries.
 //   6. Apply what the remote changed and this computer did not, each file through a rename,
@@ -58,6 +60,12 @@ export function epochRefusal(home) {
   const n = Number.parseInt(text, 10);
   return Number.isFinite(n) && n > RECORDS_EPOCH ? `the records clone is in format ${n}, and this plugin writes format ${RECORDS_EPOCH}: update the plugin on this computer before it writes the records` : null;
 }
+// The most files that one sync removes, on the remote or in the folder: a whole workflow fits
+// under it, and a folder or a remote that lost most of its files does not. A sync over it stops,
+// and the files stay where they are.
+export const MIN_REMOVALS = 200;
+export const REMOVAL_SHARE = 0.05;
+export const removalCeiling = (files) => Math.max(MIN_REMOVALS, Math.ceil(files * REMOVAL_SHARE));
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const NO_SHA = '0'.repeat(40);
 
@@ -126,7 +134,7 @@ function unitBusy(home, unit) {
  * of every commit (or null); `skip` are globs that the snapshot does not read. Returns `{ pushed, offline, tries, sent, fenced, parked, keptLocal,
  * held, applied, head }`; throws when git fails in a way that a try again cannot fix.
  */
-export function composeSync(home, { me, branch = 'main', remote = 'origin', offline = false, held = () => null, skip = [], kill = process.env.SDLC_COMPOSE_KILL || null } = {}) {
+export function composeSync(home, { me, branch = 'main', remote = 'origin', offline = false, held = () => null, skip = [], maxRemovals = null, kill = process.env.SDLC_COMPOSE_KILL || null } = {}) {
   const dir = resolve(home);
   const idx = join(dir, '.git', `wf-index-${process.pid}-${randomBytes(3).toString('hex')}`);
   const G = (args, o = {}) => {
@@ -137,7 +145,14 @@ export function composeSync(home, { me, branch = 'main', remote = 'origin', offl
     return { status: r.status, out: o.raw ? r.stdout : String(r.stdout ?? '').replace(/\n$/, ''), err: String(r.stderr ?? '') };
   };
   const M = (args, o) => { const r = G(args, o); if (r.status !== 0) throw new Error(`git ${args.slice(0, 2).join(' ')}: ${gitFailure(r, o?.timeout ?? 120_000)}`); return r.out; };
-  const ref = (name) => G(['rev-parse', '-q', '--verify', `${name}^{commit}`]).out || null;
+  // A ref that does not exist is null; a git that fails or stops is an error. A read that failed
+  // must never pass for a missing ref: a missing remote branch reads as a remote with no files.
+  const ref = (name) => {
+    const r = G(['rev-parse', '-q', '--verify', `${name}^{commit}`]);
+    if (r.status === 0) return r.out || null;
+    if (r.status === 1 && !r.err.trim()) return null;
+    throw new Error(`git rev-parse ${name}: ${gitFailure(r, 120_000)}`);
+  };
   const tree = (t) => (t ? new Map(M(['ls-tree', '-r', '-z', t]).split('\0').filter(Boolean).map((l) => { const tab = l.indexOf('\t'); const [mode, , sha] = l.slice(0, tab).split(' '); return [l.slice(tab + 1), `${mode} ${sha}`]; })) : new Map());
   const text = (e) => (e ? M(['cat-file', 'blob', e.split(' ')[1]]) : '');
   const die = (step) => { if (kill === step) process.exit(9); };
@@ -145,7 +160,8 @@ export function composeSync(home, { me, branch = 'main', remote = 'origin', offl
   const out = { pushed: false, offline, tries: 0, sent: 0, fenced: [], parked: null, keptLocal: [], held: [], applied: 0, appliedPaths: [], head: null };
   try {
     // 1. The snapshot, with the guards.
-    let base = ref(SYNCED_REF);
+    const syncedBefore = ref(SYNCED_REF);
+    let base = syncedBefore;
     if (!base) { base = ref(tracking) ?? ref('HEAD'); if (base) M(['update-ref', SYNCED_REF, base]); }
     // The private index starts from the cache of the last snapshot, which holds the stat data of
     // each file: `read-tree -m` keeps it for the entries that match the base, so `add` hashes only
@@ -197,14 +213,27 @@ export function composeSync(home, { me, branch = 'main', remote = 'origin', offl
     const changed = [...new Set([...B.keys(), ...L.keys()])].filter((p) => B.get(p) !== L.get(p));
     const touched = new Set(changed);
     const heldPaths = new Set(out.held.map((h) => h.path));
+    const ceiling = maxRemovals ?? removalCeiling(B.size);
+    const sample = (paths) => paths.slice(0, 3).join(', ');
+    // A folder that lost most of its files lost them by accident: its snapshot is not sent.
+    const lost = changed.filter((p) => B.has(p) && !L.has(p));
+    if (lost.length > ceiling) throw new Error(`the records folder ${dir} lost ${lost.length} of its ${B.size} files since the last sync (${sample(lost)}, …), and one sync removes at most ${ceiling}: nothing is sent or applied. Check the folder: git -C "${dir}" status lists the missing files, and git -C "${dir}" checkout -- <path> puts one back`);
 
     for (let i = 0; i < MAX_TRIES; i += 1) {
       out.tries += 1;
       // 3. Fetch, and check each unit.
       const f = G(['fetch', '-q', remote, `+refs/heads/${branch}:${tracking}`], { timeout: 60_000 });
       if (f.status !== 0 && !/couldn't find remote ref/i.test(f.err)) throw new Error(`git fetch: ${f.err.trim().split('\n')[0]}`);
+      // The only remote with no branch is a new one: a branch that this clone synced with and
+      // that is gone, or that the fetch brought and git does not read, stops the sync.
+      const noBranch = f.status !== 0;
+      if (noBranch && syncedBefore) throw new Error(`the remote ${remote} has no branch ${branch}, and this clone synced with it before: nothing is sent or applied. Check the remote`);
       const up = ref(tracking);
+      if (!up && !noBranch) throw new Error(`the remote branch ${branch} was fetched but ${tracking} could not be read: nothing is sent or applied`);
       const U = tree(up);
+      // A remote that lost most of the files since the last sync is not copied into the folder.
+      const removed = [...B.keys()].filter((p) => !U.has(p) && !heldPaths.has(p) && L.has(p));
+      if (removed.length > ceiling) throw new Error(`the remote ${remote}/${branch} has ${removed.length} fewer files than the last sync (${sample(removed)}, …), and one sync removes at most ${ceiling}: nothing is sent or applied. Check the remote: git -C "${dir}" log --stat ${tracking}`);
       // A remote in a newer format of the records: this client must not write it.
       const epoch = U.has(EPOCH_FILE) ? Number.parseInt(M(['cat-file', 'blob', U.get(EPOCH_FILE).split(' ')[1]]), 10) : RECORDS_EPOCH;
       if (epoch > RECORDS_EPOCH) throw new Error(`the records repo is in format ${epoch}, and this plugin writes format ${RECORDS_EPOCH}: update the plugin on this computer, then sync again`);
