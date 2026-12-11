@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 
-import { PUBLIC_SKIP, WFDIR_SKIP, blockedCommand, checkForm, commandTexts, commentsOf, driverPointers, formsIn, hasStep, headingSlugs, lintCalls, lintCopies, lintDriverPointers, lintDrift, lintEnums, lintClimbs, lintHolds, lintImports, lintInternalPointers, lintRecordNames, lintWfDir, lintWholeReads, numberingErrors, planIdsIn, publicFiles, relativeImports, runWfInMessage, stepList, testTitlesOf } from '../../scripts/lint-drift.mjs';
+import { PUBLIC_SKIP, WFDIR_SKIP, blockedCommand, checkForm, commandTexts, commentsOf, driverPointers, formsIn, hasStep, headingSlugs, lintCalls, lintCopies, lintDriverPointers, lintDrift, lintEnums, lintClimbs, lintHolds, lintImports, lintInternalPointers, lintRecordNames, lintWfDir, lintWholeReads, numberMarkers, numberingErrors, proseNumber, proseNumberErrors, planIdsIn, publicFiles, relativeImports, runWfInMessage, stepList, testTitlesOf } from '../../scripts/lint-drift.mjs';
 import { loadRegistry } from '../../lib/registry.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -267,4 +267,25 @@ test('imports: a relative import of an untracked or missing file is found and na
     assert.match(found[1].message, /lib\/gone\.mjs.*does not exist/);
     assert.deepEqual(lintImports(root, null), [], 'outside a git work tree the check has nothing to compare');
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('prose numbers: a marked number equals the export it names, or the linter says why', async () => {
+  assert.equal(proseNumber('3'), 3);
+  assert.equal(proseNumber('fourth'), 4);
+  assert.equal(proseNumber('Two'), 2);
+  assert.equal(proseNumber('rounds'), null);
+  const values = { VERIFY_ROUND_CAP: 3, WHOLE_RUN_BLOCK_AT: 4 };
+  const text = 'a\n| <!-- n:VERIFY_ROUND_CAP -->3 rounds | and a <!-- n:WHOLE_RUN_BLOCK_AT -->fourth run\n';
+  assert.deepEqual(numberMarkers(text).map((m) => [m.name, m.written, m.line]), [['VERIFY_ROUND_CAP', '3', 2], ['WHOLE_RUN_BLOCK_AT', 'fourth', 2]]);
+  assert.deepEqual(proseNumberErrors(text, values), []);
+  const [wrong] = proseNumberErrors('at most <!-- n:VERIFY_ROUND_CAP -->2 rounds', values);
+  assert.match(wrong.message, /says 2 where VERIFY_ROUND_CAP is 3/);
+  const [unknown] = proseNumberErrors('<!-- n:NO_SUCH_CAP -->5', values);
+  assert.match(unknown.message, /names no exported number/);
+  const [bare] = proseNumberErrors('<!-- n:VERIFY_ROUND_CAP --> three', values);
+  assert.match(bare.message, /not followed by a number/);
+  const { VERIFY_ROUND_CAP } = await import('../../skills/wf/workflows/yolo/chain.mjs');
+  const { FIX_SLOTS, AGENT_SLOTS } = await import('../../lib/enums.mjs');
+  assert.ok(FIX_SLOTS <= AGENT_SLOTS, 'the fix agents run under the agent slots of the run');
+  assert.equal(VERIFY_ROUND_CAP, 3);
 });

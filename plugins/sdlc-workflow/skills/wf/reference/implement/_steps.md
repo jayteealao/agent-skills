@@ -58,7 +58,7 @@ Run each slice check through wf, on committed code, so that wf sees its exit cod
 node "<skill-dir>/scripts/wf.mjs" step check "<root>" <slug> <slice-slug> --name "<the check, as the plan names it>" --run "<its command>"
 ```
 
-- A check over 8 minutes is a job ([../_talk.md](../_talk.md)): start it with `talk job`, wait for its end, then give `--job <the id>` in place of `--run`.
+- A check over <!-- n:CHECK_RUN_MINUTES -->8 minutes is a job ([../_talk.md](../_talk.md)): start it with `talk job`, wait for its end, then give `--job <the id>` in place of `--run`.
 - `--run` and `--job` refuse while a planned file of the slice has a change that is not committed: commit it first. A change outside the planned files (an IDE folder, the local settings of another session) does not refuse: the check is recorded, and its proof names each such file with its hash. Do not stage or stash those files to make the check run. A plan that names no files counts every change as work of the slice. A job takes the state of the tree when it starts.
 - A check that could not run for a fault of the environment (an emulator that did not boot, a device that is gone) is `--env-fault "<what failed>"`, in place of `--run`, `--job` and `--result`. It is recorded as `not-run` with the reason, and it is never a fix round. It still blocks the end of the stage until the check runs.
 - The command runs in a POSIX shell, in a login shell that reads the profile of the person: Git Bash on Windows. The result names the shell. A check whose shell did not find a command is `not-met`, also when it exited 0: `if rg ...; then exit 1; fi` passes when `rg` is missing.

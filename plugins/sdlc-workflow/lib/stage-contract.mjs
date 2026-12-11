@@ -107,8 +107,8 @@ export function carriedEvidenceClause(carry, c) {
     `suite from scratch.` +
     (carry.fixHere
       ? ' THE STAGE THAT FINDS A RED FIXES IT: that verify did not converge, and this verify fixes each item that did not pass ' +
-        'there itself, in its fix round (verify.md Step 8): the fix, the rerun of what failed, and the closing run when a fix ' +
-        'changes behaviour. Nothing goes back to implement. When an item cannot be fixed here, hold a question for the person.'
+        'there itself, in its fix round (verify.md Step 8): the fix, the rerun of what failed, and the end run (_long-runs.md) when ' +
+        'a fix changes behaviour. Nothing goes back to implement. When an item cannot be fixed here, hold a question for the person.'
       : '')
 }
 

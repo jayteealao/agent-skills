@@ -1,5 +1,6 @@
 import { carriedEvidenceClause, questionContract, reChallengeClause, testRunsClause } from '../../../../lib/stage-contract.mjs'
 import { clip } from '../../../../lib/output-budget.mjs'
+import { VERIFY_ROUND_CAP } from './chain.mjs'
 // ---------------------------------------------------------------------------
 // orient() — read-only snapshot of the workflow. Resolves mode, review scope,
 // file convention, branch posture, and the per-slice resume point (which stages
@@ -273,8 +274,10 @@ export function lastVerifyRound(extra = {}) {
 
 export async function runStageOnce(stage, sliceArg, idx, extra = {}) {
   const sliceClause = sliceArg ? `, slice '${sliceArg}'` : ''
-  const roundClause = clauseIn('round', stage) && extra.round > 1
-    ? ` This is autonomous verify ROUND ${extra.round} of 2: a prior round already ran one fix pass; ` +
+  // The round of the slice (verify.mjs sliceRound), out of the cap of its verify rounds.
+  const sliceRound = extra.sliceRound || extra.round
+  const roundClause = clauseIn('round', stage) && sliceRound > 1
+    ? ` This is autonomous verify ROUND ${sliceRound} of ${extra.roundsOf || VERIFY_ROUND_CAP}: a prior round already ran a fix pass; ` +
       `resolve only what still fails.`
     : ''
   // A corrective probe round: a prior verify round returned structurally clean but deferred

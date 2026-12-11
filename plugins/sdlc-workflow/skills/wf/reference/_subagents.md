@@ -13,7 +13,7 @@ Read your host's section too. Only this file names dispatch tools, agent types, 
 
 ## No sub-agent tool
 
-When a step dispatches a sub-agent and you have no tool that starts one (a stage agent of `/wf yolo` has none), do not stop and do not skip the step. Run the sub-agent's prompt yourself, one child after another, within its limits: read only the inputs it would get, and write only what it may write. A fresh-context check (a refuter, a contract check) reads its inputs again and judges against them, not against what you remember of the build. Record `inline` where the step says.
+When a step dispatches a sub-agent and you have no tool that starts one (a stage agent of `/wf yolo` has none: the driver starts each one as the plain agent of the workflow runtime), do not stop and do not skip the step. Run the sub-agent's prompt yourself, one child after another, within its limits: read only the inputs it would get, and write only what it may write. A fresh-context check (a refuter, a contract check) reads its inputs again and judges against them, not against what you remember of the build. Record `inline` where the step says.
 
 ## Claude Code
 
@@ -21,7 +21,7 @@ When a step dispatches a sub-agent and you have no tool that starts one (a stage
 - **Agent types:** built-in `general-purpose`; `Explore` for read-only research.
 - **Effort tier:** pass `model:` on every call: low and medium = `sonnet`, high = `opus`, summary = `haiku`; in prose, never `opus` or `haiku` for another tier. The `/wf yolo` driver pins full ids (`OPUS`, `HAIKU`, `SONNET` of `workflows/yolo.js`; `models.opus`, `models.sonnet`, `models.haiku` of `.ai/sdlc-config.json` override them): `claude-opus-5-5` at `medium` for orient, the stage agents (`models` may set a stage to `sonnet`), the review writer and update-deps exec; `claude-haiku-5-5` at `medium` for the bookkeeping agents (`branch`, `writeback`, `run-end`, `roster`, `pair`, `place`); `claude-sonnet-5-5` at `high` for the rest.
 - **Write isolation:** pass `isolation: worktree`; the coordinator merges the child's branch.
-- **Waves:** 6. **Depth:** do not give a child the `Agent` tool.
+- **Waves:** <!-- n:AGENT_SLOTS -->6. **Depth:** do not give a child the `Agent` tool.
 - **Headless:** any prompt is an error.
 
 ## Codex
@@ -39,5 +39,5 @@ When a step dispatches a sub-agent and you have no tool that starts one (a stage
 - **Agent types:** built-in `general-purpose`; `Explore` for read-only research.
 - **Effort tier:** pass `model:` on the call with the same tier aliases as Claude Code: low, medium and summary = `sonnet`, high = `opus`. Never omit the pin.
 - **Write isolation:** pass `isolation: worktree` on the call; the coordinator merges the child's branch result.
-- **Waves:** cost only; keep waves at 6. The host runs at most 10 children at once and queues the rest. **Depth:** do not give a child the `Agent` tool; the host allows one nesting level.
+- **Waves:** cost only; keep waves at <!-- n:AGENT_SLOTS -->6. The host runs at most 10 children at once and queues the rest. **Depth:** do not give a child the `Agent` tool; the host allows one nesting level.
 - **Non-interactive posture:** `pi -p`; any prompt is an error.

@@ -1,3 +1,5 @@
+import { CHECK_RUN_MINUTES } from '../../../../lib/enums.mjs'
+
 // CONTROL-FILE OWNERSHIP. While a driver is live, that slug's
 // 00-index.md and the global INDEX.md are DRIVER-OWNED. Two writers mutating them
 // blind produced repeated "File has been modified since read" clusters — and once,
@@ -38,7 +40,7 @@ const OUTPUT_RULE =
 const LONG_RULE =
   `\n\nLONG COMMANDS. Never start a command in the background with \`&\` or a background tool, and never end your ` +
   `turn to wait for one: the host takes your result when your turn ends, and the work that still runs is lost. ` +
-  `A command that can take longer than 8 minutes, and a server or an emulator that you need while you work, ` +
+  `A command that can take longer than ${CHECK_RUN_MINUTES} minutes, and a server or an emulator that you need while you work, ` +
   `is a job: start it with ${wf(`${WF_CMD} talk job "${projectRoot}" ${slug} --as <your name> --name <short-name> -- "<the command line>"`)}, then run ${wf(`${WF_CMD} talk wait "${projectRoot}" ${slug} --as <your name> --job <id>`)} ` +
   `again each time it prints "still waiting". The wait also returns for a message: act on it, then wait again.`
 const RESOURCE_RULE =

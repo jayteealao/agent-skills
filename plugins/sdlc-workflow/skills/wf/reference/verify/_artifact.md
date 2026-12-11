@@ -58,7 +58,7 @@ metric-interactive-checks-passed: <N>
 metric-issues-found: <N>                        # final count (== metric-issues-found-final)
 metric-issues-found-initial: <N>                # snapshot before the fix loop
 metric-issues-found-final: <N>                  # snapshot after the fix loop
-fix-rounds-run: <0..2>                           # the fix rounds that ran in this record: 1 for each verify invocation, 2 in an xs/s implement session (_fix-loop.md, "Round budgets")
+fix-rounds-run: <0..3>                           # the fix rounds of the slice so far: 1 per verify; in /wf yolo, the ROUND of the prompt (1 to 3), 2 in an xs/s implement session (_fix-loop.md, "Round budgets")
 convergence: <not-needed | converged | escalated>
 verify-owned-fix-commit: "<SHA | null>"         # null if no fixes landed, re-check still failed, or branch-strategy: none
 regression-tests-added: <N>                     # a code-bug fix with neither a test nor an exemption is a MED finding

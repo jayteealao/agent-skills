@@ -1087,6 +1087,7 @@ import { withFileLock } from '../lib/file-lock.mjs';
 import { runTalk } from '../lib/talk-cli.mjs';
 import { implementNameOf, lateSteerLine, lateSteers, openRedirects, openRequests, stageStartOf, unhonouredSteers, unreadNoticeIn } from '../lib/talk-notice.mjs';
 import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, checksSection, fixRounds, isProse, planChecks, readChecks, sliceCheckState } from '../lib/slice-checks.mjs';
+import { CHECK_RUN_MINUTES } from '../lib/enums.mjs';
 import { judgeMeasure, measureChecks, measureOfCheck, measureOfSliceCheck, measuresOf, packetPairWarnings, rejudgeRow } from '../lib/measures.mjs';
 import { jobState } from '../lib/jobs.mjs';
 import { owedAtReviewGate, redTestGate, verifyGate } from '../lib/stage-gates.mjs';
@@ -2136,7 +2137,7 @@ export function runStep(pos, opt) {
       } else {
         if (suiteName) {
           const gate = budgetGate(projectRoot, prof, suiteName, { stage: runningStage(projectRoot) ?? { stage: 'implement' }, reason: opt.reason ? String(opt.reason) : null, files: () => suiteEnv(checkout, { slug, slice, dir }).SDLC_CHANGED_FILES.split('\n').filter(Boolean), what: 'step check' });
-          if (gate.expected.seconds != null && gate.expected.seconds > 8 * 60) throw refuse(`step check: ${gate.line}: longer than the 8 minutes of a check that wf runs here`, agentFix('A longer check is a job: start it with talk job, wait with talk wait --job, then run step check again with --job <its id>.'));
+          if (gate.expected.seconds != null && gate.expected.seconds > CHECK_RUN_MINUTES * 60) throw refuse(`step check: ${gate.line}: longer than the ${CHECK_RUN_MINUTES} minutes of a check that wf runs here`, agentFix('A longer check is a job: start it with talk job, wait with talk wait --job, then run step check again with --job <its id>.'));
           process.stderr.write(`${gate.line}\n`);
         }
         const logDir = join(runRoot(projectRoot), SUITE_LOG_DIR);
@@ -2145,10 +2146,10 @@ export function runStep(pos, opt) {
         // The command runs in the shell that its docs are written for: Git Bash on Windows (lib/agent-shell.mjs).
         // A command past its time is ended with its whole process tree, not only its shell.
         const t0 = Date.now();
-        const r = runShell(String(opt.run), { cwd: checkout, shell: 'agent', timeoutMs: 8 * 60_000, env: { ...process.env, ...suiteEnv(checkout, { slug, slice, dir }) } });
+        const r = runShell(String(opt.run), { cwd: checkout, shell: 'agent', timeoutMs: CHECK_RUN_MINUTES * 60_000, env: { ...process.env, ...suiteEnv(checkout, { slug, slice, dir }) } });
         const sh = { name: r.shell };
         writeFileAtomic(log, `${r.stdout ?? ''}${r.stderr ?? ''}`);
-        if (r.error?.code === 'ETIMEDOUT' || r.status == null) throw refuse('step check: the command did not end in 8 minutes', agentFix('A longer check is a job: start it with talk job, wait with talk wait --job, then run step check again with --job <its id>.'));
+        if (r.error?.code === 'ETIMEDOUT' || r.status == null) throw refuse(`step check: the command did not end in ${CHECK_RUN_MINUTES} minutes`, agentFix('A longer check is a job: start it with talk job, wait with talk wait --job, then run step check again with --job <its id>.'));
         // A command that the shell did not find proves nothing: `if rg ...; then fail; fi` exits 0 with no rg.
         notFound = notFoundLine(r.status, `${r.stdout ?? ''}${r.stderr ?? ''}`);
         proof = { by: 'run', exit: r.status, log, command: String(opt.run), shell: sh.name, ...(notFound ? { notFound } : {}), ...(dirtyNamed.length ? { dirty: dirtyNamed } : {}) };

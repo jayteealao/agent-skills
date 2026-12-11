@@ -835,6 +835,65 @@ export async function lintEnums(root = PLUGIN_ROOT) {
   return out;
 }
 
+// ---------------------------------------------------------------- prose numbers
+
+/** The modules whose exported numbers the prose may state. A marker names one export of one of them. */
+export const PROSE_NUMBER_SOURCES = [
+  'lib/enums.mjs',
+  'lib/suite-runs.mjs',
+  'lib/slice-checks.mjs',
+  'skills/wf/workflows/yolo/chain.mjs',
+];
+
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const ORDINAL_WORDS = ['zeroth', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+const MARKER_RE = /<!--\s*n:([A-Za-z_$][\w$]*)\s*-->([0-9]+|[A-Za-z]+)?/g;
+
+/** The value of a number as the prose writes it: digits, a number word or an ordinal word; else null. */
+export function proseNumber(word) {
+  if (word == null) return null;
+  if (/^[0-9]+$/.test(word)) return Number(word);
+  const w = word.toLowerCase();
+  const i = NUMBER_WORDS.indexOf(w);
+  return i >= 0 ? i : ORDINAL_WORDS.includes(w) ? ORDINAL_WORDS.indexOf(w) : null;
+}
+
+/** Each `<!-- n:NAME -->` marker of a text: { name, written, line }; `written` is the word right after it. */
+export function numberMarkers(text) {
+  return [...String(text).matchAll(MARKER_RE)].map((m) => ({ name: m[1], written: m[2] ?? null, line: lineOf(text, m.index) }));
+}
+
+/** The problems of the markers of one text against the exported numbers `values` ({ NAME: number }). */
+export function proseNumberErrors(text, values) {
+  const out = [];
+  for (const m of numberMarkers(text)) {
+    const want = values[m.name];
+    const got = proseNumber(m.written);
+    if (typeof want !== 'number') out.push({ line: m.line, message: `the marker n:${m.name} names no exported number of ${PROSE_NUMBER_SOURCES.join(', ')}` });
+    else if (got == null) out.push({ line: m.line, message: `the marker n:${m.name} is not followed by a number (write it right after the marker: <!-- n:${m.name} -->${want})` });
+    else if (got !== want) out.push({ line: m.line, message: `the prose says ${m.written} where ${m.name} is ${want}` });
+  }
+  return out;
+}
+
+/** The numbers that the prose of skills/wf/reference states after a marker equal the numbers that the code exports. */
+export async function lintProseNumbers(root = PLUGIN_ROOT) {
+  const values = {};
+  for (const rel of PROSE_NUMBER_SOURCES) {
+    if (!existsSync(join(root, rel))) continue;
+    const mod = await import(pathToFileURL(join(root, rel)).href);
+    for (const [k, v] of Object.entries(mod)) if (typeof v === 'number') values[k] = v;
+  }
+  const out = [];
+  const dir = 'skills/wf/reference';
+  if (!existsSync(join(root, dir))) return out;
+  for (const rel of walk(root, dir, ['.md'])) {
+    const text = readFileSync(join(root, rel), 'utf8');
+    for (const e of proseNumberErrors(text, values)) out.push({ check: 'prose-numbers', file: rel, ...e });
+  }
+  return out;
+}
+
 /** The load of each /wf call against its budget; only the plugin tree has a budget. */
 function lintLoad(root) {
   if (resolve(root) !== resolve(PLUGIN_ROOT) || !existsSync(BUDGET_PATH)) return [];
@@ -1314,6 +1373,7 @@ export async function lintDrift(root = PLUGIN_ROOT) {
     ...lintContractParts(root),
     ...(await lintCopies(root)),
     ...(await lintEnums(root)),
+    ...(await lintProseNumbers(root)),
     ...lintLoad(root),
   ];
   return findings;

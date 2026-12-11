@@ -13,6 +13,8 @@ export const CHAIN_ORDER = ['plan', 'implement', 'verify', 'review']
 // The verify agents of one slice in one run, at the tip or behind: two rounds, then one more verify
 // that fixes its reds, and no fourth. Every verify behind that ran counts as one round, passed or not.
 export const VERIFY_ROUND_CAP = 3
+// The verify rounds that one call of driveVerify runs at most (verify.mjs): a verify and its second fix round.
+export const VERIFY_CALL_ROUNDS = 2
 export function verifyRoundsLeft(used) {
   return Math.max(0, VERIFY_ROUND_CAP - (Number(used) || 0))
 }
@@ -183,7 +185,7 @@ export async function driveChain(stages, sliceArg, idx, opts = {}) {
     if (stage === 'implement') selfVerified = null
     const dispatched = pre ? pre
       : stage === 'implement' ? await implementSlice(sliceArg, idx, entry, answered, selfVerify, { ...(opts.side ? { side: opts.side } : {}), ...(opts.beside ? { beside: opts.beside } : {}) })
-      : stage === 'verify' ? await driveVerify(sliceArg, idx, { answered, maxRounds: Math.max(1, Math.min(2, verifyRoundsLeft(verifyRoundsUsed))), ...(firstVerify ? { first: firstVerify } : {}), ...(again && again.carry ? { carry: again.carry } : opts.carry ? { carry: opts.carry } : {}) })
+      : stage === 'verify' ? await driveVerify(sliceArg, idx, { answered, maxRounds: Math.max(1, Math.min(VERIFY_CALL_ROUNDS, verifyRoundsLeft(verifyRoundsUsed))), roundsBefore: firstVerify ? 0 : verifyRoundsUsed, ...(firstVerify ? { first: firstVerify } : {}), ...(again && again.carry ? { carry: again.carry } : opts.carry ? { carry: opts.carry } : {}) })
       : stage === 'review' ? await driveReview(sliceArg, idx, { answered })
       : stage === 'plan' && refresh ? await runStage(stage, sliceArg, idx, { stopCheck: true, refresh, answered })
       : await runStage(stage, sliceArg, idx, { stopCheck: true, answered })

@@ -1,11 +1,15 @@
 import { acKey, notRuntimeAcs, probeGaps, runtimeDeferralCount, verifyClean } from '../../../../lib/verify-gate.mjs'
+import { VERIFY_CALL_ROUNDS, VERIFY_ROUND_CAP } from './chain.mjs'
 
 // driveVerify() — verify gets up to N=2 autonomous fix rounds (the reference
 // does one fix round per invocation; a second invocation is round 2). A slice
 // that is clean — including one whose only residual is environment-DEFERRED
 // evidence — proceeds. Still-substantively-escalated after round 2 → HARD-STOP.
 // An answered verify can accept the slice on the answer, or route back.
-// The rounds that one call may run: 2, or fewer when the slice has used part of its cap (chain.mjs).
+// The rounds that one call may run: VERIFY_CALL_ROUNDS, or fewer when the slice has used part of its cap
+// (chain.mjs). extra.roundsBefore is the verify rounds of the slice that ran before this call: each
+// agent's prompt names its round of the slice, out of VERIFY_ROUND_CAP (out of VERIFY_CALL_ROUNDS for
+// the verify of an xs or s slice, whose first round ran in its implement agent).
 // The result carries verifyRounds, the verify agents that this call ran.
 export async function driveVerify(sliceArg, idx, extra = {}) {
   const used = { n: 0 }
@@ -14,7 +18,9 @@ export async function driveVerify(sliceArg, idx, extra = {}) {
 }
 
 async function verifyRounds(sliceArg, idx, extra, used) {
-  const max = Math.max(1, Math.min(2, Number(extra.maxRounds) || 2))
+  const max = Math.max(1, Math.min(VERIFY_CALL_ROUNDS, Number(extra.maxRounds) || VERIFY_CALL_ROUNDS))
+  const roundsOf = extra.first ? VERIFY_CALL_ROUNDS : VERIFY_ROUND_CAP
+  const sliceRound = (round) => Math.min(roundsOf, (Number(extra.roundsBefore) || 0) + round)
   let last
   let probeCorrection = null   // set when a prior round was clean but its deferrals lacked probe receipts
   // A verify that is clean except for missing probe receipts gets its one corrective re-run even on
@@ -26,7 +32,7 @@ async function verifyRounds(sliceArg, idx, extra, used) {
     // Round 1 of an xs or s slice is the verify that its implement agent ran in the same session.
     last = round === 1 && extra.first
       ? { stage: 'verify', slice: sliceArg, artifactPath: '', ...extra.first }
-      : (used.n++, await runStage('verify', sliceArg, idx, { round, lastRound: round === limit, probeAcs: probeCorrection, stopCheck: round === 1 && !probeCorrection, answered: extra.answered || null, ...(extra.carry ? { carry: extra.carry } : {}) }))
+      : (used.n++, await runStage('verify', sliceArg, idx, { round, sliceRound: sliceRound(round), roundsOf, lastRound: round === limit, probeAcs: probeCorrection, stopCheck: round === 1 && !probeCorrection, answered: extra.answered || null, ...(extra.carry ? { carry: extra.carry } : {}) }))
     // A null return = the verify subagent was skipped or died on a terminal API
     // error after retries (not a quality failure). Stop cleanly; resume retries it.
     if (!last) return { stage: 'verify', slice: sliceArg, status: 'hard-stop', artifactPath: '', terminal: {}, transient: true, hardStopReason: 'verify did not return (subagent skipped or hit a transient API error) — re-run to retry this slice; resume skips completed stages' }

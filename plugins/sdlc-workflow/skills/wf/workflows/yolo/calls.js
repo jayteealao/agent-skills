@@ -1,4 +1,5 @@
 import { skillDirLineOf } from '../../../../lib/env-rules.mjs'
+import { AGENT_SLOTS } from '../../../../lib/enums.mjs'
 
 // The wf-dir: the one folder of this workflow, its drafts included. A linked project keeps it in
 // the records clone: the staging step prints the folder of all workflows as recordsRoot.
@@ -109,16 +110,20 @@ const wf = (cli) => { const c = wfCall(cli); return c ? `\`${c}\` (CLI: \`${cli}
 // --- end of wf calls ---
 // The agents that run at once: the plan ahead, the verify behind, the review scouts and refuters
 // and the issue investigations overlap, and the host refuses agents past its limit. Each agent
-// takes a slot; a call with no free slot waits for one. The limit is 6, the wave size of every host,
-// unless a caller passes args.agentSlots.
-const AGENT_SLOTS = Number.isInteger(OPT.agentSlots) && OPT.agentSlots > 0 ? OPT.agentSlots : 6
+// takes a slot; a call with no free slot waits for one. The limit is AGENT_SLOTS (lib/enums.mjs), the
+// wave size of every host, unless a caller passes args.agentSlots.
+const RUN_SLOTS = Number.isInteger(OPT.agentSlots) && OPT.agentSlots > 0 ? OPT.agentSlots : AGENT_SLOTS
 let agentsRunning = 0
 const slotWaiters = []
-const takeSlot = () => (agentsRunning < AGENT_SLOTS ? (agentsRunning++, Promise.resolve()) : new Promise(r => slotWaiters.push(r)))
+const takeSlot = () => (agentsRunning < RUN_SLOTS ? (agentsRunning++, Promise.resolve()) : new Promise(r => slotWaiters.push(r)))
 // A freed slot goes to the next call that waits, so the count stays the same.
 const freeSlot = () => { const next = slotWaiters.shift(); if (next) next(); else agentsRunning-- }
 // The driver writes the end of each agent that returned through the next agent it starts
 // (AGENT_ENDS of prompts.mjs): the journal does not depend on the agent's own end line.
+// Every agent is the default agent of the Workflow runtime: the driver passes no agentType and no
+// tools, and that agent has no tool that starts a sub-agent. A stage agent therefore runs each
+// sub-agent prompt of its reference itself (_subagents.md, "No sub-agent tool"), and the prompts
+// that depend on it say so (SECOND_PASS_INLINE of stages.mjs).
 const spawnAgent = async (prompt, opts) => {
   const label = opts && opts.label
   const start = label ? AGENT_ENDS.starts.get(label) : null

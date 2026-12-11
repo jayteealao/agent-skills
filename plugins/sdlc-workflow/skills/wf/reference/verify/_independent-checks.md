@@ -30,7 +30,7 @@ A mutant is one small fault put into a changed function. A test that fails kills
 1. Run `wf_query { "op": "profile affected" }` (CLI: `wf.mjs profile affected "<root>"`). Mutants run only that command. When it prints no command, mutants cannot run:
    - "no narrower set is known for this runner": write `mutants: not available for this runner`.
    - "no test to run": write `mutants: no test reaches the change`.
-   Do not run the whole suite instead. The whole runs of a stage are counted, and `profile run` refuses the fourth without a reason.
+   Do not run the whole suite instead. The whole runs of a stage are counted, and `profile run` refuses the <!-- n:WHOLE_RUN_BLOCK_AT -->fourth without a reason.
 2. Make a scratch worktree `mutants-<slice>` at HEAD.
 3. For each changed function, make at most 3 mutants, 12 in all, one at a time: flip a comparison, drop a branch, return early, return the boundary value, swap two arguments, or remove a call with a side effect. Run the affected command in the worktree, note killed or survived, and put the file back.
 4. Record `mutants: <killed> of <made> killed`, and each survivor with `file:line`, the fault, and the test that should have caught it. A survivor in code that an acceptance criterion covers is a line of `## Issues Found`: the fix round adds the test that kills it. Any other survivor is a note.

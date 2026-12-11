@@ -42,3 +42,15 @@ export const REVIEW_CLEAN_VERDICTS = Object.freeze(['ship', 'ship-with-caveats']
 
 /** A slice whose implement failed this many times since the last retry is a split question. */
 export const SPLIT_AFTER_STOPS = 2;
+
+// The numbers that the prose of skills/wf/reference states too. The prose writes each one after a
+// marker, `<!-- n:NAME -->6`, and `npm run lint:drift` checks that the two agree.
+
+/** The agents that a run of a driver starts at once, the wave size of every host (args.agentSlots overrides it). */
+export const AGENT_SLOTS = 6;
+
+/** The fix agents that run at once, under AGENT_SLOTS. */
+export const FIX_SLOTS = 3;
+
+/** The longest command that `step check --run` runs itself, in minutes; a longer check is a job. */
+export const CHECK_RUN_MINUTES = 8;

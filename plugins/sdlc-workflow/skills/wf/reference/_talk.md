@@ -41,7 +41,7 @@ The post goes to the driver. A post with the same refs joins the open thread of 
 
 ## Long commands
 
-A command that can take longer than 8 minutes is a job. A job is its own process with its output in a log file of this machine.
+A command that can take longer than <!-- n:CHECK_RUN_MINUTES -->8 minutes is a job. A job is its own process with its output in a log file of this machine.
 
 1. Start it: `<wf> talk job "<projectRoot>" <slug> --as <you> --name <short-name> -- "<the command line>"`. The command prints the id of the job.
 2. Wait for it: `<wf> talk wait "<projectRoot>" <slug> --as <you> --job <id>`, with a shell timeout (wait times: [_decisions.md](_decisions.md)). Run it again each time it prints "still waiting".

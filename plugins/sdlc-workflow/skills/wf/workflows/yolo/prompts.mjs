@@ -1,5 +1,6 @@
 import { holdAndWaitClause, reChallengeClause, sameQuestionClause } from '../../../../lib/stage-contract.mjs'
 import { clip } from '../../../../lib/output-budget.mjs'
+import { CHECK_RUN_MINUTES } from '../../../../lib/enums.mjs'
 
 // The step record of implement, through `wf.mjs step` (implement/_steps.md). The agent also
 // returns HEAD before and after its work, so the driver sees a route back that made no commit.
@@ -16,7 +17,7 @@ export function implementStepsClause(slice, retry) {
     `${step(`stop "${projectRoot}" ${slug} ${slice} --reason "<one line>"`)}. After the final commit of the slice, ` +
     `run ${step(`complete "${projectRoot}" ${slug} ${slice} --sha HEAD`)}.` +
     `\n\nSLICE CHECKS. Run each slice check of the plan through wf, on committed code, so that wf sees its exit ` +
-    `code. A check under 8 minutes: ${step(`check "${projectRoot}" ${slug} ${slice} --name "<the check, as the plan names it>" --run "<its command>"`)}. ` +
+    `code. A check under ${CHECK_RUN_MINUTES} minutes: ${step(`check "${projectRoot}" ${slug} ${slice} --name "<the check, as the plan names it>" --run "<its command>"`)}. ` +
     `A longer check: start it with \`talk job\`, wait for its end, then give \`--job <the id>\` in place of --run. ` +
     `wf records met or not-met from the exit code, with the commit: you cannot record met by your word. ` +
     `The stage cannot end while a check did not run on the last code of the slice: a check that ran before a ` +

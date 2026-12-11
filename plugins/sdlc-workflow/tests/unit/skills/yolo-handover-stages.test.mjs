@@ -59,3 +59,10 @@ test('the notes of a hand-over are cut with the marker of where the rest is', as
   await s.runStage('implement', 'a', { slices: [], branch: { base: 'main' } }, {});
   assert.match(prompts[1].prompt, /\[cut at 4000 of 9000 characters: the stage record and the recorded steps hold the rest\]/);
 });
+
+test('verify: the round clause names the round of the slice out of the verify round cap', async () => {
+  const { s, prompts, answers } = driver();
+  answers.push(result('verify', 'complete'));
+  await s.runStage('verify', 'a', { slices: [], branch: { base: 'main' }, reviewScope: 'per-slice' }, { round: 1, sliceRound: 3, roundsOf: 3 });
+  assert.match(prompts[0].prompt, /verify ROUND 3 of 3:/);
+});

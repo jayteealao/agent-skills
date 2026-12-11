@@ -13,7 +13,7 @@
 
 **Driver mode.** With no question tool (a stage agent of a driver), ask no gate question. Triage `Fix` every issue that a patch in this round can fix, and `Escalate` the rest; never triage `Skip`. Hold each escalation that needs the person with `decide hold`, as your prompt says.
 
-**Dispatch.** Dispatch one fix sub-agent for every issue triaged `Fix`, in parallel, at most N at a time (the N of your brief, 6 when it names none). For each issue:
+**Dispatch.** Dispatch one fix sub-agent for every issue triaged `Fix`, in parallel, at most <!-- n:FIX_SLOTS -->3 at a time. For each issue:
 
 1. Dispatch one sub-agent at medium effort with write isolation, per [_subagents.md](../_subagents.md). Both settings are required ([_fix-loop.md](../_fix-loop.md) rule 3). Send the prompt of [_fix-prompt.md](../_fix-prompt.md) with its `[verify]` lines, and with its `[code bug]` lines for a code bug.
 2. When the sub-agent returns, read the files it changed, and check the patch against both the issue and the method of the suggested fix ([_fix-loop.md](../_fix-loop.md) rule 5). Under a worktree host, read them from the child's branch (`git checkout <branch> -- <files>`), and do not merge the branch until the check passes. Under a partition host (no worktree flag), the edit is already in the working tree, so the check reviews the diff before you accept it.

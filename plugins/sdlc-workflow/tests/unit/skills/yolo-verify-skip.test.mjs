@@ -302,3 +302,15 @@ test('every verify behind that ran counts toward the cap of the slice, passed or
   assert.ok(main.includes('...(raw ? { verifyRoundsBefore: 1 } : {})'));
   assert.ok(!main.includes('raw && !passed ? { verifyRoundsBefore'));
 });
+
+test('each verify agent is told its round of the slice, out of the cap: the verify that runs once more is round 3 of 3', async () => {
+  const extras = [];
+  const values = { wf, log: () => {}, driveWallProbe: async () => null,
+    runStage: async (stage, slice, idx, extra) => { extras.push(extra); return FAIL_VERIFY(undefined); } };
+  const { driveVerify } = scope(values);
+  await driveVerify('auth', { priorDeferrals: [] }, { maxRounds: 2 });
+  assert.deepEqual(extras.map((e) => [e.round, e.sliceRound, e.roundsOf]), [[1, 1, 3], [2, 2, 3]]);
+  extras.length = 0;
+  await driveVerify('auth', { priorDeferrals: [] }, { maxRounds: 1, roundsBefore: 2 });
+  assert.deepEqual(extras.map((e) => [e.round, e.sliceRound, e.roundsOf]), [[1, 3, 3]]);
+});

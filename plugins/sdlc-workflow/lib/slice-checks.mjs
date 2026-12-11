@@ -18,6 +18,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { agentFix, refuse } from './fix.mjs';
 import { appendRecord } from './atomic-write.mjs';
+import { CHECK_RUN_MINUTES } from './enums.mjs';
 import { measureChecks, measureOfCheck, rejudgeRow } from './measures.mjs';
 
 export const CHECKS_FILE = 'slice-checks.jsonl';
@@ -164,7 +165,7 @@ export function addCheck(dir, c, { now = nowIso(), resolve = () => null, isAnces
   if (envFault && c.result !== 'not-run') throw redo('step check: --env-fault records a check that did not run', 'Give --env-fault alone, with no --run, --job or --result: the check is recorded as not run.');
   if (c.result === 'met' && c.proof?.band && !(c.proof.value >= c.proof.band[0] && c.proof.value <= c.proof.band[1])) throw redo('step check: a measure is met only inside its band', 'Record the run as wf judges it: step check --name measure:<id> --run "<its command>".');
   if (c.result === 'met' && !(c.proof && c.proof.exit === 0)) {
-    throw redo('step check: a check is met by its exit code, not by your word', 'Run the check through wf, so that wf sees its exit code: step check --name "<the check>" --run "<the command>" for a command under 8 minutes, or start it with talk job and give step check --job <the id> when it ended.');
+    throw redo('step check: a check is met by its exit code, not by your word', `Run the check through wf, so that wf sees its exit code: step check --name "<the check>" --run "<the command>" for a command under ${CHECK_RUN_MINUTES} minutes, or start it with talk job and give step check --job <the id> when it ended.`);
   }
   let sha = null;
   if (c.result !== 'not-run') {

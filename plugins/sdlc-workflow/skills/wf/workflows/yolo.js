@@ -73,6 +73,18 @@ const REVIEW_CLEAN_VERDICTS = Object.freeze(['ship', 'ship-with-caveats']);
 
 /** A slice whose implement failed this many times since the last retry is a split question. */
 const SPLIT_AFTER_STOPS = 2;
+
+// The numbers that the prose of skills/wf/reference states too. The prose writes each one after a
+// marker, `<!-- n:NAME -->6`, and `npm run lint:drift` checks that the two agree.
+
+/** The agents that a run of a driver starts at once, the wave size of every host (args.agentSlots overrides it). */
+const AGENT_SLOTS = 6;
+
+/** The fix agents that run at once, under AGENT_SLOTS. */
+const FIX_SLOTS = 3;
+
+/** The longest command that `step check --run` runs itself, in minutes; a longer check is a job. */
+const CHECK_RUN_MINUTES = 8;
 // --- module: lib/verify-gate.mjs ---
 // The rules of a clean verify and of its deferrals, in one place: `record stage-done verify`
 // (lib/stage-gates.mjs) runs them for a hand-run verify, and the yolo driver runs the same
@@ -413,8 +425,8 @@ function carriedEvidenceClause(carry, c) {
     `suite from scratch.` +
     (carry.fixHere
       ? ' THE STAGE THAT FINDS A RED FIXES IT: that verify did not converge, and this verify fixes each item that did not pass ' +
-        'there itself, in its fix round (verify.md Step 8): the fix, the rerun of what failed, and the closing run when a fix ' +
-        'changes behaviour. Nothing goes back to implement. When an item cannot be fixed here, hold a question for the person.'
+        'there itself, in its fix round (verify.md Step 8): the fix, the rerun of what failed, and the end run (_long-runs.md) when ' +
+        'a fix changes behaviour. Nothing goes back to implement. When an item cannot be fixed here, hold a question for the person.'
       : '')
 }
 
@@ -849,16 +861,20 @@ const wf = (cli) => { const c = wfCall(cli); return c ? `\`${c}\` (CLI: \`${cli}
 // --- end of wf calls ---
 // The agents that run at once: the plan ahead, the verify behind, the review scouts and refuters
 // and the issue investigations overlap, and the host refuses agents past its limit. Each agent
-// takes a slot; a call with no free slot waits for one. The limit is 6, the wave size of every host,
-// unless a caller passes args.agentSlots.
-const AGENT_SLOTS = Number.isInteger(OPT.agentSlots) && OPT.agentSlots > 0 ? OPT.agentSlots : 6
+// takes a slot; a call with no free slot waits for one. The limit is AGENT_SLOTS (lib/enums.mjs), the
+// wave size of every host, unless a caller passes args.agentSlots.
+const RUN_SLOTS = Number.isInteger(OPT.agentSlots) && OPT.agentSlots > 0 ? OPT.agentSlots : AGENT_SLOTS
 let agentsRunning = 0
 const slotWaiters = []
-const takeSlot = () => (agentsRunning < AGENT_SLOTS ? (agentsRunning++, Promise.resolve()) : new Promise(r => slotWaiters.push(r)))
+const takeSlot = () => (agentsRunning < RUN_SLOTS ? (agentsRunning++, Promise.resolve()) : new Promise(r => slotWaiters.push(r)))
 // A freed slot goes to the next call that waits, so the count stays the same.
 const freeSlot = () => { const next = slotWaiters.shift(); if (next) next(); else agentsRunning-- }
 // The driver writes the end of each agent that returned through the next agent it starts
 // (AGENT_ENDS of prompts.mjs): the journal does not depend on the agent's own end line.
+// Every agent is the default agent of the Workflow runtime: the driver passes no agentType and no
+// tools, and that agent has no tool that starts a sub-agent. A stage agent therefore runs each
+// sub-agent prompt of its reference itself (_subagents.md, "No sub-agent tool"), and the prompts
+// that depend on it say so (SECOND_PASS_INLINE of stages.mjs).
 const spawnAgent = async (prompt, opts) => {
   const label = opts && opts.label
   const start = label ? AGENT_ENDS.starts.get(label) : null
@@ -956,7 +972,7 @@ const OUTPUT_RULE =
 const LONG_RULE =
   `\n\nLONG COMMANDS. Never start a command in the background with \`&\` or a background tool, and never end your ` +
   `turn to wait for one: the host takes your result when your turn ends, and the work that still runs is lost. ` +
-  `A command that can take longer than 8 minutes, and a server or an emulator that you need while you work, ` +
+  `A command that can take longer than ${CHECK_RUN_MINUTES} minutes, and a server or an emulator that you need while you work, ` +
   `is a job: start it with ${wf(`${WF_CMD} talk job "${projectRoot}" ${slug} --as <your name> --name <short-name> -- "<the command line>"`)}, then run ${wf(`${WF_CMD} talk wait "${projectRoot}" ${slug} --as <your name> --job <id>`)} ` +
   `again each time it prints "still waiting". The wait also returns for a message: act on it, then wait again.`
 const RESOURCE_RULE =
@@ -2315,7 +2331,7 @@ function implementStepsClause(slice, retry) {
     `${step(`stop "${projectRoot}" ${slug} ${slice} --reason "<one line>"`)}. After the final commit of the slice, ` +
     `run ${step(`complete "${projectRoot}" ${slug} ${slice} --sha HEAD`)}.` +
     `\n\nSLICE CHECKS. Run each slice check of the plan through wf, on committed code, so that wf sees its exit ` +
-    `code. A check under 8 minutes: ${step(`check "${projectRoot}" ${slug} ${slice} --name "<the check, as the plan names it>" --run "<its command>"`)}. ` +
+    `code. A check under ${CHECK_RUN_MINUTES} minutes: ${step(`check "${projectRoot}" ${slug} ${slice} --name "<the check, as the plan names it>" --run "<its command>"`)}. ` +
     `A longer check: start it with \`talk job\`, wait for its end, then give \`--job <the id>\` in place of --run. ` +
     `wf records met or not-met from the exit code, with the commit: you cannot record met by your word. ` +
     `The stage cannot end while a check did not run on the last code of the slice: a check that ran before a ` +
@@ -3058,8 +3074,10 @@ function lastVerifyRound(extra = {}) {
 
 async function runStageOnce(stage, sliceArg, idx, extra = {}) {
   const sliceClause = sliceArg ? `, slice '${sliceArg}'` : ''
-  const roundClause = clauseIn('round', stage) && extra.round > 1
-    ? ` This is autonomous verify ROUND ${extra.round} of 2: a prior round already ran one fix pass; ` +
+  // The round of the slice (verify.mjs sliceRound), out of the cap of its verify rounds.
+  const sliceRound = extra.sliceRound || extra.round
+  const roundClause = clauseIn('round', stage) && sliceRound > 1
+    ? ` This is autonomous verify ROUND ${sliceRound} of ${extra.roundsOf || VERIFY_ROUND_CAP}: a prior round already ran a fix pass; ` +
       `resolve only what still fails.`
     : ''
   // A corrective probe round: a prior verify round returned structurally clean but deferred
@@ -3437,7 +3455,10 @@ async function driveWallProbe(sliceArg, idx, fresh = null) {
 // that is clean — including one whose only residual is environment-DEFERRED
 // evidence — proceeds. Still-substantively-escalated after round 2 → HARD-STOP.
 // An answered verify can accept the slice on the answer, or route back.
-// The rounds that one call may run: 2, or fewer when the slice has used part of its cap (chain.mjs).
+// The rounds that one call may run: VERIFY_CALL_ROUNDS, or fewer when the slice has used part of its cap
+// (chain.mjs). extra.roundsBefore is the verify rounds of the slice that ran before this call: each
+// agent's prompt names its round of the slice, out of VERIFY_ROUND_CAP (out of VERIFY_CALL_ROUNDS for
+// the verify of an xs or s slice, whose first round ran in its implement agent).
 // The result carries verifyRounds, the verify agents that this call ran.
 async function driveVerify(sliceArg, idx, extra = {}) {
   const used = { n: 0 }
@@ -3446,7 +3467,9 @@ async function driveVerify(sliceArg, idx, extra = {}) {
 }
 
 async function verifyRounds(sliceArg, idx, extra, used) {
-  const max = Math.max(1, Math.min(2, Number(extra.maxRounds) || 2))
+  const max = Math.max(1, Math.min(VERIFY_CALL_ROUNDS, Number(extra.maxRounds) || VERIFY_CALL_ROUNDS))
+  const roundsOf = extra.first ? VERIFY_CALL_ROUNDS : VERIFY_ROUND_CAP
+  const sliceRound = (round) => Math.min(roundsOf, (Number(extra.roundsBefore) || 0) + round)
   let last
   let probeCorrection = null   // set when a prior round was clean but its deferrals lacked probe receipts
   // A verify that is clean except for missing probe receipts gets its one corrective re-run even on
@@ -3458,7 +3481,7 @@ async function verifyRounds(sliceArg, idx, extra, used) {
     // Round 1 of an xs or s slice is the verify that its implement agent ran in the same session.
     last = round === 1 && extra.first
       ? { stage: 'verify', slice: sliceArg, artifactPath: '', ...extra.first }
-      : (used.n++, await runStage('verify', sliceArg, idx, { round, lastRound: round === limit, probeAcs: probeCorrection, stopCheck: round === 1 && !probeCorrection, answered: extra.answered || null, ...(extra.carry ? { carry: extra.carry } : {}) }))
+      : (used.n++, await runStage('verify', sliceArg, idx, { round, sliceRound: sliceRound(round), roundsOf, lastRound: round === limit, probeAcs: probeCorrection, stopCheck: round === 1 && !probeCorrection, answered: extra.answered || null, ...(extra.carry ? { carry: extra.carry } : {}) }))
     // A null return = the verify subagent was skipped or died on a terminal API
     // error after retries (not a quality failure). Stop cleanly; resume retries it.
     if (!last) return { stage: 'verify', slice: sliceArg, status: 'hard-stop', artifactPath: '', terminal: {}, transient: true, hardStopReason: 'verify did not return (subagent skipped or hit a transient API error) — re-run to retry this slice; resume skips completed stages' }
@@ -3939,6 +3962,8 @@ const CHAIN_ORDER = ['plan', 'implement', 'verify', 'review']
 // The verify agents of one slice in one run, at the tip or behind: two rounds, then one more verify
 // that fixes its reds, and no fourth. Every verify behind that ran counts as one round, passed or not.
 const VERIFY_ROUND_CAP = 3
+// The verify rounds that one call of driveVerify runs at most (verify.mjs): a verify and its second fix round.
+const VERIFY_CALL_ROUNDS = 2
 function verifyRoundsLeft(used) {
   return Math.max(0, VERIFY_ROUND_CAP - (Number(used) || 0))
 }
@@ -4109,7 +4134,7 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
     if (stage === 'implement') selfVerified = null
     const dispatched = pre ? pre
       : stage === 'implement' ? await implementSlice(sliceArg, idx, entry, answered, selfVerify, { ...(opts.side ? { side: opts.side } : {}), ...(opts.beside ? { beside: opts.beside } : {}) })
-      : stage === 'verify' ? await driveVerify(sliceArg, idx, { answered, maxRounds: Math.max(1, Math.min(2, verifyRoundsLeft(verifyRoundsUsed))), ...(firstVerify ? { first: firstVerify } : {}), ...(again && again.carry ? { carry: again.carry } : opts.carry ? { carry: opts.carry } : {}) })
+      : stage === 'verify' ? await driveVerify(sliceArg, idx, { answered, maxRounds: Math.max(1, Math.min(VERIFY_CALL_ROUNDS, verifyRoundsLeft(verifyRoundsUsed))), roundsBefore: firstVerify ? 0 : verifyRoundsUsed, ...(firstVerify ? { first: firstVerify } : {}), ...(again && again.carry ? { carry: again.carry } : opts.carry ? { carry: opts.carry } : {}) })
       : stage === 'review' ? await driveReview(sliceArg, idx, { answered })
       : stage === 'plan' && refresh ? await runStage(stage, sliceArg, idx, { stopCheck: true, refresh, answered })
       : await runStage(stage, sliceArg, idx, { stopCheck: true, answered })
