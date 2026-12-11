@@ -9,8 +9,8 @@
  *   check   <root> <slug>            the ledger against $defs.prototypeLedger and the ledger rules
  *   report  <root> <slug>            build report.html from the ledger and the proof media
  *   decide  <root> <slug> <D-NN>     commit one decision: explicit paths only, message poc: accept <component>
- *   exit    <root> <slug> park|graduate|close
- *                                    record the person's exit; graduate prints the intake line
+ *   exit    <root> <slug> park|graduate|close [--note "<words>"]
+ *                                    record the person's exit; graduate keeps the person's words for the build in --note and prints the intake line
  *   cleanup <root> <slug>            remove the worktree after close; refuses while it holds a link
  *
  * <root> is the main checkout or the prototype worktree. Every command prints one
@@ -294,6 +294,9 @@ function summary(wt, slug) {
     pipeline: ledger.pipeline ?? [],
     decisions: (ledger.decisions ?? []).map((d) => ({ id: d.id, component: d.component, generalized: d.generalized === true, commit: d.commit ?? null })),
     openProofs: openProofs(ledger).map((p) => ({ id: p.id, question: p.question, verdict: p.verdict })),
+    rejected: (ledger.rejected ?? []).map((r) => ({ path: r.path, reason: r.reason, proofs: r.proofs ?? [] })),
+    graduate: ledger.graduate ?? null,
+    graduatedTo: readDoc(join(wt, wfRel(slug)), INDEX_NAME)?.frontmatter?.['graduated-to'] ?? null,
     report: { file: reportAbs, exists: existsSync(reportAbs), url: ledger.report?.url ?? null },
     uncommitted: recorded.filter((p) => !git(wt, ['ls-files', '--error-unmatch', '--', p]).ok).slice(0, 50),
     recordsTracked: tracked.size > 0,
@@ -387,8 +390,17 @@ function decide(root, slug, decisionId, f) {
   return { ok: true, slug, worktree: wt, commit: sha, message: plan.message, paths: staged, skipped: plan.skipped, warning: plan.warning, report: { bytes: built.bytes, problems: built.problems } };
 }
 
-function exitPrototype(root, slug, how) {
+/** The description of the intake line: the first sentence of the person's note, else the idea. Quoted, so it parses as one argument. */
+export function graduateLine(slug, idea, note) {
+  const first = note ? (/^(.+?[.!?])(\s|$)/.exec(note.trim())?.[1] ?? note.trim()) : idea;
+  const text = String(first).replace(/\s+/g, ' ').trim().replace(/"/g, "'");
+  return `/wf intake "${text}" from ${slug}`;
+}
+
+function exitPrototype(root, slug, how, f = {}) {
   if (!['park', 'graduate', 'close'].includes(how)) throw new Error('exit needs park, graduate, or close');
+  const note = f.note === undefined || f.note === true ? null : String(f.note).trim() || null;
+  if (f.note !== undefined && how !== 'graduate') throw new Error('--note goes with graduate: it is the person\'s words for the build');
   // The exit is the choice of the person.
   requirePerson('end a prototype');
   const wt = needWorktree(root, slug);
@@ -396,12 +408,17 @@ function exitPrototype(root, slug, how) {
   const statusOf = { park: 'parked', graduate: 'graduated', close: 'closed' }[how];
   ledger.status = statusOf;
   ledger['updated-at'] = nowIso();
+  // Graduating again replaces the note: the latest words of the person go to the build.
+  if (how === 'graduate') ledger.graduate = { note, at: ledger['updated-at'] };
   saveLedger(wt, slug, ledger);
-  const next = how === 'graduate' ? `/wf intake ${ledger.idea} from ${slug}` : how === 'close' ? `/wf intake ${slug} close` : `/wf loop prototype ${slug} <request>`;
+  const next = how === 'graduate' ? graduateLine(slug, ledger.idea, note) : how === 'close' ? `/wf intake ${slug} close` : `/wf loop prototype ${slug} <request>`;
   setIndexStatus(wt, slug, statusOf, next);
   upsertIndexRow(mainCheckout(wt), { slug, status: statusOf, branch: ledger.branch, at: ledger['updated-at'] });
   const out = { ok: true, slug, status: statusOf, worktree: wt, branch: ledger.branch, next };
-  if (how === 'graduate') out.brief = readDoc(join(wt, wfRel(slug)), DOC_FILE)?.path ?? join(wt, wfRel(slug), DOC_FILE);
+  if (how === 'graduate') {
+    out.brief = readDoc(join(wt, wfRel(slug)), DOC_FILE)?.path ?? join(wt, wfRel(slug), DOC_FILE);
+    out.note = note;
+  }
   if (how === 'close') {
     const scan = linksUnder(wt);
     out.links = scan.links;
@@ -479,7 +496,7 @@ export function main(argv = process.argv.slice(2)) {
       case 'check': out = check(root, slug); break;
       case 'report': out = report(root, slug); break;
       case 'decide': out = decide(root, slug, pos[0], f); break;
-      case 'exit': out = exitPrototype(root, slug, pos[0]); break;
+      case 'exit': out = exitPrototype(root, slug, pos[0], f); break;
       case 'cleanup': out = cleanup(root, slug); break;
       default: out = null;
     }

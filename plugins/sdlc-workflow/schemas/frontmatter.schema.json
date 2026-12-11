@@ -349,6 +349,7 @@
         "wave-base": { "type": "string", "description": "The old wave base branch of a migrated unit." },
         "land": { "enum": ["merged", "squashed"], "description": "How the earlier waves reached the trunk. squashed makes start rebase the unit's own commits." },
         "origin-items": { "$ref": "#/$defs/stringArray", "description": "The brainstorm item keys this workflow carries (I3). Charter entries and RIMs from a carried decision cite <board>#<item-key> in source." },
+        "graduated-to": { "type": "string", "description": "On a prototype's index: the slug of the workflow that the graduated prototype seeded. Intake writes it in the POC worktree; prototype status shows it." },
         "charter": {
           "description": "Charter — the intake's 3-7 POSITIVE commitments as first-class spec (INTENT-FIDELITY W8.1). Deliberately few; a charter that restates the whole intake is boilerplate. Commitments must be falsifiable by code. RIM adjudications name the charter ids they protect; the intent-fidelity dimension checks question 1 per-id; the charter scenario (shape) exercises the core loop end-to-end. Compressed lifecycles (fix/hotfix/refactor/update-deps/adopt) carry no charter. INTAKE-SHAPE-HARDENING W2.1: a default-mode intake with genuinely zero commitments writes the explicit string 'none-declared' (with a one-line reason in the artifact body) — an absent key is the illegal silent form.",
           "anyOf": [
@@ -2961,6 +2962,15 @@
               "reason": { "type": "string", "minLength": 1 },
               "proofs": { "$ref": "#/$defs/stringArray" }
             }
+          }
+        },
+        "graduate": {
+          "type": "object",
+          "description": "Written by exit graduate. note is the person's words for the build, word for word: what it adds to or changes from the prototype. Intake carries it into the new brief through prototype status.",
+          "required": ["note", "at"],
+          "properties": {
+            "note": { "type": ["string", "null"] },
+            "at": { "$ref": "#/$defs/iso8601" }
           }
         }
       }

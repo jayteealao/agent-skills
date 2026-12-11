@@ -24,6 +24,7 @@ decided it in the brainstorm.
 | `evaluate` | `01-evaluate.md`, the **chosen option's card** | As `investigate`, plus `## Criteria`: the weighted criteria carry into the constraints, and an outside option's source, cost and exit seed the dependency research. |
 | `research` | `01-research.md` | `## Answer` seeds the restated request's factual ground; claims tagged against it and `## What would change it` seed the risk inventory; `## Open questions` seed the known unknowns. |
 | `reverse` | `01-reverse.md` | `## Spec` seeds the restated request; each row of `## Fixtures` seeds one acceptance criterion; a claim below high confidence seeds the risk inventory, and `## Unknowns` the known unknowns. |
+| `prototype` | Its `prototype status`, and `01-prototype.md` from its worktree | `graduate.note` and the words before `from <slug>` are the person's: word for word into the request and the Known Constraints, never asked again. The `pipeline` seeds the request and shape. Ungeneralized decisions, `openProofs` and known limits seed the risk inventory; `rejected` paths go out of scope. The POC `branch` is the research reference, never merged. |
 | `update-deps` (a prior run) | The prior run's `02-shape.md` Hold tier + `05-implement.md` Blocked list | Hold/Blocked packages, their reasons, revisit conditions, and `changelog-source:` citations seed this run's research — re-check the revisit condition instead of cold-rescanning last month's findings. A citation is re-used only after confirming the target version is unchanged. |
 | an **escalated change-mode** (`fix`/`hotfix`/`refactor`/`update-deps` closed with `close-reason: superseded`) | Its `01-<mode>.md` and `02-shape.md` | The brief, diagnosis/baseline, and recorded tripwire breaches seed the successor's intake — the reason the mode escalated is the first risk entry. |
 
@@ -35,14 +36,15 @@ entry itself (id, files, rationale, severity) travels in the invocation text per
 
 1. Record `origin-<source-type>: <source-slug>` in the frontmatter of the new workflow's index
    (`origin-investigate`, `origin-rca`, `origin-discover`, `origin-ideate`,
-   `origin-brainstorm`, `origin-map`, `origin-evaluate`, `origin-research`, `origin-reverse` — optional field; omit when there is no provenance). Write it into the draft of
+   `origin-brainstorm`, `origin-map`, `origin-evaluate`, `origin-research`, `origin-reverse`, `origin-prototype` — optional field; omit when there is no provenance). Write it into the draft of
    `00-index.md`, or run `record set "<root>" <slug> index origin-<source-type>=<source-slug>` when the index exists.
 2. When the source is a **decision-shaped** workflow whose decision this new workflow
    executes (`investigate` or `evaluate` pick, `ideate` pick, `rca` route to a fix), update the source's
    index: `record set "<root>" <source-slug> index superseded-by=<new-slug>`. Updating this one field on a closed
    index is additive and safe. A `discover` source is not superseded — its verdict stands
    on its own; the `origin-discover` key alone records the lineage. A `brainstorm`
-   source, and an `ideate` source with a list, is never superseded. When the successor starts from a
+   source, and an `ideate` source with a list, is never superseded. Nor is a `prototype`: set
+   `graduated-to=<new-slug>` on its index with `record set` and `"checkout": "<worktree>"`. When the successor starts from a
    work packet file, record `origin-packet: <packet path>` and `origin-items` (every carried key) in the index, the same way as step 1.
    Set `state: open` in the work packet file and on the work packet in the board file, and change no other field of
    the work packet file. The campaign walk sets `done` when the workflow completes (`campaign.md`, the action `close`).

@@ -181,6 +181,43 @@ test('decide commits explicit paths only: no weights, no scratch, no staged stra
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
+test('graduate keeps the person\'s words for the build, and status hands intake the proof', () => {
+  const { base, root } = makeRepo();
+  try {
+    const { worktree: wt } = run(root, 'start', '--idea', 'Can a fitted head model give believable faces?');
+    runRounds(wt);
+    const l = readLedger(wt);
+    l.rejected.push({ path: 'the mesh warp', reason: 'it tore at the jaw', proofs: ['P-01'] });
+    writeLedger(wt, l);
+
+    const refused = run(root, 'exit', 'park', '--note', 'words');
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /--note goes with graduate/);
+    assert.equal(readLedger(wt).status, 'open', 'a refused exit changes nothing');
+
+    const grad = run(root, 'exit', 'graduate', '--note', 'Ship it as a "batch" job. Keep the fit, drop the UI.');
+    assert.equal(grad.ok, true, JSON.stringify(grad));
+    assert.equal(grad.note, 'Ship it as a "batch" job. Keep the fit, drop the UI.');
+    assert.equal(grad.next, '/wf intake "Ship it as a \'batch\' job." from faces', 'the first sentence, quoted as one argument');
+    assert.equal(readLedger(wt).graduate.note, grad.note, 'the words are kept word for word');
+    assert.equal(run(root, 'check').ok, true, 'the ledger with graduate passes the schema');
+
+    // Status from the main checkout is the one read that intake makes.
+    const st = run(root, 'status');
+    assert.equal(st.status, 'graduated');
+    assert.equal(st.graduate.note, grad.note);
+    assert.deepEqual(st.rejected, [{ path: 'the mesh warp', reason: 'it tore at the jaw', proofs: ['P-01'] }]);
+    assert.deepEqual(st.decisions.map((d) => [d.component, d.generalized]), [['the fit', false]]);
+    assert.equal(st.graduatedTo, null);
+
+    // Graduating again replaces the note; with no note, the line names the idea.
+    const again = run(root, 'exit', 'graduate');
+    assert.equal(again.note, null);
+    assert.equal(readLedger(wt).graduate.note, null);
+    assert.equal(again.next, '/wf intake "Can a fitted head model give believable faces?" from faces');
+  } finally { rmSync(base, { recursive: true, force: true }); }
+});
+
 test('exit records the person\'s choice; cleanup refuses until close, and while a link remains', () => {
   const { base, root } = makeRepo();
   try {
@@ -190,7 +227,8 @@ test('exit records the person\'s choice; cleanup refuses until close, and while 
     const index = frontmatterOfDoc(path.join(wt, '.ai', 'workflows', S), '00-index.md');
     assert.deepEqual([index.status, index.progress.prototype, index['next-invocation']], ['parked', 'parked', '/wf loop prototype faces <request>']);
     const grad = run(root, 'exit', 'graduate');
-    assert.equal(grad.next, '/wf intake faces from faces');
+    assert.equal(grad.next, '/wf intake "faces" from faces');
+    assert.equal(grad.note, null);
     assert.equal(path.basename(grad.brief), 'intake.yaml', 'the brief is the pipeline record');
     assert.equal(run(root, 'cleanup').ok, false, 'cleanup refuses until the person closes the prototype');
     run(root, 'exit', 'close');

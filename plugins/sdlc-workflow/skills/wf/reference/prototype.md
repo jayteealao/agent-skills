@@ -115,10 +115,10 @@ End with the dispatcher's summary block (SKILL.md Step 4). `Next` is `/wf loop p
 
 ## Exit
 
-Only the person ends a prototype. After the person's answer, the main session runs `wf_person { "op": "prototype exit", "slug": "<slug>", … }` with the person's choice (the `exit <slug> park|graduate|close` of the prototype script refuses an agent):
+Only the person ends a prototype. After the person's answer, the main session runs `wf_person { "op": "prototype exit", "slug": "<slug>", … }` with the person's choice in `type`, and on graduate the person's words in `note` (the `exit <slug> park|graduate|close [--note "<words>"]` of the prototype script refuses an agent):
 
 - **park**: the prototype stays open. The branch and the worktree stay.
-- **graduate**: `01-prototype.md` becomes the brief. The script prints `/wf intake <idea> from <slug>`; give it to the person. The POC branch stays as the reference implementation.
+- **graduate**: the proof becomes the seed of a full workflow that builds the work on the base branch. Before the exit, ask the person one question with the question tool: *"What should the build add to or change from the prototype: scope, what to keep or drop, constraints?"*, with the option *"Nothing: build the accepted pipeline as it is"*. A typed answer goes, word for word, in `note`. The script keeps it in the ledger (`graduate`) and prints `/wf intake "<description>" from <slug>`; give that line to the person. The person can add more words before `from <slug>`. Intake reads the pipeline, the limits, the rejected paths and the note through `prototype status` ([intake/_intake-provenance-consume.md](intake/_intake-provenance-consume.md), the `prototype` row). The POC branch stays as the reference implementation, and nothing merges it.
 - **close**: the script lists the links in the worktree. Then `/wf intake <slug> close` archives the workflow.
 
 WARNING: before you remove a worktree, look for `node_modules` junctions. `git worktree remove --force` deletes through a junction into the main checkout. Run `cleanup` only after the person agrees. It refuses while the worktree holds a link, and it keeps the branch.

@@ -68,6 +68,8 @@ test('the sibling scripts have their operations too, each with one tool', () => 
   assert.deepEqual(argvOf('orchestrate path', { root: '.', slug: 's', reason: 'r' }), ['orchestrate', 'path', '.', 's', 'up', '--reason', 'r']);
   assert.deepEqual(argvOf('prototype exit', { root: '.', slug: 's', type: 'park' }), ['prototype', 'exit', '.', 's', 'park']);
   assert.throws(() => argvOf('prototype exit', { root: '.', slug: 's', type: 'later' }), /one of park, graduate, close/);
+  // The person's words for the build travel with graduate.
+  assert.deepEqual(argvOf('prototype exit', { root: '.', slug: 's', type: 'graduate', note: 'keep it offline' }), ['prototype', 'exit', '.', 's', 'graduate', '--note', 'keep it offline']);
   // `<root> <slug> | <root> --all`: the second form makes the slug optional.
   assert.deepEqual(argvOf('optimize report', { root: '.', all: true }), ['optimize', 'report', '.', '--all']);
 });

@@ -1,10 +1,9 @@
 # Intake provenance — consume a prior analysis workflow's evidence
 
-Shared contract for every intake mode that can inherit evidence from a prior analysis
-workflow. The terminal analysis modes (`investigate`, `rca`, `discover`, `ideate`,
-`brainstorm`) and the research half of `update-deps` spend real sub-agent work building maps, diagnoses, verdicts,
-and tradeoff cards — when the user routes the follow-on work here, that evidence must arrive
-with it, not die in the source artifact. Slug-mode runs skip this file entirely.
+Shared contract for every intake mode that can inherit evidence from a prior workflow: the
+analysis modes, a prototype, and the research half of `update-deps` build maps, diagnoses,
+verdicts and proofs, and that evidence must arrive with the follow-on work. Slug-mode runs
+skip this file.
 
 This file holds Detect, which every run applies. [_intake-provenance-consume.md](_intake-provenance-consume.md) holds Consume and Link back, which a run reads only when a source attaches.
 
@@ -14,10 +13,11 @@ Provenance is explicit or inferred — explicit always wins:
 
 1. **Explicit:** `$ARGUMENTS` ends with `from <source-slug>`. Strip those two tokens from
    the description before deriving the new slug. Read the index of the named slug with
-   `wf_read { "slug": "<source-slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <source-slug> index`) (per [_records.md](../_records.md)) and read its `workflow-type`. If the type has
-   no row in the Consume table of
-   [_intake-provenance-consume.md](_intake-provenance-consume.md), WARN ("`<slug>` has workflow-type `<type>` — no
-   provenance contract for it; proceeding without inherited context") and continue.
+   `wf_read { "slug": "<source-slug>", "items": [{ "op": "record get", "name": "index" }] }` (CLI: `node "<skill-dir>/scripts/wf.mjs" record get "<root>" <source-slug> index`) (per [_records.md](../_records.md)) and read its `workflow-type`. A `prototype` row of `INDEX.md`
+   has its records in a worktree: `prototype status` gives the `worktree`, the `checkout` of
+   each read of it. A type with no row in the Consume table of
+   [_intake-provenance-consume.md](_intake-provenance-consume.md): WARN ("no provenance
+   contract for `<type>`") and continue.
 2. **Inferred (labeled sources only):** inference applies only to `investigate`,
    `ideate`, and `brainstorm` sources — they are the three whose artifacts carry
    machine-matchable labels. If `.ai/workflows/INDEX.md` exists, scan its
