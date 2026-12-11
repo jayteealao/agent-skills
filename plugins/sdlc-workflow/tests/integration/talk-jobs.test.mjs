@@ -60,6 +60,24 @@ test('a job keeps the claim of its starter while it runs, gives it back at its e
   } finally { f.done(); }
 });
 
+test('jobs on two resources of the project run at once; a job on a held resource waits its turn', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, '.ai', 'sdlc-config.json'), JSON.stringify({ resources: [{ key: 'mac', about: 'a host of the project' }, { key: 'vps', about: 'another host' }] }));
+    for (const [as, key] of [['verify:api', 'mac'], ['verify:web', 'vps']]) {
+      assert.match(f.talk('wait', '--as', as, '--claim', key, '--seconds', '5').stdout, new RegExp(`^you hold ${key}`));
+    }
+    const ids = [['verify:api', 'mac'], ['verify:web', 'vps']].map(([as, key]) => {
+      const r = f.talk('job', '--as', as, '--name', `run-${key}`, '--claim', key, '--', process.execPath, '-e', sleepJs(3000));
+      assert.equal(r.status, 0, r.stderr);
+      return jobId(r.stdout);
+    });
+    const jobs = f.talk('jobs').stdout;
+    for (const [i, key] of [[0, 'mac'], [1, 'vps']]) assert.match(jobs, new RegExp(`^${ids[i]} run-${key} by .*: running, .*holds ${key}`, 'm'), jobs);
+    assert.equal(f.talk('claim', 'mac', '--as', 'review:api').status, 1, 'a third agent waits for mac');
+  } finally { f.done(); }
+});
+
 test('a message ends a question wait too: the stage reads it, then waits on', () => {
   const f = fixture();
   try {

@@ -234,7 +234,7 @@
               "type": "array",
               "items": { "type": "string", "minLength": 1 },
               "default": [],
-              "description": "The machines that the person allows for split runs, by name."
+              "description": "Not read. Kept so that an older config stays valid; the next budget write removes it. A host that runs jobs is a resource of the project (resources)."
             },
             "setAt": {
               "type": "string",

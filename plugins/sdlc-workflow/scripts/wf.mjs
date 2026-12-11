@@ -740,10 +740,10 @@
  *   profile  timebox <root> <stage> [--work seconds] [--json]
  *             the time box of a stage agent, from the suites that the stage runs
  *             Example: wf.mjs profile timebox . verify
- *   profile  budget <root> [--preset fast-loop|balanced|thorough] [--slice s] [--long s] [--machines a,b] [--json]
- *             the check budget of the repo: the longest slice check, the longest long run (none: no
- *             limit) and the machines for split runs; with no option, show it
- *             Example: wf.mjs profile budget . --preset fast-loop --machines desk-1,laptop
+ *   profile  budget <root> [--preset fast-loop|balanced|thorough] [--slice s] [--long s] [--json]
+ *             the check budget of the repo: the longest slice check and the longest long run (none:
+ *             no limit); with no option, show it
+ *             Example: wf.mjs profile budget . --preset fast-loop
  *   profile  hooks <root> [--json]
  *             each command of the pre-push and pre-commit hooks of the repo (lefthook.yml,
  *             .husky/, .pre-commit-config.yaml, .git/hooks), its file and the suite that runs it
@@ -2573,9 +2573,9 @@ export function runProfile(pos, opt) {
   }
   if (verb === 'budget') {
     // The check budget of the repo. With no option, show it; with an option, set it.
-    const change = ['preset', 'slice', 'long', 'end', 'machines'].some((k) => opt[k] !== undefined);
+    const change = ['preset', 'slice', 'long', 'end'].some((k) => opt[k] !== undefined);
     const b = change
-      ? setBudget(projectRoot, { preset: opt.preset ?? null, slice: opt.slice, long: opt.long, end: opt.end, machines: opt.machines })
+      ? setBudget(projectRoot, { preset: opt.preset ?? null, slice: opt.slice, long: opt.long, end: opt.end })
       : readBudget(readProfile(projectRoot));
     const line = budgetLine({ budget: b });
     out(opt.json ? (b ?? { budget: null }) : line ?? 'no budget: ask the budget question of _check-budget.md once for the repo');

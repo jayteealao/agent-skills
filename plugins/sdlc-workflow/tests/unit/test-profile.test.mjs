@@ -146,10 +146,11 @@ test('the check budget: presets, the longest check of a stage, long runs, and th
     const p0 = readProfile(f.root);
     assert.deepEqual(checkLimit(p0, 'implement'), { seconds: TIME_BOX_FLOOR_SECONDS, from: 'time box' }, 'no budget: the time box');
     assert.equal(budgetLine(p0), null);
-    const b = setBudget(f.root, { preset: 'fast-loop', machines: 'desk-1, laptop' });
+    writeFileSync(path.join(f.root, '.ai', 'sdlc-config.json'), JSON.stringify({ testProfile: { fast: { command: 'npm test', estimateSeconds: 60 }, budget: { machines: ['desk-1'] } } }));
+    const b = setBudget(f.root, { preset: 'fast-loop' });
     assert.equal(b.slice, 120);
     assert.equal(b.long, 3600);
-    assert.deepEqual(b.machines, ['desk-1', 'laptop']);
+    assert.equal('machines' in b, false, 'an old machines list goes: hosts are resources of the project');
     const p = readProfile(f.root);
     assert.equal(p.fast.command, 'npm test', 'the suites stay');
     assert.deepEqual(checkLimit(p, 'implement'), { seconds: 120, from: 'budget' });
@@ -158,7 +159,7 @@ test('the check budget: presets, the longest check of a stage, long runs, and th
     assert.equal('setAt' in b, false, 'no write time');
     assert.equal(overLongBudget(p, 4000), true);
     assert.equal(overLongBudget(p, 3000), false);
-    assert.match(budgetLine(p), /^budget \(fast-loop\): slice checks up to 120s; one long run up to 3600s; machines: desk-1, laptop$/);
+    assert.match(budgetLine(p), /^budget \(fast-loop\): slice checks up to 120s; one long run up to 3600s$/);
     setBudget(f.root, { long: 'none' });
     assert.equal(overLongBudget(readProfile(f.root), 99999), false, 'no limit');
     assert.equal(readBudget(readProfile(f.root)).preset, undefined, 'a long value off the preset drops the label');
@@ -174,7 +175,7 @@ test('the check budget: presets, the longest check of a stage, long runs, and th
 
 test('profile run warns when a run is over the long-run budget', () => {
   // The estimate fits the budget, so the run starts; it then takes longer than the budget.
-  const f = fixture({ testProfile: { heavy: { command: 'node -e "setTimeout(()=>{},1200)"', estimateSeconds: 0 }, budget: { slice: 0, long: 0, machines: [] } } });
+  const f = fixture({ testProfile: { heavy: { command: 'node -e "setTimeout(()=>{},1200)"', estimateSeconds: 0 }, budget: { slice: 0, long: 0 } } });
   try {
     const r = spawnSync(process.execPath, [path.join(pluginRoot, 'scripts', 'wf.mjs'), 'profile', 'run', f.root, 'heavy', '--json'], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);

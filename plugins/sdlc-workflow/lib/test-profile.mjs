@@ -152,7 +152,6 @@ export const STAGE_SUITES = { implement: SLICE_SUITES, verify: SLICE_SUITES, rev
 //             before the agent must offer the faster paths; null is no limit
 //   end       optional: the longest run at the packet end (the review runs the full, heavy and
 //             golden suites); without it, `long` is the limit there
-//   machines  the machines that the person allows for split runs, by name
 // The numbers live here. The standing answer `check-budget` says only what a run over its limit
 // does: go on, or stop and ask.
 export const BUDGET_PRESETS = {
@@ -246,11 +245,11 @@ export function overrunVerdict(e, { standingAnswer = null, reason = null } = {})
 }
 
 /**
- * Set the budget. A preset gives slice and long; --slice, --long and --machines change one
+ * Set the budget. A preset gives slice and long; --slice, --long and --end change one
  * field. A slice or long value that differs from the preset drops the preset label. Keeps the
  * suites and the other settings. Returns the budget.
  */
-export function setBudget(root, { preset = null, slice, long, end, machines } = {}) {
+export function setBudget(root, { preset = null, slice, long, end } = {}) {
   if (preset != null && !BUDGET_PRESETS[preset]) throw new Error(`the preset must be one of ${Object.keys(BUDGET_PRESETS).join(', ')}`);
   const secs = (v, name) => {
     if (v === undefined) return undefined;
@@ -266,8 +265,9 @@ export function setBudget(root, { preset = null, slice, long, end, machines } = 
     const l = secs(long, 'long'); if (l !== undefined) next.long = l;
     // The packet-end limit is optional: none removes it, and `long` is the limit there again.
     const e = secs(end, 'end'); if (e !== undefined) { if (e === null) delete next.end; else next.end = e; }
-    if (machines !== undefined) next.machines = String(machines).split(',').map((m) => m.trim()).filter(Boolean);
-    if (!Array.isArray(next.machines)) next.machines = [];
+    // Hosts are resources of the project (`resources`), never a list of the budget: an old
+    // `machines` list goes at the next write.
+    delete next.machines;
     // The preset label names its slice and long values. When one of them differs, drop the label.
     const named = BUDGET_PRESETS[next.preset];
     if (next.preset != null && (!named || named.slice !== next.slice || named.long !== next.long)) delete next.preset;
@@ -281,7 +281,7 @@ export function budgetLine(profile) {
   const b = readBudget(profile);
   if (!b) return null;
   const t = (v) => (Number.isInteger(v) ? `${v}s` : 'no limit');
-  return `budget${b.preset ? ` (${b.preset})` : ''}: slice checks up to ${t(b.slice)}; one long run up to ${t(b.long)}${Number.isInteger(b.end) ? `; a packet-end run up to ${b.end}s` : ''}; machines: ${(b.machines ?? []).join(', ') || 'this one'}`;
+  return `budget${b.preset ? ` (${b.preset})` : ''}: slice checks up to ${t(b.slice)}; one long run up to ${t(b.long)}${Number.isInteger(b.end) ? `; a packet-end run up to ${b.end}s` : ''}`;
 }
 
 /** One line per suite, and the budget, for a brief or a status. */

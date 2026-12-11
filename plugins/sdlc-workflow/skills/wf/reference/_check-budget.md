@@ -4,7 +4,6 @@ The check budget says how long a check may take before an agent moves it or make
 
 - `slice`: the longest check that a slice stage may run, in seconds. A longer command is a long run ([_long-runs.md](_long-runs.md)).
 - `long`: the longest single long run (a fit, a proof, a calibration, a coverage pass) before the agent must offer the faster paths. No value means no limit.
-- `machines`: the machines that the person allows for split runs, by name.
 
 `wf_run { "op": "profile budget" }` (CLI: `node "<skill-dir>/scripts/wf.mjs" profile budget "<projectRoot>"`) shows it. `profile show` and every stage brief also show it.
 
@@ -31,12 +30,10 @@ The options:
 - **Balanced.** Slice checks under 10 min. One long run may take up to 1 h before the agent offers a faster path.
 - **Thorough.** No limit: a run takes as long as its checks take. Feedback is slower; nothing waits for a later point.
 
-Then ask, in the same call when the repo names more than one machine (for example in a run script or a doc), which machines a split run may use.
-
 Record the answer:
 
 ```
-node "<skill-dir>/scripts/wf.mjs" profile budget "<projectRoot>" --preset <fast-loop|balanced|thorough> [--machines <a,b>]
+node "<skill-dir>/scripts/wf.mjs" profile budget "<projectRoot>" --preset <fast-loop|balanced|thorough>
 ```
 
 A free-text answer sets the numbers: `--slice <seconds>` and `--long <seconds|none>`.

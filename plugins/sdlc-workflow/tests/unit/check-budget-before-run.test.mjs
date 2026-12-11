@@ -70,7 +70,7 @@ test('setBudget: end is optional, none removes it, and the budget line names it'
 });
 
 test('profile run refuses a suite over its limit before it starts; a reason or a go-on answer lets it run', () => {
-  const cfg = { testProfile: { fast: { command: 'node -e ""', estimateSeconds: 300 }, budget: { slice: 60, long: 120, machines: [] } } };
+  const cfg = { testProfile: { fast: { command: 'node -e ""', estimateSeconds: 300 }, budget: { slice: 60, long: 120 } } };
   const f = project(cfg);
   try {
     const refused = wf('profile', 'run', f.root, 'fast');

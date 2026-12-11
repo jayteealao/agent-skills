@@ -57,6 +57,8 @@ A slice check takes its result from a job: `step check --name "<the check>" --jo
 
 The wait also returns when a message arrives for you. Act on the message, then run the wait again.
 
+Start independent jobs at once and keep working while they run; wait for each when you need its result. Jobs on different resources run together; jobs that claim one resource take turns.
+
 A server or an emulator that a stage needs while it works is a job too. Where a runtime adapter says "in the background", a stage agent of a driver starts it with `talk job`, uses it, and stops it before it returns.
 
 Before you return, stop your own jobs: `<wf> talk jobs "<projectRoot>" <slug> --stop --as <you>`.
@@ -65,7 +67,7 @@ In a session, a long run can also start in the background, per [_long-runs.md](_
 
 ## Shared resources
 
-A project names the resources that one agent uses at a time in `resources` of `.ai/sdlc-config.json`: a test machine, a device, a port, a build folder. A resource belongs to the project and to this machine, not to one workflow: every run of the project claims it in one log, so two runs never both hold it. A holder shows as `<agent>@<workflow>`.
+A project names the resources that one agent uses at a time in `resources` of `.ai/sdlc-config.json`: a test machine, a device, a port, a build folder. Its hosts are among them: wf knows none of its own. A resource belongs to the project and to this machine, not to one workflow: every run of the project claims it in one log, so two runs never both hold it. A holder shows as `<agent>@<workflow>`.
 
 ```json
 { "resources": [{ "key": "test-machine", "about": "the one machine that runs the full suite" }] }

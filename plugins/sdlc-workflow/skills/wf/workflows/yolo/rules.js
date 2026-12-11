@@ -42,12 +42,14 @@ const LONG_RULE =
   `turn to wait for one: the host takes your result when your turn ends, and the work that still runs is lost. ` +
   `A command that can take longer than ${CHECK_RUN_MINUTES} minutes, and a server or an emulator that you need while you work, ` +
   `is a job: start it with ${wf(`${WF_CMD} talk job "${projectRoot}" ${slug} --as <your name> --name <short-name> -- "<the command line>"`)}, then run ${wf(`${WF_CMD} talk wait "${projectRoot}" ${slug} --as <your name> --job <id>`)} ` +
-  `again each time it prints "still waiting". The wait also returns for a message: act on it, then wait again.`
+  `again each time it prints "still waiting". The wait also returns for a message: act on it, then wait again. ` +
+  `Start independent jobs at once, not one after another: a screen at any time, and a run whose result nothing open ` +
+  `(a held question, an unmerged fix) can change. Keep working while they run, and wait for each when you need its result.`
 const RESOURCE_RULE =
   `\n\nSHARED RESOURCES. Run ${wf(`${WF_CMD} talk resources "${projectRoot}" ${slug}`)} once before your first build or ` +
   `test command. When it names a resource that your command uses, hold it first with \`talk wait --claim ` +
-  `<key>\`, and start the command as a job with \`--claim <key>\`. Never use a resource that another agent ` +
-  `holds.`
+  `<key>\`, and start the command as a job with \`--claim <key>\`. The hosts of the project are among its resources; ` +
+  `wf knows none of its own. Never use a resource that another agent holds.`
 const JOBS_RULE =
   `\n\nYour name is <stage>:<slice>; with no slice, <stage>:slug-wide. The forms of each command are in ` +
   `${referenceRoot}/_talk.md. Before you return, stop your own jobs (${wf(`${WF_CMD} talk jobs "${projectRoot}" ${slug} --stop --as <your name>`)}) and remove each scratch worktree that you made.`

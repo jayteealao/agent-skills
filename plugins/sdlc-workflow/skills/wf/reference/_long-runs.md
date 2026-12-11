@@ -18,7 +18,7 @@ A stage that fixes things settles first: it fixes the open reds and findings and
 
 ## L1 — Measure first
 
-Before a long run, write one line in chat or in the hand-back: what the run proves, the expected time from a measurement, and the machine.
+Before a long run, write one line in chat or in the hand-back: what the run proves, the expected time from a measurement, and where it runs.
 
 - A measurement is a run of the same command on the current code. A time from before the last code change that the run reads is not a measurement.
 - With no measurement, run a pilot first: one set, one suite, or a small share of the matches. Project the full time from the pilot.
@@ -40,9 +40,8 @@ Try the paths in this order:
 1. Run only the touched part: one crate, one package, one suite or one set.
 2. Run a pilot, and stop early when the answer is clear.
 3. Sample with paired seeds.
-4. Split independent parts across the `budget.machines`.
-5. Move the run to the packet end or the boundary.
-6. Run it in the background (L4), and continue with work that does not depend on it.
+4. Move the run to the packet end or the boundary.
+5. Run it in the background (L4), and continue with work that does not depend on it.
 
 A run that is still over `budget.long` on the fastest valid path is a decision. In stop mode it is a question. In delegate mode it is a delegate decision, and the watching session writes one chat line about it. The question, or the line, gives the time of each path ([_question-craft.md](_question-craft.md) rules 9 and 10).
 
@@ -50,7 +49,8 @@ A run that is still over `budget.long` on the fastest valid path is a decision. 
 
 - In a session, start a long run in the background, with its output in a file. A stage agent of a driver does not: it starts the command as a job and waits for its end with `talk wait --job` ([_talk.md](_talk.md)). It never ends its turn to wait, because the host takes its result when the turn ends.
 - Record it in the stage record under `long-runs:`, one entry each: `{ command, started-at, expected-end, output, machine }`. A later stage or session reads the result from the output file.
-- Continue with work that does not depend on the result.
+- Start independent jobs at once, not one after another: a screen at any time, and a run whose result nothing open (a held question, an unmerged fix) can change. Keep working while they run, and wait for each when you need its result.
+- A host, a device or a port that one job uses at a time is a resource that the project names: claim it (`--claim`, [_talk.md](_talk.md) "Shared resources"). wf knows no host of its own.
 - In a session, wait on the process with the wait tool of the host. Do not wait in a `sleep` loop.
 
 ## L5 — A long run is never a slice step
