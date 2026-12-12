@@ -261,3 +261,32 @@ test('a writer of this clone that commits by itself is this computer: its change
     assert.equal(raced.directWriter, undefined, 'the branch is where the last sync left it');
   } finally { x.done(); }
 });
+
+test('two references of one picture are one fact: no park, and the local copy becomes the remote one; another picture parks', () => {
+  const x = world();
+  try {
+    const { c, d } = two(x);
+    const sha = 'a'.repeat(64);
+    const path = 'p/_design/approvals/v1/s.png.img.json';
+    // Two computers write the reference of the same picture before either syncs, as a wf from
+    // before the plain reference did: each names itself and its time.
+    x.w(c, path, `${JSON.stringify({ sha256: sha, bytes: 5, machine: 'c', at: '2026-12-12T10:00:00Z' })}\n`);
+    x.w(d, path, `${JSON.stringify({ sha256: sha, bytes: 5, machine: 'd', at: '2026-12-12T10:00:01Z' })}\n`);
+    assert.equal(x.sync(c, 'c').pushed, true);
+    const a = x.sync(d, 'd');
+    assert.deepEqual(a.fenced, [], 'the same picture is not a conflict');
+    assert.equal(a.parked, null);
+    assert.equal(x.r(d, path), x.r(c, path), 'the local copy is the remote one');
+    assert.deepEqual(x.sync(d, 'd').fenced, [], 'the next sync sees no change');
+
+    // Another picture at the same path is a real conflict: it parks.
+    const other = 'p/_design/approvals/v1/t.png.img.json';
+    x.w(c, other, `${JSON.stringify({ sha256: sha, bytes: 5 })}\n`);
+    x.w(d, other, `${JSON.stringify({ sha256: 'b'.repeat(64), bytes: 6 })}\n`);
+    x.sync(c, 'c');
+    const b = x.sync(d, 'd');
+    assert.deepEqual(b.fenced, [other], 'an add-only path is fenced by itself');
+    assert.ok(b.parked);
+    assert.equal(JSON.parse(x.up(other)).sha256, sha, 'the remote keeps the first picture');
+  } finally { x.done(); }
+});

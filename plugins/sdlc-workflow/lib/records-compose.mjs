@@ -27,6 +27,7 @@ import { join, resolve } from 'node:path';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { isStaleLock } from './file-lock.mjs';
 import { readMachineConfig } from './home.mjs';
+import { REF_SUFFIX, sameImageRef } from './records-images.mjs';
 import { unitOf } from './records-units.mjs';
 import { nameProblems, sparsePaths } from './records-join.mjs';
 
@@ -237,7 +238,11 @@ export function composeSync(home, { me, branch = 'main', remote = 'origin', offl
       // A remote in a newer format of the records: this client must not write it.
       const epoch = U.has(EPOCH_FILE) ? Number.parseInt(M(['cat-file', 'blob', U.get(EPOCH_FILE).split(' ')[1]]), 10) : RECORDS_EPOCH;
       if (epoch > RECORDS_EPOCH) throw new Error(`the records repo is in format ${epoch}, and this plugin writes format ${RECORDS_EPOCH}: update the plugin on this computer, then sync again`);
-      const todo = changed.filter((p) => L.get(p) !== U.get(p));
+      // Two references of the same picture are one fact, whichever computer wrote each: neither
+      // sent nor parked, and step 6 takes the remote's copy. A reference of another picture at
+      // the same path stays a conflict.
+      const sameRef = new Set(changed.filter((p) => p.endsWith(REF_SUFFIX) && L.has(p) && U.has(p) && L.get(p) !== U.get(p) && sameImageRef(text(L.get(p)), text(U.get(p)))));
+      const todo = changed.filter((p) => L.get(p) !== U.get(p) && !sameRef.has(p));
       const send = [];
       const bad = [];
       const byUnit = new Map();
@@ -277,6 +282,16 @@ export function composeSync(home, { me, branch = 'main', remote = 'origin', offl
       const N = tree(next);
       const fenced = new Set(out.fenced);
       for (const p of new Set([...B.keys(), ...N.keys()])) {
+        if (sameRef.has(p)) {
+          // The remote's reference of the same picture replaces this computer's, unless the file
+          // changed again since the snapshot.
+          const file = join(dir, p);
+          const now = existsSync(file) ? G(['hash-object', '--', p]).out : null;
+          if (!N.has(p) || now !== (L.get(p)?.split(' ')[1] ?? null)) { out.keptLocal.push(p); continue; }
+          writeFileAtomic(file, M(['cat-file', 'blob', N.get(p).split(' ')[1]], { raw: true }));
+          out.applied += 1; out.appliedPaths.push(p);
+          continue;
+        }
         if (B.get(p) === N.get(p) || L.get(p) === N.get(p) || heldPaths.has(p)) continue;
         const u = unitOf(p);
         // A parked unit keeps its local files, except the owner file that this computer did not

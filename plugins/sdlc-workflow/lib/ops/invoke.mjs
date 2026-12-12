@@ -223,7 +223,10 @@ export function invoke({ op, fields = {}, root, checkout = root, caller = 'unkno
         done({ ok: true, exit, data, warnings: [...before, ...warnings, ...(notice ? [notice] : [])], argv });
         return;
       }
-      const message = (data && typeof data === 'object' && data.error) || warnings.join('\n') || (typeof data === 'string' ? data : '') || `exit ${exit}`;
+      // A check that refuses names its problems (`prototype check`): they are the message, since
+      // the result of a failed call carries the message and not the data.
+      const problems = data && typeof data === 'object' && Array.isArray(data.problems) && data.problems.length ? data.problems.map(String).join('\n') : '';
+      const message = (data && typeof data === 'object' && data.error) || problems || warnings.join('\n') || (typeof data === 'string' ? data : '') || `exit ${exit}`;
       const dataFix = data && typeof data === 'object' && data.fix && typeof data.fix === 'object' ? data.fix : null;
       done({ ok: false, exit, data, warnings: [], argv, error: { message: String(message), ...(dataFix ?? fix ?? { who: 'agent' }) } });
     });

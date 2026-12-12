@@ -76,8 +76,9 @@ test('design images go up once, evidence stays local, and another computer fetch
     mkdirSync(home);
     const u = await uploadImages(a, { home, machine: 'alpha', cfg: s.cfg });
     assert.deepEqual([u.uploaded, u.local, u.failed], [['p/_design/approvals/a/s.png'], ['p/w1/verify/e.png'], []]);
-    assert.equal(readRef(design).sha256, sha('png-bytes'));
+    assert.deepEqual(readRef(design), { sha256: sha('png-bytes'), bytes: 'png-bytes'.length }, 'a design reference names the picture only: two computers write the same file');
     assert.equal(readRef(evidence).local, 'alpha');
+    assert.deepEqual(Object.keys(readRef(evidence)).sort(), ['bytes', 'local', 'sha256']);
     const again = await uploadImages(a, { home, machine: 'alpha', cfg: s.cfg });
     assert.deepEqual([again.uploaded, again.local], [[], []], 'an image that did not change is not sent again');
 

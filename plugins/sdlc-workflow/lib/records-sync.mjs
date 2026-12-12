@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { machineName, readMachineConfig, rotateIfLarge, sdlcHomeDir } from './home.mjs';
 import { IMAGE_GLOBS, imagesConfig, isImage, uploadImagesSync } from './records-images.mjs';
 import { productRemote } from './records-join.mjs';
+import { unitOf } from './records-units.mjs';
 import { agentFix, personFix, refuse } from './fix.mjs';
 import { dropLock, takeLock as takeFileLock, withFileLock } from './file-lock.mjs';
 import { PROJECT_NAME_RE, SYNCED_UNDERSCORE, isLocalOnly, linkedProject, localWorkflowsRoot, recordsHome } from './records-root.mjs';
@@ -1186,7 +1187,12 @@ function composeInto(out, home, project, main) {
   out.compose = r;
   out.pushed = r.pushed;
   out.pulled = [...new Set(r.appliedPaths.filter((p) => p.startsWith(`${project}/`)).map((p) => p.split('/')[1]))];
-  for (const u of r.fenced) out.conflicts.push((r.unowned ?? []).includes(u) ? `${u}: the remote changed it after this computer's last sync (another computer, or a session on an older wf); this computer's copy is parked on ${r.parked}` : `${u}: another computer owns it; this computer's copy is parked on ${r.parked}`);
+  for (const u of r.fenced) {
+    const why = unitOf(u)?.addOnly ? 'a file that is only ever added was changed on this computer and on the remote'
+      : (r.unowned ?? []).includes(u) ? 'the remote changed it after this computer\'s last sync (another computer, or a session on an older wf)'
+        : 'another computer owns it';
+    out.conflicts.push(`${u}: ${why}; this computer's copy is parked on ${r.parked}`);
+  }
   return out;
 }
 

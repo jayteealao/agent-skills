@@ -36,3 +36,12 @@ test('a parked unit with no owner is named as a race, not as owned by another co
   assert.doesNotMatch(raced.split(';')[1], /another computer owns/);
   assert.match(raced, /a session on a wf from before the compose sync .*"b: record put".*restart it/);
 });
+
+test('parked files that are only ever added are named as such, and many parked paths stay one short line', () => {
+  const paths = Array.from({ length: 150 }, (_, i) => `crumb/_design/approvals/91c/s${i}.png.img.json`);
+  const text = parkedText({ branch: 'conflict/dragon-a', units: [...paths, 'p/a'], unowned: [] });
+  assert.match(text, /150 files, e\.g\. crumb\/_design\/approvals\/91c\/s0\.png\.img\.json, .*s2\.png\.img\.json parked on conflict\/dragon-a: files that are only ever added were changed on this computer and on the remote/);
+  assert.match(text, /^p\/a parked on conflict\/dragon-a: another computer owns it/, 'a unit with an owner keeps its text');
+  assert.doesNotMatch(text, /s3\.png/, 'the fourth path is counted, not named');
+  assert.ok(text.length < 400, `one short line, not ${text.length} characters`);
+});

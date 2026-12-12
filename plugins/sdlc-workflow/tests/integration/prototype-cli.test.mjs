@@ -15,6 +15,7 @@ import { frontmatterOfDoc, readDoc } from '../../lib/records.mjs';
 import { validateFrontmatter } from '../../lib/schema-validator.mjs';
 import { lifecycleDone } from '../../lib/lifecycle-done.mjs';
 import { linksUnder } from '../../scripts/prototype.mjs';
+import { invoke } from '../../lib/ops/invoke.mjs';
 import { actAsPerson } from '../helpers/person.mjs';
 
 // The exit of a prototype is the person's choice: the calls run as the person.
@@ -133,6 +134,21 @@ test('check refuses a ledger with a file outside the worktree or a missing file'
     assert.match(p, /an absolute path/);
     assert.match(p, /outside the worktree/);
     assert.match(p, /poc\/missing\.py does not exist/);
+  } finally { rmSync(base, { recursive: true, force: true }); }
+});
+
+test('the tool call of a failed check carries its problems, not only its exit code', async () => {
+  const { base, root } = makeRepo();
+  try {
+    const { worktree: wt } = run(root, 'start', '--idea', 'faces');
+    runRounds(wt);
+    const l = readLedger(wt);
+    l.proofs[0].licenses = ['MIT'];
+    writeLedger(wt, l);
+    const r = await invoke({ op: 'prototype check', fields: { slug: S }, root, caller: 'test' });
+    assert.equal(r.ok, false);
+    assert.match(r.error.message, /licenses\/0/, `the schema problem is the message: ${r.error.message}`);
+    assert.notEqual(r.error.message, 'exit 1');
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 

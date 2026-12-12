@@ -1,6 +1,7 @@
 // Images of the records, outside git. With `records.images` in ~/.sdlc/config.json, an image or
 // a video of the records clone never goes into a commit. In its place, a small reference file
-// beside it goes into the commit: `<file>.img.json`, with `{ sha256, bytes, machine, at }`.
+// beside it goes into the commit: `<file>.img.json`, with `{ sha256, bytes }` (and `local: <machine>`
+// for evidence). The same picture gives the same reference on every computer.
 //
 //   design images   the files under `<project>/_design/` and under a `design*` folder of a
 //                   workflow. They go to an object store (a Cloudflare bucket, or any store with
@@ -59,6 +60,18 @@ export function imagesConfig(config = readMachineConfig()) {
 export const cacheDir = (home = sdlcHomeDir()) => join(home, 'cache', 'sha256');
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 const HASH_RE = /^[0-9a-f]{64}$/;
+
+/**
+ * True when two reference texts name the same picture (the same sha256), whatever else they
+ * hold: a reference of an older wf also names the computer that wrote it and the time.
+ */
+export function sameImageRef(a, b) {
+  try {
+    const x = JSON.parse(a);
+    const y = JSON.parse(b);
+    return HASH_RE.test(x?.sha256 ?? '') && x.sha256 === y?.sha256;
+  } catch { return false; }
+}
 
 /** The reference of an image, or null. */
 export function readRef(file) {
@@ -170,7 +183,9 @@ export async function uploadImages(clone, { home = sdlcHomeDir(), machine, cfg =
     const hash = sha256(body);
     seen[rel] = { size: st.size, mtimeMs: st.mtimeMs, sha256: hash };
     if (ref?.sha256 === hash) continue;
-    const row = { sha256: hash, bytes: body.length, machine, at: new Date().toISOString() };
+    // The reference names the picture and nothing of the computer that wrote it: two computers
+    // that write the reference of one picture write the same file, so the sync sees no conflict.
+    const row = { sha256: hash, bytes: body.length };
     if (isDesignImage(rel)) {
       const p = await putObject(cfg, hash, body).catch((e) => ({ ok: false, why: e.message }));
       if (!p.ok) { out.failed.push({ path: rel, why: p.why }); delete seen[rel]; continue; }

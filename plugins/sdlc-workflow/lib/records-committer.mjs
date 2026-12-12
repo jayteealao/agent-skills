@@ -24,6 +24,7 @@ import { pidAlive } from './proc.mjs';
 import { sdlcHomeDir } from './home.mjs';
 import { composeOn } from './records-compose.mjs';
 import { composeNow } from './records-sync.mjs';
+import { unitOf } from './records-units.mjs';
 
 export const TIMES = { tickMs: 1_000, quietMs: 60_000, jitterMs: 15_000, urgentGapMs: 10_000, watchMs: 60_000, idleMs: 10 * 60_000, backoffMs: 5 * 60_000, heartbeatMs: 15_000, deadMs: 2 * 60_000, lateMs: 5 * 60_000 };
 // Tests shorten the times: SDLC_COMMITTER_TIMES='{"quietMs":500}'.
@@ -175,6 +176,9 @@ async function loop() {
   }
 }
 
+/** At most 3 names, and a count of all when there are more: a parked line stays one short line. */
+const few = (list) => (list.length <= 3 ? list.join(', ') : `${list.length} files, e.g. ${list.slice(0, 3).join(', ')}`);
+
 /**
  * Why units are parked. A unit with an owner file is owned by another computer. A unit with none
  * was changed on the remote by a second writer after this computer's last sync: another computer,
@@ -182,11 +186,15 @@ async function loop() {
  */
 export function parkedText(parked, directWriter = null) {
   const unowned = new Set(parked.unowned ?? []);
-  const owned = parked.units.filter((u) => !unowned.has(u));
+  // A path of a file that is only ever added (a design approval, a comment, an inbox entry) has
+  // no unit and no owner: compose parks the path itself when it was changed here and there.
+  const added = parked.units.filter((u) => unitOf(u)?.addOnly);
+  const owned = parked.units.filter((u) => !unowned.has(u) && !unitOf(u)?.addOnly);
   const raced = parked.units.filter((u) => unowned.has(u));
   const parts = [];
-  if (owned.length) parts.push(`${owned.join(', ')} parked on ${parked.branch}: another computer owns it`);
-  if (raced.length) parts.push(`${raced.join(', ')} parked on ${parked.branch}: the remote changed it after this computer's last sync, from another computer or from a session on an older wf`);
+  if (owned.length) parts.push(`${few(owned)} parked on ${parked.branch}: another computer owns it`);
+  if (raced.length) parts.push(`${few(raced)} parked on ${parked.branch}: the remote changed it after this computer's last sync, from another computer or from a session on an older wf`);
+  if (added.length) parts.push(`${few(added)} parked on ${parked.branch}: files that are only ever added were changed on this computer and on the remote`);
   if (directWriter?.last) parts.push(`a session on a wf from before the compose sync commits the records of this computer by itself (last: "${directWriter.last.subject}" at ${directWriter.last.at}): restart it so that it sends through the committer`);
   return parts.join('; ');
 }
