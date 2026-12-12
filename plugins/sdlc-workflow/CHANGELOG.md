@@ -5,6 +5,10 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.70] - 2026-12-12
+
+- fix(sdlc-workflow): one picture gives one image reference, parked lines stay short, and a failed check shows its problems
+
 ## [10.0.0-next.69] - 2026-12-11
 
 - fix(sdlc-workflow): a graduated prototype hands its proof and the person's words to intake
