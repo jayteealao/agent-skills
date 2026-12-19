@@ -141,15 +141,31 @@ body:is([data-view="review"], [data-view="sketches"], [data-view="references"]) 
 #notice { left: calc(50% + 116px); max-width: calc(100% - 232px - 24px); }
 body.viewing #notice { left: 50%; }
 #status { bottom: calc(24px + var(--kb)); }
-.area-label { font-size: var(--fs-20); font-weight: 700; letter-spacing: 0; }
-.card { overflow: hidden; border-radius: var(--rad-12); background: var(--surface); box-shadow: var(--card); transition: opacity .15s, box-shadow .15s; }
-.card:hover { box-shadow: var(--raise); }
-.card .frame { border-radius: 0; box-shadow: none; border-bottom: 1px solid var(--line); }
-.card .frame:hover { box-shadow: none; }
-.card .frame:focus-visible { outline-offset: -2px; }
-.card .cap { padding: 10px 12px 12px; }
+/* The names keep their size while the board zooms (`sizeNames` in canvas.js): each grows up and to
+   the right from its bottom left corner, inside the place it has above its screens. */
+.area-label { align-items: flex-end; box-sizing: border-box; height: 56px; padding-bottom: 10px; transform-origin: 0 100%; font-size: var(--fs-20); font-weight: 700; letter-spacing: 0; }
+.area-label small { padding-bottom: 5px; }
+/* A card paints nothing outside its box. Without that the browser sorts every layer of the board again
+   in each frame of a pan, because each page is a layer of its own. The box is 16 px larger than the frame
+   at the sides and the bottom, so the shadow and the focus ring fit in it; the margin takes that back. */
+.card { display: flex; flex-direction: column; contain: paint; width: calc(var(--card-w) + 32px); margin: 0 -16px -16px; padding: 0 16px 16px; }
+/* A clip path cuts the corners of the page, and all that is outside the frame: the shadow and the focus ring are on a box behind it. */
+.card .frame, .card .frame:hover { border-radius: 0; clip-path: inset(0 round var(--rad-8)); box-shadow: none; }
+.card::before { content: ""; position: absolute; inset: 64px 16px 16px; border-radius: var(--rad-8); box-shadow: var(--card); pointer-events: none; }
+.card:hover::before { box-shadow: var(--lift); }
+.card .frame:focus-visible { outline: none; }
+.card:has(.frame:focus-visible)::before { outline: 2px solid var(--focus); outline-offset: 3px; }
+/* The name comes after the screen in the page, and shows above it: a reader meets the button of the screen first. */
+.card .cap { order: -1; flex: none; display: flex; flex-direction: column; justify-content: flex-end; height: 64px; padding: 0 0 5px 1px; transform-origin: 0 100%; contain: layout style; line-height: 1.3; }
+.card .cap-row { gap: 7px; }
 .card .cap-row b { font-size: var(--fs-14); }
-.card .meta { font-size: var(--fs-13); }
+.card .meta { margin: 0 0 0 17px; font-size: var(--fs-12); }
+/* The status of a screen: the colour and the shape both say it. The words are in the tip, in the label of the screen and on the filter chips. */
+.sdot { --c: var(--pencil); flex: none; box-sizing: border-box; width: 10px; height: 10px; border: 2px solid var(--c); border-radius: var(--rad-pill); }
+.sdot.approved { --c: var(--live); background: var(--c); }
+.sdot.changed { --c: var(--accent); background: linear-gradient(90deg, var(--c) 50%, transparent 50%); }
+.sdot.comments { --c: var(--accent); background: radial-gradient(circle, var(--c) 1.5px, transparent 2px); }
+.sdot.failing { --c: var(--alert); background: var(--c); border-radius: 0; transform: rotate(45deg) scale(.85); }
 .pill { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--rad-pill); font-size: var(--fs-12); font-weight: 600; white-space: nowrap; background: var(--sunk); color: var(--pencil); }
 .pill.approved { background: var(--ok-bg); color: var(--ok-ink); }
 .pill.changed { background: var(--new-bg); color: var(--new-ink); }

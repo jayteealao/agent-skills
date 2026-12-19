@@ -249,6 +249,24 @@ var WF_CANVAS_LOGIC = (() => {
     if (!x.approved) return { kind: 'draft', text: 'Not approved' };
     return { kind: 'approved', text: 'Approved' };
   }
+  /**
+   * The scale of a name on the board: it undoes the zoom, so a name reads at one size. Zoomed far
+   * out it stops at NAME_MAX, so a name of one line stays in its own place above its frame.
+   */
+  const NAME_MAX = 2.4;
+  const nameScale = (zoom) => Math.min(1 / zoom, NAME_MAX);
+  /** The second line of a name shows from this zoom: under it there is no room for two lines. */
+  const LINE_ZOOM = 0.6;
+  /**
+   * The screens that more than half of the other screens link to: a tab bar or a home button. A
+   * line to each of them says nothing, so the board does not draw it. A board of a few screens has none.
+   */
+  function sharedTargets(list) {
+    const keys = new Set(list.map((s) => s.key));
+    const count = new Map();
+    for (const s of list) for (const to of new Set(s.links || [])) if (to !== s.key && keys.has(to)) count.set(to, (count.get(to) ?? 0) + 1);
+    return new Set([...count].filter(([, n]) => n > 2 && n > (list.length - 1) / 2).map(([key]) => key));
+  }
   /** True when a screen waits for a look: it changed or is new, a check fails on it, or a comment is open. */
   const waitsForLook = (f) => Boolean(f && f.exists !== false && (f.fresh || f.failing || f.comments));
   /** The keys of the screens that wait for a look, in the order given: the queue of a review. */
@@ -357,7 +375,7 @@ var WF_CANVAS_LOGIC = (() => {
    */
   const framedKeys = (list) => new Set((list || []).filter((x) => x?.framed === true).map((x) => x.key));
 
-  return { framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
+  return { framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, nameScale, LINE_ZOOM, sharedTargets, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
 })();
 
 (() => {
@@ -1141,7 +1159,7 @@ var WF_CANVAS_LOGIC = (() => {
     const { pos, places, labels } = autoLayout(list);
     const at = (s) => draggedPlace(s) || pos[s.key];
     for (const l of labels) {
-      const el = h('h2', { class: `area-label${l.slug ? ' slug' : ''}`, style: `left:${l.x}px;top:${l.y}px;max-width:${Math.max(l.width, M.cardW)}px` },
+      const el = h('h2', { class: `area-label${l.slug ? ' slug' : ''}`, style: `left:${l.x}px;top:${l.y}px;--w:${Math.max(l.width, M.cardW)}px`, title: l.text },
         h('span', {}, l.text), h('small', {}, l.sub ?? plural(l.n, 'screen')));
       el.keys = l.keys;
       board.append(el);
@@ -1166,7 +1184,7 @@ var WF_CANVAS_LOGIC = (() => {
       updateCard(card, s, past, p);
     });
     for (const c of old.values()) { unwatch(c); c.remove(); }
-    if (ui.view === 'flow') drawEdges(list, at);
+    drawEdges(ui.view === 'flow' ? list : [], at);
     drawArrange(Boolean(data.writable && ui.view === 'grid' && !past && list.some((s) => s.position)));
     if (!ui.fitted) { ui.fitted = true; firstFit(); } else place();
     applyFilter();
@@ -1255,6 +1273,7 @@ var WF_CANVAS_LOGIC = (() => {
   const factsOf = (s) => ({ key: s.key, exists: s.exists, failing: failTotal(s), comments: s.openComments || 0, fresh: unseenOf(s), draft: Boolean(draftOf(s)), approved: Boolean((s.approvals || []).length), waiting: waits(s) });
   /** The one status of a screen. A version of the past shows its name: the checks and the comments are of the screen as it is now. */
   const statusFor = (s, past) => (past ? { kind: past.draft ? 'draft' : 'approved', text: past.draft ? 'Draft' : past.name } : L.statusOf(factsOf(s)));
+  /** The status in words, for a row of a list. A card of the board has a dot, with the words in its tip and in the label of its screen. */
   const pill = (st, title = null) => h('span', { class: `pill ${st.kind}`, title }, st.text);
   /** Move, size and relabel a card for this draw, and give its page this state. */
   function updateCard(card, s, past, p) {
@@ -1276,7 +1295,7 @@ var WF_CANVAS_LOGIC = (() => {
     const ph = frame.querySelector(':scope > .ph');
     if (ph) ph.textContent = frame.name;
     fillFrame(frame);
-    // One status on the card: the most urgent thing of the screen. The label of the card and the title of the pill say all of it.
+    // One status on the card: the most urgent thing of the screen. The label of the card and the tip of its dot say all of it.
     const st = statusFor(s, past);
     const detail = detailText(s, past);
     frame.setAttribute('aria-label', `Open ${titleOf(s)}: ${detail}`);
@@ -1287,7 +1306,7 @@ var WF_CANVAS_LOGIC = (() => {
     if (card.capWords === words) return;
     card.capWords = words;
     const head = h('header', { class: 'cap' },
-      h('div', { class: 'cap-row' }, h('b', { title: titleOf(s) }, titleOf(s)), pill(st, detail)),
+      h('div', { class: 'cap-row' }, h('span', { class: `sdot ${st.kind}`, title: detail }), h('b', { title: `${titleOf(s)}: ${detail}` }, titleOf(s))),
       h('div', { class: 'meta', title: metaOf(s) }, line));
     card.lastChild.replaceWith(head);
   }
@@ -1430,28 +1449,55 @@ var WF_CANVAS_LOGIC = (() => {
       items.length ? h('div', { class: 'items' }, ...items) : h('p', { class: 'none' }, sketches ? 'No sketch yet.' : 'No reference yet.')));
   }
 
+  // The lines of the flow view: `of` is each link of the board, and `key` the screen whose links show strong.
+  const edges = { of: [], key: null };
+  const svg = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
   function drawEdges(list, at) {
-    const edges = $('#edges');
-    const NS = 'http://www.w3.org/2000/svg';
-    const el = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
-    const marker = el('marker', { id: 'arrow', viewBox: '0 0 8 8', refX: '7', refY: '4', markerWidth: '8', markerHeight: '8', orient: 'auto' });
-    marker.append(el('path', { d: 'M0,0 L8,4 L0,8 z', class: 'head' }));
-    const defs = el('defs', {});
-    defs.append(marker);
-    edges.append(defs);
-    const mid = M.frameH / 2;
-    const byKey = Object.fromEntries(list.map((s) => [s.key, s]));
+    const defs = svg('defs', {});
+    for (const id of ['arrow', 'arrow-hot']) {
+      const marker = svg('marker', { id, viewBox: '0 0 8 8', refX: '7', refY: '4', markerWidth: '8', markerHeight: '8', orient: 'auto' });
+      marker.append(svg('path', { d: 'M0,0 L8,4 L0,8 z', class: id === 'arrow' ? 'head' : 'head hot' }));
+      defs.append(marker);
+    }
+    // The name of a screen is above its frame: the middle of the frame is that much lower in the card.
+    const mid = CAPTION_H + M.frameH / 2;
+    const byKey = new Map(list.map((s) => [s.key, s]));
+    const shared = L.sharedTargets(list);
+    edges.of = [];
     for (const s of list) {
-      for (const to of s.links || []) {
-        if (!byKey[to] || to === s.key) continue;
+      for (const to of new Set(s.links || [])) {
+        if (!byKey.has(to) || to === s.key) continue;
         const a = at(s);
-        const b = at(byKey[to]);
+        const b = at(byKey.get(to));
         const x1 = a.x + M.cardW + 6; const y1 = a.y + mid;
         const x2 = b.x - 8; const y2 = b.y + mid;
         const c = Math.max(40, Math.abs(x2 - x1) / 2);
-        edges.append(el('path', { d: `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`, 'marker-end': 'url(#arrow)' }));
+        edges.of.push({ from: s.key, to, shared: shared.has(to), d: `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}` });
       }
     }
+    $('#edges').replaceChildren(...(list.length ? [defs] : []), ...edges.of.filter((e) => !e.shared).map((e) => svg('path', { d: e.d, 'marker-end': 'url(#arrow)' })));
+    const key = edges.key;
+    edges.key = null;
+    showLinks(byKey.has(key) ? key : null);
+  }
+  /** Show every link of one screen strongly, the shared ones too, and the other lines weakly. With no screen, every line is as it was. */
+  function showLinks(key) {
+    if (edges.key === key) return;
+    edges.key = key;
+    const box = $('#edges');
+    for (const p of $$('path.hot:not(.head)', box)) p.remove();
+    const mine = key ? edges.of.filter((e) => e.from === key || e.to === key) : [];
+    box.classList.toggle('one', mine.length > 0);
+    box.append(...mine.map((e) => svg('path', { d: e.d, class: 'hot', 'marker-end': 'url(#arrow-hot)' })));
+  }
+  /** The links follow the pointer and the keyboard focus; a finger that stays on a screen shows them too (`panZoom`). */
+  function watchLinks() {
+    const keyOf = (e) => (ui.view === 'flow' ? e.target.closest?.('.card')?.dataset.key ?? null : null);
+    const board = $('#board');
+    board.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') showLinks(keyOf(e)); });
+    board.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') showLinks(null); });
+    board.addEventListener('focusin', (e) => showLinks(keyOf(e)));
+    board.addEventListener('focusout', () => showLinks(null));
   }
 
   // ------------------------------------------------------------ pan, zoom, drag
@@ -1462,20 +1508,46 @@ var WF_CANVAS_LOGIC = (() => {
     if (!placeFrame) placeFrame = requestAnimationFrame(() => { placeFrame = 0; placeNow(); });
   }
   function placeNow() {
-    const stage = $('#stage');
     if (narrow()) {
       $('#board').style.transform = 'none';
-      stage.style.backgroundSize = '';
-      stage.style.backgroundPosition = '';
       return;
     }
     $('#board').style.transform = `translate(${ui.x}px, ${ui.y}px) scale(${ui.zoom})`;
-    // The dots move with the board, so the grid reads as the surface the screens lie on.
-    const g = 24 * ui.zoom;
-    stage.style.backgroundSize = `${g}px ${g}px`;
-    stage.style.backgroundPosition = `${ui.x}px ${ui.y}px`;
+    if (ui.zoom === namesAt) return;
+    sizeNames(ui.zoom);
     $('#zval').textContent = `${Math.round(ui.zoom * 100)}%`;
     zoomFill();
+  }
+  // The names above the screens and the names of the areas keep their size while the board zooms. The
+  // scale is in the rules of one small sheet, written when the zoom changes and not on a pan: one write
+  // serves every name. It is no property of the board, because every mounted page would inherit it and
+  // compute its styles again.
+  let namesAt = null;
+  const CUT_MS = 150;
+  let cutAt = -CUT_MS;
+  let cutTimer = 0;
+  let nameRules = null;
+  function sizeNames(zoom) {
+    namesAt = zoom;
+    if (!nameRules) {
+      const sheet = document.head.appendChild(h('style', { 'data-names': '' })).sheet;
+      for (const rule of ['.area-label {}', '.card > .cap {}', '.card > .cap .meta {}']) sheet.insertRule(rule, sheet.cssRules.length);
+      nameRules = [...sheet.cssRules].map((r) => r.style);
+    }
+    const s = L.nameScale(zoom);
+    const [area, name, line] = nameRules;
+    area.transform = `scale(${s})`;
+    name.transform = `scale(${s})`;
+    // A new width lays every name out again, so a zoom that runs writes it a few times a second, and once more at its end.
+    clearTimeout(cutTimer);
+    const cut = () => {
+      cutAt = performance.now();
+      area.maxWidth = `calc(var(--w) / ${s})`;
+      name.width = `${100 / s}%`;
+    };
+    if (performance.now() - cutAt > CUT_MS) cut(); else cutTimer = setTimeout(cut, CUT_MS);
+    const display = zoom < L.LINE_ZOOM ? 'none' : '';
+    if (line.display !== display) line.display = display;
   }
   const clampZoom = (z) => Math.min(3, Math.max(0.15, z));
   function zoomTo(next, mx, my) {
@@ -1587,6 +1659,7 @@ var WF_CANVAS_LOGIC = (() => {
     // The click that ends a pan opens nothing.
     stage.addEventListener('click', (e) => { if (panned) { e.stopPropagation(); e.preventDefault(); panned = false; } }, true);
     stage.addEventListener('dragstart', (e) => e.preventDefault());
+    watchLinks();
     // The focus on a card away from the view scrolls the stage: the scroll becomes a move of the board.
     stage.addEventListener('scroll', () => {
       if (narrow() || (!stage.scrollLeft && !stage.scrollTop)) return;

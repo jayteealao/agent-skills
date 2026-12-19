@@ -334,6 +334,28 @@ test('the time of the last check reads in words, and a screen names its step of 
   assert.equal(L.stepText(-1, 5), '');
 });
 
+test('a name above a screen keeps its size while the board zooms, and never leaves its place', () => {
+  assert.equal(L.nameScale(1) * 1, 1);
+  assert.ok(Math.abs(L.nameScale(0.42) * 0.42 - 1) < 0.01, 'at 42 % a name reads at the size it has at 100 %');
+  assert.equal(L.nameScale(0.15), 2.4);
+  // One line of 14 px has 19 px and 5 px under it. The place above a frame is 64 px, and the gap between two rows is 32 px.
+  assert.ok((19 + 5) * 2.4 <= 64);
+  assert.ok((19 + 16 + 5) * L.nameScale(L.LINE_ZOOM) <= 64 + 32, 'two lines stay under the row above');
+  // The scale is in the rules of one sheet, written only when the zoom changes; the board takes no property that the mounted pages inherit.
+  const place = source.slice(source.indexOf('function placeNow()'), source.indexOf('const clampZoom'));
+  assert.match(place, /if \(ui\.zoom === namesAt\) return;\n\s*sizeNames\(ui\.zoom\);/);
+  assert.doesNotMatch(place, /setProperty/);
+  assert.match(source, /const mid = CAPTION_H \+ M\.frameH \/ 2;/, 'a line meets the middle of the frame, under the name');
+});
+
+test('a link that most screens have is shared, and the flow view does not draw it', () => {
+  const s = (key, ...links) => ({ key, links });
+  const tabs = [s('home', 'a', 'log'), s('a', 'home', 'b', 'log'), s('b', 'home', 'log', 'log'), s('c', 'home', 'log', 'gone'), s('log', 'home')];
+  assert.deepEqual([...L.sharedTargets(tabs)].sort(), ['home', 'log']);
+  assert.deepEqual([...L.sharedTargets([s('a', 'b'), s('b', 'c'), s('c')])], [], 'a short flow keeps its lines');
+  assert.deepEqual([...L.sharedTargets([s('a', 'a'), s('b'), s('c'), s('d')])], [], 'a link to itself counts for nothing');
+});
+
 test('the address names a view of the navigation, and nothing else', () => {
   assert.equal(L.parseView('#view=review'), 'review');
   assert.equal(L.parseView('#view=sketches'), 'sketches');

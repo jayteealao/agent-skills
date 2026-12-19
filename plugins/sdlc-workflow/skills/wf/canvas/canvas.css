@@ -18,6 +18,7 @@
   --paper: #ffffff; --paper-ink: #14161a; --page-light: #fafaf9; --page-dark: #1d1f24; --veil: var(--veil);
   --tiny: 0 1px 2px light-dark(rgb(20 22 26 / 10%), rgb(0 0 0 / 40%));
   --card: var(--tiny), 0 0 0 1px var(--line);
+  --lift: 0 0 0 1px var(--line-2), 0 3px 12px light-dark(rgb(20 22 26 / 18%), rgb(0 0 0 / 60%));
   --raise: 0 0 0 1px light-dark(rgb(20 22 26 / 7%), rgb(255 255 255 / 9%)), 0 2px 4px light-dark(rgb(20 22 26 / 6%), rgb(0 0 0 / 30%)), 0 12px 32px -6px light-dark(rgb(20 22 26 / 20%), rgb(0 0 0 / 60%));
   --fs-11: 11px; --fs-12: 12px; --fs-13: 13px; --fs-14: 14px; --fs-16: 16px; --fs-20: 20px; --fs-26: 26px;
   --rad-4: 4px; --rad-8: 8px; --rad-12: 12px; --rad-16: 16px; --rad-pill: 999px;
@@ -105,8 +106,11 @@ body.viewing #notice { top: max(6px, env(safe-area-inset-top)); max-width: calc(
 #stage.panning { cursor: grabbing; }
 #board { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 #edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-#edges path { fill: none; stroke: var(--pencil); stroke-width: 1.5; stroke-dasharray: 5 5; opacity: .7; }
-#edges .head { fill: var(--pencil); opacity: .7; }
+#edges path { fill: none; stroke: var(--pencil); stroke-width: 1.5; opacity: .35; }
+#edges .head { fill: var(--pencil); stroke: none; opacity: 1; }
+#edges.one path:not(.head) { opacity: .1; }
+#edges path.hot:not(.head) { stroke: var(--accent); stroke-width: 2.5; opacity: 1; }
+#edges .head.hot { fill: var(--accent); }
 .area-label { position: absolute; display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: var(--fs-26); font-weight: 600; letter-spacing: -.02em; line-height: 1.1; color: var(--ink); white-space: nowrap; }
 .area-label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-bottom: 3px; }
 .area-label small { flex: none; font-size: var(--fs-13); font-weight: 400; letter-spacing: 0; color: var(--pencil); }
