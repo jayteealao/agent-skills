@@ -412,6 +412,19 @@ test('one list holds the commands: the keys, the search and the shortcut sheet r
   assert.equal(L.findItems(items, '').length, 3);
 });
 
+test('a comment of somebody else that is newer than the last one seen is unread', () => {
+  const threads = [{ id: 't1', comments: [{ id: 'a', at: '2026-12-01T10:00:00Z', author: 'Ada' }, { id: 'b', at: '2026-12-03T10:00:00Z', author: 'Sam' }] }, { id: 't2', comments: [{ id: 'c', at: '2026-12-02T10:00:00Z', author: 'Ada' }] }, { id: 't3' }];
+  const ids = (mark, me) => plain(L.unreadComments(threads, mark, me)).map((c) => c.id);
+  assert.equal(L.newestComment(threads), '2026-12-03T10:00:00Z');
+  assert.equal(L.newestComment(undefined), '');
+  assert.deepEqual(ids('2026-12-01T10:00:00Z', 'Sam'), ['c']);
+  assert.deepEqual(ids('2026-12-01T10:00:00Z', ''), ['b', 'c'], 'with no name set, each comment can be of somebody else');
+  assert.deepEqual(ids('', 'Sam'), ['a', 'c'], 'a screen that came later has no mark');
+  assert.deepEqual(ids('2026-12-03T10:00:00Z', 'Ada'), []);
+  // The first visit takes every comment as seen, as it does with the pages.
+  assert.match(source, /read = Object\.fromEntries\(data\.screens\.map\(\(s\) => \[s\.key, L\.newestComment\(s\.threads\)\]\)\);/);
+});
+
 test('a hidden tab holds no connection, and catches up when it shows again', () => {
   const rest = source.slice(source.indexOf('function rest()'), source.indexOf('function reloadFrame('));
   assert.match(rest, /if \(!document\.hidden\) \{ if \(!es\) listen\(\); return; \}/);

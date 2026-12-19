@@ -266,6 +266,10 @@ var WF_CANVAS_LOGIC = (() => {
     const shift = digit || (e.shiftKey && /^[A-Z]$/.test(key)) ? 'Shift ' : '';
     return `${e.ctrlKey || e.metaKey ? 'Ctrl ' : ''}${shift}${key}`;
   };
+  /** The time of the newest comment of some threads, or ''. */
+  const newestComment = (threads) => (threads || []).flatMap((t) => t.comments || []).reduce((at, c) => (String(c.at || '') > at ? String(c.at) : at), '');
+  /** The comments that are newer than the last one seen, and that somebody else wrote. */
+  const unreadComments = (threads, mark, me) => (threads || []).flatMap((t) => t.comments || []).filter((c) => String(c.at || '') > String(mark || '') && (!me || c.author !== me));
   /** The items whose name or words hold every word of the search, the ones that start with it first. */
   const findItems = (items, q) => {
     const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -400,7 +404,7 @@ var WF_CANVAS_LOGIC = (() => {
    */
   const framedKeys = (list) => new Set((list || []).filter((x) => x?.framed === true).map((x) => x.key));
 
-  return { framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, nameScale, LINE_ZOOM, freeRoom, keyName, findItems, sharedTargets, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
+  return { framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, nameScale, LINE_ZOOM, freeRoom, keyName, findItems, newestComment, unreadComments, sharedTargets, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
 })();
 
 (() => {
@@ -1316,12 +1320,14 @@ var WF_CANVAS_LOGIC = (() => {
     const findings = past ? 0 : auditOf(s.key).length;
     const state = past ? (past.draft ? 'a draft' : past.name) : s.exists === false ? 'its file is gone' : draft ? 'a draft that waits for your decision' : approved ? 'approved' : 'not approved yet';
     return [state, fresh ? (fresh === 'new' ? 'new' : 'changed since you last opened it') : null, failures ? L.failText(failures) : null,
-      s.openComments && !past ? plural(s.openComments, 'open comment') : null, findings ? plural(findings, 'audit finding') : null].filter(Boolean).join(', ');
+      s.openComments && !past ? plural(s.openComments, 'open comment') : null, !past && unreadOf(s).length ? plural(unreadOf(s).length, 'new comment') : null, findings ? plural(findings, 'audit finding') : null].filter(Boolean).join(', ');
   }
   /** The facts of a screen that its status, the filter chips and the review read. */
   const factsOf = (s) => ({ key: s.key, exists: s.exists, failing: failTotal(s), comments: s.openComments || 0, fresh: unseenOf(s), draft: Boolean(draftOf(s)), approved: Boolean((s.approvals || []).length), waiting: waits(s) });
   /** The one status of a screen. A version of the past shows its name: the checks and the comments are of the screen as it is now. */
   const statusFor = (s, past) => (past ? { kind: past.draft ? 'draft' : 'approved', text: past.draft ? 'Draft' : past.name } : L.statusOf(factsOf(s)));
+  /** The dot of the comments that the person did not read, or null. */
+  const newDot = (list) => (list.length ? h('span', { class: 'udot', role: 'img', title: plural(list.length, 'new comment'), 'aria-label': plural(list.length, 'new comment') }) : null);
   /** The status in words, for a row of a list. A card of the board has a dot, with the words in its tip and in the label of its screen. */
   const pill = (st, title = null) => h('span', { class: `pill ${st.kind}`, title }, st.text);
   /** Move, size and relabel a card for this draw, and give its page this state. */
@@ -1355,7 +1361,7 @@ var WF_CANVAS_LOGIC = (() => {
     if (card.capWords === words) return;
     card.capWords = words;
     const head = h('header', { class: 'cap' },
-      h('div', { class: 'cap-row' }, h('span', { class: `sdot ${st.kind}`, title: detail }), h('b', { title: `${titleOf(s)}: ${detail}` }, titleOf(s))),
+      h('div', { class: 'cap-row' }, h('span', { class: `sdot ${st.kind}`, title: detail }), h('b', { title: `${titleOf(s)}: ${detail}` }, titleOf(s)), past ? null : newDot(unreadOf(s))),
       h('div', { class: 'meta', title: metaOf(s) }, line));
     card.lastChild.replaceWith(head);
   }
@@ -2457,6 +2463,9 @@ var WF_CANVAS_LOGIC = (() => {
     // Opening a screen marks it as seen: the view keeps what it was, so the pill stays through the draws.
     if (f.freshKey !== s.key) { f.freshKey = s.key; f.fresh = past ? null : unseenOf(s); }
     const fresh = f.fresh;
+    // The same for its comments: a new one keeps its dot while the screen is open, after its tab showed it.
+    if (f.unreadKey !== s.key) { f.unreadKey = s.key; f.unread = new Set(); }
+    if (!past) for (const c of unreadOf(s)) f.unread.add(c.id);
     const names = Object.keys(data.viewports);
     const setViewport = (v) => { f.viewport = v; f.sel = null; f.zoom = 'fit'; drawFocus(); syncHash(); };
     const setFState = (v) => { f.state = v; f.sel = null; drawFocus(); syncHash(); };
@@ -2544,7 +2553,7 @@ var WF_CANVAS_LOGIC = (() => {
       const flip = () => post(`flip:${dk}`, { thread: t.id, text: drafts.get(dk), resolve: t.open, reopen: !t.open }, () => { drafts.clear(dk); delete f.reply[t.id]; });
       return h('div', { class: `thread${t.open ? '' : ' closed'}`, 'data-row': `thread:${t.id}`, tabindex: '-1' },
         h('div', { class: 'thread-head' }, h('span', { class: `pin still${t.open ? '' : ' closed'}${L.reviewMark(t) ? ' review' : ''}` }, h('span', {}, String(n))), L.reviewMark(t) ? h('span', { class: 'mark review', title: 'A reviewer agent opened this thread' }, L.reviewMark(t)) : null, h('small', {}, L.whereText(a, label), t.open ? '' : ' · Resolved')),
-        ...t.comments.map((c) => h('p', { class: 'c' }, h('b', {}, c.author), h('span', {}, c.text))),
+        ...t.comments.map((c) => h('p', { class: 'c' }, f.unread.has(c.id) ? h('span', { class: 'udot', role: 'img', title: 'New', 'aria-label': 'New' }) : null, h('b', {}, c.author), h('span', {}, c.text))),
         data.writable ? h('div', {}, writingReply ? draftField(dk, 'Reply') : null,
           failLine(`reply:${dk}`, reply), failLine(`flip:${dk}`, flip),
           h('div', { class: 'row' },
@@ -2601,6 +2610,7 @@ var WF_CANVAS_LOGIC = (() => {
     const sheetOpen = ph && f.sheet;
     const tab = ph ? (f.sheet ? f.tab || 'comments' : '') : f.tab || (f.inspecting ? 'inspect' : total && !past ? 'checks' : 'comments');
     focusDrawn.tab = tab;
+    if (tab === 'comments' && !past && !(!ph && rails.dock)) queueMicrotask(() => markRead(s.key));
     const commentOn = (whole) => {
       opener();
       Object.assign(f, { commenting: true, inspecting: false, play: false, tab: 'comments', sheet: true, pick: whole ? { whole: true } : null });
@@ -2734,7 +2744,7 @@ var WF_CANVAS_LOGIC = (() => {
 
     const tabBtn = (t, text) => h('button', { type: 'button', fk: `tab:${t}`, 'aria-pressed': String(tab === t), onclick: () => setTab(t) }, text);
     const tabs = ph ? null : h('div', { class: 'sv-tabs', role: 'group', 'aria-label': 'About this screen' },
-      inspect ? tabBtn('inspect', 'Inspect') : null, tabBtn('comments', openThreads.length ? `Comments · ${openThreads.length}` : 'Comments'), tabBtn('checks', total && !past ? `Checks · ${total}` : 'Checks'), tabBtn('why', 'Why'));
+      inspect ? tabBtn('inspect', 'Inspect') : null, tabBtn('comments', [openThreads.length ? `Comments · ${openThreads.length}` : 'Comments', tab === 'comments' ? null : newDot(unreadOf(s))]), tabBtn('checks', total && !past ? `Checks · ${total}` : 'Checks'), tabBtn('why', 'Why'));
     // The handle of the sheet: a tap makes it larger or smaller, a drag up or down moves it one size, and a drag down from the smallest closes it.
     const SIZES = ['peek', 'half', 'full'];
     let grabY = null;
@@ -2888,6 +2898,28 @@ var WF_CANVAS_LOGIC = (() => {
       seen = Object.fromEntries(data.screens.map((s) => [s.key, s.fingerprint]));
       saveSeen();
     }
+    try { read = JSON.parse(localStorage.getItem(readKey()) || 'null'); } catch { read = null; }
+    if (!read || typeof read !== 'object' || Array.isArray(read)) {
+      read = Object.fromEntries(data.screens.map((s) => [s.key, L.newestComment(s.threads)]));
+      saveRead();
+    }
+  }
+  // Beside the fingerprints, the time of the newest comment that the person saw on each screen.
+  let read = null;
+  const readKey = () => `wf-canvas-read:${data.repo || location.pathname}`;
+  function saveRead() {
+    try { localStorage.setItem(readKey(), JSON.stringify(read)); } catch { /* the marks last for this visit */ }
+  }
+  /** The comments of a screen that came after the last visit to its comments, from somebody else. */
+  const unreadOf = (s) => (read ? L.unreadComments(s.threads, read[s.key], author.now || authorName()) : []);
+  /** The comments of a screen show: they are read. */
+  function markRead(key) {
+    const s = read && data?.screens.find((x) => x.key === key);
+    const at = s ? L.newestComment(s.threads) : '';
+    if (!at || at <= String(read[key] || '')) return;
+    read[key] = at;
+    saveRead();
+    render();
   }
   /** 'new', 'changed', or null when the person saw the screen as it is now. */
   function unseenOf(s) {
@@ -3126,13 +3158,14 @@ var WF_CANVAS_LOGIC = (() => {
       const href = L.hashOf({ key: s.key, viewport: ui.viewport, state: ui.state });
       const title = detailText(s, past);
       const line = lineOf(s, st);
-      const words = [href, title, titleOf(s), line, st.kind, st.text, !SNAP && !past ? s.picture || '' : ''].join('\u0001');
+      const unread = past ? [] : unreadOf(s);
+      const words = [href, title, unread.length, titleOf(s), line, st.kind, st.text, !SNAP && !past ? s.picture || '' : ''].join('\u0001');
       used.add(id);
       const kept = listRows.get(id);
       if (kept?.words === words) return kept.el;
       const el = h('a', { class: 'row', href, 'data-key': s.key, fk: `row:${s.key}`, title,
         onclick: (e) => { e.preventDefault(); openScreen(s.key); } },
-      rowThumb(s, past), h('span', { class: 'row-text' }, h('b', {}, titleOf(s)), h('small', {}, line)), pill(st));
+      rowThumb(s, past), h('span', { class: 'row-text' }, h('b', {}, titleOf(s)), h('small', {}, line)), newDot(unread), pill(st));
       listRows.set(id, { words, el });
       return el;
     };
@@ -3212,7 +3245,7 @@ var WF_CANVAS_LOGIC = (() => {
       const causes = f.failing ? L.failCauses(s.failureChecks || L.checkCounts(s.failures)) : '';
       return h('li', {}, h('a', { class: 'row', href: L.hashOf({ key, viewport: ui.viewport, state: ui.state }), fk: `open:${key}`, onclick: (e) => { e.preventDefault(); startReview(key); } },
         rowThumb(s), h('span', { class: 'row-text' }, h('b', {}, titleOf(s)), h('small', {}, [L.waitReasons(causes ? { ...f, failing: 0 } : f), s.area ? cap(s.area) : null].filter(Boolean).join(' · ')),
-          causes ? h('small', { class: 'causes' }, `Failing: ${causes}`) : null), pill(L.statusOf(f))));
+          causes ? h('small', { class: 'causes' }, `Failing: ${causes}`) : null), newDot(unreadOf(s)), pill(L.statusOf(f))));
     };
     box.replaceChildren(h('div', { class: 'review-wrap' },
       h('header', { class: 'review-head' },

@@ -185,6 +185,10 @@ body.viewing #notice { left: 50%; }
 .sdot.changed { --c: var(--accent); background: linear-gradient(90deg, var(--c) 50%, transparent 50%); }
 .sdot.comments { --c: var(--accent); background: radial-gradient(circle, var(--c) 1.5px, transparent 2px); }
 .sdot.failing { --c: var(--alert); background: var(--c); border-radius: 0; transform: rotate(45deg) scale(.85); }
+/* A comment that the person did not read. */
+.udot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: var(--rad-pill); background: var(--accent); }
+.thread .udot { margin-right: 6px; }
+.sv-tabs .udot { margin-left: 6px; vertical-align: 1px; }
 .pill { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--rad-pill); font-size: var(--fs-12); font-weight: 600; white-space: nowrap; background: var(--sunk); color: var(--pencil); }
 .pill.approved { background: var(--ok-bg); color: var(--ok-ink); }
 .pill.changed { background: var(--new-bg); color: var(--new-ink); }
