@@ -271,7 +271,7 @@ var WF_CANVAS_LOGIC = (() => {
     .map(([name, size]) => [name, Math.abs(Math.log(parseInt(size, 10) / width))]).sort((a, b) => a[1] - b[1])[0]?.[0] ?? null;
   /**
    * The texts that differ between two pages, in the order of the new page: `[{ kind, was, now, at }]`,
-   * with `kind` added, removed or changed, and `at` the place in `now`. A removed text that a new text
+   * with `kind` added, removed or changed, `at` the place in `now` and `old` the place in `was`. A removed text that a new text
    * takes the place of is one change. Two very long pages compare by their sets of texts.
    */
   function textDiff(was, now) {
@@ -286,7 +286,7 @@ var WF_CANVAS_LOGIC = (() => {
     if (x.length * y.length > 1e6) {
       const inX = new Set(x);
       const inY = new Set(y);
-      x.forEach((t) => { if (!inY.has(t)) ops.push(['-', t, 0]); });
+      x.forEach((t, i) => { if (!inY.has(t)) ops.push(['-', t, 0, i]); });
       y.forEach((t, j) => ops.push([inX.has(t) ? '=' : '+', t, j]));
     } else {
       // The longest list of texts that both pages hold in the same order.
@@ -294,20 +294,144 @@ var WF_CANVAS_LOGIC = (() => {
       for (let i = x.length - 1; i >= 0; i -= 1) for (let j = y.length - 1; j >= 0; j -= 1) len[i][j] = x[i] === y[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
       for (let i = 0, j = 0; i < x.length || j < y.length;) {
         if (i < x.length && j < y.length && x[i] === y[j]) { ops.push(['=', y[j], j]); i += 1; j += 1; }
-        else if (i < x.length && (j >= y.length || len[i + 1][j] >= len[i][j + 1])) { ops.push(['-', x[i], j]); i += 1; }
+        else if (i < x.length && (j >= y.length || len[i + 1][j] >= len[i][j + 1])) { ops.push(['-', x[i], j, i]); i += 1; }
         else { ops.push(['+', y[j], j]); j += 1; }
       }
     }
     const out = [];
     let gone = [];
-    for (const [op, text, j] of ops) {
+    for (const [op, text, j, i] of ops) {
       if (op === '=') gone = [];
-      else if (op === '-') { const row = { kind: 'removed', was: text, now: null, at: Math.min(from + j, Math.max(0, now.length - 1)) }; out.push(row); gone.push(row); }
+      else if (op === '-') { const row = { kind: 'removed', was: text, now: null, at: Math.min(from + j, Math.max(0, now.length - 1)), old: from + i }; out.push(row); gone.push(row); }
       else if (gone.length) Object.assign(gone.shift(), { kind: 'changed', now: text, at: from + j });
       else out.push({ kind: 'added', was: null, now: text, at: from + j });
     }
     return out;
   }
+  /** The places that two lists have in common, in the same order: `[[i, j]]`. Two very long lists pair by their place. */
+  function commonOf(x, y) {
+    if (x.length * y.length > 1e6) return x.slice(0, y.length).flatMap((v, i) => (v === y[i] ? [[i, i]] : []));
+    const len = Array.from({ length: x.length + 1 }, () => new Uint32Array(y.length + 1));
+    for (let i = x.length - 1; i >= 0; i -= 1) for (let j = y.length - 1; j >= 0; j -= 1) len[i][j] = x[i] === y[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+    const out = [];
+    for (let i = 0, j = 0; i < x.length && j < y.length;) {
+      if (x[i] === y[j]) { out.push([i, j]); i += 1; j += 1; } else if (len[i + 1][j] >= len[i][j + 1]) i += 1; else j += 1;
+    }
+    return out;
+  }
+  /**
+   * Pair the parts of an element in two versions: first the ones that are and say the same, then
+   * between those the ones of the same class, then the ones of the same tag. `gone` and `fresh` have no pair.
+   */
+  function pairKids(a, b) {
+    const same = [(n) => `${n.tag}|${n.name}|${n.words}`, (n) => `${n.tag}|${n.name}`, (n) => n.tag];
+    const out = { pairs: [], gone: [], fresh: [] };
+    const run = (x, y, pass) => {
+      if (!x.length || !y.length || pass === same.length) { out.gone.push(...x); out.fresh.push(...y); return; }
+      let i = 0;
+      let j = 0;
+      for (const [ci, cj] of [...commonOf(x.map(same[pass]), y.map(same[pass])), [x.length, y.length]]) {
+        run(x.slice(i, ci), y.slice(j, cj), pass + 1);
+        if (ci < x.length) out.pairs.push([x[ci], y[cj]]);
+        i = ci + 1;
+        j = cj + 1;
+      }
+    };
+    run(a, b, 0);
+    return out;
+  }
+  /** What can differ in the look of an element, as the list of differences names it. */
+  const LOOKS = { text: 'Text', colour: 'Colour', type: 'Text style', spacing: 'Spacing', shape: 'Shape', layout: 'Layout', size: 'Size', picture: 'Picture', added: 'Added', removed: 'Removed' };
+  /**
+   * The look that differs between two pages, as `[{ kind, parts, was, now }]`: `parts` is each
+   * property with its two values, `was` and `now` are the numbers of the elements. The same change on many elements is one
+   * row. A page is a tree of `{ i, tag, name, text, words, pic, css, box, moves, kids }`. Each row is a cause:
+   * an element that only moved or grew because another one changed has none.
+   */
+  function lookDiff(was, now) {
+    const rows = [];
+    const add = (kind, parts, x, y) => rows.push({ kind, parts, x: x?.i ?? null, y: y?.i ?? null });
+    const near = (p, q) => Math.abs(p - q) <= 1;
+    const beside = (p, q) => p.y.box.y < q.y.box.y + q.y.box.height && q.y.box.y < p.y.box.y + p.y.box.height;
+    const why = (k) => k.own || k.inner;
+    const px = (n) => `${Math.round(n)}px`;
+    const pair = (x, y) => {
+      const r = { x, y, own: x.text !== y.text, inner: false, frame: false, dw: y.box.width - x.box.width, dh: y.box.height - x.box.height };
+      for (const kind of Object.keys(y.css)) {
+        const parts = [...new Set([...Object.keys(x.css[kind] || {}), ...Object.keys(y.css[kind])])].filter((p) => x.css[kind]?.[p] !== y.css[kind][p]).map((p) => [p, x.css[kind]?.[p] ?? null, y.css[kind][p] ?? null]);
+        if (!parts.length) continue;
+        add(kind, parts, x, y);
+        r.own = true;
+        if (['spacing', 'shape', 'layout'].includes(kind)) r.frame = true;
+      }
+      if (x.pic !== y.pic) { add('picture', [], x, y); r.own = true; }
+      const { pairs, gone, fresh } = pairKids(x.kids, y.kids);
+      // An element with words is in the list of the texts already.
+      for (const n of gone) if (!n.words) add('removed', [], n, null);
+      for (const n of fresh) if (!n.words) add('added', [], null, n);
+      r.inner = gone.length + fresh.length > 0;
+      const kids = pairs.map(([p, q]) => pair(p, q));
+      if (!r.frame) sizes(r, kids);
+      r.inner ||= kids.some(why);
+      return r;
+    };
+    const sizes = (r, kids) => {
+      const grew = (k, d) => Math.abs(k[d]) > 1;
+      const causes = kids.filter(why);
+      const sized = [];
+      for (const k of kids) {
+        if (why(k)) continue;
+        const parts = [];
+        // A neighbour that changed can take or give room: that is no change of this one.
+        if (grew(k, 'dw') && !grew(r, 'dw') && !causes.some((s) => near(s.dw, -k.dw) || (beside(s, k) ? s.frame : near(s.dw, k.dw)))) parts.push(['width', px(k.x.box.width), px(k.y.box.width)]);
+        if (grew(k, 'dh') && !grew(k, 'dw') && !grew(r, 'dw') && !causes.some((s) => near(s.dh, -k.dh) || (beside(s, k) && near(s.dh, k.dh)))) parts.push(['height', px(k.x.box.height), px(k.y.box.height)]);
+        if (parts.length) sized.push([k, parts]);
+      }
+      // All of them grew as much as the element around them: that one is the cause.
+      if (!(sized.length > 1 && grew(r, 'dh') && sized.every(([k]) => near(k.dh, r.dh)))) for (const [k, parts] of sized) { add('size', parts, k.x, k.y); k.own = true; }
+      if (grew(r, 'dw') || grew(r, 'dh') || r.inner || kids.some(why)) return;
+      for (const k of kids) {
+        // An element that an animation moves has no place to compare.
+        if (k.x.moves || k.y.moves) continue;
+        const by = (d) => Math.round((k.y.box[d] - r.y.box[d]) - (k.x.box[d] - r.x.box[d]));
+        const to = [[by('x'), 'right', 'left'], [by('y'), 'down', 'up']].filter(([n]) => Math.abs(n) > 1).map(([n, plus, minus]) => `${Math.abs(n)}px ${n > 0 ? plus : minus}`).join(', ');
+        if (to) { add('layout', [['place', null, to]], k.x, k.y); k.own = true; }
+      }
+    };
+    pair(was, now);
+    const out = new Map();
+    for (const { kind, parts, x, y } of rows.sort((p, q) => (p.y ?? p.x) - (q.y ?? q.x))) {
+      const id = parts.length ? JSON.stringify([kind, parts]) : `${kind}|${x}|${y}`;
+      if (!out.has(id)) out.set(id, { kind, parts, was: [], now: [] });
+      if (x !== null) out.get(id).was.push(x);
+      if (y !== null) out.get(id).now.push(y);
+    }
+    return [...out.values()];
+  }
+  /** A computed value as a person reads it: a colour as its hex code, a length with one decimal. */
+  const plainValue = (v) => String(v ?? '').replace(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/g, (m, r, g, b, a) => (a === '0' ? 'none' : `#${[r, g, b].map((n) => Number(n).toString(16).padStart(2, '0')).join('')}${a ? ` ${Math.round(a * 100)}%` : ''}`))
+    .replace(/(\d+\.\d+)px/g, (m, n) => `${Math.round(n * 10) / 10}px`);
+
+  // ---- the moves of the cards, and the fold of a device
+
+  const samePlace = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  /**
+   * The places that an undo writes, or with `again` a redo, for a move `{ key: [from, to] }`. A card
+   * that somebody moved after it keeps its place. Null when no card is left.
+   */
+  function undoPlaces(step, again, placeOf) {
+    const out = Object.entries(step).map(([key, [from, to]]) => (again ? [key, from, to] : [key, to, from]))
+      .filter(([key, at]) => { const p = placeOf(key); return p !== undefined && samePlace(p, at); }).map(([key, , next]) => [key, next]);
+    return out.length ? Object.fromEntries(out) : null;
+  }
+  /** The fold of a device between its two parts: `x` when they are side by side, `y` when one is over the other. Null for a flat window. */
+  function foldOf(segments) {
+    const s = [...(segments || [])];
+    if (s.length !== 2) return null;
+    const [a, b] = s.sort((p, q) => p.left - q.left || p.top - q.top);
+    return b.left >= a.right ? { axis: 'x', from: Math.round(a.right), to: Math.round(b.left) } : b.top >= a.bottom ? { axis: 'y', from: Math.round(a.bottom), to: Math.round(b.top) } : null;
+  }
+
   /** The time of the newest comment of some threads, or ''. */
   const newestComment = (threads) => (threads || []).flatMap((t) => t.comments || []).reduce((at, c) => (String(c.at || '') > at ? String(c.at) : at), '');
   /** The comments that are newer than the last one seen, and that somebody else wrote. */
@@ -446,7 +570,7 @@ var WF_CANVAS_LOGIC = (() => {
    */
   const framedKeys = (list) => new Set((list || []).filter((x) => x?.framed === true).map((x) => x.key));
 
-  return { framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, nameScale, LINE_ZOOM, freeRoom, keyName, findItems, newestComment, unreadComments, textDiff, nearestViewport, sharedTargets, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
+  return { LOOKS, lookDiff, plainValue, samePlace, undoPlaces, foldOf, framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, nameScale, LINE_ZOOM, freeRoom, keyName, findItems, newestComment, unreadComments, textDiff, nearestViewport, sharedTargets, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
 })();
 
 (() => {
@@ -488,7 +612,18 @@ var WF_CANVAS_LOGIC = (() => {
   const LIST_QUERY = '(width < 600px), (height < 480px)';
   const phone = () => matchMedia(LIST_QUERY).matches;
   /** A board with little width, as on an open foldable: the navigation is its icons, and one screen shows with its panel only. */
-  const mid = () => !phone() && matchMedia('(width < 900px)').matches;
+  const mid = () => !phone() && (Boolean(fold) || matchMedia('(width < 900px)').matches);
+  // The fold of a device that is half open, or null. The sheets read its two edges, so no control lies across it.
+  let fold = null;
+  function readFold() {
+    let parts = null;
+    try { parts = window.viewport?.segments; } catch { parts = null; }
+    fold = L.foldOf(parts);
+    const root = document.documentElement;
+    if (fold) root.dataset.fold = fold.axis; else delete root.dataset.fold;
+    root.style.setProperty('--fold-a', fold ? `${fold.from}px` : '');
+    root.style.setProperty('--fold-b', fold ? `${fold.to}px` : '');
+  }
   // The two sides of the screen view close, to give the screen the room: the list and the dock. The choice stays in this browser.
   const RAILS_KEY = 'wf-canvas-rails';
   const rails = { list: false, dock: false };
@@ -535,12 +670,14 @@ var WF_CANVAS_LOGIC = (() => {
   /** The audit findings of one screen, when the last audit is done. */
   const auditOf = (key) => (audit?.status === 'done' ? (audit.findings || []).filter((f) => f.screen === key) : []);
 
-  function say(text) {
+  /** A short line at the bottom of the window. `act`, `[name, fn]`, gives it a button, and it then stays longer. */
+  function say(text, act = null) {
     const s = $('#status');
-    s.textContent = text;
+    const close = () => s.classList.remove('show');
+    s.replaceChildren(text, ...(act ? [h('button', { type: 'button', onclick: () => { close(); act[1](); } }, act[0])] : []));
     s.classList.add('show');
     clearTimeout(say.t);
-    say.t = setTimeout(() => s.classList.remove('show'), 2600);
+    say.t = setTimeout(close, act ? 6000 : 2600);
   }
   const vp = (name = ui.viewport) => L.parseSize(data?.viewports?.[name]);
   /** The second line of a screen: its key, its flow and its workflows. */
@@ -1265,7 +1402,8 @@ var WF_CANVAS_LOGIC = (() => {
       updateCard(card, s, past, p);
     });
     for (const c of old.values()) { unwatch(c); c.remove(); }
-    drawEdges(ui.view === 'flow' ? list : [], at);
+    drawEdges(ui.view === 'flow' && linksOn ? list : [], at);
+    $('#links-row').hidden = ui.view !== 'flow';
     drawArrange(Boolean(data.writable && ui.view === 'grid' && !past && list.some((s) => s.position)));
     if (!ui.fitted) { ui.fitted = true; firstFit(); } else place();
     applyFilter();
@@ -1533,6 +1671,17 @@ var WF_CANVAS_LOGIC = (() => {
       items.length ? h('div', { class: 'items' }, ...items) : h('p', { class: 'none' }, sketches ? 'No sketch yet.' : 'No reference yet.')));
   }
 
+  // The person can hide the lines of the flow view; the browser keeps the choice.
+  const LINKS_KEY = 'wf-canvas-links';
+  let linksOn = true;
+  try { linksOn = localStorage.getItem(LINKS_KEY) !== 'off'; } catch { /* a private window: the lines show */ }
+  function setLinks(on) {
+    linksOn = on;
+    try { if (on) localStorage.removeItem(LINKS_KEY); else localStorage.setItem(LINKS_KEY, 'off'); } catch { /* the choice lasts for this visit */ }
+    $('#links-on').checked = on;
+    render();
+    say(on ? 'The links show' : 'The links are hidden');
+  }
   // The lines of the flow view: `of` is each link of the board, and `key` the screen whose links show strong.
   const edges = { of: [], key: null };
   const svg = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
@@ -1556,7 +1705,7 @@ var WF_CANVAS_LOGIC = (() => {
         const x1 = a.x + M.cardW + 6; const y1 = a.y + mid;
         const x2 = b.x - 8; const y2 = b.y + mid;
         const c = Math.max(40, Math.abs(x2 - x1) / 2);
-        edges.of.push({ from: s.key, to, shared: shared.has(to), d: `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}` });
+        edges.of.push({ from: s.key, to, text: s.linkTexts?.[to] || '', x1, y1, x2, y2, shared: shared.has(to), d: `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}` });
       }
     }
     $('#edges').replaceChildren(...(list.length ? [defs] : []), ...edges.of.filter((e) => !e.shared).map((e) => svg('path', { d: e.d, 'marker-end': 'url(#arrow)' })));
@@ -1569,10 +1718,15 @@ var WF_CANVAS_LOGIC = (() => {
     if (edges.key === key) return;
     edges.key = key;
     const box = $('#edges');
-    for (const p of $$('path.hot:not(.head)', box)) p.remove();
+    for (const p of [...$$('path.hot:not(.head)', box), ...$$('#board > .link-name')]) p.remove();
     const mine = key ? edges.of.filter((e) => e.from === key || e.to === key) : [];
     box.classList.toggle('one', mine.length > 0);
     box.append(...mine.map((e) => svg('path', { d: e.d, class: 'hot', 'marker-end': 'url(#arrow-hot)' })));
+    // What a link says stands at its other screen, where the line ends and there is room for it. A
+    // tab bar says the same on every screen, so its links have no words.
+    $('#board').append(...mine.filter((e) => e.text && !e.shared).map((e) => (e.from === key
+      ? h('span', { class: 'link-name to', 'aria-hidden': 'true', style: `left:${e.x2}px;top:${e.y2}px` }, e.text)
+      : h('span', { class: 'link-name from', 'aria-hidden': 'true', style: `left:${e.x1}px;top:${e.y1}px` }, e.text))));
   }
   /** The links follow the pointer and the keyboard focus; a finger that stays on a screen shows them too (`panZoom`). */
   function watchLinks() {
@@ -1621,13 +1775,14 @@ var WF_CANVAS_LOGIC = (() => {
     namesAt = zoom;
     if (!nameRules) {
       const sheet = document.head.appendChild(h('style', { 'data-names': '' })).sheet;
-      for (const rule of ['.area-label {}', '.card > .cap {}', '.card > .cap .meta {}']) sheet.insertRule(rule, sheet.cssRules.length);
+      for (const rule of ['.area-label {}', '.card > .cap {}', '.card > .cap .meta {}', '.link-name {}']) sheet.insertRule(rule, sheet.cssRules.length);
       nameRules = [...sheet.cssRules].map((r) => r.style);
     }
     const s = L.nameScale(zoom);
-    const [area, name, line] = nameRules;
+    const [area, name, line, link] = nameRules;
     area.transform = `scale(${s})`;
     name.transform = `scale(${s})`;
+    link.scale = String(s);
     // A new width lays every name out again, so a zoom that runs writes it a few times a second, and once more at its end.
     clearTimeout(cutTimer);
     const cut = () => {
@@ -1680,6 +1835,11 @@ var WF_CANVAS_LOGIC = (() => {
     if (!items.length) { place(); return; }
     const { x0, y0, x1, y1 } = boundsOf(items);
     const a = freeArea();
+    // One screen goes to the first half of a half-open device, not across the fold.
+    if (fold && items.length === 1) {
+      const r = $('#stage').getBoundingClientRect();
+      if (fold.axis === 'x') a.width = Math.max(1, fold.from - r.left - a.left); else a.height = Math.max(1, fold.from - r.top - a.top);
+    }
     const pad = 24;
     ui.zoom = Math.min(1, clampZoom(Math.min((a.width - pad * 2) / (x1 - x0), (a.height - pad) / (y1 - y0))));
     ui.x = a.left + Math.max(pad, (a.width - (x1 - x0) * ui.zoom) / 2) - x0 * ui.zoom;
@@ -1891,8 +2051,10 @@ var WF_CANVAS_LOGIC = (() => {
         const s = card.screen;
         // The place is stored and saved before a change that waited loads a new state: the new
         // state would otherwise carry the old place, and the card would jump back.
+        const from = s.position ?? null;
         s.position = L.toStored({ x: parseFloat(card.style.left), y: parseFloat(card.style.top) }, M.pitch);
         moved.set(s.key, s.position);
+        keepMove({ [s.key]: [from, s.position] });
         drawArrange(true);
         await saveLayout({ [s.key]: s.position });
         ui.dragging -= 1;
@@ -1903,13 +2065,46 @@ var WF_CANVAS_LOGIC = (() => {
       card.addEventListener('pointercancel', up);
     });
   }
-  /** Save some dragged places; a null deletes a place. */
-  async function saveLayout(positions) {
-    let ok = true;
-    try { await send('layout', { positions }); } catch (e) { ok = false; failToast('The layout was not saved', e); }
-    // A saved place is in the next state; until then, each new state takes the place that was moved.
-    if (ok) { for (const [key, p] of Object.entries(positions)) if (moved.get(key) === p) moved.delete(key); say('Layout saved'); }
-    return ok;
+  let saves = Promise.resolve();
+  /** Save some dragged places; a null deletes a place. The saves go one after the other, so the last move wins. */
+  function saveLayout(positions, words = 'Layout saved', act = ['Undo', () => undoMove()]) {
+    saves = saves.then(async () => {
+      try { await send('layout', { positions }); } catch (e) { failToast('The layout was not saved', e); return false; }
+      // A saved place is in the next state; until then, each new state takes the place that was moved.
+      for (const [key, p] of Object.entries(positions)) if (moved.get(key) === p) moved.delete(key);
+      say(words, act);
+      return true;
+    });
+    return saves;
+  }
+  // The moves of this visit, each `{ key: [from, to] }`: undo walks them back, redo walks them again.
+  const doneMoves = [];
+  const undoneMoves = [];
+  function keepMove(step) {
+    doneMoves.push(step);
+    if (doneMoves.length > 100) doneMoves.shift();
+    undoneMoves.length = 0;
+  }
+  const canWalk = (moves) => moves.length > 0 && onBoard() && ui.view === 'grid' && data.writable && !versionAt(ui.version) && !ui.dragging;
+  /** Take back the last move of the cards, or with `again` do it once more. */
+  function undoMove(again = false) {
+    const [from, to] = again ? [undoneMoves, doneMoves] : [doneMoves, undoneMoves];
+    if (!canWalk(from)) return;
+    const screenOf = (key) => data.screens.find((s) => s.key === key);
+    while (from.length) {
+      const step = from.pop();
+      const places = L.undoPlaces(step, again, (key) => { const s = screenOf(key); return s ? s.position ?? null : undefined; });
+      if (!places) continue;
+      to.push(step);
+      for (const [key, p] of Object.entries(places)) { screenOf(key).position = p; moved.set(key, p); }
+      render();
+      const keys = Object.keys(places);
+      const card = keys.length === 1 ? $(`#board > .card[data-key="${CSS.escape(keys[0])}"]`) : null;
+      if (card) reveal(card);
+      saveLayout(places, again ? 'Moved again' : 'Move undone', again ? ['Undo', () => undoMove()] : ['Redo', () => undoMove(true)]);
+      return;
+    }
+    say(`Nothing to ${again ? 'redo' : 'undo'}: somebody moved the screen after you`);
   }
   /** The control that puts every screen back in its column: two steps, because it deletes every dragged place. */
   function drawArrange(show) {
@@ -1931,13 +2126,17 @@ var WF_CANVAS_LOGIC = (() => {
     if (had) box.firstChild.focus();
   }
   async function resetLayout() {
+    // A move that still saves would come back after the reset.
+    await saves;
     const body = L.resetBody(data.screens);
+    const step = Object.fromEntries(data.screens.filter((s) => s.position).map((s) => [s.key, [s.position, null]]));
     try { await send('layout', body); } catch (e) { failToast('The layout was not reset', e); throw e; }
     for (const s of data.screens) s.position = null;
     moved.clear();
+    keepMove(step);
     ui.fitted = false;
     render();
-    say('Every screen is back in its column');
+    say('Every screen is back in its column', ['Undo', () => undoMove()]);
   }
 
   // ------------------------------------------------------------ drafts and names
@@ -2201,6 +2400,80 @@ var WF_CANVAS_LOGIC = (() => {
     }
     return out;
   }
+  /** The look of a page: the tree of its visible elements for `L.lookDiff`, and `els`, the element of each number. */
+  function lookOf(view) {
+    const els = [];
+    const worded = /^(?:INPUT|TEXTAREA|SELECT)$/;
+    const add = (to, name, value, none = '') => { if (value && value !== none) to[name] = L.plainValue(value); };
+    const kidsOf = (el) => [...el.children].flatMap((c) => {
+      if (/^(?:STYLE|SCRIPT|TEMPLATE|LINK|META)$/i.test(c.tagName)) return [];
+      // An element with no box of its own gives its place to what it holds.
+      if (!c.getClientRects().length) return view.style(c).display === 'contents' ? kidsOf(c) : [];
+      return [read(c)];
+    });
+    const read = (el, root = false) => {
+      const i = els.push(el) - 1;
+      const st = view.style(el);
+      const drawn = el.tagName.toLowerCase() === 'svg';
+      const text = drawn ? '' : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ');
+      const css = { colour: {}, type: {}, spacing: {}, shape: {}, layout: {} };
+      if (text || drawn || worded.test(el.tagName)) add(css.colour, 'text', st.color);
+      add(css.colour, 'background', st.backgroundColor, 'rgba(0, 0, 0, 0)');
+      const edged = ['Top', 'Right', 'Bottom', 'Left'].filter((s) => parseFloat(st[`border${s}Width`]) > 0);
+      if (edged.length) {
+        add(css.colour, 'border', [...new Set(edged.map((s) => st[`border${s}Color`]))].join(' '));
+        add(css.shape, 'border', st.borderWidth);
+      }
+      if (text || worded.test(el.tagName)) {
+        add(css.type, 'font', st.fontFamily.split(',')[0].replace(/["']/g, ''));
+        for (const [name, p] of [['size', 'font-size'], ['weight', 'font-weight'], ['slant', 'font-style'], ['line height', 'line-height'], ['letter spacing', 'letter-spacing'], ['align', 'text-align'], ['case', 'text-transform'], ['line', 'text-decoration-line']]) add(css.type, name, st.getPropertyValue(p));
+      }
+      add(css.spacing, 'padding', st.padding, '0px');
+      add(css.spacing, 'margin', st.margin, '0px');
+      add(css.spacing, 'gap', st.gap, 'normal');
+      add(css.shape, 'corners', st.borderRadius, '0px');
+      add(css.shape, 'shadow', st.boxShadow, 'none');
+      add(css.shape, 'background picture', st.backgroundImage, 'none');
+      // An element that fades in has no settled value yet.
+      const moves = el.getAnimations().length > 0;
+      if (st.opacity !== '1' && !moves) add(css.shape, 'opacity', st.opacity);
+      for (const at of ['::before', '::after']) {
+        const p = view.style(el, at);
+        if (p?.content && p.content !== 'none' && p.content !== 'normal') add(css.shape, `mark ${at.slice(2)} it`, ['content', 'color', 'background-color', 'background-image', 'width', 'height'].map((x) => p.getPropertyValue(x)).join(' '));
+      }
+      if (!root) add(css.layout, 'display', st.display);
+      // On its own, `relative` looks the same as no position.
+      add(css.layout, 'position', st.position.replace('relative', 'static'), 'static');
+      if (/flex|grid/.test(st.display)) {
+        for (const [name, p, usual] of [['direction', 'flex-direction', 'row'], ['wrap', 'flex-wrap', 'nowrap'], ['along', 'justify-content', 'normal'], ['across', 'align-items', 'normal']]) add(css.layout, name, st.getPropertyValue(p), usual);
+        if (/grid/.test(st.display)) add(css.layout, 'columns', String(st.gridTemplateColumns.split(' ').length));
+      }
+      const kids = drawn ? [] : kidsOf(el);
+      // The size is the one of the layout: the rectangle of an element that turns changes all the time.
+      const r = view.rect(el);
+      const width = el.offsetWidth ?? (parseFloat(st.width) || r.width);
+      const height = el.offsetHeight ?? (parseFloat(st.height) || r.height);
+      const box = { x: r.x + (r.width - width) / 2, y: r.y + (r.height - height) / 2, width, height };
+      return { i, tag: root ? 'body' : el.tagName.toLowerCase(), name: el.id || [...el.classList].sort().join(' '), text, words: [text, ...kids.map((k) => k.words)].filter(Boolean).join(' ').slice(0, 200),
+        pic: drawn ? [...el.querySelectorAll('*')].map((c) => [c.tagName, ...[...c.attributes].map((q) => q.value)].join(' ')).join('|') : (el.getAttribute('src') || '').split(/[?#]/)[0].split('/').at(-1), css, box, moves, kids };
+    };
+    return { tree: read(view.body, true), els };
+  }
+  /** Every difference between two pages, the texts first: `[{ kind, title, parts, was, now }]`, with the rectangles of its elements on each page. */
+  function diffPages(a, b) {
+    const [oldTexts, newTexts] = [textsOf(a), textsOf(b)];
+    const [x, y] = [lookOf(a), lookOf(b)];
+    const texts = L.textDiff(oldTexts.map((t) => t.text), newTexts.map((t) => t.text)).map((r) => ({ kind: 'text', what: r.kind, parts: [[null, r.was, r.now]],
+      was: r.was === null ? [] : [a.rect(oldTexts[r.old].el)], now: r.now === null ? [] : [b.rect(newTexts[r.at].el)] }));
+    const looks = L.lookDiff(x.tree, y.tree).map((r) => {
+      const first = r.now.length ? y.els[r.now[0]] : x.els[r.was[0]];
+      const what = describe(first);
+      // An element with no words has its class for a name, or its tag.
+      const name = isBody(first) ? 'the page' : what.text || what.name || what.tag.toLowerCase() === 'svg' ? L.targetName(what) : first.classList[0] || what.tag.toLowerCase();
+      return { ...r, title: cap(name.replace(/^the /, '')), was: r.was.map((i) => a.rect(x.els[i])), now: r.now.map((i) => b.rect(y.els[i])) };
+    });
+    return [...texts, ...looks];
+  }
   /** The element of a selector on a page, or null. A selector that the browser cannot read finds nothing. */
   const find = (view, selector) => (view && selector ? view.query(selector) : null);
 
@@ -2324,6 +2597,8 @@ var WF_CANVAS_LOGIC = (() => {
     const root = $('#focus');
     const ph = phone();
     const small = mid();
+    // On a half-open device the inspector has the other half, so it does not close.
+    const dockOff = rails.dock && !fold;
     const past = versionAt(ui.version);
     const draft = past ? null : draftOf(s);
     if (!past) queueMicrotask(() => markSeen(s.key));
@@ -2356,6 +2631,8 @@ var WF_CANVAS_LOGIC = (() => {
     if (kept) {
       live.querySelector(':scope > .cap').textContent = caption;
       live.querySelector(':scope > .overlay')?.remove();
+      live.querySelector(':scope > .diffs')?.remove();
+      live.diffs = null;
       for (const c of [...view.children]) if (c !== live) c.remove();
       const page = pageIn(live);
       // Another state can have another length.
@@ -2371,6 +2648,7 @@ var WF_CANVAS_LOGIC = (() => {
           // The page beside it stays at the same place.
           const twin = live.twin && viewOf(pageIn(live.twin));
           if (twin) twin.scrollTop = v.scrollTop;
+          for (const p of [live, live.twin]) if (p?.diffs) p.diffs.style.transform = `translateY(${-v.scrollTop * live.scale}px)`;
           live.layer.style.transform = `translateY(${-v.scrollTop * live.scale}px)`;
         };
         v.onScroll(follow);
@@ -2572,33 +2850,67 @@ var WF_CANVAS_LOGIC = (() => {
         h('input', { type: 'range', min: '0', max: '100', step: '1', value: String(f.swipeAt), fk: 'swipe', 'aria-label': `Swipe between ${otherName} and ${named}`, 'aria-valuetext': `${f.swipeAt}% ${otherName}`,
           oninput: (e) => { f.swipeAt = Number(e.target.value); e.target.setAttribute('aria-valuetext', `${f.swipeAt}% ${otherName}`); placeSwipe(); } })));
     }
-    // The texts that differ from the version beside the screen. The pages must be in first, so the
+    // What differs from the version beside the screen. The pages must be in first, so the
     // list fills later; until then the last one of the same two versions shows.
     const diffOf = `${s.key}|${ui.version}|${f.compare}|${f.state}`;
     const diffRows = () => (f.diff?.of === diffOf ? f.diff.rows : null);
-    /** Bring a difference into view, and outline it. */
-    const goDiff = (row) => {
+    for (const p of beside ? [live, beside] : []) { p.diffs = h('div', { class: 'layer' }); p.append(h('div', { class: 'diffs' }, p.diffs)); }
+    /** The marks of the differences: on the screen where each thing is now, and on the other version where it was. */
+    const drawDiffs = () => {
+      for (const [p, side] of beside ? [[live, 'now'], [beside, 'was']] : []) {
+        p.diffs.style.transform = `translateY(${-(loaded()?.scrollTop || 0) * live.scale}px)`;
+        // One box has one mark, and a mark around the whole page says nothing: only the chosen one shows there.
+        const marked = new Set();
+        p.diffs.replaceChildren(...(diffRows() || []).flatMap((row, i) => row[side].map((r, k) => {
+          const on = f.diffAt?.i === i && f.diffAt.k === k;
+          const box = [r.x, r.y, r.width, r.height].map(Math.round).join(' ');
+          if (!on && (f.diffMarks === false || marked.has(box) || (r.width >= size.width * 0.95 && r.height >= size.height * 0.8))) return null;
+          marked.add(box);
+          return h('div', { class: `dm ${row.kind === 'text' ? row.what : row.kind}${on ? ' on' : ''}`, style: `left:${r.x * live.scale}px;top:${r.y * live.scale}px;width:${r.width * live.scale}px;height:${r.height * live.scale}px` });
+        }).filter(Boolean)));
+      }
+    };
+    /** Bring a difference into view, and mark it. With `next`, a change of many places goes to its next place at each press. */
+    const goDiff = (i, next = false) => {
       const v = loaded();
-      const el = v && textsOf(v)[row.at]?.el;
-      const r = el && v.rect(el);
-      if (!r) return;
+      const row = diffRows()?.[i];
+      const places = row?.now.length ? row.now : row?.was;
+      if (!v || !places?.length) return;
+      f.diffAt = { i, k: next && f.diffAt?.i === i ? (f.diffAt.k + 1) % places.length : 0 };
+      const r = places[f.diffAt.k];
       v.scrollTop = Math.max(0, r.y - 120);
       focusScroller().scrollTop = Math.max(0, live.offsetTop + (r.y - v.scrollTop) * live.scale - 120);
-      outline(hovered, el);
+      drawDiffs();
+      $$('#focus .diff button').forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
     };
-    const diffWords = () => { const rows = diffRows(); return !rows ? 'Comparing the texts…' : rows.length ? `${plural(rows.length, 'text')} differ${rows.length === 1 ? 's' : ''}` : 'The texts are the same'; };
-    const diffList = () => h('ul', { class: 'diff' }, ...(diffRows() || []).slice(0, 60).map((row, i) => h('li', {}, h('button', { type: 'button', fk: `diff:${i}`, onclick: () => goDiff(row) },
-      h('small', {}, cap(row.kind)), row.was ? h('del', {}, row.was) : null, row.now ? h('ins', {}, row.now) : null))));
+    const diffWords = () => { const rows = diffRows(); return !rows ? 'Comparing…' : rows.length ? plural(rows.length, 'difference') : 'No difference found'; };
+    /** One property with its two values. A colour has its sample; a shadow or a picture has no value that reads. */
+    const diffPart = (kind, [name, was, now]) => {
+      const value = (tag, v) => (v === null ? null : h(tag, {}, kind === 'colour' && /^#/.test(v) ? h('i', { style: `background:${v.slice(0, 7)}` }) : null, v));
+      if (kind === 'text') return [value('del', was), value('ins', now)];
+      if (name === 'place') return h('span', {}, `Moved ${now}`);
+      const long = /^(?:shadow|mark|background picture)/.test(name);
+      return h('span', {}, `${cap(name)} `, ...(long ? [was === null ? 'added' : now === null ? 'removed' : 'changed'] : [value('del', was ?? 'none'), ' → ', value('ins', now ?? 'none')]));
+    };
+    const DIFF_MAX = 300;
+    const diffList = () => h('ul', { class: 'diff' }, ...(diffRows() || []).slice(0, DIFF_MAX).map((row, i) => {
+      const n = Math.max(row.was.length, row.now.length);
+      return h('li', {}, h('button', { type: 'button', fk: `diff:${i}`, 'aria-pressed': String(f.diffAt?.i === i), onclick: () => goDiff(i, true) },
+        h('small', {}, row.kind === 'text' ? `Text ${row.what}` : `${L.LOOKS[row.kind]}${n > 1 ? ` · ${n} places` : ''}`), row.title ? h('b', {}, row.title) : null, ...row.parts.map((p) => diffPart(row.kind, p))));
+    }), diffRows()?.length > DIFF_MAX ? h('li', { class: 'sub' }, `${diffRows().length - DIFF_MAX} more are marked on the screens.`) : null);
     const fillDiff = () => {
       const a = beside && viewOf(pageIn(beside));
       const b = loaded();
       if (!a?.body || !b?.body) return;
-      f.diff = { of: diffOf, rows: L.textDiff(textsOf(a).map((x) => x.text), textsOf(b).map((x) => x.text)) };
+      a.scrollTop = b.scrollTop;
+      if (f.diff?.of !== diffOf) f.diffAt = null;
+      f.diff = { of: diffOf, rows: diffPages(a, b) };
       $('#focus [data-fk="diff"]')?.replaceChildren(diffWords());
       $('#focus .diff')?.replaceWith(diffList());
-      a.scrollTop = b.scrollTop;
-      // A comparison opens at the first difference, once.
-      if (f.diffSeen !== f.compare) { f.diffSeen = f.compare; if (f.diff.rows.length) goDiff(f.diff.rows[0]); }
+      drawDiffs();
+      // A comparison opens at the difference that is the nearest to the top, once.
+      const tops = f.diff.rows.map((r) => Math.min(...(r.now.length ? r.now : r.was).map((q) => q.y)));
+      if (f.diffSeen !== f.compare) { f.diffSeen = f.compare; if (tops.length) goDiff(tops.indexOf(Math.min(...tops))); }
     };
     beside?.addEventListener('wf-ready', fillDiff);
 
@@ -2762,7 +3074,7 @@ var WF_CANVAS_LOGIC = (() => {
     const sheetOpen = ph && f.sheet;
     const tab = ph ? (f.sheet ? f.tab || 'comments' : '') : f.tab || (f.inspecting ? 'inspect' : total && !past ? 'checks' : 'comments');
     focusDrawn.tab = tab;
-    if (tab === 'comments' && !past && !(!ph && rails.dock)) queueMicrotask(() => markRead(s.key));
+    if (tab === 'comments' && !past && !(!ph && dockOff)) queueMicrotask(() => markRead(s.key));
     const commentOn = (whole) => {
       opener();
       Object.assign(f, { commenting: true, inspecting: false, play: false, tab: 'comments', sheet: true, pick: whole ? { whole: true } : null });
@@ -2788,17 +3100,19 @@ var WF_CANVAS_LOGIC = (() => {
     ];
     const vlist = versionList(s, f);
     const why = whyView(s);
+    const ic = (name) => h('span', { class: `sv-ic sv-ic-${name}`, 'aria-hidden': 'true' });
     // Two versions: how they lie, what differs, and the way out.
     const layBtn = (on, text) => h('button', { type: 'button', fk: `lay:${on}`, 'aria-pressed': String(Boolean(f.swipe) === on), onclick: () => { f.swipe = on; drawFocus(); } }, text);
     const cmpBar = onTop ? h('div', { class: 'sv-cmp', role: 'group', 'aria-label': `Compare with ${otherName}` },
       h('div', { class: 'sv-seg' }, layBtn(false, 'Side by side'), layBtn(true, 'Swipe')),
-      beside && !SNAP ? h('button', { type: 'button', class: 'linkish', fk: 'diff', onclick: () => { opener(); f.open.diff = true; setTab('why'); if (diffRows()?.length) goDiff(diffRows()[0]); } }, diffWords()) : null,
+      beside && !SNAP ? h('button', { type: 'button', class: 'linkish', fk: 'diff', onclick: () => { opener(); f.open.diff = true; setTab('why'); goDiff(f.diffAt?.i ?? 0); } }, diffWords()) : null,
+      beside && !SNAP ? h('button', { type: 'button', class: 'sv-icon', fk: 'diff:marks', 'aria-pressed': String(f.diffMarks !== false), 'aria-label': 'Mark the differences on the screens', title: 'Mark the differences on the screens', onclick: () => { f.diffMarks = f.diffMarks === false; drawFocus(); } }, ic('marks')) : null,
       h('button', { type: 'button', class: 'sv-icon', fk: 'cmp:end', 'aria-label': 'Stop the comparison', title: 'Stop the comparison', onclick: () => { Object.assign(f, { compare: '', built: false }); drawFocus(); } }, '×')) : null;
     // A page that the canvas cannot draw itself shows in a frame: the side says why.
     const framed = pageIn(live)?.wfWhy;
     const whyBody = [
       h('p', { class: 'sub' }, metaOf(s)),
-      beside && !SNAP ? section(f, 'diff', `Texts that differ from ${otherName}`, null, diffList()) : null,
+      beside && !SNAP ? section(f, 'diff', `What differs from ${otherName}`, null, diffList()) : null,
       framed?.length ? h('p', { class: 'sub' }, `Drawn in a frame: ${framed.join('; ')}.`) : null,
       !past && why ? section(f, 'why', 'Why it looks like this', null, why, { long: true }) : null,
       !past && s.components?.length ? section(f, 'components', 'Components', s.components.length, h('ul', { class: 'parts' }, ...s.components.map((k) => {
@@ -2814,7 +3128,6 @@ var WF_CANVAS_LOGIC = (() => {
 
     // ---- the bars and the tools
 
-    const ic = (name) => h('span', { class: `sv-ic sv-ic-${name}`, 'aria-hidden': 'true' });
     const status = past ? { kind: past.draft ? 'info' : 'ok', text: past.draft ? 'Draft' : past.name } : fresh ? { kind: 'info', text: fresh === 'new' ? 'New' : 'Changed' }
       : draft ? { kind: 'info', text: 'Draft' } : approved ? { kind: 'ok', text: 'Approved' } : { kind: 'plain', text: 'Not approved' };
     const pill = h('span', { class: `sv-pill ${status.kind}` }, status.text);
@@ -2865,7 +3178,7 @@ var WF_CANVAS_LOGIC = (() => {
         sheetOpen ? h('button', { type: 'button', class: 'sv-done', fk: 'sheet:done', onclick: leaveMode }, 'Done') : [failPill, soloBtn, menu])
       // With little width there is no list of screens: two arrows walk them, and the menu holds the rest.
       : small ? h('header', { class: 'sv-top' }, h('div', { class: 'sv-lead' }, backBtn, h('div', { class: 'title' }, h('h2', { tabindex: '-1', title: titleOf(s) }, titleOf(s)), h('div', { class: 'sub' }, sub)), trailBtn, failPill),
-        h('div', { class: 'sv-acts' }, stepBtn(-1), stepBtn(1), soloBtn, menu, railBtn('dock', 'the inspector')))
+        h('div', { class: 'sv-acts' }, stepBtn(-1), stepBtn(1), soloBtn, menu, fold ? null : railBtn('dock', 'the inspector')))
       : h('header', { class: 'sv-top' }, h('div', { class: 'sv-lead' }, backBtn, walks ? railBtn('list', 'the list of screens') : null,
         h('div', { class: 'sv-crumbs' }, near.kind === 'queue' ? [h('span', {}, 'Review queue'), slash()] : null, s.area ? [h('span', {}, cap(s.area)), slash()] : null, s.flow ? [h('span', {}, `${cap(s.flow)} flow`), slash()] : null,
           h('h2', { tabindex: '-1', title: metaOf(s) }, titleOf(s)), pill, failPill),
@@ -2927,7 +3240,7 @@ var WF_CANVAS_LOGIC = (() => {
     // ---- put the sheet together
 
     const sheet = kept && $('#focus .sheet');
-    const cls = f.solo ? 'sheet solo' : `sheet ${ph ? 'narrow' : `wide${small ? ' mid' : ''}${rails.list || !walks ? ' list-off' : ''}${rails.dock ? ' dock-off' : ''}`}${panes.length > 1 ? ' multi' : ''}${swiping(f) ? ' swiping' : ''}`;
+    const cls = f.solo ? 'sheet solo' : `sheet ${ph ? 'narrow' : `wide${small ? ' mid' : ''}${rails.list || !walks ? ' list-off' : ''}${dockOff ? ' dock-off' : ''}`}${panes.length > 1 ? ' multi' : ''}${swiping(f) ? ' swiping' : ''}`;
     // A phone: the top bar, the chips, the screen, then the sheet or the bottom bar. A wide window: the top bar, the list, the stage with its toolbar, the dock.
     // Between the two: the top bar, the chips, then the stage beside the dock.
     const before = f.solo ? [] : ph ? [top, sheetOpen ? null : h('div', { class: 'sv-chips' }, chips, pill), sheetOpen ? null : cmpBar] : small ? [top, h('div', { class: 'sv-chips' }, chips, pill, zoomBox), cmpBar] : [top, listPane, cmpBar];
@@ -2956,6 +3269,7 @@ var WF_CANVAS_LOGIC = (() => {
     $('#focus .sv-zoom output')?.replaceChildren(`${Math.round(scale * 100)}%`);
     placeSwipe();
     drawMarks();
+    drawDiffs();
     if (scrolls) {
       const side = $('#focus .sv-body');
       if (side && scrolls.tab === tab) side.scrollTop = scrolls.side;
@@ -3723,6 +4037,10 @@ var WF_CANVAS_LOGIC = (() => {
     { id: 'zoom-out', name: 'Zoom out', keys: ['-'], when: zooms, run: zoomKey(() => zoomBy(0.8), '#focus [data-fk="z:out"]') },
     { id: 'zoom-1', name: 'Zoom to 100%', keys: ['0'], when: zooms, run: zoomKey(() => zoomBy(1 / ui.zoom), () => { focusState.zoom = 1; drawFocus(); }) },
     { id: 'bare', name: 'Hide or show the interface', keys: ['Ctrl .'], when: onBoard, run: () => setBare(!document.body.classList.contains('bare')) },
+    { id: 'undo', name: 'Undo the last move of a screen', keys: ['Ctrl Z'], when: () => canWalk(doneMoves), run: () => undoMove() },
+    { id: 'redo', name: 'Do the move again', keys: ['Ctrl Shift Z'], when: () => canWalk(undoneMoves), run: () => undoMove(true) },
+    { id: 'redo2', name: 'Do the move again', keys: ['Ctrl Y'], hidden: true, when: () => canWalk(undoneMoves), run: () => undoMove(true) },
+    { id: 'links', name: 'Show or hide the links between the screens', keys: ['L'], when: () => onBoard() && ui.view === 'flow', run: () => setLinks(!linksOn) },
     { id: 'comment', name: 'Comment on this screen', when: () => has('#focus [data-fk="mode:comment"]'), run: () => press('#focus [data-fk="mode:comment"]') },
     { id: 'inspect', name: 'Inspect this screen', when: () => has('#focus [data-fk="mode:inspect"]'), run: () => press('#focus [data-fk="mode:inspect"]') },
     { id: 'solo', name: 'Try this screen at full size', when: () => has('#focus [data-fk="solo"]'), run: () => enterSolo() },
@@ -3857,6 +4175,8 @@ var WF_CANVAS_LOGIC = (() => {
     $('#zin').addEventListener('click', () => zoomBy(1.25));
     $('#zout').addEventListener('click', () => zoomBy(0.8));
     $('#zfit').addEventListener('click', () => fit());
+    $('#links-on').checked = linksOn;
+    $('#links-on').addEventListener('change', (e) => setLinks(e.target.checked));
     $('#find-btn').addEventListener('click', () => { $('#opts').open = false; openFinder(); });
     $('#show-ui').addEventListener('click', () => setBare(false));
     document.addEventListener('click', (e) => { for (const id of ['#opts', '#phone-link']) if (!e.target.closest(id)) $(id).open = false; });
@@ -3891,13 +4211,15 @@ var WF_CANVAS_LOGIC = (() => {
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && focusState?.solo && focusState.soloFull) leaveSolo(); });
     // A resize comes many times a second, and on a phone also while the person scrolls. Once a
     // frame, the board redraws when its sizes change. The screen view redraws around its page.
-    const layout = () => (phone() ? 'list' : mid() ? 'mid' : 'wide');
+    readFold();
+    const layout = () => [phone() ? 'list' : mid() ? 'mid' : 'wide', ...Object.values(fold || {})].join(' ');
     let was = layout();
     let last = document.documentElement.clientWidth;
     let resizeFrame = 0;
-    addEventListener('resize', () => {
+    const onSize = () => {
       cancelAnimationFrame(resizeFrame);
       resizeFrame = requestAnimationFrame(() => {
+        readFold();
         const now = layout();
         const turned = now !== was;
         const wider = turned || document.documentElement.clientWidth !== last;
@@ -3908,9 +4230,12 @@ var WF_CANVAS_LOGIC = (() => {
         if (data && M && M.phone !== phone()) { setBare(false); ui.fitted = false; render(); }
         // The bar of a phone browser comes and goes while the person scrolls: that changes no layout.
         // A device that folds or opens does, also while the person writes: the draw keeps the text and the caret.
-        if (focusState && (turned || (!typing() && (wider || now !== 'list')))) drawFocus();
+        if (focusState && (turned || (!typing() && (wider || !phone())))) drawFocus();
       });
-    });
+    };
+    addEventListener('resize', onSize);
+    // A device that bends with no change of its window says so here.
+    for (const axis of ['horizontal', 'vertical']) matchMedia(`(${axis}-viewport-segments: 2)`).addEventListener('change', onSize);
     // The keyboard of a phone covers the bottom of the window: the composer sits above it.
     const vv = window.visualViewport;
     if (vv) {

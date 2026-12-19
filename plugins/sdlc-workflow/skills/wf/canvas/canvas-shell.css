@@ -141,7 +141,7 @@ body:not([data-view="screens"]) .bar-tools:not(:has(#mode-pick:not([hidden]))) {
 /* ------------------------------------------------------------ the board */
 
 body.viewing #notice { left: 50%; }
-#status { bottom: calc(24px + var(--kb)); }
+#status { bottom: calc(70px + var(--kb)); }
 /* The names keep their size while the board zooms (`sizeNames` in canvas.js): each grows up and to
    the right from its bottom left corner, inside the place it has above its screens. */
 .area-label { align-items: flex-end; box-sizing: border-box; height: 56px; padding-bottom: 10px; transform-origin: 0 100%; font-size: var(--fs-20); font-weight: 700; letter-spacing: 0; }
@@ -404,4 +404,18 @@ body.bare:not(.viewing) #show-ui { position: absolute; right: 12px; bottom: 12px
   .box .tag { min-width: 44px; min-height: 44px; }
   .sv-body .chips button, #panel .chips button, .lib-detail .chips :is(button, a) { min-height: 44px; padding: 4px 12px; }
   .frame, .card .cap { -webkit-touch-callout: none; }
+}
+
+/* ------------------------------------------------------------ a device that is half open */
+/* The islands and the windows over the board stay in one half each: none lies across the fold. */
+:root[data-fold="x"] :is(.side, #chips) { max-width: calc(var(--fold-a) - 24px); }
+:root[data-fold="x"] .bar-tools { max-width: calc(100vw - var(--fold-b) - 24px); }
+:root[data-fold="x"] .under > #search { width: min(420px, calc(100vw - var(--fold-b) - 24px)); }
+:root[data-fold="x"] .phone-link .pop { left: auto; right: 0; }
+:root[data-fold="x"] #panel { left: calc(var(--fold-b) + 12px); right: 12px; width: auto; }
+:root[data-fold="x"] #status { left: calc(var(--fold-a) / 2); max-width: calc(var(--fold-a) - 24px); }
+:root[data-fold="x"] .dialog { width: min(560px, calc(100vw - var(--fold-b) - 24px)); margin-left: calc(var(--fold-b) + 12px); }
+:root[data-fold="y"] .dialog { margin-top: 24px; max-height: calc(var(--fold-a) - 48px); }
+@media (width >= 600px) and (height >= 480px) {
+  :root[data-fold="y"] #panel { max-height: calc(var(--fold-a) - var(--bar-h, 56px) - 24px); }
 }

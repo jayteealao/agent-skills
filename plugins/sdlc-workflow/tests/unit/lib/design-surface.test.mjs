@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { addScreen, initSurface, linksOf, listScreens, manifestFault, readDesignRepos, readManifest, screenTemplate, setAreas, statesOf, tokensFromDesign, trackSurface, undrawnScreen } from '../../../lib/design-surface.mjs';
+import { addScreen, initSurface, linkTextsOf, linksOf, listScreens, manifestFault, readDesignRepos, readManifest, screenTemplate, setAreas, statesOf, tokensFromDesign, trackSurface, undrawnScreen } from '../../../lib/design-surface.mjs';
 import { addComment, commentsBrief, openThreads } from '../../../lib/design-records.mjs';
 
 const PLUGIN_ROOT = join(import.meta.dirname, '..', '..', '..');
@@ -79,6 +79,8 @@ test('a screen has the five states and links; the list filters one workflow', ()
     assert.deepEqual(statesOf(one), ['default']);
     assert.deepEqual(statesOf('<!-- <p data-state="empty"> --><div class="x" data-state="default error">'), ['default', 'error']);
     assert.deepEqual(linksOf('<a href="cart.html?state=empty">x</a><a href="./pay.html">y</a><a href="https://x.html">z</a>'), ['cart', 'pay']);
+    assert.deepEqual(linkTextsOf('<!-- <a href="old.html">Old</a> --><a class="b" href="cart.html?state=empty"><svg><title>i</title></svg> Your\n <b>cart &amp; bag</b></a><a href="cart.html">Second</a><a href="./pay.html" aria-label="Pay now">→</a><a href="map.html"><img src="x"></a><a href="https://x.html">z</a>'),
+      { cart: 'Your cart & bag', pay: 'Pay now' }, 'the first words of a link to a screen, and none for a link with no words');
     addScreen(root, 'basket', { title: 'Basket', area: 'checkout', flow: 'buy', order: 1, workflow: 'w1' });
     addScreen(root, 'pay', { title: 'Pay', area: 'checkout', flow: 'buy', order: 2, workflow: 'w2' });
     addScreen(root, 'basket', { workflow: 'w2', slice: 's1' });

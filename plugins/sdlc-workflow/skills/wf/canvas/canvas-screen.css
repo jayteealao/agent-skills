@@ -41,6 +41,8 @@
 .sv-ic-out { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/%3E%3C/svg%3E"); }
 .sv-ic-side-l { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M9 4v16'/%3E%3C/svg%3E"); width: 20px; height: 20px; }
 .sv-ic-side-r { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M15 4v16'/%3E%3C/svg%3E"); width: 20px; height: 20px; }
+.sv-ic-marks { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='2' stroke-dasharray='4 4'/%3E%3C/svg%3E"); }
+.sv-icon[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 .sv-icon[aria-expanded="false"] { color: var(--pencil); }
 .sv-pill .sv-ic { width: 16px; height: 16px; }
 
@@ -147,14 +149,29 @@
 .swipe > input:focus-visible::-moz-range-thumb { border-width: 10px; }
 .sv-cmp { display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 6px; background: var(--surface); font-size: var(--fs-13); white-space: nowrap; }
 .wide > .sv-cmp { left: var(--l); right: var(--r); top: var(--t); width: fit-content; max-width: calc(100% - var(--l) - var(--r)); margin: 0 auto; overflow-x: auto; scrollbar-width: none; }
-.narrow > .sv-cmp { flex: none; justify-content: space-between; padding-inline: 12px; border-bottom: 1px solid var(--line); }
-#focus .wide.multi .view { padding-top: calc(var(--t) + 80px); }
+.narrow > .sv-cmp .sv-seg { flex: none; display: flex; }
+.narrow > .sv-cmp .sv-seg button { flex: none; padding: 0 7px; }
+.narrow > .sv-cmp { flex: none; justify-content: space-between; gap: 4px; padding-inline: 8px; border-bottom: 1px solid var(--line); }
+#focus .wide.multi .view { padding-top: calc(var(--t) + 92px); }
 .diff { margin: 0; padding: 0; list-style: none; }
 .diff button { display: grid; gap: 2px; width: 100%; padding: 8px; border: 0; border-radius: var(--rad-8); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .diff button:hover { background: var(--sunk); }
 .diff small { color: var(--pencil); font-size: var(--fs-12); }
 .diff del { color: var(--fail-ink); }
 .diff ins { color: var(--ok-ink); text-decoration: none; }
+.diff button[aria-pressed="true"] { background: var(--accent-soft); }
+.diff b { font-weight: 600; }
+.diff span { color: var(--pencil); font-size: var(--fs-13); }
+.diff span del { text-decoration: none; }
+.diff i { display: inline-block; width: 11px; height: 11px; margin: 0 4px -1px 0; border: 1px solid var(--line-2); border-radius: var(--rad-4); }
+/* The marks of the differences, on both versions. They take no pointer. Under a swipe each version keeps its own side. */
+#focus .swiping .shot.now > .diffs { clip-path: inset(0 0 0 var(--at, 50%)); }
+.diffs { position: absolute; inset: 0; z-index: 1; border-radius: var(--rad-16); overflow: hidden; pointer-events: none; }
+.diffs .layer { position: absolute; inset: 0; }
+.dm { position: absolute; border: 1px dashed var(--accent); border-radius: var(--rad-4); }
+.dm.added { border-color: var(--live); }
+.dm.removed { border-color: var(--alert); }
+.dm.on { border: 2px solid; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 /* A screen at full size: the page, and one control to leave, at the side where few designs have one of theirs. */
 #focus .sheet.solo { display: block; position: relative; }
 #focus .solo .view { display: block; height: 100%; padding: 0; overflow: hidden; }
@@ -276,3 +293,19 @@
   .wide:not(.mid) > .sv-float { left: 12px; max-width: calc(100% - 12px - var(--r)); }
   .wide > .sv-list { max-height: calc(100% - 140px); }
 }
+
+/* ---- a device that is half open */
+
+/* The fold parts the window in two. The design has the first half and the inspector the other one,
+   and no bar lies across the fold. `--fold-a` and `--fold-b` are its two edges (readFold in canvas.js). */
+:root[data-fold="x"] #focus .sheet.wide { --r: calc(100vw - var(--fold-a) + 12px); }
+:root[data-fold="x"] .wide > .sv-dock { left: calc(var(--fold-b) + 12px); width: auto; }
+:root[data-fold="x"] .wide .sv-lead, :root[data-fold="x"] .mid > .sv-chips { max-width: calc(var(--fold-a) - 24px); }
+:root[data-fold="x"] .mid > .sv-chips { overflow-x: auto; scrollbar-width: none; }
+:root[data-fold="x"] .mid > .sv-chips > .sv-pill { display: none; }
+:root[data-fold="x"] .wide .sv-acts { max-width: calc(100vw - var(--fold-b) - 24px); }
+:root[data-fold="y"] #focus .sheet.wide { --r: 12px; }
+:root[data-fold="y"] #focus .wide > .view { bottom: max(calc(100vh - var(--fold-a)), var(--kb)); }
+:root[data-fold="y"] .wide > .sv-float { bottom: calc(100vh - var(--fold-a) + 12px); }
+:root[data-fold="y"] .wide > .sv-dock { top: calc(var(--fold-b) + 12px); left: 12px; width: auto; max-height: calc(100vh - var(--fold-b) - 24px - var(--kb)); }
+:root[data-fold="y"] .narrow .sv-dock.size-half { height: calc(100vh - var(--fold-b)); }

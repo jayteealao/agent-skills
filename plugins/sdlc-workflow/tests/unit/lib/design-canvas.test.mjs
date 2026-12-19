@@ -432,6 +432,63 @@ test('two versions compare by their texts: added, removed and changed, in the or
   assert.deepEqual(d(['old', ...many, 'x'], ['new', ...many.toReversed(), 'y']).map((x) => x[0]), ['changed', 'removed', 'added'], 'two very long pages compare by their sets of texts');
 });
 
+/** An element of a page for `lookDiff`: its tag, its class, its box, its style by kind, its own text and its children. */
+function look(tag, name, [x, y, width, height], { css = {}, text = '', pic = '' } = {}, ...kids) {
+  const words = [text, ...kids.map((k) => k.words)].filter(Boolean).join(' ');
+  return { tag, name, text, words, pic, css: { colour: {}, type: {}, spacing: {}, shape: {}, layout: {}, ...css }, box: { x, y, width, height }, kids };
+}
+const lookRows = (a, b) => {
+  const number = (n, next = { i: 0 }) => { n.i = next.i++; n.kids.forEach((k) => number(k, next)); return n; };
+  return plain(L.lookDiff(number(a), number(b))).map((r) => [r.kind, r.parts, r.was, r.now]);
+};
+
+test('two versions compare by their look: a changed colour, space or size names its cause, and the same change is one row', () => {
+  const row = (y, pad, height) => look('li', 'row', [0, y, 300, height], { css: { spacing: { padding: pad } }, text: `row ${y > 0 ? 2 : 1}` });
+  const list = (pad, h1, below) => look('body', '', [0, 0, 300, 800], {}, row(0, pad, h1), row(h1, pad, h1), look('p', 'foot', [0, h1 * 2, 300, 20], { text: 'below' }, ...below));
+  assert.deepEqual(lookRows(list('12px', 40, []), list('12px', 40, [])), [], 'two equal pages have no difference');
+  assert.deepEqual(lookRows(list('12px', 40, []), list('16px', 48, [])), [['spacing', [['padding', '12px', '16px']], [1, 2], [1, 2]]], 'what moved down because of it is no difference');
+  const hero = (height, colour) => look('body', '', [0, 0, 300, 800], {}, look('div', 'hero', [0, 0, 300, height]), look('a', 'btn', [0, height, 100, 40], { css: { colour: { background: colour } }, text: 'Go' }));
+  assert.deepEqual(lookRows(hero(100, '#111111'), hero(140, '#222222')), [['size', [['height', '100px', '140px']], [1], [1]], ['colour', [['background', '#111111', '#222222']], [2], [2]]]);
+});
+
+test('a comparison pairs the parts that stay, and names the added, the removed and the moved ones', () => {
+  const item = (y, text) => look('li', 'row', [0, y, 300, 40], { text });
+  const icon = (pic) => look('svg', 'icon', [0, 0, 20, 20], { pic });
+  const page = (...kids) => look('body', '', [0, 0, 300, 800], {}, ...kids);
+  assert.deepEqual(lookRows(page(item(0, 'a'), item(40, 'c')), page(item(0, 'a'), item(40, 'b'), item(80, 'c'))), [], 'a new row with words is in the list of the texts');
+  assert.deepEqual(lookRows(page(item(20, 'a')), page(icon('x'), item(20, 'a'))), [['added', [], [], [1]]]);
+  assert.deepEqual(lookRows(page(icon('x'), item(20, 'a')), page(item(20, 'a'))), [['removed', [], [1], []]]);
+  assert.deepEqual(lookRows(page(icon('x')), page(icon('y'))), [['picture', [], [1], [1]]]);
+  assert.deepEqual(lookRows(page(look('a', 'btn', [0, 0, 80, 40], { text: 'Go' })), page(look('a', 'btn', [12, 0, 80, 40], { text: 'Go' }))), [['layout', [['place', null, '12px right']], [1], [1]]]);
+  const turning = (x) => Object.assign(look('i', 'ring', [x, 0, 14, 14]), { moves: true });
+  assert.deepEqual(lookRows(page(turning(0)), page(turning(5))), [], 'an animation is no difference');
+  // A row that a neighbour stretched, and a column that a neighbour squeezed, did not change.
+  const grid = (h, w) => page(look('div', 'grid', [0, 0, 300, h], {}, look('div', 'a', [0, 0, w, h], { css: { spacing: { padding: `${h}px` } } }), look('div', 'b', [w, 0, 300 - w, h])));
+  assert.deepEqual(lookRows(grid(40, 100), grid(60, 120)).map((r) => [r[0], r[3]]), [['spacing', [2]]]);
+  assert.equal(L.plainValue('rgb(255, 0, 16) 1.256px rgba(0, 0, 0, 0.5)'), '#ff0010 1.3px #000000 50%');
+  assert.equal(L.plainValue('rgba(0, 0, 0, 0)'), 'none');
+});
+
+test('a move of a card goes back and again, and never over the move of somebody else', () => {
+  const step = { a: [null, { x: 1, y: 2 }], b: [{ x: 5, y: 5 }, { x: 6, y: 6 }] };
+  const at = (places) => (key) => places[key];
+  assert.deepEqual(plain(L.undoPlaces(step, false, at({ a: { x: 1, y: 2 }, b: { x: 6, y: 6 } }))), { a: null, b: { x: 5, y: 5 } });
+  assert.deepEqual(plain(L.undoPlaces(step, true, at({ a: null, b: { x: 5, y: 5 } }))), { a: { x: 1, y: 2 }, b: { x: 6, y: 6 } });
+  assert.deepEqual(plain(L.undoPlaces(step, false, at({ a: { x: 9, y: 9 }, b: { x: 6, y: 6 } }))), { b: { x: 5, y: 5 } }, 'a card that moved since keeps its place');
+  assert.equal(L.undoPlaces(step, false, at({ a: null })), null, 'a screen that is gone has no place');
+});
+
+test('a device that is half open says where its fold is, and the sheets keep every control off it', () => {
+  const part = (left, top, right, bottom) => ({ left, top, right, bottom });
+  assert.equal(L.foldOf(undefined), null);
+  assert.equal(L.foldOf([part(0, 0, 800, 900)]), null, 'a flat device has one part');
+  assert.deepEqual(plain(L.foldOf([part(420, 0, 820, 900), part(0, 0, 400, 900)])), { axis: 'x', from: 400, to: 420 });
+  assert.deepEqual(plain(L.foldOf([part(0, 0, 400, 440), part(0, 440, 400, 880)])), { axis: 'y', from: 440, to: 440 });
+  const dir = join(pluginRoot, 'skills', 'wf', 'canvas');
+  const sheets = ['canvas-shell.css', 'canvas-screen.css'].map((n) => readFileSync(join(dir, n), 'utf8')).join('\n');
+  for (const part of ['.side, #chips', '.bar-tools', '#panel', '.dialog', '.wide > .sv-dock', '.wide .sv-lead']) assert.ok(sheets.split('\n').some((l) => l.includes('[data-fold="x"]') && l.includes(part)), part);
+});
+
 test('a comment of somebody else that is newer than the last one seen is unread', () => {
   const threads = [{ id: 't1', comments: [{ id: 'a', at: '2026-12-01T10:00:00Z', author: 'Ada' }, { id: 'b', at: '2026-12-03T10:00:00Z', author: 'Sam' }] }, { id: 't2', comments: [{ id: 'c', at: '2026-12-02T10:00:00Z', author: 'Ada' }] }, { id: 't3' }];
   const ids = (mark, me) => plain(L.unreadComments(threads, mark, me)).map((c) => c.id);
@@ -458,7 +515,7 @@ test('one question decides between the list and the board, in the script and in 
   const list = /const LIST_QUERY = '([^']+)';/.exec(source)[1];
   assert.equal(list, '(width < 600px), (height < 480px)');
   assert.match(source, /const phone = \(\) => matchMedia\(LIST_QUERY\)\.matches;/);
-  assert.match(source, /const mid = \(\) => !phone\(\) && matchMedia\('\(width < 900px\)'\)\.matches;/);
+  assert.match(source, /const mid = \(\) => !phone\(\) && \(Boolean\(fold\) \|\| matchMedia\('\(width < 900px\)'\)\.matches\);/);
   const board = '(width >= 600px) and (height >= 480px)';
   const allowed = new Set([list, board, `(pointer: coarse) and ${board}`, '(width < 900px)', '(600px <= width < 900px)', '(600px <= width < 900px) and (height >= 480px)', '(width < 1280px)', '(600px <= width < 1280px) and (height >= 480px)']);
   const used = new Set();
@@ -628,7 +685,7 @@ test('the two sides of the screen view close: the list of screens and the dock',
   // The screen view: a button for each side in the top bar, and a class of the sheet for each closed side.
   assert.match(source, /railBtn\('list', 'the list of screens'\)/);
   assert.match(source, /railBtn\('dock', 'the inspector'\)/);
-  assert.match(source, /`wide\$\{small \? ' mid' : ''\}\$\{rails\.list \|\| !walks \? ' list-off' : ''\}\$\{rails\.dock \? ' dock-off' : ''\}`/);
+  assert.match(source, /`wide\$\{small \? ' mid' : ''\}\$\{rails\.list \|\| !walks \? ' list-off' : ''\}\$\{dockOff \? ' dock-off' : ''\}`/);
   // A closed side stays in the page: the inspector keeps the place that it draws into.
   assert.match(screen, /\.sheet\.wide\.list-off > \.sv-list, \.sheet\.wide\.dock-off > \.sv-dock \{ display: none; \}/);
   // A mode, a tab and a finding open the dock again.

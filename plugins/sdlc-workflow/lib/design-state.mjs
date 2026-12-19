@@ -13,7 +13,7 @@ import { liveDecisions, readDecisions } from './decisions.mjs';
 import { capturesIndex, designRecordsDir, groupFailures, readComments, readChecks } from './design-records.mjs';
 import { versionsOf } from './design-versions.mjs';
 import { componentFile, componentSpec, componentsUsed, listComponents, specProblems } from './design-components.mjs';
-import { COMPONENTS_FILE, LAYOUT_FILE, LAYOUT_SHEET, SCREENS_DIR, STATES, SURFACE_REL, TOKENS_FILE, linksOf, listExplore, readManifest, readTokenModel, screenFile, screenRel, statesOf, surfaceDir, tokensOf } from './design-surface.mjs';
+import { COMPONENTS_FILE, LAYOUT_FILE, LAYOUT_SHEET, SCREENS_DIR, STATES, SURFACE_REL, TOKENS_FILE, linkTextsOf, linksOf, listExplore, readManifest, readTokenModel, screenFile, screenRel, statesOf, surfaceDir, tokensOf } from './design-surface.mjs';
 import { mountLogic, pageFacts, sheetFileOf, sheetReasons } from './design-embed.mjs';
 
 import { pageFingerprint, sheetsFingerprint } from './design-fingerprint.mjs';
@@ -465,7 +465,7 @@ function readPage(root, key, logic) {
   let html = '';
   try { html = readFileSync(screenFile(root, key), 'utf8'); } catch { html = ''; }
   const embed = html && logic ? embedOf(root, screenFile(root, key), html, logic) : null;
-  return { exists: Boolean(html), states: statesOf(html), links: linksOf(html), fingerprint: pageFingerprint(root, key, html), own: tokensUsed(html), used: componentsUsed(html), embed };
+  return { exists: Boolean(html), states: statesOf(html), links: linksOf(html), linkTexts: linkTextsOf(html), fingerprint: pageFingerprint(root, key, html), own: tokensUsed(html), used: componentsUsed(html), embed };
 }
 /** What the state takes from the text of one component page: its spec, and what the page says about a frame. */
 function readPart(root, key, logic) {
@@ -614,7 +614,7 @@ export function canvasState(root, { repo = null, writable = true, full = true, r
   };
   const listed = Object.entries(m.screens).map(([key, s]) => {
     const page = kept(memo?.pages, key, () => pageKey(key), () => readPage(root, key, logic));
-    return { page, screen: { key, ...s, exists: page.exists, states: page.states, links: page.links } };
+    return { page, screen: { key, ...s, exists: page.exists, states: page.states, links: page.links, linkTexts: page.linkTexts } };
   }).sort((a, b) => byPlace(a.screen, b.screen));
   // The pictures first: git status runs only for the screens that can show one.
   const pictures = new Map();

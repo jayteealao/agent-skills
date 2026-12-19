@@ -390,6 +390,21 @@ export function linksOf(html) {
   return [...out];
 }
 
+/** What each link to another screen says: `{ pay: 'Go to the till' }`, from its accessible name or its text. The first link to a screen gives the words. */
+export function linkTextsOf(html) {
+  const out = {};
+  const markup = String(html).replace(/<(style|script|svg)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<!--[\s\S]*?-->/g, '');
+  const signs = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'", nbsp: ' ' };
+  for (const [, attrs, inner] of markup.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)) {
+    const [key] = linksOf(attrs);
+    if (!key || out[key]) continue;
+    const name = /\saria-label=(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+    const text = (name?.[1] ?? name?.[2] ?? inner.replace(/<[^>]*>/g, ' ')).replace(/&(#?\w+);/g, (m, n) => signs[n] ?? m).replace(/\s+/g, ' ').trim();
+    if (text) out[key] = text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text;
+  }
+  return out;
+}
+
 /**
  * Add a screen, or change its fields. A new screen gets its page from the template. A workflow
  * and a slice are added to the lists of the screen, never replaced.
