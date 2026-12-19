@@ -412,6 +412,14 @@ test('one list holds the commands: the keys, the search and the shortcut sheet r
   assert.equal(L.findItems(items, '').length, 3);
 });
 
+test('the full size takes the viewport nearest to the window, and the history walks its trail', () => {
+  const views = { phone: '390x844', tablet: '820x1180', desktop: '1440x900' };
+  for (const [width, name] of [[360, 'phone'], [430, 'phone'], [673, 'tablet'], [1024, 'tablet'], [1280, 'desktop'], [2560, 'desktop']]) assert.equal(L.nearestViewport(views, width), name, String(width));
+  assert.equal(L.nearestViewport({}, 400), null);
+  assert.match(source, /history\.pushState\(\{ wfScreen: true, wfSolo: soloStep\(\) \+ 1 \}/, 'each link is a step of the history');
+  assert.match(source, /const soloBtn = SNAP \? null/, 'a snapshot file has no full size');
+});
+
 test('two versions compare by their texts: added, removed and changed, in the order of the new page', () => {
   const d = (a, b) => plain(L.textDiff(a, b)).map((x) => [x.kind, x.was, x.now, x.at]);
   assert.deepEqual(d(['Today', '14 degrees', 'Start'], ['Today', '15 degrees', 'Start']), [['changed', '14 degrees', '15 degrees', 1]]);

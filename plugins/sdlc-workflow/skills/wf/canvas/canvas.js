@@ -266,6 +266,9 @@ var WF_CANVAS_LOGIC = (() => {
     const shift = digit || (e.shiftKey && /^[A-Z]$/.test(key)) ? 'Shift ' : '';
     return `${e.ctrlKey || e.metaKey ? 'Ctrl ' : ''}${shift}${key}`;
   };
+  /** The viewport whose width is the nearest to the width of a window, by the ratio of the two. */
+  const nearestViewport = (viewports, width) => Object.entries(viewports || {})
+    .map(([name, size]) => [name, Math.abs(Math.log(parseInt(size, 10) / width))]).sort((a, b) => a[1] - b[1])[0]?.[0] ?? null;
   /**
    * The texts that differ between two pages, in the order of the new page: `[{ kind, was, now, at }]`,
    * with `kind` added, removed or changed, and `at` the place in `now`. A removed text that a new text
@@ -443,7 +446,7 @@ var WF_CANVAS_LOGIC = (() => {
    */
   const framedKeys = (list) => new Set((list || []).filter((x) => x?.framed === true).map((x) => x.key));
 
-  return { framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, nameScale, LINE_ZOOM, freeRoom, keyName, findItems, newestComment, unreadComments, textDiff, sharedTargets, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
+  return { framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, nameScale, LINE_ZOOM, freeRoom, keyName, findItems, newestComment, unreadComments, textDiff, nearestViewport, sharedTargets, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
 })();
 
 (() => {
@@ -2033,6 +2036,38 @@ var WF_CANVAS_LOGIC = (() => {
     if (SNAP || !focusState) return;
     try { history.replaceState(history.state, '', L.hashOf(focusState)); } catch { /* no history */ }
   }
+  // Try the screen at full size: the page fills the window, its links work, and one control leaves.
+  // Each followed link is a step of the history, so the Back of the device walks the trail and then
+  // leaves. `wfSolo` of a step counts the screens since the start.
+  const soloStep = () => (SNAP ? 0 : history.state?.wfSolo || 0);
+  function enterSolo({ push = true } = {}) {
+    const f = focusState;
+    if (!f || f.solo || SNAP) return;
+    const { viewport, play, compare, built, sizes, zoom } = f;
+    Object.assign(f, { solo: { key: f.key, viewport, play, compare, built, sizes, zoom }, viewport: L.nearestViewport(data.viewports, window.innerWidth) || viewport,
+      play: true, compare: '', built: false, sizes: false, zoom: 'fit', commenting: false, inspecting: false, pick: null, sheet: false, trail: [], scroll: 0 });
+    f.open.tools = false;
+    drawFocus();
+    $('#focus .solo-leave')?.focus({ preventScroll: true });
+    if (!push) return;
+    history.pushState({ wfScreen: true, wfSolo: 1 }, '', L.hashOf(f));
+    // A browser with no full screen for a page shows the screen in the whole window.
+    document.documentElement.requestFullscreen?.()?.then(() => { if (focusState?.solo) focusState.soloFull = true; else endFullscreen(); }, () => {});
+  }
+  const endFullscreen = () => { if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {}); };
+  /** Leave the full size the way that Back does: the steps of the trail go out of the history. */
+  function leaveSolo() {
+    if (soloStep()) history.go(-soloStep()); else soloOff();
+  }
+  function soloOff() {
+    const f = focusState;
+    if (!f?.solo) return;
+    const { key, compare, ...was } = f.solo;
+    Object.assign(f, was, { solo: null, soloFull: false, trail: [], scroll: 0, compare: key === f.key ? compare : '' });
+    endFullscreen();
+    drawFocus();
+    ($('#focus [data-fk="solo"]') || $('#focus h2'))?.focus({ preventScroll: true });
+  }
   /** Close the screen view the way the person asked: through the history when the view added a step to it. */
   function closeFocus() {
     if (!focusState) return;
@@ -2046,6 +2081,7 @@ var WF_CANVAS_LOGIC = (() => {
   }
   function closeNow() {
     if (!focusState) return;
+    if (focusState.solo) endFullscreen();
     $('#focus').hidden = true;
     $('#focus').replaceChildren();
     focusState = null;
@@ -2064,8 +2100,17 @@ var WF_CANVAS_LOGIC = (() => {
     // `#component=<key>` and `#token=<name>` open the library.
     if (data && window.WF_CANVAS_LIBRARY?.fromHash()) { if (focusState) closeNow(); return; }
     const want = SNAP ? null : L.parseHash(location.hash);
+    if (focusState?.solo && want && data && boardScreens().some((s) => s.key === want.key)) {
+      const n = soloStep();
+      const f = focusState;
+      const to = f.trail[n - 1];
+      if (want.key !== f.key || (want.state && want.state !== f.state)) Object.assign(f, { key: want.key, state: want.state || 'default', scroll: to?.scroll || 0, trail: f.trail.slice(0, Math.max(0, n - 1)) });
+      if (n) drawFocus(); else soloOff();
+      return;
+    }
     if (want && data && boardScreens().some((s) => s.key === want.key)) {
       if (focusState?.key !== want.key) openScreen(want.key, want, { push: false });
+      if (soloStep()) enterSolo({ push: false });
     } else if (focusState) closeNow();
   }
   /**
@@ -2118,9 +2163,9 @@ var WF_CANVAS_LOGIC = (() => {
     const key = url && /\/screens\/([a-z0-9-]+)\.html$/.exec(url.pathname)?.[1];
     if (!key || !boardScreens().some((x) => x.key === key)) { say('That link leads to no screen'); return; }
     const st = url.searchParams.get('state');
-    focusState = { ...focusState, key, state: data.states.includes(st) ? st : 'default', compare: '', scroll: 0, sel: null, trail: [...focusState.trail, { key: focusState.key, state: focusState.state }] };
+    focusState = { ...focusState, key, state: data.states.includes(st) ? st : 'default', compare: '', scroll: 0, sel: null, trail: [...focusState.trail, { key: focusState.key, state: focusState.state, scroll: focusState.scroll }] };
     drawFocus();
-    syncHash();
+    if (focusState.solo) history.pushState({ wfScreen: true, wfSolo: soloStep() + 1 }, '', L.hashOf(focusState)); else syncHash();
   }
   /** The links of a page in a frame: the document of the frame hears them. A mounted page says `wf-link` to its host. */
   function playLinks(doc) {
@@ -2248,6 +2293,7 @@ var WF_CANVAS_LOGIC = (() => {
   }
   /** The scale of the screens in the screen view: the fit of the room, or the zoom that the person chose. */
   function focusScale(f) {
+    if (f.solo) return document.documentElement.clientWidth / vp(f.viewport).width;
     if (typeof f.zoom === 'number') return f.zoom;
     const size = vp(f.viewport);
     const ph = phone();
@@ -2291,7 +2337,8 @@ var WF_CANVAS_LOGIC = (() => {
     const past = versionAt(ui.version);
     const draft = past ? null : draftOf(s);
     if (!past) queueMicrotask(() => markSeen(s.key));
-    const size = vp(f.viewport);
+    // At full size the page has the height of the window, and scrolls in itself, as in a browser.
+    const size = f.solo ? { width: vp(f.viewport).width, height: Math.ceil(window.innerHeight / focusScale(f)) } : vp(f.viewport);
     // What the draw must give back: the focus, the caret, and each scroll.
     const active = document.activeElement;
     const fkWas = active && root.contains(active) ? active.dataset.fk || '@' : null;
@@ -2308,6 +2355,7 @@ var WF_CANVAS_LOGIC = (() => {
     const named = past ? draftName(past) : 'Now';
     const caption = f.compare || f.built ? named : `${past ? `${named}, ` : ''}${cap(f.viewport)} ${size.width}×${size.height}, ${f.state} state${f.play ? ', the links work' : ''}`;
     const live = kept ?? shot(caption, frameFor(s.key, f.state, ui.version || null, { play: f.play }), size);
+    live.size = size;
     live.classList.add('now');
     // The page of the screen as it is now: a mount, or a frame when the mount cannot draw it.
     const loaded = () => viewOf(pageIn(live));
@@ -2819,11 +2867,12 @@ var WF_CANVAS_LOGIC = (() => {
       const to = by < 0 ? near.prev : near.next;
       return h('button', { type: 'button', class: 'sv-step', fk: `step:${by}`, disabled: !to, 'aria-label': to ? `${by < 0 ? 'Previous' : 'Next'} screen: ${titleOf(to)}` : `No ${by < 0 ? 'previous' : 'next'} screen`, onclick: () => step(by) }, ic(by < 0 ? 'back' : 'fwd'));
     };
+    const soloBtn = SNAP ? null : h('button', { type: 'button', class: 'sv-icon', fk: 'solo', 'aria-label': 'Try it at full size', title: 'Try it at full size', onclick: () => enterSolo() }, ic('full'));
     const top = ph
       ? h('header', { class: 'sv-top' }, backBtn, h('div', { class: 'title' }, h('h2', { tabindex: '-1', title: titleOf(s) }, titleOf(s)), h('div', { class: 'sub' }, sub)), trailBtn,
-        sheetOpen ? h('button', { type: 'button', class: 'sv-done', fk: 'sheet:done', onclick: leaveMode }, 'Done') : [failPill, menu])
+        sheetOpen ? h('button', { type: 'button', class: 'sv-done', fk: 'sheet:done', onclick: leaveMode }, 'Done') : [failPill, soloBtn, menu])
       // With little width there is no list of screens: two arrows walk them, and the menu holds the rest.
-      : small ? h('header', { class: 'sv-top' }, backBtn, h('div', { class: 'title' }, h('h2', { tabindex: '-1', title: titleOf(s) }, titleOf(s)), h('div', { class: 'sub' }, sub)), trailBtn, failPill, stepBtn(-1), stepBtn(1), menu, railBtn('dock', 'the inspector'))
+      : small ? h('header', { class: 'sv-top' }, backBtn, h('div', { class: 'title' }, h('h2', { tabindex: '-1', title: titleOf(s) }, titleOf(s)), h('div', { class: 'sub' }, sub)), trailBtn, failPill, stepBtn(-1), stepBtn(1), soloBtn, menu, railBtn('dock', 'the inspector'))
       : h('header', { class: 'sv-top' }, backBtn, railBtn('list', 'the list of screens'),
         h('div', { class: 'sv-crumbs' }, near.kind === 'queue' ? [h('span', {}, 'Review queue'), slash()] : null, s.area ? [h('span', {}, cap(s.area)), slash()] : null, s.flow ? [h('span', {}, `${cap(s.flow)} flow`), slash()] : null,
           h('h2', { tabindex: '-1', title: metaOf(s) }, titleOf(s)), pill, failPill),
@@ -2831,6 +2880,7 @@ var WF_CANVAS_LOGIC = (() => {
         h('div', { class: 'sv-acts' },
           vlist ? h('button', { type: 'button', class: 'sv-btn', fk: 'versions', onclick: showVersions }, versionsText) : null,
           url ? h('a', { class: 'sv-btn', fk: 'newtab', href: url, target: '_blank', rel: 'noopener' }, 'Open in a new tab') : null,
+          soloBtn,
           menu,
           near.next ? h('button', { type: 'button', class: 'sv-next', fk: 'step:1', title: `${titleOf(near.next)} (→ or ])`, onclick: () => step(1) }, `Next: ${titleOf(near.next)}`) : null,
           railBtn('dock', 'the inspector')));
@@ -2884,11 +2934,11 @@ var WF_CANVAS_LOGIC = (() => {
     // ---- put the sheet together
 
     const sheet = kept && $('#focus .sheet');
-    const cls = `sheet ${ph ? 'narrow' : `wide${small ? ' mid' : ''}${rails.list ? ' list-off' : ''}${rails.dock ? ' dock-off' : ''}`}${panes.length > 1 ? ' multi' : ''}${swiping(f) ? ' swiping' : ''}`;
+    const cls = f.solo ? 'sheet solo' : `sheet ${ph ? 'narrow' : `wide${small ? ' mid' : ''}${rails.list ? ' list-off' : ''}${rails.dock ? ' dock-off' : ''}`}${panes.length > 1 ? ' multi' : ''}${swiping(f) ? ' swiping' : ''}`;
     // A phone: the top bar, the chips, the screen, then the sheet or the bottom bar. A wide window: the top bar, the list, the stage with its toolbar, the dock.
     // Between the two: the top bar, the chips, then the stage beside the dock.
-    const before = ph ? [top, sheetOpen ? null : h('div', { class: 'sv-chips' }, chips, pill), sheetOpen ? null : cmpBar] : small ? [top, h('div', { class: 'sv-chips' }, chips, pill, zoomBox), cmpBar] : [top, listPane, cmpBar];
-    const after = ph ? [dock, sheetOpen ? null : h('footer', { class: 'sv-bottom' }, stepBtn(-1), modeSeg, stepBtn(1))]
+    const before = f.solo ? [] : ph ? [top, sheetOpen ? null : h('div', { class: 'sv-chips' }, chips, pill), sheetOpen ? null : cmpBar] : small ? [top, h('div', { class: 'sv-chips' }, chips, pill, zoomBox), cmpBar] : [top, listPane, cmpBar];
+    const after = f.solo ? [h('button', { type: 'button', class: 'solo-leave', 'aria-label': 'Leave the full size', title: 'Leave the full size', onclick: leaveSolo }, '×')] : ph ? [dock, sheetOpen ? null : h('footer', { class: 'sv-bottom' }, stepBtn(-1), modeSeg, stepBtn(1))]
       : [h('div', { class: 'sv-float', role: 'toolbar', 'aria-label': 'View' }, modeSeg, small ? null : [chips, zoomBox]), dock];
     if (sheet) {
       sheet.className = cls;
@@ -2901,14 +2951,14 @@ var WF_CANVAS_LOGIC = (() => {
     // ---- sizes, marks, scrolls and focus, now that the sheet has its layout
 
     // An artboard is as tall as its page, and the stage scrolls.
-    const bound = 0;
+    const bound = f.solo ? window.innerHeight : 0;
     const scale = focusScale(f);
     focusDrawn.scale = scale;
     for (const p of panes) {
       const wasBound = p.bound;
       p.scale = scale;
       p.bound = bound;
-      if (p === live && kept && Boolean(wasBound) !== Boolean(bound)) hug(p); else sizeShot(p);
+      if (p === live && kept && (bound || wasBound)) hug(p); else sizeShot(p);
     }
     $('#focus .sv-zoom output')?.replaceChildren(`${Math.round(scale * 100)}%`);
     placeSwipe();
@@ -3569,7 +3619,7 @@ var WF_CANVAS_LOGIC = (() => {
     cards[at < 0 ? (by > 0 ? 0 : cards.length - 1) : (at + by + cards.length) % cards.length]?.querySelector('.frame').focus({ focusVisible: true });
   }
   const zoomKey = (board, screen) => () => (focusState ? (typeof screen === 'string' ? press(screen) : screen()) : board());
-  const zooms = () => onBoard() || (inScreen() && !phone());
+  const zooms = () => onBoard() || (inScreen() && !phone() && !focusState.solo);
   const COMMANDS = [
     { id: 'find', name: 'Search screens and commands', keys: ['Ctrl K'], run: () => openFinder() },
     { id: 'keys', name: 'Show the keyboard shortcuts', keys: ['?'], run: () => openKeys() },
@@ -3586,9 +3636,10 @@ var WF_CANVAS_LOGIC = (() => {
     { id: 'bare', name: 'Hide or show the interface', keys: ['Ctrl .'], when: onBoard, run: () => setBare(!document.body.classList.contains('bare')) },
     { id: 'comment', name: 'Comment on this screen', when: () => has('#focus [data-fk="mode:comment"]'), run: () => press('#focus [data-fk="mode:comment"]') },
     { id: 'inspect', name: 'Inspect this screen', when: () => has('#focus [data-fk="mode:inspect"]'), run: () => press('#focus [data-fk="mode:inspect"]') },
-    { id: 'board', name: 'Back to the board', when: inScreen, run: () => closeFocus() },
+    { id: 'solo', name: 'Try this screen at full size', when: () => has('#focus [data-fk="solo"]'), run: () => enterSolo() },
+    { id: 'board', name: 'Back to the board', when: () => inScreen() && !focusState.solo, run: () => closeFocus() },
     { id: 'review', name: 'Start review', when: () => !focusState && liveQueue().length > 0, run: () => startReview(liveQueue()[0]) },
-    ...[['screens', 'Screens'], ['library', 'Library'], ['tokens', 'Tokens'], ['review', 'Review']].map(([view, name]) => ({ id: `go-${view}`, name: `Go to ${name}`, when: () => Boolean(focusState) || viewName() !== view, run: () => { if (focusState) closeNow(); go(view); } })),
+    ...[['screens', 'Screens'], ['library', 'Library'], ['tokens', 'Tokens'], ['review', 'Review']].map(([view, name]) => ({ id: `go-${view}`, name: `Go to ${name}`, when: () => (focusState ? !focusState.solo : false) || viewName() !== view, run: () => { if (focusState) closeNow(); go(view); } })),
     ...[['grid', 'areas'], ['flow', 'flows'], ['slice', 'slices']].map(([view, word]) => ({ id: `by-${view}`, name: `Group the screens by ${word}`, when: () => !focusState && viewName() === 'screens' && ui.view !== view, run: () => setView(view) })),
     ...[['', 'Follow the system theme'], ['light', 'Light theme of the canvas'], ['dark', 'Dark theme of the canvas']].map(([value, name]) => ({ id: `theme-${value || 'auto'}`, name, when: () => uiTheme !== value, run: () => setUiTheme(value) })),
   ];
@@ -3729,7 +3780,8 @@ var WF_CANVAS_LOGIC = (() => {
       if (commandKey(e)) return;
       // An open window over the canvas closes itself on Escape.
       if (e.key !== 'Escape' || $('dialog[open]')) return;
-      if (focusState) {
+      if (focusState?.solo) leaveSolo();
+      else if (focusState) {
         // Escape never loses what was typed: it leaves the field and the comment mode, and the draft stays.
         const field = typing() ? document.activeElement : null;
         // Escape closes the menu, then the mode and its sheet, then the view.
@@ -3750,6 +3802,8 @@ var WF_CANVAS_LOGIC = (() => {
     document.addEventListener('focusout', () => { setTimeout(() => { if (pending && !holding()) applyChange(pending); else held(); }, 0); });
     addEventListener('popstate', fromHash);
     addEventListener('hashchange', fromHash);
+    // Escape and the swipe of the system leave the full screen of the browser first: the full size ends with it.
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && focusState?.solo && focusState.soloFull) leaveSolo(); });
     // A resize comes many times a second, and on a phone also while the person scrolls. Once a
     // frame, the board redraws when its sizes change. The screen view redraws around its page.
     const layout = () => (phone() ? 'list' : mid() ? 'mid' : 'wide');
