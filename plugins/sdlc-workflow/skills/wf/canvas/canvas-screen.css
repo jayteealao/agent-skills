@@ -1,6 +1,7 @@
 /* The screen view of the design canvas: one screen with its bars, its tools and its dock.
    A phone has one top bar, one row of chips, the screen, and a bottom bar with the modes; Inspect,
-   Comments and Checks open as a sheet from the bottom. A wide window has a top bar, the list of the
+   Comments and Checks open as a sheet from the bottom. An open foldable has the screen and the dock
+   side by side. A wide window has a top bar, the list of the
    screens of the flow, the stage with a floating toolbar, and a docked inspector with four tabs.
    The colours and the sizes are in canvas.css. */
 
@@ -10,11 +11,16 @@
 #focus :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #focus h2:focus { outline: none; }
 #focus .sheet { margin: 0; height: 100%; border-radius: 0; box-shadow: none; overflow: hidden; background: var(--ground); }
-#focus .sheet.wide { display: grid; grid-template: "top top top" auto "list view dock" minmax(0, 1fr) / 208px minmax(0, 1fr) 340px; }
+#focus .sheet.wide { display: grid; padding-bottom: var(--kb); grid-template: "top top top" auto "list view dock" minmax(0, 1fr) / 208px minmax(0, 1fr) 340px; }
 /* A closed side gives its column to the stage. It stays in the page, so the inspector keeps its place. */
 #focus .sheet.wide.list-off { grid-template-columns: 0 minmax(0, 1fr) 340px; }
 #focus .sheet.wide.dock-off { grid-template-columns: 208px minmax(0, 1fr) 0; }
 #focus .sheet.wide.list-off.dock-off { grid-template-columns: 0 minmax(0, 1fr) 0; }
+/* A board with little width: the design and the dock side by side, with the chips in a row above them. */
+#focus .sheet.wide.mid { grid-template: "top top" auto "chips chips" auto "view dock" minmax(0, 1fr) / minmax(0, 1fr) clamp(320px, 45%, 440px); }
+#focus .sheet.wide.mid.dock-off { grid-template-columns: minmax(0, 1fr) 0; }
+.mid > .sv-chips { grid-area: chips; }
+.mid .sv-float { padding: 4px; }
 .sheet.wide.list-off > .sv-list, .sheet.wide.dock-off > .sv-dock { display: none; }
 #focus .sheet.narrow { display: flex; flex-direction: column; padding-bottom: var(--kb); font-size: var(--fs-14); }
 
@@ -211,6 +217,8 @@
 #focus #inspect li.warn, #focus #inspect .raw { color: var(--fail-ink); }
 #focus #inspect .raw { background: var(--fail-bg); }
 #focus #inspect .src { color: var(--pencil); }
+/* A hold on the screen starts a comment: the browser does not select or save the page under the finger. */
+#focus .overlay { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .overlay.inspecting { box-shadow: inset 0 0 0 2px var(--accent); }
 .ins-box { border-color: var(--accent); }
 

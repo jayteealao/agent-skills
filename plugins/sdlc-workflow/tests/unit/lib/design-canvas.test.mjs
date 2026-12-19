@@ -387,13 +387,51 @@ test('the page has the navigation of a wide and of a narrow window, the chips, a
   assert.doesNotMatch(page, /class="dock"|id="health"|id="filters"/);
   // The canvas loads nothing from another server.
   assert.doesNotMatch(page + shell, /https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
-  assert.match(shell, /@media \(max-width: 899px\)/);
+});
+
+test('one question decides between the list and the board, in the script and in every sheet', () => {
+  const dir = join(pluginRoot, 'skills', 'wf', 'canvas');
+  const list = /const LIST_QUERY = '([^']+)';/.exec(source)[1];
+  assert.equal(list, '(width < 600px), (height < 480px)');
+  assert.match(source, /const phone = \(\) => matchMedia\(LIST_QUERY\)\.matches;/);
+  assert.match(source, /const mid = \(\) => !phone\(\) && matchMedia\('\(width < 900px\)'\)\.matches;/);
+  const board = '(width >= 600px) and (height >= 480px)';
+  const allowed = new Set([list, board, `(pointer: coarse) and ${board}`, '(width < 900px)', '(600px <= width < 900px)', '(600px <= width < 900px) and (height >= 480px)']);
+  const used = new Set();
+  for (const name of ['canvas.css', 'canvas-shell.css', 'canvas-screen.css', 'canvas-library.css']) {
+    for (const [, query] of readFileSync(join(dir, name), 'utf8').matchAll(/@media ([^{]*(?:width|height)[^{]*?) *\{/g)) {
+      assert.ok(allowed.has(query), `${name}: @media ${query}`);
+      used.add(query);
+    }
+  }
+  assert.ok(used.has(list) && used.has(board));
+  // Every size of a window has one of the two layouts.
+  for (const [w, h, phone] of [[390, 844, true], [844, 390, true], [599, 900, true], [600, 480, false], [600, 479, true], [820, 1180, false], [1440, 900, false]]) {
+    assert.equal(w < 600 || h < 480, phone, `${w}x${h}`);
+    assert.equal(!(w >= 600 && h >= 480), phone, `${w}x${h}`);
+  }
+});
+
+test('the room of the board is what the panels that show leave free', () => {
+  const stage = { left: 0, top: 0, right: 1440, bottom: 900 };
+  const side = { right: 244 };
+  assert.deepEqual(plain(L.freeRoom(stage, { left: side, top: [{ bottom: 68 }, { bottom: 110 }], right: null, bottom: { top: 848 } })), { left: 244, top: 110, width: 1196, height: 738 });
+  assert.deepEqual(plain(L.freeRoom(stage, { left: side, top: [{ bottom: 68 }, null], right: { left: 1008 }, bottom: null })), { left: 244, top: 68, width: 764, height: 832 });
+  assert.deepEqual(plain(L.freeRoom(stage, { left: null, top: [null, null], right: null, bottom: null })), { left: 0, top: 0, width: 1440, height: 900 }, 'a hidden interface leaves it all');
+  // Each fit and each jump reads it, and none measures the stage on its own.
+  for (const name of ['fit', 'readFrom', 'zoomBy', 'reveal']) assert.match(source.slice(source.indexOf(`function ${name}(`)), /^[^]{0,320}freeArea\(\)/, name);
+});
+
+test('a window that folds keeps the page, the text and the place of the open screen', () => {
+  const view = source.slice(source.indexOf('function drawFocus()'), source.indexOf('function keepPickInView()'));
+  assert.match(view, /const liveKey = \[s\.key, ui\.version, f\.viewport, f\.play\]\.join\('\|'\);/, 'the layout is no reason to load the page again');
+  assert.match(view, /const grown = scrolls\.scale \? scale \/ scrolls\.scale : 1;/);
+  assert.match(source, /if \(focusState && \(turned \|\| \(!typing\(\)/, 'a turn draws also while the person writes');
 });
 
 test('the canvas hands the queue of a review to the screen view, and a phone row loads no page', () => {
   assert.match(source, /reviewQueue: \(\) => \(data \? reviewQueue\(\) : \[\]\),/);
   assert.match(source, /reviewing: \(\) => Boolean\(ui\.review\),/);
-  assert.match(source, /const narrow = \(\) => matchMedia\('\(max-width: 899px\)'\)\.matches;/);
   assert.match(source, /if \(M\?\.phone\) drawList\(list, shown\);/);
   const list = source.slice(source.indexOf('function drawList('), source.indexOf('function drawReview('));
   assert.doesNotMatch(list, /iframe|frameFor\(/);
@@ -526,7 +564,7 @@ test('the three sides of a wide window close: the navigation, the list of screen
   // The screen view: a button for each side in the top bar, and a class of the sheet for each closed side.
   assert.match(source, /railBtn\('list', 'the list of screens'\)/);
   assert.match(source, /railBtn\('dock', 'the inspector'\)/);
-  assert.match(source, /`wide\$\{rails\.list \? ' list-off' : ''\}\$\{rails\.dock \? ' dock-off' : ''\}`/);
+  assert.match(source, /`wide\$\{small \? ' mid' : ''\}\$\{rails\.list \? ' list-off' : ''\}\$\{rails\.dock \? ' dock-off' : ''\}`/);
   // A closed side stays in the page: the inspector keeps the place that it draws into.
   assert.match(screen, /\.sheet\.wide\.list-off > \.sv-list, \.sheet\.wide\.dock-off > \.sv-dock \{ display: none; \}/);
   // A mode, a tab and a finding open the dock again.
@@ -541,13 +579,13 @@ test('a wide window with little room shows the search box as an icon, and draws 
   const dir = join(pluginRoot, 'skills', 'wf', 'canvas');
   const source = readFileSync(join(dir, 'canvas.js'), 'utf8');
   const shell = readFileSync(join(dir, 'canvas-shell.css'), 'utf8').replace(/\r\n/g, '\n');
-  // The icon shows on the screens only, at a limit for the open navigation and a lower one for the closed one.
-  assert.match(shell, /@media \(min-width: 900px\) and \(max-width: 1099px\) \{\n {2}body\[data-view="screens"\] \.side:not\(\.mini\) ~ \.app #search-btn \{ display: grid; \}/);
-  assert.match(shell, /@media \(min-width: 900px\) and \(max-width: 927px\) \{\n {2}body\[data-view="screens"\] \.side\.mini ~ \.app #search-btn \{ display: grid; \}/);
+  // The icon shows on the screens only. The bar measures itself, with the navigation open or closed.
+  assert.match(shell, /\.bar \{ container: bar \/ inline-size; \}/);
+  assert.match(shell, /@container bar \(width < 828px\) \{\n {4}body\[data-view="screens"\] #search-btn \{ display: grid; \}/);
   // Ctrl K opens the box wherever the icon shows, not only on a phone.
   assert.match(source, /const icon = getComputedStyle\(\$\('#search-btn'\)\)\.display !== 'none';/);
   // The list of a select: only where the browser can draw it, and not on a phone.
-  assert.match(shell, /@supports \(appearance: base-select\) \{\n {2}@media \(min-width: 900px\) \{\n {4}select, ::picker\(select\) \{ appearance: base-select; \}/);
+  assert.match(shell, /@supports \(appearance: base-select\) \{\n {2}@media \(width >= 600px\) and \(height >= 480px\) \{\n {4}select, ::picker\(select\) \{ appearance: base-select; \}/);
 });
 
 test('a review row names the checks that fail, the most frequent first, three at most', () => {

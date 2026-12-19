@@ -88,28 +88,24 @@ body[data-view="screens"] .bar-title { display: none; }
 body:not([data-view="screens"]) :is(#group, #viewport-pick, #opts, #chips, #zoom, #search-btn, .bar > .search) { display: none; }
 body:is([data-view="review"], [data-view="sketches"], [data-view="references"]) #mode-pick { display: none; }
 
-/* When the bar of a wide window has little room, the search box is an icon: the box opens under the
-   bar. The closed navigation gives the bar 172 px more, so its limit is that much lower. */
-@media (min-width: 900px) and (max-width: 1099px) {
-  body[data-view="screens"] .side:not(.mini) ~ .app #search-btn { display: grid; }
-  body[data-view="screens"] .side:not(.mini) ~ .app .bar > .search { display: none; order: 9; flex: 1 1 100%; }
-  body[data-view="screens"] .side:not(.mini) ~ .app .bar.searching > .search { display: flex; }
-}
-@media (min-width: 900px) and (max-width: 927px) {
-  body[data-view="screens"] .side.mini ~ .app #search-btn { display: grid; }
-  body[data-view="screens"] .side.mini ~ .app .bar > .search { display: none; order: 9; flex: 1 1 100%; }
-  body[data-view="screens"] .side.mini ~ .app .bar.searching > .search { display: flex; }
-}
-@media (min-width: 900px) {
+/* When the bar has little room, the search box is an icon: the box opens under the controls. The bar
+   measures itself, so an open or a closed navigation needs no limit of its own. */
+@media (width >= 600px) and (height >= 480px) {
+  .bar { container: bar / inline-size; }
   #search-btn { width: 40px; height: 40px; margin-right: auto; border: 1px solid var(--line-2); background: var(--surface); }
   #search-btn[aria-expanded="true"] { border-color: var(--ink); }
+  @container bar (width < 828px) {
+    body[data-view="screens"] #search-btn { display: grid; }
+    body[data-view="screens"] .bar > .search { display: none; order: 9; flex: 1 1 100%; }
+    body[data-view="screens"] .bar.searching > .search { display: flex; }
+  }
 }
 
 /* ------------------------------------------------------------ the list of a select */
-/* A wide window draws the list of a select as a part of the canvas, where the browser can: a raised
+/* A board draws the list of a select as a part of the canvas, where the browser can: a raised
    sheet, one row for each choice, a mark on the chosen one. A phone keeps the list of its system. */
 @supports (appearance: base-select) {
-  @media (min-width: 900px) {
+  @media (width >= 600px) and (height >= 480px) {
     select, ::picker(select) { appearance: base-select; }
     /* A long name stops at the chevron. */
     select { align-items: center; overflow: clip; overflow-clip-margin: content-box; white-space: nowrap; }
@@ -138,7 +134,6 @@ body:is([data-view="review"], [data-view="sketches"], [data-view="references"]) 
 
 /* ------------------------------------------------------------ the board */
 
-#notice { left: calc(50% + 116px); max-width: calc(100% - 232px - 24px); }
 body.viewing #notice { left: 50%; }
 #status { bottom: calc(24px + var(--kb)); }
 /* The names keep their size while the board zooms (`sizeNames` in canvas.js): each grows up and to
@@ -234,15 +229,48 @@ body.viewing #notice { left: 50%; }
 /* A picture of a reference is often a tall capture: its top shows. */
 .items .item .frame img { object-position: top; }
 
-/* In a wide window the bar names the view: the heading of the view itself stays for a screen reader. */
-@media (min-width: 900px) {
+/* With the board the bar names the view: the heading of the view itself stays for a screen reader. */
+@media (width >= 600px) and (height >= 480px) {
   .tok-top h2, .before-wrap h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
-/* ------------------------------------------------------------ a narrow window */
-/* Under 900 px the navigation is a tab bar at the thumb, the bar holds the name, the search and the
+/* ------------------------------------------------------------ the floating panels */
+/* The navigation, the bar and the filter chips lie over the board, one margin from the edge and from
+   each other, with one shadow. The stage has the whole window under them: `freeArea` in canvas.js
+   measures what they leave. The other views scroll, so there the panels keep their place beside them. */
+@media (width >= 600px) and (height >= 480px) {
+  .side { z-index: 8; margin: 12px 0 12px 12px; border: 0; border-radius: var(--rad-16); box-shadow: var(--raise); }
+  .bar { margin: 12px 12px 0; padding: 8px; border: 0; border-radius: var(--rad-16); box-shadow: var(--raise); }
+  .bar .bar-title { padding-left: 8px; }
+  body[data-view="screens"] .side, .side.over { position: absolute; left: 0; top: 0; bottom: 0; }
+  body[data-view="screens"] .side ~ .app > :is(.bar, .chips) { margin-left: 256px; }
+  body[data-view="screens"] .side:is(.mini, .over) ~ .app > :is(.bar, .chips) { margin-left: 84px; }
+  body:not([data-view="screens"]) .side.over ~ .app { margin-left: 72px; }
+  #library { margin: 12px 0 0 12px; border-radius: var(--rad-16) 0 0 0; }
+  body[data-view="screens"] #stage { position: absolute; inset: 0; }
+  .chips { position: relative; z-index: 6; margin-right: 12px; padding: 10px 0 0; pointer-events: none; }
+  .chips > * { pointer-events: auto; }
+  .chips [data-chip], .chips .chip { border-color: transparent; box-shadow: var(--card); }
+  .chips [data-chip][aria-pressed="true"] { border-color: transparent; }
+  .chips :is(.shown, .checked) { padding: 4px 10px; border-radius: var(--rad-pill); background: var(--ground); }
+  #notice { left: calc(50% + var(--nav-w, 0px) / 2); max-width: calc(100% - var(--nav-w, 0px) - 24px); }
+  #zoom { right: 12px; bottom: 12px; box-shadow: var(--raise); }
+}
+@media (width < 900px) { .checked { display: none; } }
+/* One row of chips, which a finger moves when it is longer than the bar. */
+@media (600px <= width < 900px) and (height >= 480px) {
+  .chips { flex-wrap: nowrap; gap: 6px; margin-bottom: -8px; padding-bottom: 8px; overflow-x: auto; pointer-events: auto; scrollbar-width: none; }
+  .chips [data-chip] { padding: 0 10px; }
+}
+/* The board with no panel: one quiet control brings them back, for a hand with no keyboard. */
+#show-ui { display: none; }
+body.bare:not(.viewing) :is(.side, .bar, .chips, #zoom, #panel) { display: none; }
+body.bare:not(.viewing) #show-ui { position: absolute; right: 12px; bottom: 12px; z-index: 5; display: grid; background: var(--surface); box-shadow: var(--card); color: var(--pencil); }
+
+/* ------------------------------------------------------------ a phone */
+/* On a phone, upright or on its side, the navigation is a tab bar at the thumb, the bar holds the name, the search and the
    mode, and the board is a list. Every control is at least 44 px high. */
-@media (max-width: 899px) {
+@media (width < 600px), (height < 480px) {
   html { height: 100%; }
   body { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; font-size: var(--fs-14); }
   .side { display: none; }
@@ -302,4 +330,25 @@ body.viewing #notice { left: 50%; }
   .items { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); justify-items: start; }
   .items .item { width: 280px; max-width: 100%; }
   #library { overflow: auto; }
+}
+
+/* ------------------------------------------------------------ a finger on the board */
+/* A phone has these sizes already. On a tablet and an open foldable, each control takes 44 px. */
+@media (pointer: coarse) and (width >= 600px) and (height >= 480px) {
+  .bar .seg button, .bar .pick select, .bar > .search, .nav a, .nav.before a, .hits a, .pop select, .btn, .linkish, .phone-link > summary, .phone-link input, .search input, select option, a.out, .lib-tool, .lib-whole > summary, .sec > summary, .chk, .sv-agent, .ins-agent { min-height: 44px; }
+  .bar .seg button, .bar .pick select, .bar > .search { height: 44px; }
+  .linkish, a.out { display: inline-flex; align-items: center; }
+  .opts > summary, #search-btn, .side-toggle, .side.mini .logo, .close, .wide .sv-icon { width: 44px; height: 44px; }
+  .side.mini .nav a { height: 44px; }
+  .repo-pick select, .wf-pick select { height: 44px; min-height: 44px; }
+  .chips [data-chip], .chips .chip { min-width: 44px; height: 44px; border-radius: var(--rad-pill); }
+  .zoom button { min-width: 44px; min-height: 44px; }
+  .sv-btn, .sv-next, .ins-open, .sv-agent, .ins-agent, .sv-chip, .sv-float .sv-chip, .sv-float .sv-seg button, .sv-zoom button, .ins-tabs button, .wide .sv-top button.sv-pill { height: 44px; }
+  .sv-zoom button, .sv-tabs button, .ins-tabs button { min-width: 44px; }
+  .sv-tabs, .ins-tabs { gap: 14px; }
+  .wide .sv-chips { height: 56px; }
+  .pin:not(.still) { width: 44px; height: 44px; margin: -35px 0 0 -11px; }
+  .box .tag { min-width: 44px; min-height: 44px; }
+  .sv-body .chips button, #panel .chips button, .lib-detail .chips :is(button, a) { min-height: 44px; padding: 4px 12px; }
+  .frame, .card .cap { -webkit-touch-callout: none; }
 }

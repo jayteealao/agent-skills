@@ -366,7 +366,7 @@ textarea { display: block; width: 100%; min-height: 56px; padding: 6px 8px; bord
 /* ------------------------------------------------------------ a phone */
 /* The panel and the screen view as full sheets (canvas-shell.css holds the shell and the list of a narrow window).
    Nothing is wider than the window, and every control is at least 44 px high. */
-@media (max-width: 720px) {
+@media (width < 600px), (height < 480px) {
   html { height: auto; }
   body { display: block; height: auto; min-height: 100%; overflow: visible; overflow-x: clip; }
   .seg button, .btn, select, .search input, .chip, .linkish, .more summary, .rounds summary, .tok, .who input, a.out, .sec > summary { min-height: 44px; }
@@ -486,6 +486,6 @@ textarea { display: block; width: 100%; min-height: 56px; padding: 6px 8px; bord
 #inspect li.warn { color: var(--fail-ink); }
 #inspect li.warn .src { color: var(--pencil); }
 #inspect .raw { margin-top: 2px; padding: 2px 6px; border-radius: var(--rad-4); background: var(--alert-tint); color: var(--fail-ink); font-weight: 600; }
-@media (max-width: 720px) {
+@media (width < 600px), (height < 480px) {
   #inspect { left: 0; right: 0; bottom: var(--kb); width: auto; max-height: 45vh; border-radius: var(--rad-16) var(--rad-16) 0 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 }

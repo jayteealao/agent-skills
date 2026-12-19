@@ -101,7 +101,7 @@ test('the canvas saves a dragged place before a waiting change, and catches up a
   assert.ok(up.length > 0, 'the end of a drag is found');
   assert.ok(up.indexOf('moved.set(s.key, s.position)') < up.indexOf('await saveLayout('), 'the place is kept first');
   assert.ok(up.indexOf('await saveLayout(') < up.indexOf('applyChange(pending)'), 'the waiting change loads after the save');
-  assert.match(up, /if \(!card\.dragging\) \{ if \(ev\.type === 'pointerup'\) openScreen\(card\.dataset\.key\); return; \}/, 'a press that did not move opens the screen and saves no place');
+  assert.match(up, /if \(!card\.dragging\) \{ if \(ev\.type === 'pointerup'\) pressName\(card\); return; \}/, 'a press that did not move opens the screen and saves no place');
   assert.match(canvas, /if \(moved\.has\(sc\.key\)\) sc\.position = moved\.get\(sc\.key\);/, 'a new state keeps a place that is not saved yet');
   assert.match(canvas, /es\.addEventListener\('hello', \(e\) => \{/);
   // A new server reloads the canvas only when no draft and no drag would be lost.

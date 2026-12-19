@@ -117,7 +117,9 @@ body.library-on #stage, body.library-on .bar > .search, body.library-on #shown, 
 .tok-table .none { color: var(--pencil); }
 
 /* A phone: the list, then the detail of one component over it, with a way back. */
-@media (max-width: 720px) {
+/* A board with little width: the list takes less, so the component keeps a room that shows it. */
+@media (600px <= width < 900px) { .lib { grid-template-columns: 200px minmax(0, 1fr); } .lib-detail { padding: 16px 16px 40px; } }
+@media (width < 600px), (height < 480px) {
   .bar > .seg button { padding: 4px 6px; }
   #library { overflow: visible; }
   .lib { display: block; height: auto; }

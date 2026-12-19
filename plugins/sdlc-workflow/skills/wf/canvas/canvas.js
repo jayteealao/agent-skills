@@ -257,6 +257,15 @@ var WF_CANVAS_LOGIC = (() => {
   const nameScale = (zoom) => Math.min(1 / zoom, NAME_MAX);
   /** The second line of a name shows from this zoom: under it there is no room for two lines. */
   const LINE_ZOOM = 0.6;
+  /** The part of the stage that no panel covers. Each side takes a rectangle, several, or null for a panel that does not show. */
+  const freeRoom = (stage, { left, top, right, bottom }) => {
+    const all = (x) => [x].flat().filter(Boolean);
+    const l = Math.max(0, ...all(left).map((p) => p.right - stage.left));
+    const t = Math.max(0, ...all(top).map((p) => p.bottom - stage.top));
+    const r = Math.max(0, ...all(right).map((p) => stage.right - p.left));
+    const b = Math.max(0, ...all(bottom).map((p) => stage.bottom - p.top));
+    return { left: l, top: t, width: Math.max(1, stage.right - stage.left - l - r), height: Math.max(1, stage.bottom - stage.top - t - b) };
+  };
   /**
    * The screens that more than half of the other screens link to: a tab bar or a home button. A
    * line to each of them says nothing, so the board does not draw it. A board of a few screens has none.
@@ -375,7 +384,7 @@ var WF_CANVAS_LOGIC = (() => {
    */
   const framedKeys = (list) => new Set((list || []).filter((x) => x?.framed === true).map((x) => x.key));
 
-  return { framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, nameScale, LINE_ZOOM, sharedTargets, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
+  return { framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, nameScale, LINE_ZOOM, freeRoom, sharedTargets, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
 })();
 
 (() => {
@@ -412,9 +421,12 @@ var WF_CANVAS_LOGIC = (() => {
   let token = null;
   // The last design audit of the repo (./audit.json): a read-only agent's report, not a check.
   let audit = null;
-  const phone = () => matchMedia('(max-width: 720px)').matches;
-  // The shell and the board change at 900 px: under it the navigation is a tab bar and the board is a list.
-  const narrow = () => matchMedia('(max-width: 899px)').matches;
+  // One question decides the layout, and the sheets ask it in the same words. A phone, and a phone on its
+  // side, has a list of the screens and a tab bar; any larger window has the board.
+  const LIST_QUERY = '(width < 600px), (height < 480px)';
+  const phone = () => matchMedia(LIST_QUERY).matches;
+  /** A board with little width, as on an open foldable: the navigation is a rail, and one screen shows with its panel only. */
+  const mid = () => !phone() && matchMedia('(width < 900px)').matches;
   // The sides of a wide window close, to give the screens the room: the navigation of the board,
   // and the list and the dock of the screen view. The choice stays in this browser.
   const RAILS_KEY = 'wf-canvas-rails';
@@ -441,13 +453,19 @@ var WF_CANVAS_LOGIC = (() => {
     if (keep) try { localStorage.setItem(THEME_KEY, uiTheme); } catch { /* the choice lasts for this visit */ }
   }
   setUiTheme(uiTheme, { keep: false });
+  // In a window with little width the navigation is a rail that opens over the board, until the next choice.
+  let navOver = false;
   /** Show the navigation of the board as it is: open, or only its icons. */
   function drawNav() {
     const btn = $('#side-toggle');
     if (!btn) return;
-    $('#side').classList.toggle('mini', rails.nav);
-    btn.setAttribute('aria-expanded', String(!rails.nav));
-    btn.title = rails.nav ? 'Show the navigation' : 'Hide the navigation';
+    const small = mid();
+    if (!small) navOver = false;
+    const closed = small ? !navOver : rails.nav;
+    $('#side').classList.toggle('mini', closed);
+    $('#side').classList.toggle('over', navOver);
+    btn.setAttribute('aria-expanded', String(!closed));
+    btn.title = closed ? 'Show the navigation' : 'Hide the navigation';
     btn.setAttribute('aria-label', btn.title);
   }
   const GROUPS = ['grid', 'flow', 'slice'];
@@ -510,7 +528,7 @@ var WF_CANVAS_LOGIC = (() => {
   // The sizes of one draw: the width of a card, the height of its frame, the step between two rows.
   let M = null;
   function measure() {
-    const ph = narrow();
+    const ph = phone();
     const v = vp();
     // The list of a narrow window holds no card: the sizes are of the cards of the board.
     const cardW = CARD_BASE;
@@ -737,7 +755,7 @@ var WF_CANVAS_LOGIC = (() => {
     if (!names.includes(ui.viewport)) ui.viewport = phone() && names.includes('phone') ? 'phone' : names.includes('desktop') ? 'desktop' : names[0];
     if (!data.states.includes(ui.state)) ui.state = data.states[0] || 'default';
     // A phone has no room for the size in the dock; the screen view shows it.
-    fill($('#viewport'), names.map((n) => [n, phone() ? cap(n) : `${cap(n)} ${String(data.viewports[n]).replace('x', '×')}`]), ui.viewport);
+    fill($('#viewport'), names.map((n) => [n, phone() || mid() ? cap(n) : `${cap(n)} ${String(data.viewports[n]).replace('x', '×')}`]), ui.viewport);
     fill($('#area'), [['', 'All areas'], ...data.areas.map((a) => [a, cap(a)])], ui.area);
     // A workflow of the address that the repo does not have filters nothing.
     if (ui.workflow && !data.workflows.includes(ui.workflow)) { say(`No workflow ${ui.workflow} on this board`); ui.workflow = ''; }
@@ -783,6 +801,19 @@ var WF_CANVAS_LOGIC = (() => {
     const chips = $('#chips');
     const edge = (chips.offsetParent ? chips : $('.bar')).getBoundingClientRect().bottom;
     document.documentElement.style.setProperty('--bar-h', `${Math.round(edge)}px`);
+    document.documentElement.style.setProperty('--nav-w', `${phone() ? 0 : Math.round($('#side').getBoundingClientRect().right)}px`);
+  }
+  /** The room of the board that no panel covers, in pixels of the stage. Every fit and every jump uses it. */
+  function freeArea() {
+    const rect = (sel) => { const el = $(sel); return el && el.getClientRects().length ? el.getBoundingClientRect() : null; };
+    // An open navigation over the board goes with the next press: it takes no room.
+    return L.freeRoom($('#stage').getBoundingClientRect(), { left: navOver ? null : rect('#side'), top: [rect('.bar'), rect('#chips')], right: rect('#panel'), bottom: rect('#zoom') });
+  }
+  /** Hide every panel over the board, or show them again. */
+  function setBare(on) {
+    if (document.body.classList.contains('bare') === on) return;
+    document.body.classList.toggle('bare', on);
+    if (on) { $('#opts').open = false; say('Interface hidden. Ctrl . or Escape shows it again.'); } else barHeight();
   }
   const screenUrl = (key, state, at = null) => (SNAP ? null : at ? `${BASE}${at.includes('/') ? 'versions' : 'at'}/${at}/screens/${key}.html?state=${state}` : `${BASE}s/screens/${key}.html?state=${state}`);
   // A snapshot screen has no query string, so the state is set after the page's own script.
@@ -1224,6 +1255,8 @@ var WF_CANVAS_LOGIC = (() => {
     const other = viewName() !== (GROUPS.includes(view) ? 'screens' : view);
     ui.view = view;
     ui.fitted = false;
+    if (navOver) { navOver = false; drawNav(); }
+    if (other) setBare(false);
     if (other && ui.panel) closePanel();
     render();
     barHeight();
@@ -1246,7 +1279,7 @@ var WF_CANVAS_LOGIC = (() => {
     const card = h('article', { class: 'card', 'data-key': key, 'data-slot': slot, 'data-at': at }, frame, h('header', { class: 'cap' }));
     // A click on the caption opens the screen too; a drag of the caption moves the card.
     // (A card that can move opens from the press of `dragCard`, which holds the pointer.)
-    card.addEventListener('click', (e) => { if (!card.dataset.drag && e.target.closest('.cap')) open(); });
+    card.addEventListener('click', (e) => { if (!card.dataset.drag && e.target.closest('.cap')) pressName(card); });
     dragCard(card);
     watch(frame);
     return card;
@@ -1496,7 +1529,11 @@ var WF_CANVAS_LOGIC = (() => {
     const board = $('#board');
     board.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') showLinks(keyOf(e)); });
     board.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') showLinks(null); });
-    board.addEventListener('focusin', (e) => showLinks(keyOf(e)));
+    board.addEventListener('focusin', (e) => {
+      showLinks(keyOf(e));
+      const card = e.target.closest?.('.card');
+      if (card && e.target.matches(':focus-visible')) reveal(card);
+    });
     board.addEventListener('focusout', () => showLinks(null));
   }
 
@@ -1508,7 +1545,7 @@ var WF_CANVAS_LOGIC = (() => {
     if (!placeFrame) placeFrame = requestAnimationFrame(() => { placeFrame = 0; placeNow(); });
   }
   function placeNow() {
-    if (narrow()) {
+    if (phone()) {
       $('#board').style.transform = 'none';
       return;
     }
@@ -1558,8 +1595,23 @@ var WF_CANVAS_LOGIC = (() => {
     place();
   }
   function zoomBy(factor) {
-    const r = $('#stage').getBoundingClientRect();
-    zoomTo(ui.zoom * factor, r.width / 2, r.height / 2);
+    const a = freeArea();
+    zoomTo(ui.zoom * factor, a.left + a.width / 2, a.top + a.height / 2);
+  }
+  /** Move the board just enough to show a card in the room that the panels leave. */
+  function reveal(card) {
+    const stage = $('#stage');
+    const a = freeArea();
+    const { x0, y0, x1, y1 } = boundsOf([card]);
+    const by = (from, to, lo, size) => (from < lo || to - from > size ? lo - from : to > lo + size ? lo + size - to : 0);
+    // The browser can have scrolled the stage to the focus already: that scroll is a part of the move.
+    const x = ui.x - stage.scrollLeft;
+    const y = ui.y - stage.scrollTop;
+    stage.scrollLeft = 0;
+    stage.scrollTop = 0;
+    ui.x = x + by(x + x0 * ui.zoom, x + x1 * ui.zoom, a.left + 16, a.width - 32);
+    ui.y = y + by(y + y0 * ui.zoom, y + y1 * ui.zoom, a.top + 16, a.height - 32);
+    place();
   }
   /** The box around some elements of the board, in board pixels. */
   function boundsOf(items) {
@@ -1574,51 +1626,100 @@ var WF_CANVAS_LOGIC = (() => {
   function fit(items = $$('#board > .card, #board > .area-label, #board > .empty')) {
     if (!items.length) { place(); return; }
     const { x0, y0, x1, y1 } = boundsOf(items);
-    const r = $('#stage').getBoundingClientRect();
-    const pad = 48;
-    // The zoom control sits at the bottom of the board.
-    const dock = 56;
-    ui.zoom = Math.min(1, clampZoom(Math.min((r.width - pad * 2) / (x1 - x0), (r.height - pad - dock) / (y1 - y0))));
-    ui.x = Math.max(pad, (r.width - (x1 - x0) * ui.zoom) / 2) - x0 * ui.zoom;
-    ui.y = pad - y0 * ui.zoom;
+    const a = freeArea();
+    const pad = 24;
+    ui.zoom = Math.min(1, clampZoom(Math.min((a.width - pad * 2) / (x1 - x0), (a.height - pad) / (y1 - y0))));
+    ui.x = a.left + Math.max(pad, (a.width - (x1 - x0) * ui.zoom) / 2) - x0 * ui.zoom;
+    ui.y = a.top + pad / 2 - y0 * ui.zoom;
     place();
   }
   /**
-   * The first view of a board. When some screens wait for the person and others do not, the view
-   * fits the ones that wait. A board too large to read when it all fits opens at a zoom that reads,
-   * at its first screens; Fit still shows it all.
+   * The first view of a board: every screen, when that zoom reads. Of a larger board it shows the
+   * screens that wait for the person, or else the first screens, at a zoom that reads; Fit still
+   * shows it all.
    */
-  const READABLE = 0.6;
+  const READABLE = 0.5;
   /** The zoom that shows four columns of cards across the board, between 50 % and 100 %. */
-  const readZoom = () => Math.min(1, Math.max(0.5, ($('#stage').clientWidth - 96) / (4 * (M.cardW + GAP_X) - GAP_X)));
+  const readZoom = () => Math.min(1, Math.max(0.5, (freeArea().width - 48) / (4 * (M.cardW + GAP_X) - GAP_X)));
+  /** Show the board from one point, at the zoom that reads. */
+  function readFrom(x0, y0) {
+    const a = freeArea();
+    ui.zoom = readZoom();
+    ui.x = a.left + 24 - x0 * ui.zoom;
+    ui.y = a.top + 12 - y0 * ui.zoom;
+    place();
+  }
   function firstFit() {
     const cards = $$('#board > .card');
     const need = cards.filter((c) => c.screen && waits(c.screen));
     const some = need.length && need.length < cards.length && !versionAt(ui.version);
     const screens = $$('#board > .card, #board > .area-label');
-    fit(some ? need : screens);
+    fit(screens);
     if (ui.zoom >= READABLE) return;
-    const { x0, y0 } = boundsOf(some ? need : screens);
-    ui.zoom = readZoom();
-    ui.x = 24 - x0 * ui.zoom;
-    ui.y = 24 - (y0 - (some ? LABEL_H : 0)) * ui.zoom;
-    place();
+    if (some) {
+      fit(need);
+      const { x0, y0 } = boundsOf(need);
+      if (ui.zoom < READABLE) readFrom(x0, y0 - LABEL_H);
+      // Room that is left over goes to the screens around the ones that wait, so none is cut for an empty board.
+      const a = freeArea();
+      const all = boundsOf(screens);
+      const spare = (at, lo, hi, from, size) => Math.max(0, Math.min(from + 12 - (at + lo * ui.zoom), from + size - 12 - (at + hi * ui.zoom)));
+      ui.x += spare(ui.x, all.x0, all.x1, a.left, a.width);
+      ui.y += spare(ui.y, all.y0, all.y1, a.top, a.height);
+      place();
+      return;
+    }
+    const { x0, y0 } = boundsOf(screens);
+    readFrom(x0, y0);
   }
   // A drag pans from anywhere on the board, a screen too: only the caption of a card that can move moves the card.
   // A press that moves less than the slop stays a click, so a tap on a screen still opens it.
+  const HOLD_MS = 450;
+  const DOUBLE_MS = 280;
+  const byFinger = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
+  let finger = false;
+  let nameTap = null;
+  /** A press on the name of a screen opens it. With a finger, a second tap fits the screen in the window, so the first one waits for it. */
+  function pressName(card) {
+    const open = () => { nameTap = null; openScreen(card.dataset.key); };
+    const twice = nameTap?.card === card;
+    clearTimeout(nameTap?.t);
+    nameTap = null;
+    if (!finger) open();
+    else if (twice) fit([card]);
+    else nameTap = { card, t: setTimeout(open, DOUBLE_MS) };
+  }
   function panZoom() {
     const stage = $('#stage');
+    // A finger has two more moves on the board: a hold on a screen shows its links, and a second press
+    // on the board that moves up or down zooms. The first tap of the two is on the board itself,
+    // because a tap on a screen opens it at once.
+    let hold = null;
+    let tap = null;
+    stage.addEventListener('pointerdown', (e) => { finger = byFinger(e); }, true);
+    stage.addEventListener('contextmenu', (e) => { if (finger) e.preventDefault(); });
     const pointers = new Map();
     let start = null;
     let panned = false;
     const mark = () => ({ x: ui.x, y: ui.y, zoom: ui.zoom, pts: [...pointers.values()].map((p) => ({ ...p })) });
     stage.addEventListener('pointerdown', (e) => {
-      if (narrow() || e.target.closest('.card[data-drag] .cap') || (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1)) return;
+      if (phone() || e.target.closest('.card[data-drag] .cap') || (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1)) return;
       // No text selection and no native drag: they show the not-allowed cursor and steal the move.
       if (e.pointerType === 'mouse') e.preventDefault();
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       start = mark();
       panned = false;
+      clearTimeout(hold);
+      if (!byFinger(e)) return;
+      if (pointers.size === 1 && tap && e.timeStamp - tap.at < DOUBLE_MS && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 32) {
+        const r = stage.getBoundingClientRect();
+        start.about = { x: e.clientX - r.left, y: e.clientY - r.top };
+      }
+      tap = null;
+      const key = ui.view === 'flow' ? e.target.closest('.card')?.dataset.key : null;
+      showLinks(null);
+      // The hold ends with no click, so the screen does not open.
+      if (key && pointers.size === 1) hold = setTimeout(() => { showLinks(key); panned = true; start = null; }, HOLD_MS);
     });
     stage.addEventListener('pointermove', (e) => {
       if (!pointers.has(e.pointerId) || !start) return;
@@ -1629,10 +1730,17 @@ var WF_CANVAS_LOGIC = (() => {
         if (!far) return;
         // Capture only once the press is a drag, so a click on a screen still reaches it.
         panned = true;
+        clearTimeout(hold);
         for (const id of pointers.keys()) { try { stage.setPointerCapture(id); } catch { /* it ended */ } }
         stage.classList.add('panning');
       }
-      if (pts.length === 1 && start.pts.length === 1) {
+      if (pts.length === 1 && start.about) {
+        // One finger: down is nearer, up is farther, about the place of the press.
+        const z = clampZoom(start.zoom * Math.exp((pts[0].y - start.pts[0].y) * 0.008));
+        ui.x = start.about.x - (start.about.x - start.x) * z / start.zoom;
+        ui.y = start.about.y - (start.about.y - start.y) * z / start.zoom;
+        ui.zoom = z;
+      } else if (pts.length === 1 && start.pts.length === 1) {
         ui.x = start.x + pts[0].x - start.pts[0].x;
         ui.y = start.y + pts[0].y - start.pts[0].y;
       } else if (pts.length === 2 && start.pts.length === 2) {
@@ -1650,6 +1758,8 @@ var WF_CANVAS_LOGIC = (() => {
       place();
     });
     const end = (e) => {
+      clearTimeout(hold);
+      if (e.type === 'pointerup' && pointers.has(e.pointerId) && byFinger(e) && !panned && !e.target.closest('.card')) tap = { at: e.timeStamp, x: e.clientX, y: e.clientY };
       pointers.delete(e.pointerId);
       start = pointers.size ? mark() : null;
       if (!pointers.size) stage.classList.remove('panning');
@@ -1662,7 +1772,7 @@ var WF_CANVAS_LOGIC = (() => {
     watchLinks();
     // The focus on a card away from the view scrolls the stage: the scroll becomes a move of the board.
     stage.addEventListener('scroll', () => {
-      if (narrow() || (!stage.scrollLeft && !stage.scrollTop)) return;
+      if (phone() || (!stage.scrollLeft && !stage.scrollTop)) return;
       ui.x -= stage.scrollLeft;
       ui.y -= stage.scrollTop;
       stage.scrollLeft = 0;
@@ -1671,7 +1781,7 @@ var WF_CANVAS_LOGIC = (() => {
     });
     // The wheel and a two-finger trackpad move pan; a pinch or Ctrl or Cmd with the wheel zooms.
     stage.addEventListener('wheel', (e) => {
-      if (narrow()) return;
+      if (phone()) return;
       e.preventDefault();
       const r = stage.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey) {
@@ -1697,6 +1807,8 @@ var WF_CANVAS_LOGIC = (() => {
       if (!card.dataset.drag || !e.target.closest('.cap') || e.button !== 0 || card.dragging) return;
       e.stopPropagation();
       if (e.pointerType === 'mouse') e.preventDefault();
+      // The second press of a double tap: the screen does not open while the finger is down.
+      if (nameTap?.card === card) clearTimeout(nameTap.t);
       const id = e.pointerId;
       const sx = e.clientX; const sy = e.clientY;
       const ox = parseFloat(card.style.left); const oy = parseFloat(card.style.top);
@@ -1707,6 +1819,7 @@ var WF_CANVAS_LOGIC = (() => {
         if (!card.dragging) {
           if (!L.isDrag(ev.clientX - sx, ev.clientY - sy)) return;
           card.dragging = true;
+          nameTap = null;
           ui.dragging += 1;
           card.classList.add('moving');
         }
@@ -1719,7 +1832,7 @@ var WF_CANVAS_LOGIC = (() => {
         card.removeEventListener('pointerup', up);
         card.removeEventListener('pointercancel', up);
         // A press that did not move is a click: it opens the screen, and pins nothing.
-        if (!card.dragging) { if (ev.type === 'pointerup') openScreen(card.dataset.key); return; }
+        if (!card.dragging) { if (ev.type === 'pointerup') pressName(card); return; }
         card.dragging = false;
         card.classList.remove('moving');
         const s = card.screen;
@@ -2037,12 +2150,12 @@ var WF_CANVAS_LOGIC = (() => {
   }
 
   /** The other viewports that the screen view shows beside the screen. */
-  const otherSizes = (f) => (f.sizes && !narrow() ? Object.keys(data.viewports).filter((n) => n !== f.viewport) : []);
+  const otherSizes = (f) => (f.sizes && !phone() ? Object.keys(data.viewports).filter((n) => n !== f.viewport) : []);
   /** The room that the screens of the view have, in pixels. */
   function viewRoom(f) {
     const view = $('#focus .view');
     // On a phone the screen fits the width, and its length scrolls.
-    if (narrow()) return { w: Math.max(200, (view?.clientWidth || document.documentElement.clientWidth) - 24), h: Infinity };
+    if (phone()) return { w: Math.max(200, (view?.clientWidth || document.documentElement.clientWidth) - 24), h: Infinity };
     // Beside the list and the dock; above the floating toolbar, and under the caption when there are two screens.
     const many = f.compare || f.built || otherSizes(f).length;
     const w = view ? view.clientWidth - 32 : window.innerWidth - 208 - 340 - 32;
@@ -2053,7 +2166,7 @@ var WF_CANVAS_LOGIC = (() => {
   function focusScale(f) {
     if (typeof f.zoom === 'number') return f.zoom;
     const size = vp(f.viewport);
-    const ph = narrow();
+    const ph = phone();
     const room = viewRoom(f);
     const widths = ph ? [size.width] : [size.width, ...(f.compare || f.built ? [size.width] : []), ...otherSizes(f).map((n) => vp(n).width)];
     // The fit is of the width, so a screen that fits shows at its own size and its length scrolls; 'whole' fits the height too.
@@ -2065,7 +2178,7 @@ var WF_CANVAS_LOGIC = (() => {
   const focusScroller = () => $('#focus .view');
   /** One part of the side of the view: a heading with a count that opens and closes its content. */
   function section(f, id, title, count, body, { long = false, tone = '' } = {}) {
-    const open = f.open[id] ?? (narrow() ? !long : true);
+    const open = f.open[id] ?? (phone() ? !long : true);
     const d = h('details', { class: `sec${tone ? ` ${tone}` : ''}`, 'data-sec': id, open },
       h('summary', { fk: `sec:${id}` }, h('span', {}, title), count ? h('span', { class: 'count' }, String(count)) : null), h('div', { class: 'sec-body' }, body));
     // Only a press of the person is kept: the state before the press is the opposite of what it asks for.
@@ -2089,7 +2202,8 @@ var WF_CANVAS_LOGIC = (() => {
     const s = boardScreens().find((x) => x.key === f.key);
     if (!s) { closeFocus(); return; }
     const root = $('#focus');
-    const ph = narrow();
+    const ph = phone();
+    const small = mid();
     const past = versionAt(ui.version);
     const other = versionAt(f.compare);
     const draft = past ? null : draftOf(s);
@@ -2100,10 +2214,11 @@ var WF_CANVAS_LOGIC = (() => {
     const fkWas = active && root.contains(active) ? active.dataset.fk || '@' : null;
     const caret = fkWas && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
     const same = focusDrawn?.key === f.key;
-    const scrolls = same ? { side: $('#focus .sv-body')?.scrollTop || 0, tab: focusDrawn.tab, viewX: $('#focus .view')?.scrollLeft || 0, viewY: $('#focus .view')?.scrollTop || 0 } : null;
+    const scrolls = same ? { side: $('#focus .sv-body')?.scrollTop || 0, tab: focusDrawn.tab, viewX: $('#focus .view')?.scrollLeft || 0, viewY: $('#focus .view')?.scrollTop || 0, scale: focusDrawn.scale } : null;
     // The page of the screen stays while the screen, the version, the viewport and the link mode
     // stay: a toggle, a zoom or a new state redraws the sheet around the page, and the page does not reload.
-    const liveKey = [s.key, ui.version, f.viewport, f.play, ph].join('|');
+    // So does a window that folds or turns.
+    const liveKey = [s.key, ui.version, f.viewport, f.play].join('|');
     const kept = focusDrawn?.liveKey === liveKey ? $('#focus .view > .shot.now') : null;
     focusDrawn = { phone: ph, key: f.key, liveKey };
     const view = kept ? kept.parentElement : h('div', { class: 'view' });
@@ -2231,15 +2346,30 @@ var WF_CANVAS_LOGIC = (() => {
     }
     /** The selected element of the comment: kept as its selector and its name, so a redraw finds it again. */
     const pickOf = (el, x, y) => ({ selector: el ? selectorOf(el) : null, label: el ? L.targetName(describe(el)) : null, x, y, whole: false, canWiden: Boolean(el?.parentElement && !isBody(el.parentElement)) });
-    overlay.addEventListener('click', (e) => {
-      if (f.inspecting && inspect) { inspect.pick(elementAt(e)); return; }
-      if (!f.commenting) return;
+    /** Start a comment at one place of the screen: on the element there. */
+    const commentAt = (e) => {
       const r = overlay.getBoundingClientRect();
       f.pick = pickOf(elementAt(e), (e.clientX - r.left) / r.width, ((e.clientY - r.top) / live.scale + (loaded()?.scrollTop || 0)) / size.height);
       drawFocus();
       $('#focus [data-fk="draft:' + CSS.escape(`${s.key}|new`) + '"]')?.focus({ preventScroll: ph });
       keepPickInView();
+    };
+    overlay.addEventListener('click', (e) => {
+      if (f.inspecting && inspect) inspect.pick(elementAt(e));
+      else if (f.commenting) commentAt(e);
     });
+    // A finger that stays on the screen starts a comment there.
+    let hold = null;
+    const letGo = () => { clearTimeout(hold?.t); hold = null; };
+    overlay.addEventListener('pointerdown', (e) => {
+      letGo();
+      if (!byFinger(e) || !e.isPrimary || f.commenting || f.inspecting || !data.writable || past || e.target.closest('button')) return;
+      const at = { clientX: e.clientX, clientY: e.clientY };
+      hold = { ...at, t: setTimeout(() => { hold = null; setMode('comment'); commentAt(at); }, HOLD_MS) };
+    });
+    overlay.addEventListener('pointermove', (e) => { if (hold && L.isDrag(e.clientX - hold.clientX, e.clientY - hold.clientY)) letGo(); });
+    for (const end of ['pointerup', 'pointercancel', 'pointerleave']) overlay.addEventListener(end, letGo);
+    overlay.addEventListener('contextmenu', (e) => { if (e.pointerType !== 'mouse') e.preventDefault(); });
     overlay.addEventListener('wheel', (e) => {
       const v = loaded();
       if (!v || e.ctrlKey || e.metaKey) return;
@@ -2514,9 +2644,9 @@ var WF_CANVAS_LOGIC = (() => {
       h('summary', { class: 'sv-icon', fk: 'sec:tools', 'aria-label': 'More: versions, open in a new tab, captures', title: 'More' }, ic('more')),
       h('div', { class: 'sv-menu-back', onclick: () => { f.open.tools = false; drawFocus(); } }),
       h('div', { class: 'sv-menu' },
-        ph && vlist ? item('versions', versionsText, showVersions) : null,
+        (ph || small) && vlist ? item('versions', versionsText, showVersions) : null,
         ph ? item('why', 'Why it looks like this', () => openTab('why')) : null,
-        ph && url ? h('a', { class: 'sv-item', fk: 'm:tab', href: url, target: '_blank', rel: 'noopener' }, 'Open in a new tab') : null,
+        (ph || small) && url ? h('a', { class: 'sv-item', fk: 'm:tab', href: url, target: '_blank', rel: 'noopener' }, 'Open in a new tab') : null,
         item('built', 'Built screen', () => { f.built = !f.built; drawFocus(); }, f.built),
         SNAP ? null : item('play', 'Try the links', () => { Object.assign(f, { play: !f.play, commenting: false, inspecting: false, pick: null, trail: [] }); if (f.tab === 'inspect') f.tab = ''; drawFocus(); }, f.play),
         names.length > 1 && !ph ? item('sizes', 'All viewports', () => { f.sizes = !f.sizes; drawFocus(); }, f.sizes) : null,
@@ -2536,9 +2666,15 @@ var WF_CANVAS_LOGIC = (() => {
         if (name === 'dock' && rails.dock) Object.assign(f, { commenting: false, inspecting: false, pick: null, tab: f.tab === 'inspect' ? '' : f.tab });
         drawFocus();
       } }, ic(name === 'list' ? 'side-l' : 'side-r'));
+    const stepBtn = (by) => {
+      const to = by < 0 ? near.prev : near.next;
+      return h('button', { type: 'button', class: 'sv-step', fk: `step:${by}`, disabled: !to, 'aria-label': to ? `${by < 0 ? 'Previous' : 'Next'} screen: ${titleOf(to)}` : `No ${by < 0 ? 'previous' : 'next'} screen`, onclick: () => step(by) }, ic(by < 0 ? 'back' : 'fwd'));
+    };
     const top = ph
       ? h('header', { class: 'sv-top' }, backBtn, h('div', { class: 'title' }, h('h2', { tabindex: '-1', title: titleOf(s) }, titleOf(s)), h('div', { class: 'sub' }, sub)), trailBtn,
         sheetOpen ? h('button', { type: 'button', class: 'sv-done', fk: 'sheet:done', onclick: leaveMode }, 'Done') : [failPill, menu])
+      // With little width there is no list of screens: two arrows walk them, and the menu holds the rest.
+      : small ? h('header', { class: 'sv-top' }, backBtn, h('div', { class: 'title' }, h('h2', { tabindex: '-1', title: titleOf(s) }, titleOf(s)), h('div', { class: 'sub' }, sub)), trailBtn, failPill, stepBtn(-1), stepBtn(1), menu, railBtn('dock', 'the inspector'))
       : h('header', { class: 'sv-top' }, backBtn, railBtn('list', 'the list of screens'),
         h('div', { class: 'sv-crumbs' }, near.kind === 'queue' ? [h('span', {}, 'Review queue'), slash()] : null, s.area ? [h('span', {}, cap(s.area)), slash()] : null, s.flow ? [h('span', {}, `${cap(s.flow)} flow`), slash()] : null,
           h('h2', { tabindex: '-1', title: metaOf(s) }, titleOf(s)), pill, failPill),
@@ -2561,10 +2697,6 @@ var WF_CANVAS_LOGIC = (() => {
     const modeBtn = (m, text, n = 0) => h('button', { type: 'button', fk: `mode:${m}`, 'aria-pressed': String(modeNow === m), onclick: () => setMode(modeNow === m ? 'view' : m) },
       text, n ? [h('span', { class: 'sv-badge', 'aria-hidden': 'true' }, String(n)), h('span', { class: 'sr' }, `, ${plural(n, 'open comment')}`)] : null);
     const modeSeg = h('div', { class: 'sv-seg', role: 'group', 'aria-label': 'Mode' }, modeBtn('view', 'View'), past ? null : modeBtn('comment', 'Comment', openThreads.length), inspect ? modeBtn('inspect', 'Inspect') : null);
-    const stepBtn = (by) => {
-      const to = by < 0 ? near.prev : near.next;
-      return h('button', { type: 'button', class: 'sv-step', fk: `step:${by}`, disabled: !to, 'aria-label': to ? `${by < 0 ? 'Previous' : 'Next'} screen: ${titleOf(to)}` : `No ${by < 0 ? 'previous' : 'next'} screen`, onclick: () => step(by) }, ic(by < 0 ? 'back' : 'fwd'));
-    };
     const zoomBox = h('div', { class: 'sv-zoom', role: 'group', 'aria-label': 'Zoom of the screen' },
       h('button', { type: 'button', fk: 'z:out', 'aria-label': 'Zoom out', onclick: () => zoomTo2(scaleNow * 0.8) }, '−'),
       h('button', { type: 'button', fk: 'z:fit', 'aria-label': f.zoom === 'fit' ? 'Zoom. Fit the whole screen in the window' : 'Zoom. Show the screen at its size, fitted to the width', title: f.zoom === 'fit' ? 'Fit the whole screen in the window' : 'Show the screen at its size, fitted to the width',
@@ -2572,7 +2704,7 @@ var WF_CANVAS_LOGIC = (() => {
       h('button', { type: 'button', fk: 'z:in', 'aria-label': 'Zoom in', onclick: () => zoomTo2(scaleNow * 1.25) }, '+'));
     // The screens of the flow, the area or the queue, with one dot for what waits on each.
     const dotOf = (x) => (failTotal(x) ? ['bad', L.failText(failTotal(x))] : unseenOf(x) ? ['new', unseenOf(x) === 'new' ? 'New' : 'Changed'] : x.openComments ? ['note', plural(x.openComments, 'open comment')] : null);
-    const listPane = ph ? null : h('nav', { class: 'sv-list', 'aria-label': near.kind === 'queue' ? 'Screens of the review queue' : `Screens of ${near.name}` },
+    const listPane = ph || small ? null : h('nav', { class: 'sv-list', 'aria-label': near.kind === 'queue' ? 'Screens of the review queue' : `Screens of ${near.name}` },
       h('div', { class: 'sv-list-head' }, `${near.name} · ${plural(near.list.length, near.kind === 'flow' ? 'step' : 'screen')}`),
       ...near.list.map((x, i) => {
         const d = x.key === s.key && !past ? (total ? ['bad', L.failText(total)] : null) : dotOf(x);
@@ -2603,11 +2735,12 @@ var WF_CANVAS_LOGIC = (() => {
     // ---- put the sheet together
 
     const sheet = kept && $('#focus .sheet');
-    const cls = `sheet ${ph ? 'narrow' : `wide${rails.list ? ' list-off' : ''}${rails.dock ? ' dock-off' : ''}`}${panes.length > 1 ? ' multi' : ''}`;
+    const cls = `sheet ${ph ? 'narrow' : `wide${small ? ' mid' : ''}${rails.list ? ' list-off' : ''}${rails.dock ? ' dock-off' : ''}`}${panes.length > 1 ? ' multi' : ''}`;
     // A phone: the top bar, the chips, the screen, then the sheet or the bottom bar. A wide window: the top bar, the list, the stage with its toolbar, the dock.
-    const before = ph ? [top, sheetOpen ? null : h('div', { class: 'sv-chips' }, chips, pill)] : [top, listPane];
+    // Between the two: the top bar, the chips, then the stage beside the dock.
+    const before = ph ? [top, sheetOpen ? null : h('div', { class: 'sv-chips' }, chips, pill)] : small ? [top, h('div', { class: 'sv-chips' }, chips, pill, zoomBox)] : [top, listPane];
     const after = ph ? [dock, sheetOpen ? null : h('footer', { class: 'sv-bottom' }, stepBtn(-1), modeSeg, stepBtn(1))]
-      : [h('div', { class: 'sv-float', role: 'toolbar', 'aria-label': 'View' }, modeSeg, chips, zoomBox), dock];
+      : [h('div', { class: 'sv-float', role: 'toolbar', 'aria-label': 'View' }, modeSeg, small ? null : [chips, zoomBox]), dock];
     if (sheet) {
       sheet.className = cls;
       for (const c of [...sheet.children]) if (c !== view) c.remove();
@@ -2621,6 +2754,7 @@ var WF_CANVAS_LOGIC = (() => {
     // An artboard is as tall as its page, and the stage scrolls.
     const bound = 0;
     const scale = focusScale(f);
+    focusDrawn.scale = scale;
     for (const p of panes) {
       const wasBound = p.bound;
       p.scale = scale;
@@ -2632,8 +2766,10 @@ var WF_CANVAS_LOGIC = (() => {
     if (scrolls) {
       const side = $('#focus .sv-body');
       if (side && scrolls.tab === tab) side.scrollTop = scrolls.side;
-      view.scrollLeft = scrolls.viewX;
-      view.scrollTop = scrolls.viewY;
+      // Another scale keeps the same part of the screen at the top.
+      const grown = scrolls.scale ? scale / scrolls.scale : 1;
+      view.scrollLeft = scrolls.viewX * grown;
+      view.scrollTop = scrolls.viewY * grown;
     }
     if (fkWas) {
       const next = fkWas === '@' ? null : $(`#focus [data-fk="${CSS.escape(fkWas)}"]`);
@@ -2645,7 +2781,7 @@ var WF_CANVAS_LOGIC = (() => {
   }
   /** On a phone, keep the selected element in the part of the stage that the sheet and the keyboard leave. */
   function keepPickInView() {
-    if (!narrow() || !focusState?.pick) return;
+    if (!phone() || !focusState?.pick) return;
     const box = $('#focus .el-box.held:not([hidden])');
     const sc = focusScroller();
     if (!box || !sc) return;
@@ -2895,7 +3031,7 @@ var WF_CANVAS_LOGIC = (() => {
   function showOnly(k) {
     Object.assign(ui, { waiting: false, fresh: false, open: false, failing: false, [k]: true });
     go('screens');
-    if (!M.phone) { const cards = $$('#board > .card:not(.dim)'); if (cards.length) { fit(cards); if (ui.zoom < READABLE) firstFitTo(cards); } }
+    if (!M.phone) { const cards = $$('#board > .card:not(.dim)'); if (cards.length) { fit(cards); if (ui.zoom < READABLE) { const { x0, y0 } = boundsOf(cards); readFrom(x0, y0 - LABEL_H); } } }
   }
   /** When the checks ran last. */
   function drawChecked() {
@@ -3065,13 +3201,6 @@ var WF_CANVAS_LOGIC = (() => {
     el.textContent = SNAP ? 'A snapshot · it does not update' : on ? 'Live updates' : 'Not connected';
     el.classList.toggle('down', !on || Boolean(SNAP));
   }
-  function firstFitTo(cards) {
-    const { x0, y0 } = boundsOf(cards);
-    ui.zoom = readZoom();
-    ui.x = 48 - x0 * ui.zoom;
-    ui.y = 48 - (y0 - LABEL_H) * ui.zoom;
-    place();
-  }
   function auditPanel() {
     const head = [h('h3', {}, 'Design audit'), h('p', { class: 'sub' }, 'A read-only agent checks the screens and the built code against DESIGN.md and the audit rules. It changes no file and writes no record.')];
     if (SNAP) return [...head, h('p', {}, 'The audit runs only on the design server.')];
@@ -3119,7 +3248,7 @@ var WF_CANVAS_LOGIC = (() => {
     ui.panel = null;
     if (ui.confirm === 'audit') ui.confirm = '';
     for (const b of $$('[data-panel]')) { b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); }
-    if (had) (panelFrom?.isConnected ? panelFrom : $(narrow() ? '#tabs [aria-current]' : '#side [aria-current]'))?.focus({ preventScroll: true });
+    if (had) (panelFrom?.isConnected ? panelFrom : $(phone() ? '#tabs [aria-current]' : '#side [aria-current]'))?.focus({ preventScroll: true });
     panelFrom = null;
   }
   function panel(name, redraw = false) {
@@ -3270,17 +3399,22 @@ var WF_CANVAS_LOGIC = (() => {
     });
     drawNav();
     // The board has another width: what listens for the size of the window measures again.
-    $('#side-toggle')?.addEventListener('click', () => { setRail('nav', !rails.nav); drawNav(); window.dispatchEvent(new Event('resize')); });
+    $('#side-toggle')?.addEventListener('click', () => { if (mid()) navOver = !navOver; else setRail('nav', !rails.nav); drawNav(); window.dispatchEvent(new Event('resize')); });
     $('#zin').addEventListener('click', () => zoomBy(1.25));
     $('#zout').addEventListener('click', () => zoomBy(0.8));
     $('#zfit').addEventListener('click', () => fit());
+    $('#show-ui').addEventListener('click', () => setBare(false));
     document.addEventListener('click', (e) => { if (!e.target.closest('#opts')) $('#opts').open = false; });
+    document.addEventListener('pointerdown', (e) => { if (navOver && !e.target.closest('#side')) { navOver = false; drawNav(); } });
     setInterval(() => { if (data) drawChecked(); }, 60000);
     document.addEventListener('keydown', (e) => {
+      // Ctrl . or Cmd . hides the panels over the board, and shows them again.
+      if ((e.ctrlKey || e.metaKey) && e.key === '.' && !focusState && viewName() === 'screens' && !phone()) { e.preventDefault(); setBare(!document.body.classList.contains('bare')); return; }
       // Ctrl K or Cmd K goes to the search box of the screens.
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k' && !focusState && data) {
         e.preventDefault();
         if (viewName() !== 'screens') go('screens');
+        setBare(false);
         // Where the search box is an icon, the key opens the box.
         const icon = getComputedStyle($('#search-btn')).display !== 'none';
         if (icon && !$('.bar').classList.contains('searching')) $('#search-btn').click(); else $('#q').focus();
@@ -3304,9 +3438,11 @@ var WF_CANVAS_LOGIC = (() => {
         else if (focusState.inspecting && !field) leaveMode();
         else if (focusState.commenting || focusState.pick) leaveMode();
         else if (field && field.value.trim()) { $('#focus h2')?.focus({ preventScroll: true }); held(); }
-        else if (narrow() && focusState.sheet) leaveMode();
+        else if (phone() && focusState.sheet) leaveMode();
         else closeFocus();
-      } else if ($('#opts').open) { $('#opts').open = false; $('#opts > summary').focus(); }
+      } else if (document.body.classList.contains('bare')) setBare(false);
+      else if (navOver) { navOver = false; drawNav(); $('#side-toggle').focus(); }
+      else if ($('#opts').open) { $('#opts').open = false; $('#opts > summary').focus(); }
       else if (!$('#hits').hidden) { $('#hits').hidden = true; }
       else if (ui.panel) closePanel();
       else if (ui.trace) traceTo(null);
@@ -3317,21 +3453,25 @@ var WF_CANVAS_LOGIC = (() => {
     addEventListener('hashchange', fromHash);
     // A resize comes many times a second, and on a phone also while the person scrolls. Once a
     // frame, the board redraws when its sizes change. The screen view redraws around its page.
-    let last = `${phone()}|${narrow()}|${document.documentElement.clientWidth}`;
+    const layout = () => (phone() ? 'list' : mid() ? 'mid' : 'wide');
+    let was = layout();
+    let last = document.documentElement.clientWidth;
     let resizeFrame = 0;
     addEventListener('resize', () => {
       cancelAnimationFrame(resizeFrame);
       resizeFrame = requestAnimationFrame(() => {
+        const now = layout();
+        const turned = now !== was;
+        const wider = turned || document.documentElement.clientWidth !== last;
+        was = now;
+        last = document.documentElement.clientWidth;
+        if (turned) drawNav();
         barHeight();
-        const ph = phone();
-        const nw = narrow();
-        const sig = `${ph}|${nw}|${document.documentElement.clientWidth}`;
-        const wider = sig !== last;
-        last = sig;
-        // The board is a list in a narrow window, and a canvas in a wide one.
-        if (data && wider && M?.phone !== nw) { ui.fitted = false; render(); }
+        // The board is a list on a phone, and a canvas in any other window.
+        if (data && M && M.phone !== phone()) { setBare(false); ui.fitted = false; render(); }
         // The bar of a phone browser comes and goes while the person scrolls: that changes no layout.
-        if (focusState && !typing() && (wider || !ph)) drawFocus();
+        // A device that folds or opens does, also while the person writes: the draw keeps the text and the caret.
+        if (focusState && (turned || (!typing() && (wider || now !== 'list')))) drawFocus();
       });
     });
     // The keyboard of a phone covers the bottom of the window: the composer sits above it.
@@ -3497,7 +3637,7 @@ var WF_CANVAS_LOGIC = (() => {
 
   // What the views of the other canvas files use: the state, the controls and the drawing helpers.
   window.WF_CANVAS = Object.assign(window.WF_CANVAS || {}, {
-    L, h, ui, BASE, SNAP, phone, narrow, cap, titleOf, TOKEN_KIND_WORDS,
+    L, h, ui, BASE, SNAP, phone, cap, titleOf, TOKEN_KIND_WORDS,
     data: () => data,
     // The review: the keys of the screens to walk, and whether a review runs.
     reviewQueue: () => (data ? reviewQueue() : []),
