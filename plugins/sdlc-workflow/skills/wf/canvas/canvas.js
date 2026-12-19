@@ -3498,6 +3498,8 @@ var WF_CANVAS_LOGIC = (() => {
   let reopenTimer = null;
   function listen() {
     if (SNAP || !window.EventSource) return;
+    // A browser opens six connections to one server, and a stream holds one: a tab that nobody sees holds none.
+    if (document.hidden) return;
     listen.tries ||= 0;
     clearTimeout(reopenTimer);
     es?.close();
@@ -3534,6 +3536,15 @@ var WF_CANVAS_LOGIC = (() => {
       // The server refuses a stream when too many are open: each try waits longer than the last.
       if (es.readyState === 2) { clearTimeout(reopenTimer); reopenTimer = setTimeout(listen, L.reopenDelay(listen.tries)); listen.tries += 1; }
     });
+  }
+  /** A hidden tab closes its stream and says nothing about it. When it shows again, `hello` loads what it missed. */
+  function rest() {
+    if (!document.hidden) { if (!es) listen(); return; }
+    clearTimeout(downTimer);
+    clearTimeout(reopenTimer);
+    downTimer = null;
+    es?.close();
+    es = null;
   }
   /** Reload the page of a frame in place, so the frame keeps its place and its state. */
   function reloadFrame(ifr) {
@@ -3647,5 +3658,6 @@ var WF_CANVAS_LOGIC = (() => {
   wire();
   setLive(!SNAP);
   listen();
+  document.addEventListener('visibilitychange', rest);
   load().then(fromHash, loadFailed);
 })();

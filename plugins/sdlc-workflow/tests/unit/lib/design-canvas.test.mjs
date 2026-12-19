@@ -389,6 +389,14 @@ test('the page has the navigation of a wide and of a narrow window, the chips, a
   assert.doesNotMatch(page + shell, /https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
 });
 
+test('a hidden tab holds no connection, and catches up when it shows again', () => {
+  const rest = source.slice(source.indexOf('function rest()'), source.indexOf('function reloadFrame('));
+  assert.match(rest, /if \(!document\.hidden\) \{ if \(!es\) listen\(\); return; \}/);
+  assert.match(rest, /clearTimeout\(downTimer\);[^]*es\?\.close\(\);\n {4}es = null;/, 'the line "Not connected" does not come from a tab that rests');
+  assert.match(source, /if \(document\.hidden\) return;\n {4}listen\.tries/, 'a tab that opens in the background waits');
+  assert.match(source, /addEventListener\('visibilitychange', rest\)/);
+});
+
 test('one question decides between the list and the board, in the script and in every sheet', () => {
   const dir = join(pluginRoot, 'skills', 'wf', 'canvas');
   const list = /const LIST_QUERY = '([^']+)';/.exec(source)[1];
