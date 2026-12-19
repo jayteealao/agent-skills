@@ -5,6 +5,20 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.71] - 2026-12-19
+
+- feat(sdlc-workflow): approve the screens of a workflow on the canvas
+- feat(sdlc-workflow): a screen of the design canvas opens at full size, with working links and Back
+- feat(sdlc-workflow): two versions of a screen compare by a swipe and by the list of their changed texts
+- feat(sdlc-workflow): a review row shows the newest picture of the built screen when no approval picture fits
+- feat(sdlc-workflow): the design canvas marks the comments that the person did not read
+- feat(sdlc-workflow): the design canvas shows the questions that a workflow saved for the person
+- feat(sdlc-workflow): the design canvas has commands: a search of Ctrl K, more keys and a shortcut sheet
+- fix(sdlc-workflow): a hidden canvas tab holds no connection, so a seventh tab loads
+- feat(sdlc-workflow): the design canvas floats its panels, and has a board on tablets and open foldables
+- feat(sdlc-workflow): the names on the design board read at every zoom
+- feat(sdlc-workflow): one palette, one text scale and a theme choice for the design canvas
+
 ## [10.0.0-next.70] - 2026-12-12
 
 - fix(sdlc-workflow): one picture gives one image reference, parked lines stay short, and a failed check shows its problems
