@@ -389,6 +389,29 @@ test('the page has the navigation of a wide and of a narrow window, the chips, a
   assert.doesNotMatch(page + shell, /https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
 });
 
+test('one list holds the commands: the keys, the search and the shortcut sheet read it', () => {
+  const key = (k, more = {}) => L.keyName({ key: k, ...more });
+  assert.equal(key('n'), 'N');
+  assert.equal(key('N', { shiftKey: true }), 'Shift N');
+  assert.equal(key('N'), 'N', 'Caps Lock is no Shift');
+  assert.equal(key('!', { shiftKey: true, code: 'Digit1' }), 'Shift 1', 'the place of the key counts, not the sign that the keyboard gives it');
+  assert.equal(key('"', { shiftKey: true, code: 'Digit2' }), 'Shift 2');
+  assert.equal(key('k', { metaKey: true }), 'Ctrl K');
+  assert.equal(key('='), '+');
+  assert.equal(key('+', { shiftKey: true, code: 'Equal' }), '+');
+  assert.equal(key('?', { shiftKey: true, code: 'Slash' }), '?');
+  assert.equal(key('n', { altKey: true }), '');
+  assert.equal(key('+', { ctrlKey: true }), 'Ctrl +', 'the zoom of the browser stays with the browser');
+  const list = source.slice(source.indexOf('const COMMANDS = ['), source.indexOf('const canRun = (c)'));
+  const keys = [...list.matchAll(/keys: \[([^\]]*(?:'\]')?)\]/g)].flatMap((m) => [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]));
+  assert.equal(new Set(keys).size, keys.length, 'no key has two commands');
+  for (const k of ['Ctrl K', '?', '/', 'N', 'Shift N', 'Shift 1', 'Shift 2', '+', '-', '0', 'Ctrl .']) assert.ok(keys.includes(k), k);
+  const items = [{ name: 'Zoom in' }, { name: 'Today at the cove', words: 'today' }, { name: 'In the water', words: 'swim' }];
+  assert.deepEqual(plain(L.findItems(items, 'in')).map((x) => x.name), ['In the water', 'Zoom in']);
+  assert.deepEqual(plain(L.findItems(items, 'water swim')).map((x) => x.name), ['In the water']);
+  assert.equal(L.findItems(items, '').length, 3);
+});
+
 test('a hidden tab holds no connection, and catches up when it shows again', () => {
   const rest = source.slice(source.indexOf('function rest()'), source.indexOf('function reloadFrame('));
   assert.match(rest, /if \(!document\.hidden\) \{ if \(!es\) listen\(\); return; \}/);
@@ -545,8 +568,9 @@ test('the screen view has one top bar, the modes in one control, a dock with fou
 });
 
 test('the keys of the screen view: Escape leaves the menu, the mode, then the view, and the arrows and the brackets walk the screens', () => {
-  assert.match(source, /const by = e\.key === 'ArrowLeft' \|\| e\.key === '\[' \? -1 : e\.key === 'ArrowRight' \|\| e\.key === '\]' \? 1 : 0;/);
-  assert.match(source, /!e\.target\.closest\?\.\('input, textarea, select, \[contenteditable\]'\)/);
+  assert.match(source, /keys: \['ArrowRight', '\]'\], hidden: true, when: inScreen, run: \(\) => stepTo\(1\)/);
+  assert.match(source, /keys: \['ArrowLeft', '\['\], hidden: true, when: inScreen, run: \(\) => stepTo\(-1\)/);
+  assert.match(source, /if \(at\.closest\?\.\('input, textarea, select, \[contenteditable\]'\) \|\| \$\('dialog\[open\]'\)\) return false;/, 'a field keeps its keys');
   const esc = source.slice(source.indexOf('// Escape closes the menu, then the mode and its sheet, then the view.'));
   assert.ok(esc.indexOf('focusState.open.tools') < esc.indexOf('leaveMode()') && esc.indexOf('leaveMode()') < esc.indexOf('else closeFocus();'));
   assert.match(source, /if \(!opts\.queue && !window\.WF_CANVAS\?\.reviewing\?\.\(\)\) return null;/);
@@ -590,7 +614,7 @@ test('a wide window with little room shows the search box as an icon, and draws 
   // The icon shows on the screens only. The bar measures itself, with the navigation open or closed.
   assert.match(shell, /\.bar \{ container: bar \/ inline-size; \}/);
   assert.match(shell, /@container bar \(width < 828px\) \{\n {4}body\[data-view="screens"\] #search-btn \{ display: grid; \}/);
-  // Ctrl K opens the box wherever the icon shows, not only on a phone.
+  // The key of the filter opens the box wherever the icon shows, not only on a phone.
   assert.match(source, /const icon = getComputedStyle\(\$\('#search-btn'\)\)\.display !== 'none';/);
   // The list of a select: only where the browser can draw it, and not on a phone.
   assert.match(shell, /@supports \(appearance: base-select\) \{\n {2}@media \(width >= 600px\) and \(height >= 480px\) \{\n {4}select, ::picker\(select\) \{ appearance: base-select; \}/);

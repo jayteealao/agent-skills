@@ -15,9 +15,10 @@
   --note-bg: light-dark(#fdf3c8, #453a12); --note-fg: light-dark(#5c4400, #f5dd8a); --note: #f2c94c; --note-ink: #3a2f05; --alert: light-dark(#b93a00, #c2440a); --live: light-dark(#1f8a4c, #4cc27d); --thumb: light-dark(#fafaf9, #2a2f38);
   --audit: light-dark(#5b45b0, #b6a4ff); --audit-tint: light-dark(rgb(91 69 176 / 12%), rgb(182 164 255 / 14%)); --alert-tint: light-dark(rgb(185 58 0 / 12%), rgb(255 138 82 / 16%));
   /* What a screen sits on and what marks it: these do not change with the theme of the interface. */
-  --paper: #ffffff; --paper-ink: #14161a; --page-light: #fafaf9; --page-dark: #1d1f24; --veil: var(--veil);
+  --paper: #ffffff; --paper-ink: #14161a; --page-light: #fafaf9; --page-dark: #1d1f24; --veil: rgb(18 24 21 / 28%);
   --tiny: 0 1px 2px light-dark(rgb(20 22 26 / 10%), rgb(0 0 0 / 40%));
   --card: var(--tiny), 0 0 0 1px var(--line);
+  --shade: light-dark(rgb(20 22 26 / 28%), rgb(0 0 0 / 55%));
   --lift: 0 0 0 1px var(--line-2), 0 3px 12px light-dark(rgb(20 22 26 / 18%), rgb(0 0 0 / 60%));
   --raise: 0 0 0 1px light-dark(rgb(20 22 26 / 7%), rgb(255 255 255 / 9%)), 0 2px 4px light-dark(rgb(20 22 26 / 6%), rgb(0 0 0 / 30%)), 0 12px 32px -6px light-dark(rgb(20 22 26 / 20%), rgb(0 0 0 / 60%));
   --fs-11: 11px; --fs-12: 12px; --fs-13: 13px; --fs-14: 14px; --fs-16: 16px; --fs-20: 20px; --fs-26: 26px;

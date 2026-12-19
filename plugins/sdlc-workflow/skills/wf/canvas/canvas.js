@@ -257,6 +257,22 @@ var WF_CANVAS_LOGIC = (() => {
   const nameScale = (zoom) => Math.min(1 / zoom, NAME_MAX);
   /** The second line of a name shows from this zoom: under it there is no room for two lines. */
   const LINE_ZOOM = 0.6;
+  /** The name of a key press, as the commands write it: `N`, `Shift N`, `Shift 1`, `+`, `?`, `Ctrl K`. Cmd counts as Ctrl. */
+  const keyName = (e) => {
+    if (!e.key || e.altKey) return '';
+    const digit = e.shiftKey ? /^Digit([1-9])$/.exec(e.code || '')?.[1] : null;
+    const key = digit || ({ '=': '+', _: '-' }[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key));
+    // Shift is in the name of a letter and of a digit; another sign says it itself.
+    const shift = digit || (e.shiftKey && /^[A-Z]$/.test(key)) ? 'Shift ' : '';
+    return `${e.ctrlKey || e.metaKey ? 'Ctrl ' : ''}${shift}${key}`;
+  };
+  /** The items whose name or words hold every word of the search, the ones that start with it first. */
+  const findItems = (items, q) => {
+    const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const rank = (x) => (String(x.name).toLowerCase().startsWith(words[0] || '') ? 0 : 1);
+    return (items || []).filter((x) => { const t = `${x.name} ${x.words || ''}`.toLowerCase(); return words.every((w) => t.includes(w)); })
+      .map((x, i) => [rank(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+  };
   /** The part of the stage that no panel covers. Each side takes a rectangle, several, or null for a panel that does not show. */
   const freeRoom = (stage, { left, top, right, bottom }) => {
     const all = (x) => [x].flat().filter(Boolean);
@@ -384,7 +400,7 @@ var WF_CANVAS_LOGIC = (() => {
    */
   const framedKeys = (list) => new Set((list || []).filter((x) => x?.framed === true).map((x) => x.key));
 
-  return { framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, nameScale, LINE_ZOOM, freeRoom, sharedTargets, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
+  return { framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, nameScale, LINE_ZOOM, freeRoom, keyName, findItems, sharedTargets, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
 })();
 
 (() => {
@@ -813,7 +829,7 @@ var WF_CANVAS_LOGIC = (() => {
   function setBare(on) {
     if (document.body.classList.contains('bare') === on) return;
     document.body.classList.toggle('bare', on);
-    if (on) { $('#opts').open = false; say('Interface hidden. Ctrl . or Escape shows it again.'); } else barHeight();
+    if (on) { $('#opts').open = false; say(`Interface hidden. ${keyWords('Ctrl .')} or Escape shows it again.`); } else barHeight();
   }
   const screenUrl = (key, state, at = null) => (SNAP ? null : at ? `${BASE}${at.includes('/') ? 'versions' : 'at'}/${at}/screens/${key}.html?state=${state}` : `${BASE}s/screens/${key}.html?state=${state}`);
   // A snapshot screen has no query string, so the state is set after the page's own script.
@@ -3348,6 +3364,120 @@ var WF_CANVAS_LOGIC = (() => {
     return null;
   }
 
+  // ------------------------------------------------------------ commands
+
+  // Every command of the canvas, once: the keys, the search of Ctrl K and the list of the shortcuts
+  // read this list. `when` says whether a command can run now; a command with no `when` always can.
+  const onBoard = () => !focusState && viewName() === 'screens' && Boolean(M) && !M.phone;
+  const inScreen = () => Boolean(focusState);
+  const press = (sel) => $(sel)?.click();
+  const has = (sel) => Boolean($(sel)) && !$(sel).disabled;
+  /** The screen that a command means: the one with the focus, or the one under the pointer. */
+  const selection = () => document.activeElement?.closest?.('#board > .card') || $('#board > .card:hover');
+  /** The other screen of the walk: the view opens it, and the board moves the focus to it. */
+  function stepTo(by) {
+    if (focusState) { step(by); $(`#focus [data-fk="step:${by}"]`)?.focus({ preventScroll: true }); return; }
+    const cards = walk().map((s) => $(`#board > .card[data-key="${CSS.escape(s.key)}"]`)).filter(Boolean);
+    const at = cards.indexOf(document.activeElement?.closest?.('.card'));
+    cards[at < 0 ? (by > 0 ? 0 : cards.length - 1) : (at + by + cards.length) % cards.length]?.querySelector('.frame').focus({ focusVisible: true });
+  }
+  const zoomKey = (board, screen) => () => (focusState ? (typeof screen === 'string' ? press(screen) : screen()) : board());
+  const zooms = () => onBoard() || (inScreen() && !phone());
+  const COMMANDS = [
+    { id: 'find', name: 'Search screens and commands', keys: ['Ctrl K'], run: () => openFinder() },
+    { id: 'keys', name: 'Show the keyboard shortcuts', keys: ['?'], run: () => openKeys() },
+    { id: 'filter', name: 'Filter the board by words', keys: ['/'], when: () => !focusState, run: filterBoard },
+    { id: 'next', name: 'Next screen', keys: ['N'], when: () => inScreen() || onBoard(), run: () => stepTo(1) },
+    { id: 'prev', name: 'Previous screen', keys: ['Shift N'], when: () => inScreen() || onBoard(), run: () => stepTo(-1) },
+    { id: 'next2', name: 'Next screen', keys: ['ArrowRight', ']'], hidden: true, when: inScreen, run: () => stepTo(1) },
+    { id: 'prev2', name: 'Previous screen', keys: ['ArrowLeft', '['], hidden: true, when: inScreen, run: () => stepTo(-1) },
+    { id: 'fit', name: 'Fit every screen in the window', keys: ['Shift 1'], when: onBoard, run: () => fit() },
+    { id: 'fit-one', name: 'Fit the screen with the focus or the pointer', keys: ['Shift 2'], when: () => onBoard() && Boolean(selection()), run: () => fit([selection()]) },
+    { id: 'zoom-in', name: 'Zoom in', keys: ['+'], when: zooms, run: zoomKey(() => zoomBy(1.25), '#focus [data-fk="z:in"]') },
+    { id: 'zoom-out', name: 'Zoom out', keys: ['-'], when: zooms, run: zoomKey(() => zoomBy(0.8), '#focus [data-fk="z:out"]') },
+    { id: 'zoom-1', name: 'Zoom to 100%', keys: ['0'], when: zooms, run: zoomKey(() => zoomBy(1 / ui.zoom), () => { focusState.zoom = 1; drawFocus(); }) },
+    { id: 'bare', name: 'Hide or show the interface', keys: ['Ctrl .'], when: onBoard, run: () => setBare(!document.body.classList.contains('bare')) },
+    { id: 'comment', name: 'Comment on this screen', when: () => has('#focus [data-fk="mode:comment"]'), run: () => press('#focus [data-fk="mode:comment"]') },
+    { id: 'inspect', name: 'Inspect this screen', when: () => has('#focus [data-fk="mode:inspect"]'), run: () => press('#focus [data-fk="mode:inspect"]') },
+    { id: 'board', name: 'Back to the board', when: inScreen, run: () => closeFocus() },
+    { id: 'review', name: 'Start review', when: () => !focusState && liveQueue().length > 0, run: () => startReview(liveQueue()[0]) },
+    ...[['screens', 'Screens'], ['library', 'Library'], ['tokens', 'Tokens'], ['review', 'Review']].map(([view, name]) => ({ id: `go-${view}`, name: `Go to ${name}`, when: () => Boolean(focusState) || viewName() !== view, run: () => { if (focusState) closeNow(); go(view); } })),
+    ...[['grid', 'areas'], ['flow', 'flows'], ['slice', 'slices']].map(([view, word]) => ({ id: `by-${view}`, name: `Group the screens by ${word}`, when: () => !focusState && viewName() === 'screens' && ui.view !== view, run: () => setView(view) })),
+    ...[['', 'Follow the system theme'], ['light', 'Light theme of the canvas'], ['dark', 'Dark theme of the canvas']].map(([value, name]) => ({ id: `theme-${value || 'auto'}`, name, when: () => uiTheme !== value, run: () => setUiTheme(value) })),
+  ];
+  const canRun = (c) => Boolean(data) && (!c.when || Boolean(c.when()));
+  /** Put the caret in the filter box of the board, which is an icon where the bar has little room. */
+  function filterBoard() {
+    if (viewName() !== 'screens') go('screens');
+    setBare(false);
+    const icon = getComputedStyle($('#search-btn')).display !== 'none';
+    if (icon && !$('.bar').classList.contains('searching')) $('#search-btn').click(); else $('#q').focus();
+  }
+  /** Run the command of a key. A field keeps its keys: while one has the focus, no key is a command. */
+  function commandKey(e) {
+    const at = e.composedPath?.()[0] || e.target;
+    if (at.closest?.('input, textarea, select, [contenteditable]') || $('dialog[open]')) return false;
+    const name = L.keyName(e);
+    const c = name && COMMANDS.find((x) => x.keys?.includes(name) && canRun(x));
+    if (!c) return false;
+    e.preventDefault();
+    c.run();
+    return true;
+  }
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
+  const keyWords = (k) => k.replace('Ctrl', isMac ? '⌘' : 'Ctrl').replace('ArrowLeft', '←').replace('ArrowRight', '→');
+  const kbds = (keys) => h('span', { class: 'kbds' }, ...(keys || []).map((k) => h('kbd', {}, keyWords(k))));
+  /** A window over the canvas. The browser keeps the focus in it, closes it on Escape and gives the focus back. */
+  function openDialog(id, label, ...kids) {
+    $(`#${id}`)?.remove();
+    const d = h('dialog', { id, class: 'dialog', 'aria-label': label }, ...kids);
+    d.addEventListener('close', () => d.remove());
+    d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+    document.body.append(d);
+    d.showModal();
+    return d;
+  }
+  /** Search the screens and the commands: the arrows choose, Enter opens or runs. */
+  function openFinder() {
+    const items = [...COMMANDS.filter((c) => !c.hidden && c.id !== 'find' && canRun(c)).map((c) => ({ ...c, group: 'Commands' })),
+      ...boardScreens().map((s) => ({ id: `s-${s.key}`, name: titleOf(s), words: `${s.key} ${s.area || ''} ${s.flow || ''}`, group: 'Screens', sub: [s.area ? cap(s.area) : null, stepOf(s)].filter(Boolean).join(' · '), run: () => (focusState ? goScreen(s.key) : openScreen(s.key)) }))];
+    let shown = [];
+    let at = 0;
+    const list = h('div', { class: 'find-list', id: 'find-list', role: 'listbox', 'aria-label': 'Results' });
+    const field = h('input', { type: 'text', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'find-list', 'aria-label': 'Search screens and commands', placeholder: 'Search screens and commands', autocomplete: 'off', spellcheck: 'false' });
+    const pick = (x) => { d.close(); x.run(); };
+    const mark = (n) => {
+      at = shown.length ? (n + shown.length) % shown.length : 0;
+      $$('[role="option"]', list).forEach((el, i) => { el.setAttribute('aria-selected', String(i === at)); if (i === at) el.scrollIntoView({ block: 'nearest' }); });
+      if (shown.length) field.setAttribute('aria-activedescendant', `find-${shown[at].id}`); else field.removeAttribute('aria-activedescendant');
+    };
+    const draw = () => {
+      const q = field.value.trim();
+      const hits = L.findItems(items, q);
+      // With words the screens come first: a name is what most searches are for.
+      const groups = (q ? ['Screens', 'Commands'] : ['Commands', 'Screens']).map((g) => [g, hits.filter((x) => x.group === g).slice(0, q ? 12 : 30)]).filter(([, xs]) => xs.length);
+      shown = groups.flatMap(([, xs]) => xs);
+      list.replaceChildren(...(shown.length ? groups.flatMap(([g, xs]) => [h('div', { class: 'find-head', role: 'presentation' }, g), ...xs.map((x) => h('div', { class: 'find-item', id: `find-${x.id}`, role: 'option', onclick: () => pick(x) },
+        h('span', { class: 't' }, x.name), x.sub ? h('small', {}, x.sub) : null, x.keys ? kbds(x.keys) : null))]) : [h('p', { class: 'none' }, 'No screen and no command matches.')]));
+      mark(0);
+    };
+    field.addEventListener('input', draw);
+    field.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') mark(at + 1); else if (e.key === 'ArrowUp') mark(at - 1); else if (e.key === 'Enter' && shown[at]) pick(shown[at]); else return;
+      e.preventDefault();
+    });
+    const d = openDialog('finder', 'Search screens and commands', field, list);
+    draw();
+    field.focus();
+  }
+  /** The list of the keyboard shortcuts, from the commands. */
+  function openKeys() {
+    const rows = COMMANDS.filter((c) => c.keys && !c.hidden).map((c) => [c.name, [...c.keys, ...COMMANDS.filter((x) => x.hidden && x.name === c.name).flatMap((x) => x.keys)]]);
+    const d = openDialog('keys', 'Keyboard shortcuts', h('h2', {}, 'Keyboard shortcuts'), h('button', { type: 'button', class: 'close', 'aria-label': 'Close', onclick: () => d.close() }, '×'),
+      h('dl', {}, ...[...rows, ['Close the menu, the mode, then the screen', ['Esc']]].map(([name, keys]) => h('div', {}, h('dt', {}, name), h('dd', {}, kbds(keys))))),
+      h('p', { class: 'sub' }, 'Drag to move the board. Ctrl and the wheel, or two fingers, zoom it. With one finger: tap the board, then press and move up or down.'));
+  }
+
   // ------------------------------------------------------------ controls
 
   /** True while a text field of the screen view has the focus: a redraw now would interrupt the typing. */
@@ -3403,33 +3533,15 @@ var WF_CANVAS_LOGIC = (() => {
     $('#zin').addEventListener('click', () => zoomBy(1.25));
     $('#zout').addEventListener('click', () => zoomBy(0.8));
     $('#zfit').addEventListener('click', () => fit());
+    $('#find-btn').addEventListener('click', () => { $('#opts').open = false; openFinder(); });
     $('#show-ui').addEventListener('click', () => setBare(false));
     document.addEventListener('click', (e) => { if (!e.target.closest('#opts')) $('#opts').open = false; });
     document.addEventListener('pointerdown', (e) => { if (navOver && !e.target.closest('#side')) { navOver = false; drawNav(); } });
     setInterval(() => { if (data) drawChecked(); }, 60000);
     document.addEventListener('keydown', (e) => {
-      // Ctrl . or Cmd . hides the panels over the board, and shows them again.
-      if ((e.ctrlKey || e.metaKey) && e.key === '.' && !focusState && viewName() === 'screens' && !phone()) { e.preventDefault(); setBare(!document.body.classList.contains('bare')); return; }
-      // Ctrl K or Cmd K goes to the search box of the screens.
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k' && !focusState && data) {
-        e.preventDefault();
-        if (viewName() !== 'screens') go('screens');
-        setBare(false);
-        // Where the search box is an icon, the key opens the box.
-        const icon = getComputedStyle($('#search-btn')).display !== 'none';
-        if (icon && !$('.bar').classList.contains('searching')) $('#search-btn').click(); else $('#q').focus();
-        return;
-      }
-      // The arrow keys, and [ and ], walk the screens in the screen view, unless a field or a control has the key.
-      const by = e.key === 'ArrowLeft' || e.key === '[' ? -1 : e.key === 'ArrowRight' || e.key === ']' ? 1 : 0;
-      if (focusState && by && !e.altKey && !e.ctrlKey && !e.metaKey
-        && !e.target.closest?.('input, textarea, select, [contenteditable]')) {
-        e.preventDefault();
-        step(by);
-        $(`#focus [data-fk="step:${by}"]`)?.focus({ preventScroll: true });
-        return;
-      }
-      if (e.key !== 'Escape') return;
+      if (commandKey(e)) return;
+      // An open window over the canvas closes itself on Escape.
+      if (e.key !== 'Escape' || $('dialog[open]')) return;
       if (focusState) {
         // Escape never loses what was typed: it leaves the field and the comment mode, and the draft stays.
         const field = typing() ? document.activeElement : null;

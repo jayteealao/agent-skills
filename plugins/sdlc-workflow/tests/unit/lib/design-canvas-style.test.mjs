@@ -27,6 +27,7 @@ test('a colour, a text size and a corner come from the names of canvas.css', () 
   }
   const all = Object.values(SHEETS).join('\n') + root;
   const named = new Set([...all.matchAll(/(--[a-z0-9-]+):/g)].map((m) => m[1]));
+  for (const [, name, value] of root.matchAll(/(--[a-z0-9-]+):([^;]*);/g)) assert.ok(!value.includes(`var(${name})`), `${name} is not its own value`);
   for (const [, name, fallback] of all.matchAll(/var\((--[a-z0-9-]+)(,)?/g)) assert.ok(named.has(name) || fallback, `${name} has a value`);
   assert.deepEqual([...root.matchAll(/--fs-(\d+): (\d+)px/g)].map((m) => [m[1], m[2]]).filter(([a, b]) => a !== b), []);
 });
