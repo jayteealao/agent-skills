@@ -479,7 +479,7 @@ export function versionDrift(root, keys, { restores = true } = {}) {
  * empty when the approval stands. The design gate reads it (lib/design-lane.mjs designSettled), so
  * the fields of `02c-craft.md` alone never settle a design.
  *
- * - An approval from an answer event with a version (`design-version`): the records hold that
+ * - An approval from an answer event or from the canvas, with a version (`design-version`): the records hold that
  *   version, it is the newest approved one, its commit and its answer time are those of the
  *   contract, the manifest holds the approval, every screen of the version (the carried ones too)
  *   has its page, and no page differs from its approved copy (a round of a restore does not count).
@@ -497,7 +497,7 @@ export function approvalProblems(root, slug, contract) {
   if (by === 'migrated') {
     return named.filter((k) => !approvalsOf(k).some((a) => a.migrated === true && a.commit === commit)).map((k) => `${screenRel(k)} (the manifest holds no migrated approval of ${slug} at the commit of the contract)`);
   }
-  if (by !== 'answer-event') return [];
+  if (by !== 'answer-event' && by !== 'canvas') return [];
   const answered = String(contract['answered-at'] ?? '').trim();
   const id = String(contract['design-version'] ?? '').trim();
   const { approved } = listVersions(root, slug);

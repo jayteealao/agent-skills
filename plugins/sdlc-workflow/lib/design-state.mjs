@@ -16,10 +16,13 @@ import { componentFile, componentSpec, componentsUsed, listComponents, specProbl
 import { COMPONENTS_FILE, LAYOUT_FILE, LAYOUT_SHEET, SCREENS_DIR, STATES, SURFACE_REL, TOKENS_FILE, linksOf, listExplore, readManifest, readTokenModel, screenFile, screenRel, statesOf, surfaceDir, tokensOf } from './design-surface.mjs';
 import { mountLogic, pageFacts, sheetFileOf, sheetReasons } from './design-embed.mjs';
 
-export { tokensOf };
+import { pageFingerprint, sheetsFingerprint } from './design-fingerprint.mjs';
+
+export { pageFingerprint, sheetsFingerprint, tokensOf };
 import { checkReferences } from './design-references.mjs';
 import { INDEX_NAME, readDoc } from './records.mjs';
 import { savedQuestions } from './inbox.mjs';
+import { approvable } from './design-approvals.mjs';
 import { workflowDir } from './records-root.mjs';
 
 export const STATE_SCHEMA = 'sdlc/design-canvas/v1';
@@ -447,40 +450,6 @@ export const designAsks = (root, workflows) => workflows.flatMap((w) => {
   return existsSync(dir) ? savedQuestions(w, readDoc(dir, INDEX_NAME)?.frontmatter) : [];
 });
 
-/**
- * The fingerprint of what a screen shows: its page and the files of its folder `screens/<key>/`.
- * The canvas keeps the fingerprint of each page that a person saw, and marks a page as changed
- * when its fingerprint differs.
- */
-export function pageFingerprint(root, key, html) {
-  const hash = createHash('sha1').update(html);
-  const walk = (dir) => {
-    let names = [];
-    try { names = readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const d of names.sort((x, y) => x.name.localeCompare(y.name))) {
-      const p = join(dir, d.name);
-      if (d.isDirectory()) walk(p);
-      else { try { hash.update(`\n${d.name}\n`).update(readFileSync(p)); } catch { /* it went away */ } }
-    }
-  };
-  walk(join(surfaceDir(root), SCREENS_DIR, key));
-  return hash.digest('hex').slice(0, 16);
-}
-
-/** The fingerprint of the token, layout and component sheets together. A sheet that is missing counts as empty. */
-export function sheetsFingerprint(root) {
-  const hash = createHash('sha1');
-  for (const f of [TOKENS_FILE, LAYOUT_SHEET, COMPONENTS_FILE]) {
-    let text = '';
-    // A checkout can change the line ends, and a change of line ends is no design change.
-    try { text = readFileSync(join(surfaceDir(root), f), 'utf8').replace(/\r\n/g, '\n'); } catch { text = ''; }
-    // A surface from before the layout sheet keeps the fingerprint it had.
-    if (f === LAYOUT_SHEET && !text) continue;
-    hash.update(`${f}:${text.length}:`).update(text);
-  }
-  return hash.digest('hex').slice(0, 16);
-}
-
 /** The tokens of a screen page: its own (`own`), those its custom properties of the component sheet read, and those of its components. */
 function screenTokens(own, components, aliases, known, tokensOfComponent) {
   return [...new Set([...own, ...resolveNames(own, aliases, known), ...(components ?? []).flatMap((k) => tokensOfComponent[k] ?? [])])].sort();
@@ -715,6 +684,8 @@ export function canvasState(root, { repo = null, writable = true, full = true, r
     noComponents: m['no-components'] ?? null,
     decisions: designDecisions(root, workflows),
     asks: designAsks(root, workflows),
+    // The workflows whose screens wait for an approval, and whether the canvas can take it now.
+    approvable: workflows.map((w) => approvable(root, w, { checks })).filter(Boolean),
     cards: designCards(root, screens, checks),
     checks: checks ? { at: checks.at, passed: checks.passed, failures: checks.failures?.length ?? 0 } : null,
   };
@@ -734,6 +705,7 @@ export function snapshotHtml(root, { repo = null } = {}) {
   const state = canvasState(root, { repo, writable: false });
   // A file that somebody else opens later must not ask for an answer.
   delete state.asks;
+  delete state.approvable;
   const screens = Object.fromEntries(state.screens.filter((s) => existsSync(screenFile(root, s.key))).map((s) => [s.key, readFileSync(screenFile(root, s.key), 'utf8')]));
   const tokens = [TOKENS_FILE, LAYOUT_SHEET, COMPONENTS_FILE].map((f) => join(surfaceDir(root), f)).filter(existsSync).map((f) => readFileSync(f, 'utf8')).join('\n');
   const page = readFileSync(join(CANVAS_DIR, 'index.html'), 'utf8');

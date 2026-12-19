@@ -783,6 +783,7 @@ var WF_CANVAS_LOGIC = (() => {
         return { state: j, etag: r.headers.get('etag') };
       }, () => { throw new Error('the design server did not answer'); }),
       SNAP ? null : fetchAudit(),
+      SNAP ? null : fetchApprovals(),
     ]);
     if (ifChanged && got.etag && got.etag === stateEtag) { loadedAt = Date.now(); unnotice('load'); return false; }
     const state = got.state;
@@ -792,7 +793,9 @@ var WF_CANVAS_LOGIC = (() => {
     failCache.clear();
     versionsHeld = null;
     draftsHeld = null;
+    const old = data;
     data = state;
+    noteMoves(old);
     stateEtag = got.etag;
     loadedAt = Date.now();
     if (data.writeToken) token = data.writeToken;
@@ -801,7 +804,7 @@ var WF_CANVAS_LOGIC = (() => {
     lanesSig = JSON.stringify([data.explore, data.references, data.components, data.noComponents, data.tokens, data.screens.map((s) => s.tokens)]);
     seenInit();
     draftsInit();
-    if (!SNAP) pollAudit();
+    if (!SNAP) { pollAudit(); pollApprovals(); }
     $('#loading')?.remove();
     $('#loaderror')?.remove();
     unnotice('load');
@@ -2727,12 +2730,12 @@ var WF_CANVAS_LOGIC = (() => {
     const lastApproved = allVersions().find((v) => !v.draft && v.screens.some((e) => e.key === s.key));
     // An approved screen with no change needs one line; a screen that waits says why and what to do.
     const decision = past ? null : !draft && approved
-      ? h('p', { class: 'decided' }, h('span', { class: 'mark ok' }, 'Approved'), ` ${day(approved.at)}. Nothing changed since.`, fresh ? ' You did not open it since its last change.' : '')
+      ? h('p', { class: 'decided' }, h('span', { class: 'mark ok' }, 'Approved'), ` ${day(approved.at)}${approved.by === 'canvas' ? ` on the canvas, from ${approved.device === 'this-computer' ? 'the computer of the project' : 'another device'}` : ''}. Nothing changed since.`, fresh ? ' You did not open it since its last change.' : '')
       : section(f, 'decision', 'Waits for your decision', null, [
         h('p', {}, draft ? `${draftName(draft)}${draft.reason ? `: ${draft.reason}` : ''}` : 'This screen has no approval yet.'),
         fresh ? h('p', { class: 'sub' }, fresh === 'new' ? 'New since your last visit.' : 'It changed since you last opened it.') : null,
         draft && lastApproved ? h('button', { type: 'button', class: 'btn quiet', fk: 'cmp:last', 'aria-pressed': String(f.compare === lastApproved.ref), onclick: () => { f.compare = f.compare === lastApproved.ref ? '' : lastApproved.ref; drawFocus(); } }, `Compare with ${longName(lastApproved)}`) : null,
-        h('p', { class: 'how' }, 'Comment here, then answer the approval question of the agent in the chat.'),
+        approveBox(s.workflows) || h('p', { class: 'how' }, 'Comment here, then answer the approval question of the agent in the chat.'),
       ], { tone: 'wait' });
     const total = fx?.failures ? fx.failures.length : failTotal(s);
     const checkRows = !fx ? h('p', { class: 'none' }, 'Loading the checks…')
@@ -3177,8 +3180,103 @@ var WF_CANVAS_LOGIC = (() => {
     }
     say(done ? 'Link copied' : 'Not copied: select the link and copy it');
   }
-  /** What waits for the person, in words: `2 questions and 3 screens wait for you`. */
-  const waitWords = (screens, asks) => `${[asks ? plural(asks, 'question') : null, screens ? plural(screens, 'screen') : null].filter(Boolean).join(' and ')} wait${screens + asks === 1 ? 's' : ''} for you`;
+  /** What waits for the person, in words: `2 questions, 1 approval and 3 screens wait for you`. */
+  const waitWords = (screens, asks, approvals = approvalsReady().length) => { const all = [asks ? plural(asks, 'question') : null, approvals ? plural(approvals, 'approval') : null, screens ? plural(screens, 'screen') : null].filter(Boolean); return `${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]} wait${screens + asks + approvals === 1 ? 's' : ''} for you`; };
+  /** True when a question, an approval or a screen waits for the person. */
+  const anyWaits = (queue, asks) => queue.length + asks.length + approvalsReady().length > 0;
+  // ---- the approval
+
+  // The runs of the approvals, by workflow, and when a screen of each workflow changed last in this window.
+  let approvals = {};
+  const movedAt = new Map();
+  const SETTLE_MS = 3000;
+  /** The workflows of the board whose screens the canvas can approve now, in the scope of the navigation. */
+  const approvalsReady = () => (SNAP ? [] : (data?.approvable || []).filter((a) => a.ready && approvals[a.workflow]?.status !== 'running' && (!ui.workflow || a.workflow === ui.workflow)));
+  /** Keep when the pages of each workflow changed: an approval waits until the person could see the change. */
+  function noteMoves(old) {
+    if (!old || SNAP) return;
+    const was = new Map(old.screens.map((s) => [s.key, s.fingerprint]));
+    const sheets = old.sheets?.fingerprint !== data.sheets?.fingerprint;
+    for (const a of data.approvable || []) {
+      if (!sheets && !a.screens.some((k) => was.get(k) !== data.screens.find((s) => s.key === k)?.fingerprint)) continue;
+      movedAt.set(a.workflow, Date.now());
+      setTimeout(redrawApprovals, SETTLE_MS + 50);
+    }
+  }
+  function redrawApprovals() {
+    if (!data) return;
+    render();
+    if (focusState && !typing()) drawFocus();
+  }
+  async function fetchApprovals() {
+    try { const r = await fetch(`${BASE}approvals.json`, { cache: 'no-store' }); if (r.ok) approvals = await r.json(); } catch { /* the next read brings them */ }
+  }
+  /** While an approval is recorded, read how it goes each second. */
+  function pollApprovals() {
+    clearTimeout(pollApprovals.t);
+    const before = Object.entries(approvals).filter(([, r]) => r.status === 'running').map(([w]) => w);
+    if (!before.length) return;
+    pollApprovals.t = setTimeout(async () => {
+      await fetchApprovals();
+      const ended = before.filter((w) => approvals[w]?.status !== 'running');
+      if (ended.length) {
+        for (const w of ended) say(approvals[w]?.status === 'done' ? `Approved ${w} as ${approvals[w].version}` : `The approval of ${w} failed`);
+        await load({ ifChanged: true });
+        redrawApprovals();
+      }
+      pollApprovals();
+    }, 1000);
+  }
+  /** Approve the screens of a workflow as this window shows them. The server refuses what changed since. */
+  async function approve(a) {
+    const seenNow = Object.fromEntries(a.screens.map((k) => [k, data.screens.find((s) => s.key === k)?.fingerprint]));
+    const r = await send('approve', { workflow: a.workflow, screens: a.screens, seen: { screens: seenNow, sheets: data.sheets?.fingerprint } });
+    approvals = { ...approvals, [a.workflow]: r.run };
+    pollApprovals();
+  }
+  /** The checks of the screens of an approval, in one sentence. */
+  function checkWords(a) {
+    const openOn = (x) => { const c = x.screens.reduce((sum, k) => sum + (data.screens.find((s) => s.key === k)?.openComments || 0), 0); return c ? ` ${plural(c, 'comment')} ${c === 1 ? 'is' : 'are'} still open.` : ''; };
+    if (a.check === 'none') return `No check has run on these screens.${openOn(a)}`;
+    const n = a.screens.reduce((sum, k) => sum + failTotal(data.screens.find((s) => s.key === k) || {}), 0);
+    return `${n ? `${L.failText(n)}. You can approve with ${n === 1 ? 'it' : 'them'}.` : 'Every check passes.'}${a.check === 'old' ? ' A screen changed after the last check.' : ''}${openOn(a)}`;
+  }
+  /** The approval of one workflow: the button, what it covers, why it is off, how it goes, and what comes next. */
+  function approveBox(workflows) {
+    if (SNAP || !data.writable) return null;
+    const list = (data.approvable || []).filter((a) => (workflows || []).includes(a.workflow));
+    const ended = (workflows || []).filter((w) => approvals[w]?.status === 'done' && !list.some((a) => a.workflow === w));
+    if (!list.length && !ended.length) return null;
+    return h('div', { class: 'approve' }, ...list.map((a) => {
+      const key = `approve:${a.workflow}`;
+      const run = approvals[a.workflow];
+      const going = run?.status === 'running' || busy.has(key);
+      const moved = Date.now() - (movedAt.get(a.workflow) || 0) < SETTLE_MS;
+      const why = a.why || (moved ? 'A screen changed a moment ago. Look at it first.' : null);
+      const names = a.screens.map((k) => titleOf(data.screens.find((s) => s.key === k) || { key: k }));
+      return h('div', { class: 'approve-one' },
+        h('p', { class: 'sub' }, a.workflow),
+        h('p', { class: 'names' }, names.join(', ')),
+        h('p', {}, going ? 'The approval is being recorded: the commit, the version and the pictures.' : why || (a.resume ? 'The last approval stopped part way. Press again to finish it.' : checkWords(a))),
+        h('button', { type: 'button', class: 'btn primary', fk: key, disabled: going || Boolean(why), onclick: (e) => {
+          // A press of the person, and no script of a design page that reaches this window.
+          if (e.isTrusted) act(key, () => approve(a), redrawApprovals);
+        } }, going ? 'Approving…' : a.resume ? 'Finish the approval' : `Approve ${plural(a.screens.length, 'screen')}`),
+        !going && run?.status === 'failed' && !fails.has(key) ? h('p', { class: 'fail', role: 'alert' }, `Not approved: ${run.reason}`) : null,
+        failLine(key, null, 'Not approved'));
+    }), ...ended.map(nextLine));
+  }
+  /** After an approval on the canvas: the chat does not hear of it, so the person gives it the next command. */
+  const nextLine = (w) => h('p', { class: 'how' }, `Approved ${w} as ${approvals[w].version}. Go on in the chat: `, h('code', {}, approvals[w].next), ' ',
+    h('button', { type: 'button', class: 'linkish', fk: `next:${w}`, onclick: (e) => copyCommand(e.currentTarget.parentElement, approvals[w].next) }, 'Copy'));
+  // An approval of today still shows its next command in Review.
+  const freshRun = (r) => r?.status === 'done' && Date.now() - Date.parse(r.endedAt) < 12 * 3600 * 1000;
+  function approvalCards() {
+    const scope = (w) => !ui.workflow || w === ui.workflow;
+    const names = [...new Set([...(data.approvable || []).map((a) => a.workflow), ...Object.keys(approvals).filter((w) => freshRun(approvals[w]) && data.workflows.includes(w))])].filter(scope);
+    const box = approveBox(names);
+    return box ? [h('section', { class: 'review-sec', 'aria-label': 'Approval' }, h('h3', {}, 'Approve the design'), box)] : [];
+  }
   /** The questions that the workflows saved, with the command that resumes each one. */
   function askCards() {
     const asks = asksNow();
@@ -3235,13 +3333,13 @@ var WF_CANVAS_LOGIC = (() => {
     $('#view-title').textContent = VIEW_TITLES[name] || 'Screens';
     const queue = liveQueue();
     const asks = asksNow();
-    const counts = { screens: data.screens.length, library: data.components.length, tokens: data.tokens.length, review: queue.length + asks.length, sketches: data.explore.length, references: data.references.length };
+    const counts = { screens: data.screens.length, library: data.components.length, tokens: data.tokens.length, review: queue.length + asks.length + approvalsReady().length, sketches: data.explore.length, references: data.references.length };
     for (const el of $$('[data-count]')) {
       const n = counts[el.dataset.count];
       el.textContent = String(n);
       if (el.classList.contains('badge')) el.hidden = !n;
     }
-    for (const a of $$('#side [data-view="review"], #tabs [data-view="review"]')) a.setAttribute('aria-label', queue.length || asks.length ? `Review: ${waitWords(queue.length, asks.length)}` : 'Review');
+    for (const a of $$('#side [data-view="review"], #tabs [data-view="review"]')) a.setAttribute('aria-label', anyWaits(queue, asks) ? `Review: ${waitWords(queue.length, asks.length)}` : 'Review');
     $('#before-nav').hidden = !(data.explore.length || data.references.length);
     $('#opts').classList.toggle('set', Boolean(ui.state !== 'default' || ui.version || ui.area));
     // The mode switch of the inspector sits before the options of the bar.
@@ -3388,7 +3486,7 @@ var WF_CANVAS_LOGIC = (() => {
       return el;
     };
     setChildren(box, [
-      queue.length || asks.length ? keep('@wait', `${queue.length} ${asks.length} ${why}`, () => h('a', { class: 'waitcard', href: '#view=review', 'data-view': 'review', fk: 'review' },
+      queue.length || asks.length || (!past && approvalsReady().length) ? keep('@wait', `${queue.length} ${asks.length} ${approvalsReady().length} ${why}`, () => h('a', { class: 'waitcard', href: '#view=review', 'data-view': 'review', fk: 'review' },
         h('span', { class: 'wait-text' }, h('b', {}, waitWords(queue.length, asks.length)), why ? h('small', {}, why) : null),
         h('span', { class: 'wait-go' }, 'Review'))) : null,
       list.length ? keep('@group', group, () => h('div', { class: 'seg list-group', role: 'group', 'aria-label': 'Group the screens by' },
@@ -3431,19 +3529,20 @@ var WF_CANVAS_LOGIC = (() => {
     box.replaceChildren(h('div', { class: 'review-wrap' },
       h('header', { class: 'review-head' },
         h('div', { class: 'review-title' },
-          h('h2', { tabindex: '-1' }, queue.length || asks.length ? waitWords(queue.length, asks.length) : 'Nothing waits for you'),
-          queue.length || !asks.length ? h('p', { class: 'lede' }, queue.length ? 'New or changed since you last looked, with a failing check, or with an open comment. Opening a screen clears its Changed mark.'
+          h('h2', { tabindex: '-1' }, anyWaits(queue, asks) ? waitWords(queue.length, asks.length) : 'Nothing waits for you'),
+          queue.length || !anyWaits(queue, asks) ? h('p', { class: 'lede' }, queue.length ? 'New or changed since you last looked, with a failing check, or with an open comment. Opening a screen clears its Changed mark.'
             : data.checks ? 'No screen changed since you last looked, no check fails, and no comment is open.' : 'No screen changed since you last looked, and no comment is open. No check has run yet.') : null),
         h('div', { class: 'review-acts' },
           queue.length ? h('button', { type: 'button', class: 'btn primary', fk: 'start', onclick: () => startReview(queue[0]) }, 'Start review') : null,
           !SNAP && fresh.length ? h('button', { type: 'button', class: 'btn quiet', fk: 'seen:all', onclick: () => markSeen(...fresh.map((s) => s.key)) }, 'Mark all as seen') : null)),
       askCards(),
+      ...approvalCards(),
       queue.length ? h('ul', { class: 'rows queue' }, ...queue.map(row)) : null,
       h('section', { class: 'review-sec' },
         h('h3', {}, waiting.length ? `Waiting for your decision: ${plural(waiting.length, 'screen')}` : 'Waiting for your decision'),
         waiting.length ? h('p', {}, 'These screens have a draft round, or no approval yet. ', h('button', { type: 'button', class: 'linkish', fk: 'only:waiting', onclick: () => showOnly('waiting') }, 'Show them on the board'))
           : h('p', { class: 'none' }, 'No screen waits for a decision.'),
-        h('p', { class: 'how' }, 'To decide: comment on what must change, then answer the approval question of the agent in the chat.')),
+        h('p', { class: 'how' }, 'To decide: comment on what must change. To approve, press Approve here, or answer the approval question of the agent in the chat.')),
       h('section', { class: 'review-sec' }, auditPanel())));
     box.scrollTop = top;
     if (fkWas) ((fkWas !== '@' && $(`[data-fk="${CSS.escape(fkWas)}"]`, box)) || $('h2', box))?.focus({ preventScroll: true });

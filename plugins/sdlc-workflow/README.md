@@ -73,7 +73,7 @@ You can also type plain words: `/wf keep going on export` or `/wf how do I ship 
 
 When a workflow changes screens, `/wf design` draws each screen as an HTML page in `.ai/design/` of your repo, with its five states. It checks the screens in a headless browser and records your approval as a commit. The folder is tracked in git.
 
-`scripts/wf.mjs design server start` serves a canvas of every screen of every repo on this computer, on 127.0.0.1 and your tailnet. Open it on a phone to review the screens and comment on them. `scripts/wf.mjs design migrate <repo>` moves the design boards of an older workflow onto the surface, once per repo. [skills/wf/reference/design/_surface.md](skills/wf/reference/design/_surface.md) lists every design command.
+`scripts/wf.mjs design server start` serves a canvas of every screen of every repo on this computer, on 127.0.0.1 and your tailnet. Open it on a phone to review the screens, comment on them and approve them. `scripts/wf.mjs design migrate <repo>` moves the design boards of an older workflow onto the surface, once per repo. [skills/wf/reference/design/_surface.md](skills/wf/reference/design/_surface.md) lists every design command.
 
 ## The 20 keys
 

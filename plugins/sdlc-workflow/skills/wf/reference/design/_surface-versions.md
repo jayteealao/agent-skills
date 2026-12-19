@@ -7,7 +7,7 @@ The records keep the pages, the token sheet and the component sheet of each work
 | | Round | Approved version |
 |---|---|---|
 | Id | `v3-r2`: a draft toward v3 | `v3` |
-| Made by | `<wf> design round`, after each decision round | `<wf> design approve`, from the answer event |
+| Made by | `<wf> design round`, after each decision round | `<wf> design approve`, from the answer event, or the Approve button of the canvas |
 | Reason | the design decisions since the last draft | `--reason`, else the design decisions since the last version |
 | Authority | none: nothing builds against a round | implement reads it, and the contract names it |
 | Kept | until the workflow closes | always |

@@ -9,7 +9,7 @@
 //
 // Screens: when `02c-craft.md` names the approved screens in `screens:`, the design is
 // settled only when a script recorded the approval from the answer event
-// (`direction-confirmed-by: answer-event` and `approval-commit`), and the disk holds that
+// (`direction-confirmed-by: answer-event` or `canvas`, and `approval-commit`), and the disk holds that
 // approval: the approved version in the records, the approval in the manifest, the page of
 // every screen of the version, and no page that differs from its approved copy. The fields of
 // the contract alone never settle such a design. A contract from before the surface names its
@@ -83,7 +83,7 @@ export function designSettled(index, contract, missingBoards = null) {
 }
 
 /** The values of `direction-confirmed-by` (schemas/frontmatter.schema.json). Any other text confirms nothing. */
-export const CONFIRMED_BY = new Set(['answer-event', 'migrated', 'in-session', 'product-md', 'teach']);
+export const CONFIRMED_BY = new Set(['answer-event', 'canvas', 'migrated', 'in-session', 'product-md', 'teach']);
 
 /** Does the contract name approved screens (`screens:`)? */
 export function namesScreens(contract) {
@@ -91,12 +91,13 @@ export function namesScreens(contract) {
 }
 
 /**
- * Did a script record the approval from the answer event of the person? A contract that
+ * Did a script record the approval of the person, from the answer event or from the click on the
+ * canvas (`canvas`)? Both need the time of the answer and the commit. A contract that
  * `wf.mjs design migrate` moved from confirmed boards (`migrated`, with `migrated-from`) counts.
  */
 export function approvedByAnswer(contract) {
   const by = String(contract?.['direction-confirmed-by'] ?? '').trim();
-  const from = by === 'answer-event' || (by === 'migrated' && String(contract?.['migrated-from'] ?? '').trim() !== '');
+  const from = by === 'answer-event' || by === 'canvas' || (by === 'migrated' && String(contract?.['migrated-from'] ?? '').trim() !== '');
   // design approve writes the time of the answer it recorded; a contract with no answer time proves no answer.
   const answered = by === 'migrated' || String(contract?.['answered-at'] ?? '').trim() !== '';
   return from && answered && String(contract?.['approval-commit'] ?? '').trim() !== '';

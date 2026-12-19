@@ -11,7 +11,7 @@ You are running `/wf design`. It has four jobs: the design stage of a workflow, 
 - Only the person approves a design. A script takes the approval from the answer event of the person.
 - Draw each screen that changes on the design surface. Check the screens, get the approval, and write the visual contract `02c-craft.md`.
 - Do not decide a visual question for the person.
-- Done when every changed screen is approved and the main session ran `design approve` ([design/stage.md](design/stage.md) Step 6), which proves the approval by the person's picked `Approve` in the answer log, so the person is asked once. Run it on the command line even with the wf tools loaded: `wf_person` would ask the person again.
+- Done when every changed screen is approved and the main session ran `design approve` ([design/stage.md](design/stage.md) Step 6), which proves the approval by the person's picked `Approve` in the answer log, or when the person pressed Approve on the canvas, which runs the same script, so the person is asked once. Run it on the command line even with the wf tools loaded: `wf_person` would ask the person again.
 
 ## Requires
 
@@ -71,7 +71,7 @@ A run with no slug has no workflow to check: read the procedure rows of its mode
 | `07-design-audit.md` | writes | | |
 | `07-design-critique.md` | writes | | |
 
-The stage loads `design/_craft-floor.md` at its Step 4, `design/review-team.md` when `design next` names the step `review`, and `design/contract.md` at its Step 6, not before. The modes `carried`, `directions` and `foundation` join a run when the stage reaches that branch. List every mode that ran in `modes:` of `02c-craft.md`.
+The stage loads `design/_craft-floor.md` at its Step 4, `design/review-team.md` when `design next` names the step `review`, and `design/contract.md` at its Step 5, not before. The modes `carried`, `directions` and `foundation` join a run when the stage reaches that branch. List every mode that ran in `modes:` of `02c-craft.md`.
 
 # Step 0 — Parse the invocation
 

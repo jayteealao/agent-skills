@@ -6,7 +6,7 @@
 //
 //   model-invocation               the consent of the person: consent grant / consent revoke
 //   direction-confirmed-by,        the approval of the design: design approve
-//   approval-commit
+//   approval-commit, approved-text
 //   image-gate: pass               the pictures of the approval: design approve
 //   progress.design: skipped,      a skipped design: only when the index says ux-impact: none,
 //   design-skip-reason             or with the proof of the person
@@ -31,6 +31,7 @@ const OWNED = [
   { path: 'model-invocation', owner: 'consent grant (or consent revoke)', person: true },
   { path: 'direction-confirmed-by', owner: 'design approve' },
   { path: 'approval-commit', owner: 'design approve' },
+  { path: 'approved-text', owner: 'design approve' },
   { path: 'skipped', owner: 'campaign skip (or campaign unskip)', person: true },
   { path: 'ahead-of', owner: 'campaign ahead', person: true },
 ];

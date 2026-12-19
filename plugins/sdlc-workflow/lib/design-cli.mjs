@@ -7,7 +7,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { findAnswer } from './answers.mjs';
-import { approvalQuestion, approveDesign, isApproval, isStopAnswer, lastApprovalAnswer, resnapThreadFix, systemStay, waiveAsk, waiveCause, waiversOf } from './design-approve.mjs';
+import { approvalQuestion, approveDesign, clickToEnd, contractWaits, isApproval, isStopAnswer, lastApprovalAnswer, resnapThreadFix, systemStay, waiveAsk, waiveCause, waiversOf } from './design-approve.mjs';
 import { browserCandidates, noBrowserReason } from './design-browser.mjs';
 import { checkBrowsers, cohesionLines, failureGroups, failureLines, libraryLines, partialLines, runChecks } from './design-check.mjs';
 import { framedLines, framedPages } from './design-embed.mjs';
@@ -29,7 +29,7 @@ import {
 } from './design-surface.mjs';
 import { approvedPages, dropRounds, listVersions, restoreVersion, saveRound, versionDir, versionDrift, versionName } from './design-versions.mjs';
 import { Refusal, agentFix, asFix, failureOf, fixLines, personFix, refuse } from './fix.mjs';
-import { INDEX_NAME, frontmatterOfDoc } from './records.mjs';
+import { INDEX_NAME, frontmatterOfDoc, readDoc } from './records.mjs';
 import { linkedProject, workflowDir, workflowsRoot } from './records-root.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { clip } from './output-budget.mjs';
@@ -254,6 +254,9 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
       do: `On skip, run the command. On design, run wf.mjs record set ${R} ${slug} index ux-impact=<visual|flow|new-surface>, then run design next again.`,
     });
   }
+  // A click on the canvas whose approval ended part way: the same command ends it.
+  const click = f.contract ? clickToEnd(root, slug) : null;
+  if (click && click.at !== f.contract['answered-at']) return step('approve', 'the person approved the screens on the canvas, and the record of it stopped part way', { command: `wf.mjs design approve ${R} ${slug}` });
   const record = [
     ...(readText(join(root, 'PRODUCT.md'))?.trim() ? [] : ['PRODUCT.md']),
     ...(designMdOf(root) ? [] : ['DESIGN.md']),
@@ -327,6 +330,9 @@ export function designNext(root, slug, facts = designFacts(root, slug)) {
   if (fresh) return step('adjust', `the person asked for a change, not an approval: "${answer.answer}"`, { command: `wf.mjs design round ${R} ${slug}`, do: 'Change the screens the request names, record each change with decide add --stage design --by person and the question as asked, save a round with the command, then run design next again (design/stage.md Step 5, the Adjust row).' });
   // The board-wide notes go into the approval question: the person decides over them.
   const board = f.board?.length ? { board: f.board, do: `Show the person each board line in the stop message, and name their count in the description of Approve ("${f.board.length} board note(s)"). A decision not applied is drawn and saved as a round before the question.` } : {};
+  // The canvas takes an approval only over a written contract, so the draft comes before the question.
+  const draft = contractWaits(readDoc(f.dir, '02c-craft.md')) ? {} : { do: 'Write the draft of 02c-craft.md from design/contract.md and put it before you ask: the person can also approve on the canvas, and the canvas needs the draft.' };
+  if (draft.do) board.do = [draft.do, board.do].filter(Boolean).join(' ');
   if (fixing) return step('fix', fixing.why, { groups: fixing.groups, command: fixing.command, ...board, do: [fixing.do, board.do].filter(Boolean).join(' '), ask: approvalQuestion(slug) });
   if (f.restored) return step('ask', `restored: ${versionName(f.restored.restored)} is back on the surface as ${versionName(f.restored.id)}, and a restore is no approval: ask for approval again`, { ask: approvalQuestion(slug), restored: f.restored.restored, ...board });
   return step('ask', `the check passes, no thread is open, and ${versionName(f.newest.id)} holds the pages${reopened ? ' of the reopened design' : ''}`, { ask: approvalQuestion(slug), ...board });
@@ -782,6 +788,7 @@ async function run(pos, opt, out) {
     case 'approve': {
       needWorkflow(projectRoot, key, 'approve');
       const r = await approveDesign(projectRoot, key, { keys: rest.slice(2), slice: opt.slice ?? null, reason: opt.reason ?? null, witness: opt.witness ?? null });
+      if (r.already) return finish(r, `already approved on the canvas as ${r.version} in ${String(r.commit).slice(0, 8)}: nothing changed since, so no new version\nnext: ${r.next}`);
       return finish(r, r.ok
         ? [`approved ${r.screens.join(', ')} for ${r.slug} as ${r.version} in ${String(r.commit).slice(0, 8)}${r.committed ? '' : ' (no change since the last commit)'}; ${r.pictures} picture(s); ${r.checkFailures ?? 'no'} check failure(s)`, ...((r.remaining ?? []).length ? [`still to approve: ${r.remaining.join(', ')} (progress.design stays in-progress)`] : []), ...(r.next ? [`next: ${typeof r.next === 'string' ? r.next : r.next.route ?? r.next.command ?? ''}`] : [])].join('\n')
         : [`not approved: ${r.reason}`, ...(r.question ? [`ask: ${r.question}`] : [])].join('\n'));

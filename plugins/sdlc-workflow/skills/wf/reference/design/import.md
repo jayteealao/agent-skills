@@ -56,5 +56,5 @@ Write `SOURCE.md` in the import folder for every import: what it is, where it ca
 ## Step 4 — Approve
 
 1. Continue at stage Step 5. It runs the check one time. Its stop message names each check cause and each finding of the craft floor, with its screen key.
-2. On a first approval, run stage Step 6. On an amend (Step 0, item 2), run items 5 and 6 of [amend.md](amend.md) instead: they write the contract and record the approval one time.
-3. Name `.ai/design/references/import-<n>/` in the `## Visual direction confirmed` paragraph as the source of the screens, and write `import` in `modes:` of the contract.
+2. On a first approval, run stage Step 6. On an amend (Step 0, item 2), run items 5 and 6 of [amend.md](amend.md) instead: they record the approval one time.
+3. When Step 5 writes the draft of the contract, name `.ai/design/references/import-<n>/` in the `## Visual direction confirmed` paragraph as the source of the screens, and write `import` in `modes:` of the contract.

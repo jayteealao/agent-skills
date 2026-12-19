@@ -16,7 +16,7 @@ Do not load this file during a brainstorm, design stage Steps 1–3b, `shape`, `
 | `verify`, `review`, `/wf design audit` | At the design checks | A checklist: Verify and the Refuse lists. |
 | `/wf design critique` | At the specificity verdict | The Refuse lists only, as evidence. |
 | Record writes: `setup`, `teach`, `sync`, `direction`, `extract`, `retro`, the token roles at freeze | Before the write | The Record guard only (`record.md` → Floor guard). |
-| `02c-craft.md` `## Anti-patterns to avoid` | Design stage Step 6 | Name the refusals that apply to this feature. |
+| `02c-craft.md` `## Anti-patterns to avoid` | Design stage Step 5 | Name the refusals that apply to this feature. |
 
 ## Verify
 

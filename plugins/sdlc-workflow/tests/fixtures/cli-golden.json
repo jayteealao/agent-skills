@@ -931,7 +931,7 @@
    "."
   ],
   "exit": 0,
-  "out": "{\"schema\":\"sdlc/design-canvas/v1\",\"repo\":\"project\",\"writable\":false,\"viewports\":{\"phone\":\"375x812\",\"desktop\":\"1280x800\"},\"pictureViewport\":\"desktop\",\"states\":[\"default\",\"empty\",\"loading\",\"error\",\"worst\"],\"areas\":[\"home\",\"checkout\",\"account\"],\"workflows\":[],\"screens\":[],\"versions\":{},\"explore\":[],\"references\":[],\"sheets\":{\"fingerprint\":\"4b78734c392db57c\"},\"tokens\":[],\"themes\":[{\"name\":\"default\"}],\"defaultTheme\":\"default\",\"tokensLegacy\":true,\"components\":[],\"noComponents\":\"A terminal surface\",\"decisions\":[],\"cards\":[]}\n",
+  "out": "{\"schema\":\"sdlc/design-canvas/v1\",\"repo\":\"project\",\"writable\":false,\"viewports\":{\"phone\":\"375x812\",\"desktop\":\"1280x800\"},\"pictureViewport\":\"desktop\",\"states\":[\"default\",\"empty\",\"loading\",\"error\",\"worst\"],\"areas\":[\"home\",\"checkout\",\"account\"],\"workflows\":[],\"screens\":[],\"versions\":{},\"explore\":[],\"references\":[],\"sheets\":{\"fingerprint\":\"4b78734c392db57c\"},\"tokens\":[],\"themes\":[{\"name\":\"default\"}],\"defaultTheme\":\"default\",\"tokensLegacy\":true,\"components\":[],\"noComponents\":\"A terminal surface\",\"decisions\":[],\"asks\":[],\"approvable\":[],\"cards\":[]}\n",
   "err": "",
   "changed": [],
   "bare": {

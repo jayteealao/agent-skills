@@ -1,5 +1,5 @@
-// The approval of a design: a script records it from the answer event of the person, never
-// from the agent's word.
+// The approval of a design: a script records it from the answer event of the person, or from the
+// click of the person on the canvas (design-approvals.mjs), never from the agent's word.
 //
 // The design stage asks the approval question with the host question tool, and the question
 // hook writes the answer event to answers.jsonl (lib/answers.mjs). `approveDesign` reads that
@@ -7,6 +7,7 @@
 // manifest, saves the approved version, one picture per screen and one per component that the
 // screens use in the records, writes the confirmation fields into `02c-craft.md`, and sets the
 // next step of the workflow in its index.
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -15,13 +16,15 @@ import { writeFileAtomic } from './atomic-write.mjs';
 import { SYSTEM_CHECKS, captureComponents, captureScreens, systemFailures } from './design-check.mjs';
 import { approvalPicture, commitDesignRecords, componentPictureKey, readChecks, readComments } from './design-records.mjs';
 import { componentFile, componentRel, workflowComponents } from './design-components.mjs';
-import { isWorkflowSlug, listVersions, saveApproved, versionDir, versionDrift, versionsDir } from './design-versions.mjs';
-import { designReopened } from './design-lane.mjs';
+import { changedSince } from './design-fingerprint.mjs';
+import { clickAt, readClicks } from './design-clicks.mjs';
+import { approvalProblems, isWorkflowSlug, listVersions, saveApproved, versionDir, versionDrift, versionsDir } from './design-versions.mjs';
+import { approvedByAnswer, designReopened } from './design-lane.mjs';
 import { COMPONENTS_FILE, KEY_RE, DTCG_DIR, LAYOUT_SHEET, MANIFEST_FILE, SCREENS_DIR, SURFACE_REL, TOKENS_FILE, TOKENS_JSON, listScreens, readManifest, screenFile, screenRel, surfaceDir, updateManifest, withDesignLock, writeJson } from './design-surface.mjs';
 import { Refusal, agentFix, personFix, refuse } from './fix.mjs';
 import { answerSession, requirePerson } from './person-proof.mjs';
 import { renderCall } from './ops/render.mjs';
-import { INDEX_NAME, frontmatterOfDoc, setFields } from './records.mjs';
+import { INDEX_NAME, frontmatterOfDoc, readDoc, setFields } from './records.mjs';
 import { workflowDir } from './records-root.mjs';
 import { stageDone } from './stage-done.mjs';
 
@@ -110,16 +113,16 @@ function answerAt(root, question, at) {
 
 /**
  * The file of an approval that stopped part way, when it can be trusted: the answer log holds
- * the approve of its answer time, and each of its screens is a screen of the manifest. Any other
+ * the approve of its answer time, or the canvas took a click at that time, and each of its screens is a screen of the manifest. Any other
  * file is no approval: it is removed, and the run starts from the answer log.
  */
-function heldApproval(root, file, question, contract) {
+function heldApproval(root, slug, file, question, contract) {
   const held = readJson(file);
   if (!held) return null;
   const screens = readManifest(root).screens;
   const sound = typeof held.answeredAt === 'string' && contract['answered-at'] !== held.answeredAt
     && Array.isArray(held.screens) && held.screens.length > 0 && held.screens.every((k) => typeof k === 'string' && KEY_RE.test(k) && screens[k])
-    && isApproval(answerAt(root, question, held.answeredAt) ?? '');
+    && (held.by === 'canvas' ? Boolean(clickAt(root, slug, held.answeredAt)) : isApproval(answerAt(root, question, held.answeredAt) ?? ''));
   if (sound) return held;
   rmSync(file, { force: true });
   return null;
@@ -136,6 +139,34 @@ export function nextAfterDesign(slug, index) {
 }
 
 const fail = (reason, fix, more = {}) => ({ ok: false, reason, ...more, fix });
+
+/** The click of the canvas whose approval ended part way and can go on, or null: the pending file names it, and no run of it is on. */
+export function clickToEnd(root, slug) {
+  const run = readClicks(root)[slug];
+  if (!run || run.status === 'running') return null;
+  const held = readJson(join(workflowDir(root, slug), PENDING_FILE));
+  return held?.by === 'canvas' && held.answeredAt === run.at ? run : null;
+}
+
+/** The fingerprint of the text of a contract. The approval keeps it, so a new draft differs from the approved text. */
+export const contractText = (body) => createHash('sha1').update(String(body ?? '').replace(/\r\n/g, '\n').trim()).digest('hex').slice(0, 12);
+
+/** Whether a contract record is a draft that no approval covers: it has no answer, or its text changed since. */
+export function contractWaits(doc) {
+  const fm = doc?.frontmatter;
+  if (!fm) return false;
+  if (String(fm['answered-at'] ?? '').trim() === '') return true;
+  // A contract approved before the approvals kept the text cannot say whether it changed.
+  return Boolean(fm['approved-text']) && fm['approved-text'] !== contractText(doc.body);
+}
+
+/** The approval from the canvas that the contract holds and the disk still backs, or null. It covers every screen of `keys`. */
+function canvasApproval(root, slug, dir, contract, keys) {
+  if (String(contract['direction-confirmed-by'] ?? '') !== 'canvas' || !approvedByAnswer(contract)) return null;
+  const index = frontmatterOfDoc(dir, INDEX_NAME) ?? {};
+  if (designReopened(index) || keys.some((k) => !(contract.screens ?? []).includes(k)) || approvalProblems(root, slug, contract).length) return null;
+  return { ok: true, already: true, slug, screens: contract.screens, approvedScreens: contract.screens, remaining: [], commit: contract['approval-commit'], version: contract['design-version'], committed: false, pictures: 0, checkFailures: contract['check-failures'] ?? null, next: index['next-invocation'] ?? nextAfterDesign(slug, index) };
+}
 
 /* ───────────────────────── waivers ───────────────────────── */
 
@@ -205,12 +236,18 @@ export function waiveCause(root, slug, { cause, reason, now = new Date() } = {})
  * an old answer. An approval that stopped part way (a browser that fails, a process that ends) is
  * ended by the next run, with no second commit or version.
  *
+ * `click` is the approval of the canvas, in place of the answer event: `{ at, device, seen }`. Every
+ * other gate stays. The pages and the sheets must be those that the person saw (`seen`), at the
+ * start and again just before the commit. The record says `direction-confirmed-by: canvas` and the
+ * device, never `answer-event`. An answer in the chat that comes after such an approval, with
+ * nothing changed since, makes no second version.
+ *
  * The contract then names every screen of the approved version, the carried ones too. The index
  * gets the end of the design stage and the next step; while a screen of the workflow has no
  * approval yet, the design stays in progress and the next step is the design stage. The result
  * carries those index fields in `index`.
  */
-export async function approveDesign(root, slug, { keys = null, slice = null, since = null, reason = null, now = new Date(), browser = undefined, witness = null } = {}) {
+export async function approveDesign(root, slug, { keys = null, slice = null, since = null, reason = null, now = new Date(), browser = undefined, witness = null, click = null } = {}) {
   if (!isWorkflowSlug(slug)) return fail(`${slug} is not the slug of a workflow`, agentFix('Give the slug of the workflow: the name of its folder, with no path. Then run the command again.'));
   const dir = workflowDir(root, slug);
   if (!frontmatterOfDoc(dir, INDEX_NAME)) return fail(`no workflow ${slug}`, agentFix('Run the command again with the slug of a workflow of this project.'));
@@ -220,7 +257,9 @@ export async function approveDesign(root, slug, { keys = null, slice = null, sin
   const pendingFile = join(dir, PENDING_FILE);
   let step = null;
   try {
-    const resume = heldApproval(root, pendingFile, question, contract);
+    const run = readClicks(root)[slug];
+    if (!click && run?.status === 'running') return fail('the canvas records an approval of these screens now', agentFix('Wait some seconds, then run the command again.', `wf.mjs design approve ${String(root).replace(/\\/g, '/')} ${slug}`));
+    const resume = heldApproval(root, slug, pendingFile, question, contract);
     let answer;
     let approved;
     if (resume) {
@@ -228,7 +267,12 @@ export async function approveDesign(root, slug, { keys = null, slice = null, sin
       approved = resume.screens;
       slice = typeof resume.slice === 'string' ? resume.slice : null;
       reason = typeof resume.reason === 'string' ? resume.reason : null;
+    } else if (click) {
+      answer = { at: click.at, answer: APPROVE_LABEL };
+      approved = approvalKeys(root, slug, { keys: click.screens });
     } else {
+      const already = canvasApproval(root, slug, dir, contract, keys?.length ? keys : listScreens(root, { workflow: slug }).map((s) => s.key));
+      if (already) return already;
       const marks = [contract['answered-at'], lastApprovalAnswer(root, slug)].filter((t) => t && Number.isFinite(Date.parse(t)));
       const mark = marks.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
       answer = findAnswer(root, question, { since: since ?? mark, ...answerSession('record an approval', process.env, { witness }) });
@@ -240,6 +284,8 @@ export async function approveDesign(root, slug, { keys = null, slice = null, sin
           agentFix(`Do what the person answered. When the screens are ready, ask the approval question again; an approval is the option ${APPROVE_LABEL} and nothing more.`), { question });
       }
       approved = approvalKeys(root, slug, { keys, slice });
+    }
+    if (!resume) {
       if (!approved.length) return fail(`no screen of ${slug}${slice ? ` slice ${slice}` : ''} is on the surface`, agentFix('Add the screens of the workflow first, then show them to the person and record the approval.', `wf.mjs design screen add <root> <key> --workflow ${slug}`));
       // The design system gate: a token, component, layout or library failure blocks the approval
       // until it is repaired or the person waives its cause. The answer stays unused for the next run.
@@ -249,7 +295,18 @@ export async function approveDesign(root, slug, { keys = null, slice = null, sin
           agentFix(`Repair each cause as its move or its do line says, run the check again, then run design approve again. When the person accepts a cause as it is, record that with design waive, once for each cause.`, waiveCommand(root, slug)));
       }
     }
-    step = { ...(resume ?? { answeredAt: answer.at, answer: answer.answer, screens: approved, at: nowIso(now), slice, reason }) };
+    step = { ...(resume ?? { answeredAt: answer.at, answer: answer.answer, screens: approved, at: nowIso(now), slice, reason, ...(click ? { by: 'canvas', device: click.device, seen: click.seen } : {}) }) };
+    // The person approved what they saw: a page or a sheet that changed since is another design.
+    const asSeen = () => {
+      // A version that is saved already holds what they saw.
+      if (step.by !== 'canvas' || step.version) return;
+      const moved = changedSince(root, approved, step.seen);
+      if (!moved.screens.length && !moved.sheets) return;
+      // The click is used up: the next approval starts from what the pages show then.
+      rmSync(pendingFile, { force: true });
+      throw refuse(`${moved.screens.length ? moved.screens.join(', ') : 'the shared sheets'} changed since the person looked: nothing is approved`, personFix('Look at the screens again, then approve.'));
+    };
+    asSeen();
     const keep = () => writeFileAtomic(pendingFile, `${JSON.stringify(step, null, 2)}\n`);
     keep();
 
@@ -259,6 +316,7 @@ export async function approveDesign(root, slug, { keys = null, slice = null, sin
       ...(existsSync(join(surfaceDir(root), DTCG_DIR)) ? readdirSync(join(surfaceDir(root), DTCG_DIR)).filter((f) => f.endsWith('.tokens.json')).map((f) => `${SURFACE_REL}/${DTCG_DIR}/${f}`) : [])];
     let changed = false;
     if (!step.commit) {
+      asSeen();
       const c = commitSurface(root, surface, `design: approve ${approved.join(', ')} for ${slug}`);
       step.commit = c.commit;
       changed = c.changed;
@@ -276,7 +334,7 @@ export async function approveDesign(root, slug, { keys = null, slice = null, sin
       for (const key of approved) {
         const s = m.screens[key];
         if (!s || (s.approvals ?? []).some((a) => a?.workflow === slug && a.answeredAt === step.answeredAt)) continue;
-        s.approvals = [...(s.approvals ?? []), { commit, version, at, answeredAt: step.answeredAt, workflow: slug, ...(slice ? { slice } : {}) }];
+        s.approvals = [...(s.approvals ?? []), { commit, version, at, answeredAt: step.answeredAt, workflow: slug, ...(slice ? { slice } : {}), ...(step.by === 'canvas' ? { by: 'canvas', device: step.device } : {}) }];
         added = true;
       }
       return added;
@@ -297,7 +355,9 @@ export async function approveDesign(root, slug, { keys = null, slice = null, sin
       'design-version': version,
       components: library.used,
       'components-to-build': library.toBuild,
-      'direction-confirmed-by': 'answer-event',
+      'direction-confirmed-by': step.by === 'canvas' ? 'canvas' : 'answer-event',
+      ...(step.by === 'canvas' ? { 'approval-device': step.device } : contract['approval-device'] ? { 'approval-device': null } : {}),
+      'approved-text': contractText(readDoc(dir, '02c-craft.md')?.body),
       'confirmed-at': at,
       'answered-at': step.answeredAt,
       'image-gate': 'skipped:the approval pictures were not taken yet',

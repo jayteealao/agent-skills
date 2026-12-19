@@ -7,9 +7,11 @@
 // reads changes (`stateStamp`); the thread stays too, and keeps what it read from each file for
 // its next build (design-state.mjs). The second is the compressed form of the answers that it
 // sent last, each under the hash of its bytes (`gzipOf`). While a canvas is open, it watches those files and pushes each change to the
-// canvas over an event stream (`/r/<repo>/events`). It keeps no version state, no render queue and no reap. It writes in three cases only: a comment on a screen that exists, the
-// saved positions of the canvas layout, and the restore of a version as a new round. It starts one process: the read-only design audit
-// agent of the Audit button (design-audit.mjs), one run per repo at a time. Each write names a
+// canvas over an event stream (`/r/<repo>/events`). It keeps no version state, no render queue and no reap. It writes in four cases only: a comment on a screen that exists, the
+// saved positions of the canvas layout, the restore of a version as a new round, and the approval of
+// the screens of a workflow (design-approvals.mjs), which commits them in the product repo. It
+// starts two kinds of run: the read-only design audit agent of the Audit button (design-audit.mjs), one
+// run per repo at a time, and the worker of an approval, one per workflow at a time. Each write names a
 // listed repo, and every other path is refused. It listens on 127.0.0.1 and on the addresses of
 // Tailscale only; the tailnet is its first protection. A request whose Host is not one of those
 // addresses with the port is refused before any route, so a page that rebinds its DNS name to this
@@ -19,6 +21,10 @@
 // it, and one of them must be there), a page that is not a design page, and the write token of
 // this run in the `x-wf-canvas` header. The server makes the token at its start and gives it to
 // the canvas in the `hello` event and in `state.json` (`writeToken`).
+//
+// The approval route is for the person at the canvas. An agent never calls it: that is a rule of the
+// design references and not a lock, because a program on this computer can read the token. So the
+// record says `canvas` and the device, and never that an answer event proves the person.
 //
 // A design page (a screen, a page at a commit, a page of a version) is an agent file. It is
 // served with a content security policy: it loads only files of this server and inline code, it
@@ -40,6 +46,7 @@ import { appendLogLine, errorsLogPath, readMachineConfig, sdlcHomeDir } from './
 import { pidAlive } from './proc.mjs';
 import { CANVAS_DIR, screenFailures, stateFiles, stateStamp } from './design-state.mjs';
 import { addComment, approvalPicture, capturePicture, designRecordsLinked, readComments } from './design-records.mjs';
+import { readApprovals, startApproval } from './design-approvals.mjs';
 import { readAudit, startAudit } from './design-audit.mjs';
 import { isWorkflowSlug, restoreVersion, versionDir, versionName } from './design-versions.mjs';
 import { COMPONENTS_FILE, KEY_RE, LAYOUT_FILE, LAYOUT_SHEET, MANIFEST_FILE, SURFACE_REL, TOKENS_FILE, TOKENS_JSON, manifestFault, readDesignRepos, readManifest, surfaceDir, withDesignLock } from './design-surface.mjs';
@@ -636,6 +643,15 @@ function writeAllowed(req) {
   return null;
 }
 
+/** Where a request comes from: this computer, by any of its addresses, or another device. */
+export function deviceOf(req, ifaces = networkInterfaces()) {
+  const from = String(req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
+  const own = Object.values(ifaces).flatMap((l) => (l ?? []).map((a) => a.address));
+  return /^127\./.test(from) || from === '::1' || own.includes(from) ? 'this-computer' : 'another-device';
+}
+/** A run of an approval without what only the server needs. */
+const publicRun = ({ seen: _, serverPid: __, ...run } = {}, root) => ({ ...run, ...(run.reason ? { reason: publicText(run.reason, root) } : {}) });
+
 /**
  * Validate and save the canvas positions: only keys of existing screens, only finite numbers.
  * A key with `null` loses its position, so the canvas lays that screen out again. Returns
@@ -682,9 +698,9 @@ function atCommit(root, sha, rel) {
 
 /**
  * The request handler. `repos` is read for each request, so a new repo needs no restart.
- * `audit` starts and reads the design audit; a test passes its own.
+ * `audit` starts and reads the design audit, and `approve` the approvals; a test passes its own.
  */
-export function designHandler({ repos = readDesignRepos, audit = { start: startAudit, read: readAudit } } = {}) {
+export function designHandler({ repos = readDesignRepos, audit = { start: startAudit, read: readAudit }, approve = { start: startApproval, read: readApprovals } } = {}) {
   return async (req, res) => {
     let root = null;
     try {
@@ -742,6 +758,14 @@ export function designHandler({ repos = readDesignRepos, audit = { start: startA
             const r = audit.start(root, { workflow, repo: repo.name });
             return r.started ? json(res, 202, { ok: true, ...r.report }) : fail(res, 409, r.reason);
           }
+          if (kind === 'approve' && rest.length === 0) {
+            const workflow = String(body.workflow ?? '');
+            if (!isWorkflowSlug(workflow)) return fail(res, 400, 'a bad workflow');
+            const r = approve.start(root, { workflow, screens: body.screens, seen: body.seen, device: deviceOf(req) }, { log: (e) => logError('approve', e) });
+            if (r.reason) return fail(res, 409, publicText(r.reason, root));
+            r.done?.then(() => queueCommit(root, `design: the approval of ${workflow}`)).catch((e) => logError('approve', e));
+            return json(res, 202, { ok: true, run: publicRun(r.run, root) });
+          }
         } catch (e) {
           // A refusal says what the sender got wrong. Any other error is the server's: it is logged, not sent.
           if (e instanceof Refusal) return fail(res, 400, publicText(e.message, root), e.fix);
@@ -768,6 +792,7 @@ export function designHandler({ repos = readDesignRepos, audit = { start: startA
         return send(res, 200, s.body, { 'content-type': TYPES['.json'], 'cache-control': 'no-cache', etag: s.etag, gzipped: s.gzipped });
       }
       if (kind === 'failures' && rest.length === 1 && /^[a-z0-9-]+\.json$/.test(rest[0])) return json(res, 200, screenFailures(root, rest[0].slice(0, -5)));
+      if (kind === 'approvals.json' && rest.length === 0) return json(res, 200, Object.fromEntries(Object.entries(approve.read(root)).map(([w, r]) => [w, publicRun(r, root)])));
       if (kind === 'audit.json' && rest.length === 0) return json(res, 200, audit.read(root));
       if (kind === 's') return file(res, insideReal(surfaceDir(root), rest.join('/'), root), SCREEN_PAGE);
       if (kind === 'at' && rest.length >= 2) {
