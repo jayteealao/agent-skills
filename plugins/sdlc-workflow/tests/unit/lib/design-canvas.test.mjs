@@ -460,7 +460,7 @@ test('one question decides between the list and the board, in the script and in 
   assert.match(source, /const phone = \(\) => matchMedia\(LIST_QUERY\)\.matches;/);
   assert.match(source, /const mid = \(\) => !phone\(\) && matchMedia\('\(width < 900px\)'\)\.matches;/);
   const board = '(width >= 600px) and (height >= 480px)';
-  const allowed = new Set([list, board, `(pointer: coarse) and ${board}`, '(width < 900px)', '(600px <= width < 900px)', '(600px <= width < 900px) and (height >= 480px)']);
+  const allowed = new Set([list, board, `(pointer: coarse) and ${board}`, '(width < 900px)', '(600px <= width < 900px)', '(600px <= width < 900px) and (height >= 480px)', '(width < 1280px)', '(600px <= width < 1280px) and (height >= 480px)']);
   const used = new Set();
   for (const name of ['canvas.css', 'canvas-shell.css', 'canvas-screen.css', 'canvas-library.css']) {
     for (const [, query] of readFileSync(join(dir, name), 'utf8').matchAll(/@media ([^{]*(?:width|height)[^{]*?) *\{/g)) {
@@ -617,19 +617,18 @@ test('the page loads the sheet of the screen view after the sheet of the canvas,
   assert.match(css, /#focus :focus-visible \{ outline: 2px solid var\(--accent\)/);
 });
 
-test('the three sides of a wide window close: the navigation, the list of screens and the dock', () => {
+test('the two sides of the screen view close: the list of screens and the dock', () => {
   const dir = join(pluginRoot, 'skills', 'wf', 'canvas');
   const page = readFileSync(join(dir, 'index.html'), 'utf8');
   const source = readFileSync(join(dir, 'canvas.js'), 'utf8');
   const screen = readFileSync(join(dir, 'canvas-screen.css'), 'utf8');
   const shell = readFileSync(join(dir, 'canvas-shell.css'), 'utf8');
-  // The navigation: one button that says what it controls, and a rail of icons when it is closed.
-  assert.match(page, /<button type="button" class="side-toggle" id="side-toggle" aria-controls="side" aria-expanded="true"/);
-  assert.match(shell, /\.side\.mini \{ width: 60px;/);
+  // The navigation is a small island, as wide as what it holds: it has nothing to close.
+  assert.doesNotMatch(page + source + shell, /side-toggle|\.mini\b/);
   // The screen view: a button for each side in the top bar, and a class of the sheet for each closed side.
   assert.match(source, /railBtn\('list', 'the list of screens'\)/);
   assert.match(source, /railBtn\('dock', 'the inspector'\)/);
-  assert.match(source, /`wide\$\{small \? ' mid' : ''\}\$\{rails\.list \? ' list-off' : ''\}\$\{rails\.dock \? ' dock-off' : ''\}`/);
+  assert.match(source, /`wide\$\{small \? ' mid' : ''\}\$\{rails\.list \|\| !walks \? ' list-off' : ''\}\$\{rails\.dock \? ' dock-off' : ''\}`/);
   // A closed side stays in the page: the inspector keeps the place that it draws into.
   assert.match(screen, /\.sheet\.wide\.list-off > \.sv-list, \.sheet\.wide\.dock-off > \.sv-dock \{ display: none; \}/);
   // A mode, a tab and a finding open the dock again.
@@ -644,13 +643,26 @@ test('a wide window with little room shows the search box as an icon, and draws 
   const dir = join(pluginRoot, 'skills', 'wf', 'canvas');
   const source = readFileSync(join(dir, 'canvas.js'), 'utf8');
   const shell = readFileSync(join(dir, 'canvas-shell.css'), 'utf8').replace(/\r\n/g, '\n');
-  // The icon shows on the screens only. The bar measures itself, with the navigation open or closed.
-  assert.match(shell, /\.bar \{ container: bar \/ inline-size; \}/);
-  assert.match(shell, /@container bar \(width < 828px\) \{\n {4}body\[data-view="screens"\] #search-btn \{ display: grid; \}/);
+  // The icon shows on the screens only.
+  assert.match(shell, /@media \(600px <= width < 1280px\) and \(height >= 480px\) \{\n {2}body\[data-view="screens"\] #search-btn \{ display: grid; \}/);
   // The key of the filter opens the box wherever the icon shows, not only on a phone.
   assert.match(source, /const icon = getComputedStyle\(\$\('#search-btn'\)\)\.display !== 'none';/);
   // The list of a select: only where the browser can draw it, and not on a phone.
   assert.match(shell, /@supports \(appearance: base-select\) \{\n {2}@media \(width >= 600px\) and \(height >= 480px\) \{\n {4}select, ::picker\(select\) \{ appearance: base-select; \}/);
+});
+
+test('in a wide window no control spans the window: each one is an island as wide as what it holds', () => {
+  const dir = join(pluginRoot, 'skills', 'wf', 'canvas');
+  const shell = readFileSync(join(dir, 'canvas-shell.css'), 'utf8').replace(/\r\n/g, '\n');
+  const screen = readFileSync(join(dir, 'canvas-screen.css'), 'utf8').replace(/\r\n/g, '\n');
+  // The board: the bar draws nothing, and the stage has the whole window.
+  assert.match(shell, /\n {2}\.bar \{ display: contents; \}/);
+  assert.match(shell, /\n {2}body\[data-view="screens"\] #stage \{ position: absolute; inset: 0; \}/);
+  // The screen view: the screen has the whole window, and the list and the inspector are as tall as what they hold.
+  assert.match(screen, /#focus \.wide > \.view \{ position: absolute; inset: 0 0 var\(--kb\);/);
+  for (const name of ['.sv-list', '.wide > .sv-dock']) assert.match(screen.split('\n').find((l) => l.startsWith(`${name} {`)), /max-height: calc\(100% - /, name);
+  // The room of the board counts each island at its edge.
+  assert.match(source, /top: \[rect\('#side'\), rect\('#bar-tools'\)\], right: rect\('#panel'\), bottom: \[rect\('#chips'\), rect\('#zoom'\)\]/);
 });
 
 test('a review row names the checks that fail, the most frequent first, three at most', () => {

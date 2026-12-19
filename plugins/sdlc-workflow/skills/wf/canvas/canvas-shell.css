@@ -6,52 +6,46 @@ body { display: flex; flex-direction: row; height: 100%; min-height: 0; overflow
 .app { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
 /* ------------------------------------------------------------ the navigation */
+/* One small island in the corner: the repo, the four views, the link for a phone and the state of the connection. */
 
-.side { flex: none; width: 232px; display: flex; flex-direction: column; gap: 18px; padding: 14px 12px; overflow-y: auto; background: var(--surface); border-right: 1px solid var(--line); }
-.side-head { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 8px; }
-.logo { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--rad-8); background: var(--ink); color: var(--surface); font-weight: 700; }
-.side-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.side { position: absolute; left: 12px; top: 12px; z-index: 8; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 24px); overflow: visible; padding: 5px; border-radius: var(--rad-16); background: var(--surface); box-shadow: var(--raise); font-size: var(--fs-13); }
+.side-head { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 6px 0 3px; }
+.logo { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--rad-8); background: var(--ink); color: var(--surface); font-weight: 700; }
+.side-name { min-width: 0; max-width: 168px; display: flex; flex-direction: column; line-height: 1.25; }
 .side-name b, .bar-name b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-sub { font-size: var(--fs-12); color: var(--pencil); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wf-pick select { width: 100%; height: 24px; min-height: 24px; padding: 0 20px 0 0; border: 0; border-radius: var(--rad-4); background-color: transparent; background-position: right 4px center; font-size: var(--fs-12); color: var(--pencil); }
+.wf-pick, .repo-pick { display: flex; min-width: 0; }
+.wf-pick select { width: 100%; height: 17px; min-height: 17px; padding: 0 14px 0 0; border: 0; border-radius: var(--rad-4); background-color: transparent; background-position: right 0 center; font-size: var(--fs-11); color: var(--pencil); }
 /* With several repos on the server, the name of the repo is a list: it reads as the name, with a chevron. */
-.repo-pick select { width: 100%; height: 24px; min-height: 24px; padding: 0 20px 0 0; border: 0; border-radius: var(--rad-4); background-color: transparent; background-position: right 4px center; font-weight: 700; color: var(--ink); cursor: pointer; }
-.repo-pick select:hover, .wf-pick select:hover { background-color: var(--sunk); }
-.nav { display: flex; flex-direction: column; gap: 2px; }
-.nav a { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: var(--rad-8); color: var(--ink); text-decoration: none; }
-.nav a:hover { background: var(--sunk); }
+.repo-pick select { width: 100%; height: 19px; min-height: 19px; padding: 0 14px 0 0; border: 0; border-radius: var(--rad-4); background-color: transparent; background-position: right 0 center; font-size: var(--fs-13); font-weight: 700; color: var(--ink); cursor: pointer; }
+.repo-pick select:hover, .wf-pick select:hover { color: var(--accent-ink); }
+.nav { display: flex; align-items: center; gap: 2px; }
+.nav a { position: relative; display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 10px; border-radius: var(--rad-12); color: var(--pencil); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.nav a svg { flex: none; width: 17px; height: 17px; }
+.nav a:hover { background: var(--sunk); color: var(--ink); }
 .nav a[aria-current] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 .nav a:focus-visible { outline-offset: -2px; }
-.nav .n { margin-left: auto; color: var(--pencil); font-weight: 400; }
-.nav a[aria-current] .n:not(.badge) { color: inherit; font-weight: 500; }
-.badge { display: grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: var(--rad-pill); background: var(--alert); color: var(--on-accent); font-size: var(--fs-12); font-weight: 700; }
-.nav .n.badge { color: var(--on-accent); font-weight: 700; }
-.nav.before h2 { margin: 0; padding: 0 10px 6px; font-size: var(--fs-12); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--pencil); }
-.nav.before a { height: 36px; }
-.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--rad-12); font-size: var(--fs-12); color: var(--pencil); }
-.live { display: flex; align-items: center; gap: 6px; color: var(--ok-ink); font-weight: 600; }
+.nav .n:not(.badge) { display: none; }
+.badge { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--rad-pill); background: var(--alert); color: var(--on-accent); font-size: var(--fs-11); font-weight: 700; }
+.nav.before h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.nav.before { padding-left: 4px; border-left: 1px solid var(--line); }
+.nav.before a:not([aria-current]) .t { display: none; }
+.side-foot { display: flex; align-items: center; gap: 2px; padding-right: 8px; }
+/* A dot while the board is live; the words show only when it is not. */
+.live { order: 2; display: flex; align-items: center; gap: 6px; color: var(--pencil); font-size: 0; }
 .live::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: var(--rad-pill); background: var(--live); }
-.live.down { color: var(--pencil); }
+.live.down { font-size: var(--fs-12); font-weight: 600; white-space: nowrap; }
 .live.down::before { background: var(--pencil); }
-/* The link of the view for a phone: it opens under its name, with the link and one button. */
-.phone-link > summary { display: flex; align-items: center; gap: 6px; min-height: 28px; border-radius: var(--rad-4); color: var(--ink); font-weight: 500; cursor: pointer; user-select: none; list-style: none; }
+/* The link of the view for a phone: a press of the icon opens it under the island. */
+.phone-link { position: relative; }
+.phone-link > summary { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--rad-12); color: var(--pencil); cursor: pointer; user-select: none; list-style: none; }
 .phone-link > summary::-webkit-details-marker { display: none; }
-.phone-link > summary::after { content: ""; margin-left: auto; width: 6px; height: 6px; border-right: 1.5px solid var(--pencil); border-bottom: 1.5px solid var(--pencil); transform: translateY(-2px) rotate(45deg); }
-.phone-link[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
-.phone-link > summary:hover { color: var(--accent-ink); }
-.phone-link p { margin: 2px 0 8px; }
+.phone-link > summary:hover, .phone-link[open] > summary { background: var(--sunk); color: var(--ink); }
+.phone-link .pop { position: absolute; left: 0; top: calc(100% + 12px); z-index: 9; width: 280px; padding: 14px; border-radius: var(--rad-16); background: var(--surface); box-shadow: var(--raise); }
+.phone-link p { margin: 2px 0 8px; color: var(--pencil); font-size: var(--fs-12); }
 .phone-link input { width: 100%; height: 32px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: var(--rad-8); background: var(--field); color: var(--ink); font-size: var(--fs-12); }
 .phone-link .btn { width: 100%; margin-top: 6px; color: var(--ink); }
 .tabs { display: none; }
-/* The closed navigation: a rail of the four icons. The names stay for a screen reader, and show as a tip. */
-.side-head:has(.side-toggle) { gap: 8px; padding: 0 2px 0 8px; }
-.side-toggle { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--rad-8); background: transparent; color: var(--pencil); cursor: pointer; }
-.side-toggle:hover { background: var(--sunk); color: var(--ink); }
-.side.mini { width: 60px; padding: 14px 8px; }
-.side.mini .side-head { justify-content: center; padding: 0; }
-.side.mini .logo, .side.mini .side-name, .side.mini .nav.before, .side.mini .side-foot, .side.mini .nav .n:not(.badge) { display: none; }
-.side.mini .nav a { position: relative; justify-content: center; gap: 0; padding: 0; font-size: 0; }
-.side.mini .nav .n.badge { position: absolute; right: 6px; top: 6px; min-width: 8px; width: 8px; height: 8px; padding: 0; font-size: 0; }
 
 /* ------------------------------------------------------------ the bar of the screens */
 
@@ -61,11 +55,11 @@ body { display: flex; flex-direction: row; height: 100%; min-height: 0; overflow
 body[data-view="screens"] .bar-title { display: none; }
 .icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--rad-12); background: transparent; color: var(--ink); }
 .icon:hover { background: var(--sunk); }
-.bar > .search { position: relative; flex: 1 1 260px; max-width: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--rad-12); background: var(--field); color: var(--pencil); }
-.bar > .search:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; background: var(--surface); }
-.bar > .search > svg { flex: none; }
-.bar > .search input { flex: 1; min-width: 0; width: auto; min-height: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); outline: none; }
-.bar > .search kbd { flex: none; padding: 2px 6px; border: 1px solid var(--line-2); border-radius: var(--rad-4); background: var(--surface); font: inherit; font-size: var(--fs-12); white-space: nowrap; }
+#search { position: relative; flex: 1 1 260px; max-width: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--rad-12); background: var(--field); color: var(--pencil); }
+#search:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; background: var(--surface); }
+#search > svg { flex: none; }
+#search input { flex: 1; min-width: 0; width: auto; min-height: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); outline: none; }
+#search kbd { flex: none; padding: 2px 6px; border: 1px solid var(--line-2); border-radius: var(--rad-4); background: var(--surface); font: inherit; font-size: var(--fs-12); white-space: nowrap; }
 .hits { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 9; display: grid; gap: 2px; padding: 8px; background: var(--surface); border-radius: var(--rad-12); box-shadow: var(--raise); }
 .hits h3 { margin: 4px 8px 2px; font-size: var(--fs-12); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--pencil); }
 .hits a { display: flex; align-items: center; min-height: 36px; padding: 0 8px; border-radius: var(--rad-8); color: var(--ink); text-decoration: none; }
@@ -85,21 +79,9 @@ body[data-view="screens"] .bar-title { display: none; }
 .opts .pop .arrange { display: flex; flex-wrap: wrap; gap: 4px; }
 
 /* On a view that is not the screens, the bar keeps the name of the view and the mode switch. */
-body:not([data-view="screens"]) :is(#group, #viewport-pick, #opts, #chips, #zoom, #search-btn, .bar > .search) { display: none; }
-body:is([data-view="review"], [data-view="sketches"], [data-view="references"]) #mode-pick { display: none; }
-
-/* When the bar has little room, the search box is an icon: the box opens under the controls. The bar
-   measures itself, so an open or a closed navigation needs no limit of its own. */
-@media (width >= 600px) and (height >= 480px) {
-  .bar { container: bar / inline-size; }
-  #search-btn { width: 40px; height: 40px; margin-right: auto; border: 1px solid var(--line-2); background: var(--surface); }
-  #search-btn[aria-expanded="true"] { border-color: var(--ink); }
-  @container bar (width < 828px) {
-    body[data-view="screens"] #search-btn { display: grid; }
-    body[data-view="screens"] .bar > .search { display: none; order: 9; flex: 1 1 100%; }
-    body[data-view="screens"] .bar.searching > .search { display: flex; }
-  }
-}
+body:not([data-view="screens"]) :is(#group, #viewport-pick, #opts, #under, #search-btn) { display: none; }
+body:is([data-view="review"], [data-view="sketches"], [data-view="references"]) .bar-tools,
+body:not([data-view="screens"]) .bar-tools:not(:has(#mode-pick:not([hidden]))) { display: none; }
 
 /* ------------------------------------------------------------ the list of a select */
 /* A board draws the list of a select as a part of the canvas, where the browser can: a raised
@@ -148,12 +130,12 @@ body:is([data-view="review"], [data-view="sketches"], [data-view="references"]) 
 
 /* ------------------------------------------------------------ the filter chips */
 
-.chips { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px 0; }
-.chips [data-chip] { position: relative; flex: none; height: 32px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--rad-pill); background: var(--surface); color: var(--ink); font-size: var(--fs-13); white-space: nowrap; }
-.chips [data-chip]:hover { border-color: var(--pencil); }
-.chips [data-chip][aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--surface); font-weight: 600; }
-.chips .chip { order: 0; flex: 0 1 auto; min-height: 32px; height: 32px; padding: 0 12px; border-radius: var(--rad-pill); font-size: var(--fs-13); white-space: nowrap; }
-.chips .shown { order: 0; flex: none; font-size: var(--fs-13); }
+#chips { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px 0; }
+#chips [data-chip] { position: relative; flex: none; height: 32px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--rad-pill); background: var(--surface); color: var(--ink); font-size: var(--fs-13); white-space: nowrap; }
+#chips [data-chip]:hover { border-color: var(--pencil); }
+#chips [data-chip][aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--surface); font-weight: 600; }
+#chips .chip { order: 0; flex: 0 1 auto; min-height: 32px; height: 32px; padding: 0 12px; border-radius: var(--rad-pill); font-size: var(--fs-13); white-space: nowrap; }
+#chips .shown { order: 0; flex: none; font-size: var(--fs-13); }
 .checked { margin-left: auto; font-size: var(--fs-13); color: var(--pencil); white-space: nowrap; }
 
 /* ------------------------------------------------------------ the board */
@@ -280,37 +262,62 @@ body.viewing #notice { left: 50%; }
   .tok-top h2, .before-wrap h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
-/* ------------------------------------------------------------ the floating panels */
-/* The navigation, the bar and the filter chips lie over the board, one margin from the edge and from
-   each other, with one shadow. The stage has the whole window under them: `freeArea` in canvas.js
-   measures what they leave. The other views scroll, so there the panels keep their place beside them. */
+/* ------------------------------------------------------------ the islands */
+/* Every control of the board is in a small island at an edge, as wide as what it holds: the navigation
+   and the tools of the view at the top, the filters, the search and the zoom at the bottom. The
+   board has the whole window under them, and `freeArea` in canvas.js measures what they leave. */
+.under { display: contents; }
 @media (width >= 600px) and (height >= 480px) {
-  .side { z-index: 8; margin: 12px 0 12px 12px; border: 0; border-radius: var(--rad-16); box-shadow: var(--raise); }
-  .bar { margin: 12px 12px 0; padding: 8px; border: 0; border-radius: var(--rad-16); box-shadow: var(--raise); }
-  .bar .bar-title { padding-left: 8px; }
-  body[data-view="screens"] .side, .side.over { position: absolute; left: 0; top: 0; bottom: 0; }
-  body[data-view="screens"] .side ~ .app > :is(.bar, .chips) { margin-left: 256px; }
-  body[data-view="screens"] .side:is(.mini, .over) ~ .app > :is(.bar, .chips) { margin-left: 84px; }
-  body:not([data-view="screens"]) .side.over ~ .app { margin-left: 72px; }
-  #library { margin: 12px 0 0 12px; border-radius: var(--rad-16) 0 0 0; }
+  .bar { display: contents; }
+  .bar .bar-title { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip: rect(0 0 0 0); }
+  .bar-tools { position: absolute; right: 12px; top: 12px; z-index: 7; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; max-width: calc(100% - var(--nav-w, 300px) - 24px); padding: 5px; border-radius: var(--rad-16); background: var(--surface); box-shadow: var(--raise); font-size: var(--fs-13); }
+  .bar .seg { padding: 0; background: none; }
+  .bar .seg button { height: 36px; min-height: 36px; padding: 0 11px; border-radius: var(--rad-12); font-weight: 500; }
+  .bar .seg button:hover { background: var(--sunk); color: var(--ink); }
+  .bar .seg button.on { background: var(--sunk); box-shadow: none; }
+  .bar .pick select { height: 36px; min-height: 36px; padding: 0 26px 0 10px; border-color: transparent; background-color: transparent; background-position: right 10px center; font-size: var(--fs-13); }
+  .bar .pick select:hover, .opts > summary:hover { background-color: var(--sunk); }
+  .opts > summary, #search-btn { width: 36px; height: 36px; border-color: transparent; background: transparent; }
+  .opts[open] > summary, #search-btn[aria-expanded="true"] { border-color: transparent; background: var(--sunk); }
+  .opts .pop { top: calc(100% + 12px); }
+  .under { position: absolute; inset: auto 12px 12px; z-index: 6; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; pointer-events: none; }
+  .under > * { pointer-events: auto; border-radius: var(--rad-16); background: var(--surface); box-shadow: var(--raise); }
+  #chips { order: 1; flex: 0 1 auto; flex-wrap: nowrap; gap: 2px; min-width: 0; padding: 5px; overflow-x: auto; scrollbar-width: none; }
+  #chips [data-chip] { height: 36px; padding: 0 11px; border: 0; border-radius: var(--rad-12); background: transparent; color: var(--pencil); font-weight: 500; }
+  #chips [data-chip]:hover { background: var(--sunk); color: var(--ink); }
+  #chips [data-chip][aria-pressed="true"] { background: var(--sunk); color: var(--ink); }
+  #chips .chip { flex: none; height: 36px; border-radius: var(--rad-12); }
+  #chips .shown, .checked { margin: 0; padding: 0 10px 0 6px; white-space: nowrap; }
+  #search { order: 2; flex: 0 1 340px; height: 46px; border: 0; }
+  #search:focus-within { outline-offset: 0; }
+  .hits { top: auto; bottom: calc(100% + 8px); }
+  #zoom { order: 3; position: static; flex: none; padding: 5px; box-shadow: var(--raise); border-radius: var(--rad-16); }
+  #zoom button { min-height: 36px; border-radius: var(--rad-12); }
   body[data-view="screens"] #stage { position: absolute; inset: 0; }
-  .chips { position: relative; z-index: 6; margin-right: 12px; padding: 10px 0 0; pointer-events: none; }
-  .chips > * { pointer-events: auto; }
-  .chips [data-chip], .chips .chip { border-color: transparent; box-shadow: var(--card); }
-  .chips [data-chip][aria-pressed="true"] { border-color: transparent; }
-  .chips :is(.shown, .checked) { padding: 4px 10px; border-radius: var(--rad-pill); background: var(--ground); }
-  #notice { left: calc(50% + var(--nav-w, 0px) / 2); max-width: calc(100% - var(--nav-w, 0px) - 24px); }
-  #zoom { right: 12px; bottom: 12px; box-shadow: var(--raise); }
+  #loading { left: 24px; top: 80px; }
+  /* The views that scroll go under the islands. The library has a frame of its own, below them. */
+  #review, #before { position: absolute; inset: 0; padding-top: 64px; scroll-padding-top: 72px; }
+  #library { margin: 70px 12px 12px; border-radius: var(--rad-16); box-shadow: var(--card); }
+  #panel { bottom: auto; max-height: calc(100% - var(--bar-h, 56px) - 84px); border-radius: var(--rad-16); }
 }
-@media (width < 900px) { .checked { display: none; } }
-/* One row of chips, which a finger moves when it is longer than the bar. */
+/* With less width the views are icons, the one that shows keeps its name, and the search is an icon too: its box opens over the zoom. */
+@media (width < 1280px) {
+  .nav a:not([aria-current]) .t { display: none; }
+  .nav .n.badge { position: absolute; right: 3px; top: 3px; min-width: 8px; width: 8px; height: 8px; padding: 0; font-size: 0; }
+}
+@media (600px <= width < 1280px) and (height >= 480px) {
+  body[data-view="screens"] #search-btn { display: grid; }
+  .bar .pick select { max-width: 112px; text-overflow: ellipsis; }
+  #search { display: none; position: absolute; right: 0; bottom: calc(100% + 8px); width: min(420px, 100%); }
+  .bar.searching ~ .under > #search { display: flex; }
+}
 @media (600px <= width < 900px) and (height >= 480px) {
-  .chips { flex-wrap: nowrap; gap: 6px; margin-bottom: -8px; padding-bottom: 8px; overflow-x: auto; pointer-events: auto; scrollbar-width: none; }
-  .chips [data-chip] { padding: 0 10px; }
+  .side-name { display: none; }
+  .nav a .t { display: none; }
 }
 /* The board with no panel: one quiet control brings them back, for a hand with no keyboard. */
 #show-ui { display: none; }
-body.bare:not(.viewing) :is(.side, .bar, .chips, #zoom, #panel) { display: none; }
+body.bare:not(.viewing) :is(.side, .bar-tools, .under, #panel) { display: none; }
 body.bare:not(.viewing) #show-ui { position: absolute; right: 12px; bottom: 12px; z-index: 5; display: grid; background: var(--surface); box-shadow: var(--card); color: var(--pencil); }
 
 /* ------------------------------------------------------------ a phone */
@@ -320,6 +327,7 @@ body.bare:not(.viewing) #show-ui { position: absolute; right: 12px; bottom: 12px
   html { height: 100%; }
   body { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; font-size: var(--fs-14); }
   .side { display: none; }
+  .bar-tools { display: contents; }
   .tabs { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: calc(68px + env(safe-area-inset-bottom)); padding: 0 4px calc(8px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
   .tabs a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 44px; color: var(--pencil); font-size: var(--fs-12); font-weight: 500; text-decoration: none; }
   .tabs a[aria-current] { color: var(--accent); font-weight: 600; }
@@ -331,7 +339,7 @@ body.bare:not(.viewing) #show-ui { position: absolute; right: 12px; bottom: 12px
   body:not([data-view="screens"]) .bar { border-bottom: 1px solid var(--line); }
   .bar-name { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; min-height: 56px; }
   .bar-name b { font-size: var(--fs-16); }
-  .bar .bar-title, #group, #viewport-pick, .bar > .search kbd, .checked { display: none; }
+  .bar .bar-title, #group, #viewport-pick, #search kbd, .checked { display: none; }
   /* The options stay in the bar of a phone: the state of every screen, the version and the area. */
   .opts { flex: none; }
   .opts > summary { width: 44px; height: 44px; border-color: transparent; background: transparent; }
@@ -340,9 +348,9 @@ body.bare:not(.viewing) #show-ui { position: absolute; right: 12px; bottom: 12px
   .opts .pop select { min-height: 44px; font-size: var(--fs-16); }
   .opts .pop .arrange .btn { min-height: 44px; }
   #search-btn { display: grid; }
-  .bar > .search { display: none; order: 9; flex: 1 1 100%; height: 44px; margin: 0 10px 8px 0; }
-  .bar.searching > .search { display: flex; }
-  .bar > .search input { font-size: var(--fs-16); }
+  #search { display: none; flex: none; height: 44px; margin: 0 16px 8px; }
+  .bar.searching ~ .under > #search { display: flex; }
+  #search input { font-size: var(--fs-16); }
   .hits a { min-height: 44px; }
   /* The mode switch is a round control: the list of the modes opens from it. */
   #mode-pick { position: relative; flex: none; display: block; width: 44px; height: 44px; border-radius: var(--rad-12); color: var(--ink); }
@@ -357,13 +365,13 @@ body.bare:not(.viewing) #show-ui { position: absolute; right: 12px; bottom: 12px
   #wf-pick-m select { width: 100%; height: 100%; opacity: 0; cursor: pointer; }
   .bar-name:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--rad-8); }
 
-  .chips { flex-wrap: nowrap; overflow-x: auto; padding: 4px 16px 12px; background: var(--surface); border-bottom: 1px solid var(--line); scrollbar-width: none; }
-  .chips::-webkit-scrollbar { display: none; }
-  .chips [data-chip] { height: 36px; padding: 0 14px; border-radius: var(--rad-pill); font-weight: 500; }
+  #chips { flex-wrap: nowrap; overflow-x: auto; padding: 4px 16px 12px; background: var(--surface); border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  #chips::-webkit-scrollbar { display: none; }
+  #chips [data-chip] { height: 36px; padding: 0 14px; border-radius: var(--rad-pill); font-weight: 500; }
   /* A chip of 36 px takes a finger over 44 px. */
-  .chips [data-chip]::after { content: ""; position: absolute; inset: -4px 0; }
-  .chips .chip { flex: none; height: 36px; border-radius: var(--rad-pill); }
-  .chips .shown { flex-basis: auto; }
+  #chips [data-chip]::after { content: ""; position: absolute; inset: -4px 0; }
+  #chips .chip { flex: none; height: 36px; border-radius: var(--rad-pill); }
+  #chips .shown { flex-basis: auto; }
 
   #stage { overflow: auto; overflow-x: hidden; touch-action: auto; cursor: default; user-select: auto; -webkit-user-select: auto; overscroll-behavior: contain; }
   #zoom { display: none; }
@@ -381,14 +389,13 @@ body.bare:not(.viewing) #show-ui { position: absolute; right: 12px; bottom: 12px
 /* ------------------------------------------------------------ a finger on the board */
 /* A phone has these sizes already. On a tablet and an open foldable, each control takes 44 px. */
 @media (pointer: coarse) and (width >= 600px) and (height >= 480px) {
-  .bar .seg button, .bar .pick select, .bar > .search, .nav a, .nav.before a, .hits a, .pop select, .btn, .linkish, .phone-link > summary, .phone-link input, .search input, select option, a.out, .lib-tool, .lib-whole > summary, .sec > summary, .chk, .sv-agent, .ins-agent { min-height: 44px; }
-  .bar .seg button, .bar .pick select, .bar > .search { height: 44px; }
+  .bar .seg button, .bar .pick select, #search, .nav a, .nav.before a, .hits a, .pop select, .btn, .linkish, .phone-link > summary, .phone-link input, .search input, select option, a.out, .lib-tool, .lib-whole > summary, .sec > summary, .chk, .sv-agent, .ins-agent { min-height: 44px; }
+  .bar .seg button, .bar .pick select, #search { height: 44px; }
   .linkish, a.out { display: inline-flex; align-items: center; }
-  .opts > summary, #search-btn, .side-toggle, .side.mini .logo, .close, .wide .sv-icon { width: 44px; height: 44px; }
-  .side.mini .nav a { height: 44px; }
-  .repo-pick select, .wf-pick select { height: 44px; min-height: 44px; }
-  .chips [data-chip], .chips .chip { min-width: 44px; height: 44px; border-radius: var(--rad-pill); }
-  .zoom button { min-width: 44px; min-height: 44px; }
+  .opts > summary, #search-btn, .phone-link > summary, .close, .wide .sv-icon { width: 44px; height: 44px; }
+  .nav a { min-width: 44px; justify-content: center; }
+  #chips [data-chip], #chips .chip { min-width: 44px; height: 44px; border-radius: var(--rad-pill); }
+  .zoom button, #zoom button { min-width: 44px; min-height: 44px; }
   .sv-btn, .sv-next, .ins-open, .sv-agent, .ins-agent, .sv-chip, .sv-float .sv-chip, .sv-float .sv-seg button, .sv-zoom button, .ins-tabs button, .wide .sv-top button.sv-pill { height: 44px; }
   .sv-zoom button, .sv-tabs button, .ins-tabs button { min-width: 44px; }
   .sv-tabs, .ins-tabs { gap: 14px; }

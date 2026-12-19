@@ -11,16 +11,21 @@
 #focus :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #focus h2:focus { outline: none; }
 #focus .sheet { margin: 0; height: 100%; border-radius: 0; box-shadow: none; overflow: hidden; background: var(--ground); }
-#focus .sheet.wide { display: grid; padding-bottom: var(--kb); grid-template: "top top top" auto "list view dock" minmax(0, 1fr) / 208px minmax(0, 1fr) 340px; }
-/* A closed side gives its column to the stage. It stays in the page, so the inspector keeps its place. */
-#focus .sheet.wide.list-off { grid-template-columns: 0 minmax(0, 1fr) 340px; }
-#focus .sheet.wide.dock-off { grid-template-columns: 208px minmax(0, 1fr) 0; }
-#focus .sheet.wide.list-off.dock-off { grid-template-columns: 0 minmax(0, 1fr) 0; }
-/* A board with little width: the design and the dock side by side, with the chips in a row above them. */
-#focus .sheet.wide.mid { grid-template: "top top" auto "chips chips" auto "view dock" minmax(0, 1fr) / minmax(0, 1fr) clamp(320px, 45%, 440px); }
-#focus .sheet.wide.mid.dock-off { grid-template-columns: minmax(0, 1fr) 0; }
-.mid > .sv-chips { grid-area: chips; }
-.mid .sv-float { padding: 4px; }
+/* With a board, the screen has the whole window, and every control is an island over it: what the
+   screen is, what you can do, the screens beside it, the inspector and the tools. `--l` and `--r` are
+   the room that the sides take: a closed side gives it back. A closed side stays in the page, so
+   the inspector keeps its place. */
+#focus .sheet.wide { --l: 260px; --r: 368px; --t: 70px; position: relative; display: block; padding-bottom: var(--kb); }
+#focus .sheet.wide.list-off { --l: 16px; }
+#focus .sheet.wide.mid { --l: 12px; --r: calc(clamp(320px, 45%, 440px) + 24px); --t: 128px; }
+#focus .sheet.wide.dock-off { --r: 16px; }
+#focus .sheet.wide > .sv-top { position: absolute; inset: 12px 12px auto; z-index: 6; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; min-height: 0; padding: 0; border: 0; background: none; pointer-events: none; }
+.wide .sv-lead, .wide .sv-acts { display: flex; align-items: center; gap: 4px; margin: 0; padding: 5px; border-radius: var(--rad-16); background: var(--surface); box-shadow: var(--raise); pointer-events: auto; }
+.wide .sv-lead { min-width: 0; padding-right: 10px; }
+.wide .sv-acts { flex: none; }
+.wide .sv-lead > .btn { flex: 0 1 auto; min-width: 0; height: 32px; min-height: 32px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mid > .sv-chips, .wide > .sv-list, .wide > .sv-dock, .wide > .sv-cmp, .wide > .sv-float { position: absolute; z-index: 4; border: 0; border-radius: var(--rad-16); background: var(--surface); box-shadow: var(--raise); }
+.mid > .sv-chips { left: 12px; top: 70px; max-width: calc(100% - 24px); height: 46px; }
 .sheet.wide.list-off > .sv-list, .sheet.wide.dock-off > .sv-dock { display: none; }
 #focus .sheet.narrow { display: flex; flex-direction: column; padding-bottom: var(--kb); font-size: var(--fs-14); }
 
@@ -33,6 +38,7 @@
 .sv-ic-more { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='5' cy='12' r='1.8'/%3E%3Ccircle cx='12' cy='12' r='1.8'/%3E%3Ccircle cx='19' cy='12' r='1.8'/%3E%3C/svg%3E"); }
 .sv-ic-warn, .ins-warn { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3C/svg%3E"); }
 .sv-ic-full { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'/%3E%3C/svg%3E"); width: 18px; height: 18px; }
+.sv-ic-out { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/%3E%3C/svg%3E"); }
 .sv-ic-side-l { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M9 4v16'/%3E%3C/svg%3E"); width: 20px; height: 20px; }
 .sv-ic-side-r { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M15 4v16'/%3E%3C/svg%3E"); width: 20px; height: 20px; }
 .sv-icon[aria-expanded="false"] { color: var(--pencil); }
@@ -40,7 +46,7 @@
 
 /* ---- the top bar */
 
-#focus .sheet > .sv-top { grid-area: top; position: static; z-index: 6; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; min-height: 56px; padding: 6px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+#focus .sheet > .sv-top { position: static; z-index: 6; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; min-height: 56px; padding: 6px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
 #focus .sheet.narrow > .sv-top { flex: none; gap: 4px; min-height: 0; height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left)); }
 #focus .sv-top .title { order: 0; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
 #focus .sv-top h2 { display: block; margin: 0; font-size: var(--fs-16); font-weight: 600; letter-spacing: 0; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -49,7 +55,8 @@
 .sv-icon { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--rad-12); background: transparent; color: var(--ink); display: grid; place-items: center; cursor: pointer; list-style: none; }
 .sv-icon::-webkit-details-marker { display: none; }
 .sv-icon:hover { background: var(--sunk); }
-.wide .sv-icon { width: 40px; height: 40px; }
+.wide .sv-icon { width: 36px; height: 36px; }
+.wide .sv-icon .sv-ic { width: 19px; height: 19px; }
 .sv-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--pencil); white-space: nowrap; }
 .sv-crumbs > span { flex: none; }
 #focus .sv-crumbs h2 { font-weight: 700; margin-right: 8px; color: var(--ink); }
@@ -113,8 +120,8 @@
 
 /* ---- the stage */
 
-#focus .view { grid-area: view; position: relative; min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: row; align-items: flex-start; gap: 24px; padding: 24px 16px 96px; background: var(--ground); }
-#focus .multi .view { padding-top: 48px; }
+#focus .view { position: relative; min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: row; align-items: flex-start; gap: 24px; padding: 24px 16px 96px; background: var(--ground); }
+#focus .wide > .view { position: absolute; inset: 0 0 var(--kb); padding: var(--t) var(--r) 76px var(--l); scroll-padding: var(--t) var(--r) 76px var(--l); }
 #focus .narrow .view { flex: 1; flex-direction: column; align-items: center; gap: 40px; padding: 12px; touch-action: pan-x pan-y pinch-zoom; overscroll-behavior: contain; }
 #focus .narrow.multi .view { padding-top: 36px; }
 #focus .narrow .view > .shot { max-width: none; }
@@ -124,7 +131,8 @@
 #focus .multi .shot > .cap { display: block; }
 /* Two versions on top of each other: the other one is cut at the handle. */
 #focus .view > .shot.over { position: absolute; margin: 0 !important; clip-path: inset(0 calc(100% - var(--at, 50%)) 0 0); pointer-events: none; }
-#focus .swiping .view { padding-inline: 22px; }
+#focus .narrow.swiping .view { padding-inline: 22px; }
+#focus .wide.swiping .view { padding-inline: calc(var(--l) + 10px) calc(var(--r) + 10px); }
 #focus .swiping .shot > .cap { display: none; }
 .swipe { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .swipe::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--at, 50%); width: 2px; margin-left: -1px; background: var(--accent); }
@@ -138,9 +146,9 @@
 .swipe > input:focus-visible::-webkit-slider-thumb { border-width: 10px; }
 .swipe > input:focus-visible::-moz-range-thumb { border-width: 10px; }
 .sv-cmp { display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 6px; background: var(--surface); font-size: var(--fs-13); white-space: nowrap; }
-.wide > .sv-cmp { grid-area: view; z-index: 4; align-self: start; justify-self: center; margin-top: 12px; border-radius: var(--rad-12); box-shadow: var(--raise); }
+.wide > .sv-cmp { left: var(--l); right: var(--r); top: var(--t); width: fit-content; max-width: calc(100% - var(--l) - var(--r)); margin: 0 auto; overflow-x: auto; scrollbar-width: none; }
 .narrow > .sv-cmp { flex: none; justify-content: space-between; padding-inline: 12px; border-bottom: 1px solid var(--line); }
-#focus .wide.multi .view { padding-top: 96px; }
+#focus .wide.multi .view { padding-top: calc(var(--t) + 80px); }
 .diff { margin: 0; padding: 0; list-style: none; }
 .diff button { display: grid; gap: 2px; width: 100%; padding: 8px; border: 0; border-radius: var(--rad-8); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .diff button:hover { background: var(--sunk); }
@@ -160,29 +168,33 @@
 
 /* ---- a wide window: the list of screens, the floating toolbar */
 
-.sv-list { grid-area: list; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; padding: 14px 10px; background: var(--surface); border-right: 1px solid var(--line); }
+.sv-list { left: 12px; top: 70px; width: 232px; max-height: calc(100% - 82px); overflow: auto; display: flex; flex-direction: column; gap: 2px; padding: 12px 6px 6px; }
 .sv-list-head { padding: 0 8px 8px; color: var(--pencil); font-size: var(--fs-12); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
-.sv-list button { flex: none; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; border: 0; border-radius: var(--rad-8); background: transparent; color: var(--ink); font-size: var(--fs-14); text-align: left; }
+.sv-list button { flex: none; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px; border: 0; border-radius: var(--rad-12); background: transparent; color: var(--ink); font-size: var(--fs-13); text-align: left; }
 .sv-list button:hover { background: var(--sunk); }
 .sv-list button[aria-current] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 .sv-list .n { flex: none; width: 20px; color: var(--pencil); font-size: var(--fs-12); }
 .sv-list button[aria-current] .n { color: inherit; }
 .sv-list .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sv-list .dot { flex: none; width: 8px; height: 8px; border-radius: var(--rad-pill); background: var(--accent); }
+.sv-list .dot { flex: none; padding: 0; margin-right: 4px; width: 8px; height: 8px; border-radius: var(--rad-pill); background: var(--accent); }
 .sv-list .dot.bad { background: var(--alert); }
-.sv-list .dot.note { background: var(--note); }
-.sv-float { grid-area: view; align-self: end; justify-self: center; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; max-width: calc(100% - 24px); margin: 0 12px 20px; padding: 6px; border-radius: var(--rad-16); background: var(--surface); box-shadow: var(--raise); }
-.sv-float .sv-seg { flex: none; display: flex; gap: 2px; padding: 3px; border-radius: var(--rad-12); }
-.sv-float .sv-seg button { height: 36px; padding: 0 12px; border-radius: var(--rad-8); }
-.sv-float .sv-chip { height: 40px; padding: 0 10px; border: 0; border-radius: var(--rad-pill); background: transparent; font-size: var(--fs-14); font-weight: 400; }
+.sv-list .dot.note { padding: 0; background: var(--note); }
+.sv-float { left: var(--l); right: var(--r); bottom: calc(12px + var(--kb)); width: fit-content; max-width: calc(100% - var(--l) - var(--r)); margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; padding: 5px; font-size: var(--fs-13); }
+.sv-float .sv-seg { flex: none; display: flex; gap: 2px; padding: 0; border-radius: var(--rad-12); background: none; }
+.sv-float .sv-seg button { height: 36px; padding: 0 12px; border-radius: var(--rad-12); font-size: var(--fs-13); }
+.sv-float .sv-seg button:hover { background: var(--sunk); }
+.sv-float .sv-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: none; }
+.sv-float .sv-chip { height: 36px; padding: 0 10px; border: 0; border-radius: var(--rad-12); background: transparent; font-size: var(--fs-13); font-weight: 400; }
 .sv-float .sv-chip:hover, .sv-zoom button:hover { background: var(--sunk); }
 .sv-zoom { display: flex; align-items: center; }
-.sv-zoom button { min-width: 36px; height: 40px; padding: 0 8px; border: 0; border-radius: var(--rad-8); background: transparent; color: var(--ink); font-size: var(--fs-14); white-space: nowrap; }
+.sv-zoom button { min-width: 36px; height: 36px; padding: 0 8px; border: 0; border-radius: var(--rad-8); background: transparent; color: var(--ink); font-size: var(--fs-14); white-space: nowrap; }
 .sv-zoom output { pointer-events: none; }
 
 /* ---- the dock: the inspector of a wide window, the bottom sheet of a phone */
 
-.sv-dock { grid-area: dock; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--line); }
+.sv-dock { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+.wide > .sv-dock { right: 12px; top: var(--t); width: calc(var(--r) - 28px); max-height: calc(100% - var(--t) - 12px - var(--kb)); overflow: hidden; }
+.mid > .sv-dock { width: calc(var(--r) - 24px); }
 /* The dock and the panel take the focus when they open, for the keyboard and the screen reader: they are not controls, so they show no ring. */
 #focus .sv-dock:focus, #focus #inspect:focus { outline: none; }
 .sv-tabs, .ins-tabs { flex: none; display: flex; gap: 20px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
@@ -258,3 +270,9 @@
 .ins-box { border-color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) { .narrow .sv-dock { transition: none; } }
+/* With less width the top island keeps the name of the screen, and the tools may go under the list. */
+@media (width < 1280px) {
+  .sv-crumbs > span { display: none; }
+  .wide:not(.mid) > .sv-float { left: 12px; max-width: calc(100% - 12px - var(--r)); }
+  .wide > .sv-list { max-height: calc(100% - 140px); }
+}

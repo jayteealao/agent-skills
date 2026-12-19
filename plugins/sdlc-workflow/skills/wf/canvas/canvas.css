@@ -184,8 +184,8 @@ body.viewing #notice { top: max(6px, env(safe-area-inset-top)); max-width: calc(
 #panel table.spec th, #panel table.spec td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 #panel table.spec th { width: 30%; color: var(--pencil); font-weight: 600; }
 #panel .chips .tag { display: inline-flex; align-items: center; min-height: 24px; padding: 1px 8px; border: 1px solid var(--line); border-radius: var(--rad-4); background: var(--sunk); font-size: var(--fs-12); }
-#panel .chips button { padding: 1px 8px; min-height: 24px; border-radius: var(--rad-4); background: var(--sunk); border: 1px solid var(--line); font-size: var(--fs-12); }
-#panel .chips button:hover { border-color: var(--pencil); }
+:is(#panel, .sv-body) .chips button { padding: 1px 8px; min-height: 24px; border-radius: var(--rad-4); background: var(--sunk); border: 1px solid var(--line); font-size: var(--fs-12); }
+:is(#panel, .sv-body) .chips button:hover { border-color: var(--pencil); }
 #panel ul.gaps li { display: list-item; margin-left: 18px; list-style: disc; color: var(--fail-ink); }
 .empty { position: absolute; left: 0; top: 0; width: max-content; max-width: 420px; color: var(--pencil); }
 .empty b { display: block; margin-bottom: 4px; font-size: var(--fs-20); color: var(--ink); }
