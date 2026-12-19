@@ -53,8 +53,8 @@ export const serverInfoPath = () => join(sdlcHomeDir(), 'design-server.json');
 const MAX_BODY = 64 * 1024;
 const MAX_STREAMS = 64;
 const SHA_RE = /^[0-9a-f]{7,40}$/;
-// The files of the canvas: any page, sheet or script of its folder, by a plain name. A name of another form is not served.
-export const CANVAS_FILE_RE = /^[a-z][a-z0-9-]*\.(?:html|css|js)$/;
+// The files of the canvas: any page, sheet, script or font of its folder, by a plain name. A name of another form is not served.
+export const CANVAS_FILE_RE = /^[a-z][a-z0-9-]*\.(?:html|css|js|woff2)$/;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',

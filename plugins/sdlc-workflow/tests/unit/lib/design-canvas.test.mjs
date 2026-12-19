@@ -365,9 +365,7 @@ test('the page has the navigation of a wide and of a narrow window, the chips, a
   assert.doesNotMatch(page, /class="dock"|id="health"|id="filters"/);
   // The canvas loads nothing from another server.
   assert.doesNotMatch(page + shell, /https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
-  assert.match(shell, /@media \(prefers-color-scheme: dark\)/);
   assert.match(shell, /@media \(max-width: 899px\)/);
-  assert.match(shell, /font-family: Inter, system-ui/);
 });
 
 test('the canvas hands the queue of a review to the screen view, and a phone row loads no page', () => {
@@ -486,15 +484,12 @@ test('the keys of the screen view: Escape leaves the menu, the mode, then the vi
   assert.match(source, /if \(!opts\.queue && !window\.WF_CANVAS\?\.reviewing\?\.\(\)\) return null;/);
 });
 
-test('the page loads the sheet of the screen view after the sheet of the canvas, and the sheet has both themes and loads nothing', () => {
+test('the page loads the sheet of the screen view after the sheet of the canvas, and the sheet loads nothing', () => {
   const page = readFileSync(join(pluginRoot, 'skills', 'wf', 'canvas', 'index.html'), 'utf8');
   assert.ok(page.indexOf('/canvas/canvas.css') > 0 && page.indexOf('/canvas/canvas.css') < page.indexOf('/canvas/canvas-screen.css'));
   const css = readFileSync(join(pluginRoot, 'skills', 'wf', 'canvas', 'canvas-screen.css'), 'utf8');
-  for (const name of ['--cv-ground', '--cv-surface', '--cv-ink', '--cv-ink2', '--cv-line', '--cv-accent', '--cv-accent-soft', '--cv-ok-bg', '--cv-ok', '--cv-info-bg', '--cv-info', '--cv-warn-bg', '--cv-warn', '--cv-alert']) {
-    assert.equal(css.split(`${name}:`).length - 1, 2, `${name} has a light and a dark value`);
-  }
   assert.doesNotMatch(css, /@import|url\((?!"data:)/);
-  assert.match(css, /#focus :focus-visible \{ outline: 2px solid var\(--cv-accent\)/);
+  assert.match(css, /#focus :focus-visible \{ outline: 2px solid var\(--accent\)/);
 });
 
 test('the three sides of a wide window close: the navigation, the list of screens and the dock', () => {

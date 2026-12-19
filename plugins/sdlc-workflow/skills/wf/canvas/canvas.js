@@ -409,6 +409,20 @@ var WF_CANVAS_LOGIC = (() => {
     rails[name] = Boolean(closed);
     try { localStorage.setItem(RAILS_KEY, JSON.stringify(rails)); } catch { /* the choice lasts for this visit */ }
   };
+  // The theme of the canvas: the system decides, or the person. It changes the interface only, never
+  // a design (canvas.css). The choice stays in this browser.
+  const THEME_KEY = 'wf-canvas-theme';
+  const THEMES = ['', 'light', 'dark'];
+  let uiTheme = '';
+  try { uiTheme = localStorage.getItem(THEME_KEY) || ''; } catch { /* a private window: the system decides */ }
+  /** Give the interface a theme; `keep` writes the choice in this browser. */
+  function setUiTheme(value, { keep = true } = {}) {
+    uiTheme = THEMES.includes(value) ? value : '';
+    if (uiTheme) document.documentElement.dataset.uiTheme = uiTheme; else delete document.documentElement.dataset.uiTheme;
+    if ($('#ui-theme')) $('#ui-theme').value = uiTheme;
+    if (keep) try { localStorage.setItem(THEME_KEY, uiTheme); } catch { /* the choice lasts for this visit */ }
+  }
+  setUiTheme(uiTheme, { keep: false });
   /** Show the navigation of the board as it is: open, or only its icons. */
   function drawNav() {
     const btn = $('#side-toggle');
@@ -2975,7 +2989,7 @@ var WF_CANVAS_LOGIC = (() => {
   /** The line of the navigation that says whether the canvas hears the server. */
   function setLive(on) {
     const el = $('#live');
-    el.textContent = SNAP ? 'A snapshot · it does not update' : on ? 'Live · updates as agents draw' : 'Not connected';
+    el.textContent = SNAP ? 'A snapshot · it does not update' : on ? 'Live updates' : 'Not connected';
     el.classList.toggle('down', !on || Boolean(SNAP));
   }
   function firstFitTo(cards) {
@@ -3170,6 +3184,7 @@ var WF_CANVAS_LOGIC = (() => {
     addEventListener('hashchange', drawPhoneLink);
     $('#viewport').addEventListener('change', (e) => { ui.viewport = e.target.value; render(); });
     $('#state').addEventListener('change', (e) => setState(e.target.value));
+    $('#ui-theme').addEventListener('change', (e) => setUiTheme(e.target.value));
     $('#version').addEventListener('change', (e) => { ui.version = e.target.value; drawPast(); render(); });
     $('#q').addEventListener('input', (e) => { ui.q = e.target.value; applyFilter(); });
     // On a phone the search box opens under the bar.
