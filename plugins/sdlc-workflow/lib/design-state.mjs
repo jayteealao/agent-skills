@@ -18,7 +18,8 @@ import { mountLogic, pageFacts, sheetFileOf, sheetReasons } from './design-embed
 
 export { tokensOf };
 import { checkReferences } from './design-references.mjs';
-import { readDoc } from './records.mjs';
+import { INDEX_NAME, readDoc } from './records.mjs';
+import { savedQuestions } from './inbox.mjs';
 import { workflowDir } from './records-root.mjs';
 
 export const STATE_SCHEMA = 'sdlc/design-canvas/v1';
@@ -440,6 +441,12 @@ export function designDecisions(root, workflows) {
   return out;
 }
 
+/** The saved questions of the workflows that own a screen: the canvas shows them, and takes no answer. */
+export const designAsks = (root, workflows) => workflows.flatMap((w) => {
+  const dir = workflowDir(root, w);
+  return existsSync(dir) ? savedQuestions(w, readDoc(dir, INDEX_NAME)?.frontmatter) : [];
+});
+
 /**
  * The fingerprint of what a screen shows: its page and the files of its folder `screens/<key>/`.
  * The canvas keeps the fingerprint of each page that a person saw, and marks a page as changed
@@ -707,6 +714,7 @@ export function canvasState(root, { repo = null, writable = true, full = true, r
     components,
     noComponents: m['no-components'] ?? null,
     decisions: designDecisions(root, workflows),
+    asks: designAsks(root, workflows),
     cards: designCards(root, screens, checks),
     checks: checks ? { at: checks.at, passed: checks.passed, failures: checks.failures?.length ?? 0 } : null,
   };
@@ -724,6 +732,8 @@ const scriptJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u
  */
 export function snapshotHtml(root, { repo = null } = {}) {
   const state = canvasState(root, { repo, writable: false });
+  // A file that somebody else opens later must not ask for an answer.
+  delete state.asks;
   const screens = Object.fromEntries(state.screens.filter((s) => existsSync(screenFile(root, s.key))).map((s) => [s.key, readFileSync(screenFile(root, s.key), 'utf8')]));
   const tokens = [TOKENS_FILE, LAYOUT_SHEET, COMPONENTS_FILE].map((f) => join(surfaceDir(root), f)).filter(existsSync).map((f) => readFileSync(f, 'utf8')).join('\n');
   const page = readFileSync(join(CANVAS_DIR, 'index.html'), 'utf8');

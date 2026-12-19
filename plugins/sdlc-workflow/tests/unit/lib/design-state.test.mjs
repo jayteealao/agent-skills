@@ -78,6 +78,33 @@ test('a reference must name a readable file inside the repo', () => {
   } finally { done(); }
 });
 
+test('the state carries the saved questions of the workflows that own a screen, and a snapshot carries none', () => {
+  const { root, done } = repo();
+  try {
+    initSurface(root);
+    addScreen(root, 'basket', { title: 'Basket', workflow: 'w1' });
+    const dir = join(root, '.ai', 'workflows', 'w1');
+    mkdirSync(dir, { recursive: true });
+    const index = (more) => `---\nschema: sdlc/v1\ntype: index\nslug: w1\nstatus: awaiting-input\nnext-invocation: /wf design w1\nopen-questions:\n${more}---\n# w1\n`;
+    writeFileSync(join(dir, '00-index.md'), index(`  - key: direction
+    question: Which direction do you want?
+    stage: design
+    options: [Calm, Dense]
+    recommended: Calm
+    held-at: "2026-12-01T10:00:00Z"
+  - key: old
+    question: Is the scope right?
+    stage: shape
+    held-at: "2026-11-01T10:00:00Z"
+  - "NOTE the colours came from the brand book"
+`));
+    assert.deepEqual(canvasState(root).asks, [{ workflow: 'w1', key: 'direction', question: 'Which direction do you want?', options: ['Calm', 'Dense'], recommended: 'Calm', stage: 'design', slice: null, at: '2026-12-01T10:00:00Z', command: '/wf design w1' }], 'a question that its stage passed, and a note, ask nothing');
+    assert.doesNotMatch(snapshotHtml(root), /Which direction do you want/);
+    writeFileSync(join(dir, '00-index.md'), index('').replace('open-questions:\n', 'open-questions: []\n'));
+    assert.deepEqual(canvasState(root).asks, []);
+  } finally { done(); }
+});
+
 test('the snapshot page inlines the state, the screens and the assets, and cannot write', () => {
   const { root, done } = repo();
   try {

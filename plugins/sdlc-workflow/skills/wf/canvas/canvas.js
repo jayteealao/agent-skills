@@ -1953,6 +1953,8 @@ var WF_CANVAS_LOGIC = (() => {
     for (const el of $$('#side, #tabs, .bar, #chips, #stage, #zoom, #library, #review, #before, #panel')) { if (on) el.setAttribute('inert', ''); else el.removeAttribute('inert'); }
     document.body.classList.toggle('viewing', on);
   }
+  /** The saved questions of the workflows on the board. They wait in the chat: the canvas shows them, and takes no answer. */
+  const asksNow = () => (data?.asks || []).filter((a) => !ui.workflow || a.workflow === ui.workflow);
   /** The keys of the review queue, for a screen that was opened from it: during a review, or with `queue: true` or the keys themselves. */
   function queueOf(opts) {
     const keys = (list) => (Array.isArray(list) ? list : []).map((x) => (typeof x === 'string' ? x : x?.key)).filter(Boolean);
@@ -2971,6 +2973,23 @@ var WF_CANVAS_LOGIC = (() => {
     }
     say(done ? 'Link copied' : 'Not copied: select the link and copy it');
   }
+  /** What waits for the person, in words: `2 questions and 3 screens wait for you`. */
+  const waitWords = (screens, asks) => `${[asks ? plural(asks, 'question') : null, screens ? plural(screens, 'screen') : null].filter(Boolean).join(' and ')} wait${screens + asks === 1 ? 's' : ''} for you`;
+  /** The questions that the workflows saved, with the command that resumes each one. */
+  function askCards() {
+    const asks = asksNow();
+    if (!asks.length) return null;
+    return h('section', { class: 'asks', 'aria-label': 'Questions for you' }, ...asks.map((a) => h('article', { class: 'ask' },
+      h('p', { class: 'sub' }, [a.workflow, a.slice, a.at ? L.agoText(a.at) : null].filter(Boolean).join(' · ')),
+      h('h3', {}, a.question),
+      a.options?.length ? h('ul', {}, ...a.options.map((o) => h('li', {}, o, o === a.recommended ? h('span', { class: 'pill' }, 'Recommended') : null))) : a.recommended ? h('p', {}, `Recommended: ${a.recommended}`) : null,
+      h('p', { class: 'how' }, 'Answer it in the chat: ', h('code', {}, a.command), ' ', h('button', { type: 'button', class: 'linkish', fk: `ask:${a.workflow}:${a.key}`, onclick: (e) => copyCommand(e.currentTarget.parentElement, a.command) }, 'Copy')))),
+    h('p', { class: 'sub' }, 'These are the questions that a workflow saved. A question asked only in the chat does not show here.'));
+  }
+  /** Copy a command for the chat. A page of a plain http address has no clipboard: then the command is selected. */
+  async function copyCommand(box, text) {
+    try { await navigator.clipboard.writeText(text); say('Command copied'); } catch { getSelection().selectAllChildren($('code', box)); say('Select and copy the command'); }
+  }
   /** The shell around the views: the names, the counts and the marks of the navigation, the chips, and the time of the last check. */
   function drawShell() {
     const name = viewName();
@@ -3011,13 +3030,14 @@ var WF_CANVAS_LOGIC = (() => {
     $('#sub-m').textContent = [many ? `${ui.workflow || 'All workflows'} ▾` : data.workflows[0], plural(data.screens.length, 'screen')].filter(Boolean).join(' · ');
     $('#view-title').textContent = VIEW_TITLES[name] || 'Screens';
     const queue = liveQueue();
-    const counts = { screens: data.screens.length, library: data.components.length, tokens: data.tokens.length, review: queue.length, sketches: data.explore.length, references: data.references.length };
+    const asks = asksNow();
+    const counts = { screens: data.screens.length, library: data.components.length, tokens: data.tokens.length, review: queue.length + asks.length, sketches: data.explore.length, references: data.references.length };
     for (const el of $$('[data-count]')) {
       const n = counts[el.dataset.count];
       el.textContent = String(n);
       if (el.classList.contains('badge')) el.hidden = !n;
     }
-    for (const a of $$('#side [data-view="review"], #tabs [data-view="review"]')) a.setAttribute('aria-label', queue.length ? `Review, ${plural(queue.length, 'screen')} wait${queue.length === 1 ? 's' : ''} for you` : 'Review');
+    for (const a of $$('#side [data-view="review"], #tabs [data-view="review"]')) a.setAttribute('aria-label', queue.length || asks.length ? `Review: ${waitWords(queue.length, asks.length)}` : 'Review');
     $('#before-nav').hidden = !(data.explore.length || data.references.length);
     $('#opts').classList.toggle('set', Boolean(ui.state !== 'default' || ui.version || ui.area));
     // The mode switch of the inspector sits before the options of the bar.
@@ -3096,6 +3116,7 @@ var WF_CANVAS_LOGIC = (() => {
     const labels = list.length ? autoLayout(list).labels : [];
     const queue = past ? [] : liveQueue();
     const facts = queue.map((k) => factsOf(data.screens.find((s) => s.key === k)));
+    const asks = past ? [] : asksNow();
     const why = [[facts.filter((f) => f.fresh).length, 'changed'], [facts.filter((f) => f.failing).length, 'failing'], [facts.filter((f) => f.comments).length, 'with comments']]
       .filter(([n]) => n).map(([n, word]) => `${n} ${word}`).join(' · ');
     const used = new Set();
@@ -3153,8 +3174,8 @@ var WF_CANVAS_LOGIC = (() => {
       return el;
     };
     setChildren(box, [
-      queue.length ? keep('@wait', `${queue.length} ${why}`, () => h('a', { class: 'waitcard', href: '#view=review', 'data-view': 'review', fk: 'review' },
-        h('span', { class: 'wait-text' }, h('b', {}, `${plural(queue.length, 'screen')} wait${queue.length === 1 ? 's' : ''} for you`), h('small', {}, why)),
+      queue.length || asks.length ? keep('@wait', `${queue.length} ${asks.length} ${why}`, () => h('a', { class: 'waitcard', href: '#view=review', 'data-view': 'review', fk: 'review' },
+        h('span', { class: 'wait-text' }, h('b', {}, waitWords(queue.length, asks.length)), why ? h('small', {}, why) : null),
         h('span', { class: 'wait-go' }, 'Review'))) : null,
       list.length ? keep('@group', group, () => h('div', { class: 'seg list-group', role: 'group', 'aria-label': 'Group the screens by' },
         ...GROUPS.map((g) => h('button', { type: 'button', fk: `group:${g}`, class: g === group ? 'on' : null, 'aria-pressed': String(g === group), onclick: () => setView(g) }, { grid: 'Areas', flow: 'Flows', slice: 'Slices' }[g])))) : null,
@@ -3180,6 +3201,7 @@ var WF_CANVAS_LOGIC = (() => {
     const fkWas = box.contains(active) ? active.dataset.fk || '@' : null;
     const top = box.scrollTop;
     const queue = liveQueue();
+    const asks = asksNow();
     const byKey = new Map(data.screens.map((s) => [s.key, s]));
     const fresh = unseen();
     const waiting = data.screens.filter((s) => (!ui.workflow || (s.workflows || []).includes(ui.workflow)) && waits(s));
@@ -3195,12 +3217,13 @@ var WF_CANVAS_LOGIC = (() => {
     box.replaceChildren(h('div', { class: 'review-wrap' },
       h('header', { class: 'review-head' },
         h('div', { class: 'review-title' },
-          h('h2', { tabindex: '-1' }, queue.length ? `${plural(queue.length, 'screen')} wait${queue.length === 1 ? 's' : ''} for you` : 'Nothing waits for you'),
-          h('p', { class: 'lede' }, queue.length ? 'New or changed since you last looked, with a failing check, or with an open comment. Opening a screen clears its Changed mark.'
-            : data.checks ? 'No screen changed since you last looked, no check fails, and no comment is open.' : 'No screen changed since you last looked, and no comment is open. No check has run yet.')),
+          h('h2', { tabindex: '-1' }, queue.length || asks.length ? waitWords(queue.length, asks.length) : 'Nothing waits for you'),
+          queue.length || !asks.length ? h('p', { class: 'lede' }, queue.length ? 'New or changed since you last looked, with a failing check, or with an open comment. Opening a screen clears its Changed mark.'
+            : data.checks ? 'No screen changed since you last looked, no check fails, and no comment is open.' : 'No screen changed since you last looked, and no comment is open. No check has run yet.') : null),
         h('div', { class: 'review-acts' },
           queue.length ? h('button', { type: 'button', class: 'btn primary', fk: 'start', onclick: () => startReview(queue[0]) }, 'Start review') : null,
           !SNAP && fresh.length ? h('button', { type: 'button', class: 'btn quiet', fk: 'seen:all', onclick: () => markSeen(...fresh.map((s) => s.key)) }, 'Mark all as seen') : null)),
+      askCards(),
       queue.length ? h('ul', { class: 'rows queue' }, ...queue.map(row)) : null,
       h('section', { class: 'review-sec' },
         h('h3', {}, waiting.length ? `Waiting for your decision: ${plural(waiting.length, 'screen')}` : 'Waiting for your decision'),

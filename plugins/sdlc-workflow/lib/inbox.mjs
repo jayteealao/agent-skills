@@ -240,6 +240,30 @@ function questionEntries(f, progress) {
   return { entries, stale };
 }
 
+/**
+ * The saved questions of one workflow for a page that shows them, oldest first: `[{ workflow, key,
+ * question, options, recommended, stage, slice, at, command }]`. `command` resumes the workflow,
+ * which then asks the question. A note, and a question whose stage has run, are left out: they ask nothing now.
+ */
+export function savedQuestions(slug, index) {
+  const ix = index ?? {};
+  const open = Array.isArray(ix['open-questions']) ? ix['open-questions'] : [];
+  if (!open.length || ix['superseded-by'] || TERMINAL_WORKFLOW_STATUSES.has(String(ix.status ?? ''))) return [];
+  const at = STAGE_ORDER.indexOf(nextStepOf(ix).stage);
+  const src = sourceOfPacket(ix['origin-packet']);
+  const wordOf = (o) => String((o && typeof o === 'object' ? o.label ?? o.value : o) ?? '').trim();
+  return open.flatMap((q) => {
+    const p = parseOpenQuestion(q);
+    if (p.note && !p.held) return [];
+    if (p.stage && at >= 0 && STAGE_ORDER.indexOf(p.stage) < at) return [];
+    const o = q && typeof q === 'object' ? q : {};
+    const options = Array.isArray(o.options) ? o.options : typeof o.options === 'string' ? o.options.split('|') : [];
+    return [{ workflow: slug, key: p.key, question: p.text || 'An open question.', options: options.map(wordOf).filter(Boolean), recommended: wordOf(o.recommended) || null,
+      stage: p.stage, slice: o.slice ?? null, at: iso(p.heldAt) ?? iso(ix['updated-at']),
+      command: p.stage === 'slice' && src ? `/wf campaign ${src}` : firstCommand(ix['next-invocation']) ?? `/wf status ${slug}` }];
+  }).sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? '')));
+}
+
 function personStepEntry(f) {
   const ix = f.index ?? {};
   const inv = String(ix['next-invocation'] ?? '');

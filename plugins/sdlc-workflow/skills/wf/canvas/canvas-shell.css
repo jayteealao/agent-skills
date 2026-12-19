@@ -243,6 +243,18 @@ body.viewing #notice { left: 50%; }
 .review-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .review-acts .btn { height: 40px; min-height: 40px; padding: 0 16px; border-radius: var(--rad-12); }
 .review-acts .btn.primary { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
+/* A saved question: it waits in the chat, so it has the colour of the review and no control that answers. */
+.asks { display: grid; gap: 12px; }
+.asks > .sub { margin: 0; color: var(--pencil); font-size: var(--fs-13); }
+.ask { padding: 16px; border-radius: var(--rad-16); background: var(--accent-soft); color: var(--accent-ink); }
+.ask h3 { margin: 2px 0 8px; font-size: var(--fs-16); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.ask p { margin: 0; }
+.ask .sub { font-size: var(--fs-12); }
+.ask ul { margin: 0 0 8px; padding-left: 20px; color: var(--ink); }
+.ask li { margin: 2px 0; }
+.ask .pill { margin-left: 8px; background: var(--surface); }
+.ask .how { color: var(--ink); background: none; padding: 0; }
+.ask code { padding: 2px 6px; border-radius: var(--rad-4); background: var(--surface); font: var(--fs-13)/1.5 var(--mono); overflow-wrap: anywhere; }
 .review-sec { padding: 16px; border-radius: var(--rad-16); background: var(--surface); box-shadow: var(--tiny); }
 .review-sec h3 { margin: 0 0 6px; font-size: var(--fs-14); font-weight: 600; }
 .review-sec h4 { margin: 12px 0 6px; font-size: var(--fs-12); font-weight: 600; color: var(--pencil); }
