@@ -121,6 +121,31 @@
 #focus .shot > iframe, #focus .shot > .wf-page, #focus .shot > img, #focus .shot > .missing, #focus .overlay { border-radius: var(--rad-16); }
 #focus .shot > .cap { display: none; color: var(--pencil); }
 #focus .multi .shot > .cap { display: block; }
+/* Two versions on top of each other: the other one is cut at the handle. */
+#focus .view > .shot.over { position: absolute; margin: 0 !important; clip-path: inset(0 calc(100% - var(--at, 50%)) 0 0); pointer-events: none; }
+#focus .swiping .view { padding-inline: 22px; }
+#focus .swiping .shot > .cap { display: none; }
+.swipe { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.swipe::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--at, 50%); width: 2px; margin-left: -1px; background: var(--accent); }
+.swipe > .cap { position: absolute; top: -24px; left: 0; color: var(--pencil); font-size: var(--fs-12); white-space: nowrap; }
+.swipe > .cap.end { left: auto; right: 0; }
+.swipe > input { position: sticky; top: 45%; display: block; width: calc(100% + 44px); height: 44px; margin: 0 -22px; appearance: none; background: none; pointer-events: none; outline: none; }
+.swipe > input::-webkit-slider-thumb { appearance: none; width: 44px; height: 44px; border: 14px solid transparent; border-radius: var(--rad-pill); background: var(--accent) padding-box; pointer-events: auto; cursor: ew-resize; box-shadow: none; }
+.swipe > input::-moz-range-thumb { box-sizing: border-box; width: 44px; height: 44px; border: 14px solid transparent; border-radius: var(--rad-pill); background: var(--accent) padding-box; pointer-events: auto; cursor: ew-resize; }
+#focus .swipe > input:focus-visible { outline: none; }
+.swipe > input::-moz-range-track { background: none; }
+.swipe > input:focus-visible::-webkit-slider-thumb { border-width: 10px; }
+.swipe > input:focus-visible::-moz-range-thumb { border-width: 10px; }
+.sv-cmp { display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 6px; background: var(--surface); font-size: var(--fs-13); white-space: nowrap; }
+.wide > .sv-cmp { grid-area: view; z-index: 4; align-self: start; justify-self: center; margin-top: 12px; border-radius: var(--rad-12); box-shadow: var(--raise); }
+.narrow > .sv-cmp { flex: none; justify-content: space-between; padding-inline: 12px; border-bottom: 1px solid var(--line); }
+#focus .wide.multi .view { padding-top: 96px; }
+.diff { margin: 0; padding: 0; list-style: none; }
+.diff button { display: grid; gap: 2px; width: 100%; padding: 8px; border: 0; border-radius: var(--rad-8); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.diff button:hover { background: var(--sunk); }
+.diff small { color: var(--pencil); font-size: var(--fs-12); }
+.diff del { color: var(--fail-ink); }
+.diff ins { color: var(--ok-ink); text-decoration: none; }
 #focus .shot.playing { box-shadow: 0 0 0 2px var(--accent), var(--card); }
 
 /* ---- a wide window: the list of screens, the floating toolbar */

@@ -412,6 +412,18 @@ test('one list holds the commands: the keys, the search and the shortcut sheet r
   assert.equal(L.findItems(items, '').length, 3);
 });
 
+test('two versions compare by their texts: added, removed and changed, in the order of the new page', () => {
+  const d = (a, b) => plain(L.textDiff(a, b)).map((x) => [x.kind, x.was, x.now, x.at]);
+  assert.deepEqual(d(['Today', '14 degrees', 'Start'], ['Today', '15 degrees', 'Start']), [['changed', '14 degrees', '15 degrees', 1]]);
+  assert.deepEqual(d(['Today', 'Start'], ['Today', 'New', 'Start']), [['added', null, 'New', 1]]);
+  assert.deepEqual(d(['Today', 'Old', 'Start'], ['Today', 'Start']), [['removed', 'Old', null, 1]]);
+  assert.deepEqual(d(['a', 'b', 'c', 'd'], ['x', 'b', 'd', 'e']), [['changed', 'a', 'x', 0], ['removed', 'c', null, 2], ['added', null, 'e', 3]]);
+  assert.deepEqual(d(['a'], ['a']), []);
+  assert.deepEqual(d(['a'], []), [['removed', 'a', null, 0]]);
+  const many = Array.from({ length: 1200 }, (_, i) => `row ${i}`);
+  assert.deepEqual(d(['old', ...many, 'x'], ['new', ...many.toReversed(), 'y']).map((x) => x[0]), ['changed', 'removed', 'added'], 'two very long pages compare by their sets of texts');
+});
+
 test('a comment of somebody else that is newer than the last one seen is unread', () => {
   const threads = [{ id: 't1', comments: [{ id: 'a', at: '2026-12-01T10:00:00Z', author: 'Ada' }, { id: 'b', at: '2026-12-03T10:00:00Z', author: 'Sam' }] }, { id: 't2', comments: [{ id: 'c', at: '2026-12-02T10:00:00Z', author: 'Ada' }] }, { id: 't3' }];
   const ids = (mark, me) => plain(L.unreadComments(threads, mark, me)).map((c) => c.id);

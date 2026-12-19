@@ -266,6 +266,45 @@ var WF_CANVAS_LOGIC = (() => {
     const shift = digit || (e.shiftKey && /^[A-Z]$/.test(key)) ? 'Shift ' : '';
     return `${e.ctrlKey || e.metaKey ? 'Ctrl ' : ''}${shift}${key}`;
   };
+  /**
+   * The texts that differ between two pages, in the order of the new page: `[{ kind, was, now, at }]`,
+   * with `kind` added, removed or changed, and `at` the place in `now`. A removed text that a new text
+   * takes the place of is one change. Two very long pages compare by their sets of texts.
+   */
+  function textDiff(was, now) {
+    let from = 0;
+    while (from < was.length && from < now.length && was[from] === now[from]) from += 1;
+    let a = was.length;
+    let b = now.length;
+    while (a > from && b > from && was[a - 1] === now[b - 1]) { a -= 1; b -= 1; }
+    const x = was.slice(from, a);
+    const y = now.slice(from, b);
+    const ops = [];
+    if (x.length * y.length > 1e6) {
+      const inX = new Set(x);
+      const inY = new Set(y);
+      x.forEach((t) => { if (!inY.has(t)) ops.push(['-', t, 0]); });
+      y.forEach((t, j) => ops.push([inX.has(t) ? '=' : '+', t, j]));
+    } else {
+      // The longest list of texts that both pages hold in the same order.
+      const len = Array.from({ length: x.length + 1 }, () => new Uint32Array(y.length + 1));
+      for (let i = x.length - 1; i >= 0; i -= 1) for (let j = y.length - 1; j >= 0; j -= 1) len[i][j] = x[i] === y[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+      for (let i = 0, j = 0; i < x.length || j < y.length;) {
+        if (i < x.length && j < y.length && x[i] === y[j]) { ops.push(['=', y[j], j]); i += 1; j += 1; }
+        else if (i < x.length && (j >= y.length || len[i + 1][j] >= len[i][j + 1])) { ops.push(['-', x[i], j]); i += 1; }
+        else { ops.push(['+', y[j], j]); j += 1; }
+      }
+    }
+    const out = [];
+    let gone = [];
+    for (const [op, text, j] of ops) {
+      if (op === '=') gone = [];
+      else if (op === '-') { const row = { kind: 'removed', was: text, now: null, at: Math.min(from + j, Math.max(0, now.length - 1)) }; out.push(row); gone.push(row); }
+      else if (gone.length) Object.assign(gone.shift(), { kind: 'changed', now: text, at: from + j });
+      else out.push({ kind: 'added', was: null, now: text, at: from + j });
+    }
+    return out;
+  }
   /** The time of the newest comment of some threads, or ''. */
   const newestComment = (threads) => (threads || []).flatMap((t) => t.comments || []).reduce((at, c) => (String(c.at || '') > at ? String(c.at) : at), '');
   /** The comments that are newer than the last one seen, and that somebody else wrote. */
@@ -404,7 +443,7 @@ var WF_CANVAS_LOGIC = (() => {
    */
   const framedKeys = (list) => new Set((list || []).filter((x) => x?.framed === true).map((x) => x.key));
 
-  return { framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, nameScale, LINE_ZOOM, freeRoom, keyName, findItems, newestComment, unreadComments, sharedTargets, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
+  return { framedKeys, plural, clip, roleWord, targetName, anchorLabel, threadTarget, reopenDelay, whereText, pinPlace, LABEL_H, REF_PITCH, toStored, fromStored, DRAG_SLOP, isDrag, resetBody, columnsFor, createDrafts, mergeChange, diffStates, TOKEN_KIND_ORDER, tokenGroups, themeValues, specMark, reviewMark, needsDecision, failText, refShape, checkCounts, failCauses, statusOf, nameScale, LINE_ZOOM, freeRoom, keyName, findItems, newestComment, unreadComments, textDiff, sharedTargets, waitsForLook, reviewQueue, waitReasons, filterCounts, agoText, stepText, VIEW_NAMES, parseView, fitScale, hashOf, parseHash, parseSize, neighbours, subLine, findingComment };
 })();
 
 (() => {
@@ -1977,7 +2016,7 @@ var WF_CANVAS_LOGIC = (() => {
     if (!focusState) focusFrom = document.activeElement;
     const names = Object.keys(data.viewports);
     focusState = { key, viewport: names.includes(opts.viewport) ? opts.viewport : ui.viewport, state: data.states.includes(opts.state) ? opts.state : ui.state,
-      checks: false, audit: false, commenting: false, pick: null, compare: '', built: false, all: false, play: false, sizes: false, trail: [], restoring: '', rounds: [], scroll: 0, zoom: 'fit', full: false, open: {}, reply: {}, sel: null, naming: false,
+      checks: false, audit: false, commenting: false, pick: null, compare: '', built: false, swipe: false, swipeAt: 50, all: false, play: false, sizes: false, trail: [], restoring: '', rounds: [], scroll: 0, zoom: 'fit', full: false, open: {}, reply: {}, sel: null, naming: false,
       // The open tab of the dock, the sheet of a phone and its size, the control that opened it, and the review queue.
       tab: '', sheet: false, size: 'half', from: null, queue: queueOf(opts) };
     focusDrawn = null;
@@ -2118,6 +2157,16 @@ var WF_CANVAS_LOGIC = (() => {
     for (let n = walker.nextNode(), size = 0; n && size < 80; n = walker.nextNode()) { const t = n.nodeValue.trim(); if (t) { pieces.push(t); size += t.length; } }
     return { tag: el.tagName, role: attr('role'), type: attr('type'), name, text: pieces.join(' '), block: el.children.length > 0 };
   }
+  /** The texts that a page shows, one for each text node, with the element that holds it. */
+  function textsOf(view) {
+    const out = [];
+    const walker = view.body.ownerDocument.createTreeWalker(view.body, 4);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const text = n.nodeValue.trim().replace(/\s+/g, ' ');
+      if (text && n.parentElement.getClientRects().length && !/^(?:STYLE|SCRIPT)$/.test(n.parentElement.tagName)) out.push({ text, el: n.parentElement });
+    }
+    return out;
+  }
   /** The element of a selector on a page, or null. A selector that the browser cannot read finds nothing. */
   const find = (view, selector) => (view && selector ? view.query(selector) : null);
 
@@ -2175,14 +2224,25 @@ var WF_CANVAS_LOGIC = (() => {
 
   /** The other viewports that the screen view shows beside the screen. */
   const otherSizes = (f) => (f.sizes && !phone() ? Object.keys(data.viewports).filter((n) => n !== f.viewport) : []);
+  /** The name of the version that a screen is compared with: its own, or the day of a commit. */
+  function compareName(s, ref) {
+    const v = versionAt(ref);
+    if (v) return draftName(v);
+    const a = (s.approvals || []).find((x) => x.commit === ref);
+    const c = (s.history || []).find((x) => x.commit === ref);
+    return a ? `Approved ${day(a.at)}` : c ? `Before, ${day(c.at)}` : `At ${ref.slice(0, 8)}`;
+  }
+  /** Two versions lie on top of each other, with a handle between them. */
+  const swiping = (f) => Boolean(f.swipe && (f.compare || f.built));
   /** The room that the screens of the view have, in pixels. */
   function viewRoom(f) {
     const view = $('#focus .view');
     // On a phone the screen fits the width, and its length scrolls.
-    if (phone()) return { w: Math.max(200, (view?.clientWidth || document.documentElement.clientWidth) - 24), h: Infinity };
+    const pad = swiping(f) ? 44 : phone() ? 24 : 32;
+    if (phone()) return { w: Math.max(200, (view?.clientWidth || document.documentElement.clientWidth) - pad), h: Infinity };
     // Beside the list and the dock; above the floating toolbar, and under the caption when there are two screens.
     const many = f.compare || f.built || otherSizes(f).length;
-    const w = view ? view.clientWidth - 32 : window.innerWidth - 208 - 340 - 32;
+    const w = (view ? view.clientWidth : window.innerWidth - 208 - 340) - pad;
     const hgt = (view ? view.clientHeight : window.innerHeight - 57) - 120 - (many ? 24 : 0);
     return { w: Math.max(200, w), h: Math.max(200, hgt) };
   }
@@ -2192,7 +2252,7 @@ var WF_CANVAS_LOGIC = (() => {
     const size = vp(f.viewport);
     const ph = phone();
     const room = viewRoom(f);
-    const widths = ph ? [size.width] : [size.width, ...(f.compare || f.built ? [size.width] : []), ...otherSizes(f).map((n) => vp(n).width)];
+    const widths = ph || swiping(f) ? [size.width] : [size.width, ...(f.compare || f.built ? [size.width] : []), ...otherSizes(f).map((n) => vp(n).width)];
     // The fit is of the width, so a screen that fits shows at its own size and its length scrolls; 'whole' fits the height too.
     return L.fitScale({ availW: room.w, availH: f.zoom === 'whole' ? room.h : Infinity, widths, height: size.height });
   }
@@ -2229,7 +2289,6 @@ var WF_CANVAS_LOGIC = (() => {
     const ph = phone();
     const small = mid();
     const past = versionAt(ui.version);
-    const other = versionAt(f.compare);
     const draft = past ? null : draftOf(s);
     if (!past) queueMicrotask(() => markSeen(s.key));
     const size = vp(f.viewport);
@@ -2269,7 +2328,13 @@ var WF_CANVAS_LOGIC = (() => {
         const v = loaded();
         if (!v || focusState?.key !== s.key) return;
         v.scrollTop = focusState.scroll;
-        const follow = () => { if (focusState?.key === s.key) focusState.scroll = v.scrollTop; live.layer.style.transform = `translateY(${-v.scrollTop * live.scale}px)`; };
+        const follow = () => {
+          if (focusState?.key === s.key) focusState.scroll = v.scrollTop;
+          // The page beside it stays at the same place.
+          const twin = live.twin && viewOf(pageIn(live.twin));
+          if (twin) twin.scrollTop = v.scrollTop;
+          live.layer.style.transform = `translateY(${-v.scrollTop * live.scale}px)`;
+        };
         v.onScroll(follow);
         follow();
         if (focusState.play && v.kind === 'frame') playLinks(v.root);
@@ -2440,7 +2505,7 @@ var WF_CANVAS_LOGIC = (() => {
     }
     const panes = [live];
     for (const n of otherSizes(f)) panes.push(shot(`${cap(n)} ${vp(n).width}×${vp(n).height}`, frameFor(s.key, f.state, ui.version || null), vp(n)));
-    if (f.compare) panes.push(shot(other ? draftName(other) : `At ${f.compare.slice(0, 8)}`, frameFor(s.key, f.state, f.compare), size));
+    if (f.compare) panes.push(shot(compareName(s, f.compare), frameFor(s.key, f.state, f.compare), size));
     if (f.built) {
       const approval = (s.approvals || []).at(-1);
       const shotOf = (s.captures || [])[0];
@@ -2448,7 +2513,56 @@ var WF_CANVAS_LOGIC = (() => {
       panes.push(src ? shot(shotOf ? `Built, slice ${shotOf.slice}${shotOf.at ? `, ${L.agoText(shotOf.at)}` : ''}` : 'The picture of the approval', h('img', { alt: shotOf ? 'The built screen' : 'The approved screen', src }), size)
         : shot('Built screen', h('div', { class: 'missing' }, h('span', {}, 'No picture of the built screen yet. The build takes one when it finishes a slice.')), size));
     }
+    const beside = f.compare ? panes.at(f.built ? -2 : -1) : null;
+    const onTop = beside || (f.built ? panes.at(-1) : null);
+    if (swiping(f)) panes.splice(1, Infinity, onTop);
     for (const p of panes.slice(1)) view.append(p);
+    live.twin = beside;
+    live.querySelector(':scope > .swipe')?.remove();
+    const otherName = beside ? compareName(s, f.compare) : 'Built';
+    /** Put the other version over the screen, and cut it at the handle. */
+    const placeSwipe = () => {
+      if (!swiping(f) || !onTop.isConnected) return;
+      Object.assign(onTop.style, { left: `${live.offsetLeft}px`, top: `${live.offsetTop}px`, minHeight: live.style.height });
+      onTop.style.setProperty('--at', `${f.swipeAt}%`);
+      live.style.setProperty('--at', `${f.swipeAt}%`);
+    };
+    if (swiping(f)) {
+      onTop.classList.add('over');
+      onTop.addEventListener('wf-ready', placeSwipe);
+      live.append(h('div', { class: 'swipe' }, h('span', { class: 'cap' }, otherName), h('span', { class: 'cap end' }, named),
+        h('input', { type: 'range', min: '0', max: '100', step: '1', value: String(f.swipeAt), fk: 'swipe', 'aria-label': `Swipe between ${otherName} and ${named}`, 'aria-valuetext': `${f.swipeAt}% ${otherName}`,
+          oninput: (e) => { f.swipeAt = Number(e.target.value); e.target.setAttribute('aria-valuetext', `${f.swipeAt}% ${otherName}`); placeSwipe(); } })));
+    }
+    // The texts that differ from the version beside the screen. The pages must be in first, so the
+    // list fills later; until then the last one of the same two versions shows.
+    const diffOf = `${s.key}|${ui.version}|${f.compare}|${f.state}`;
+    const diffRows = () => (f.diff?.of === diffOf ? f.diff.rows : null);
+    /** Bring a difference into view, and outline it. */
+    const goDiff = (row) => {
+      const v = loaded();
+      const el = v && textsOf(v)[row.at]?.el;
+      const r = el && v.rect(el);
+      if (!r) return;
+      v.scrollTop = Math.max(0, r.y - 120);
+      focusScroller().scrollTop = Math.max(0, live.offsetTop + (r.y - v.scrollTop) * live.scale - 120);
+      outline(hovered, el);
+    };
+    const diffWords = () => { const rows = diffRows(); return !rows ? 'Comparing the texts…' : rows.length ? `${plural(rows.length, 'text')} differ${rows.length === 1 ? 's' : ''}` : 'The texts are the same'; };
+    const diffList = () => h('ul', { class: 'diff' }, ...(diffRows() || []).slice(0, 60).map((row, i) => h('li', {}, h('button', { type: 'button', fk: `diff:${i}`, onclick: () => goDiff(row) },
+      h('small', {}, cap(row.kind)), row.was ? h('del', {}, row.was) : null, row.now ? h('ins', {}, row.now) : null))));
+    const fillDiff = () => {
+      const a = beside && viewOf(pageIn(beside));
+      const b = loaded();
+      if (!a?.body || !b?.body) return;
+      f.diff = { of: diffOf, rows: L.textDiff(textsOf(a).map((x) => x.text), textsOf(b).map((x) => x.text)) };
+      $('#focus [data-fk="diff"]')?.replaceChildren(diffWords());
+      $('#focus .diff')?.replaceWith(diffList());
+      a.scrollTop = b.scrollTop;
+      // A comparison opens at the first difference, once.
+      if (f.diffSeen !== f.compare) { f.diffSeen = f.compare; if (f.diff.rows.length) goDiff(f.diff.rows[0]); }
+    };
+    beside?.addEventListener('wf-ready', fillDiff);
 
     // ---- the versions, the walk, and what the controls do
 
@@ -2636,10 +2750,17 @@ var WF_CANVAS_LOGIC = (() => {
     ];
     const vlist = versionList(s, f);
     const why = whyView(s);
+    // Two versions: how they lie, what differs, and the way out.
+    const layBtn = (on, text) => h('button', { type: 'button', fk: `lay:${on}`, 'aria-pressed': String(Boolean(f.swipe) === on), onclick: () => { f.swipe = on; drawFocus(); } }, text);
+    const cmpBar = onTop ? h('div', { class: 'sv-cmp', role: 'group', 'aria-label': `Compare with ${otherName}` },
+      h('div', { class: 'sv-seg' }, layBtn(false, 'Side by side'), layBtn(true, 'Swipe')),
+      beside && !SNAP ? h('button', { type: 'button', class: 'linkish', fk: 'diff', onclick: () => { opener(); f.open.diff = true; setTab('why'); if (diffRows()?.length) goDiff(diffRows()[0]); } }, diffWords()) : null,
+      h('button', { type: 'button', class: 'sv-icon', fk: 'cmp:end', 'aria-label': 'Stop the comparison', title: 'Stop the comparison', onclick: () => { Object.assign(f, { compare: '', built: false }); drawFocus(); } }, '×')) : null;
     // A page that the canvas cannot draw itself shows in a frame: the side says why.
     const framed = pageIn(live)?.wfWhy;
     const whyBody = [
       h('p', { class: 'sub' }, metaOf(s)),
+      beside && !SNAP ? section(f, 'diff', `Texts that differ from ${otherName}`, null, diffList()) : null,
       framed?.length ? h('p', { class: 'sub' }, `Drawn in a frame: ${framed.join('; ')}.`) : null,
       !past && why ? section(f, 'why', 'Why it looks like this', null, why, { long: true }) : null,
       !past && s.components?.length ? section(f, 'components', 'Components', s.components.length, h('ul', { class: 'parts' }, ...s.components.map((k) => {
@@ -2763,10 +2884,10 @@ var WF_CANVAS_LOGIC = (() => {
     // ---- put the sheet together
 
     const sheet = kept && $('#focus .sheet');
-    const cls = `sheet ${ph ? 'narrow' : `wide${small ? ' mid' : ''}${rails.list ? ' list-off' : ''}${rails.dock ? ' dock-off' : ''}`}${panes.length > 1 ? ' multi' : ''}`;
+    const cls = `sheet ${ph ? 'narrow' : `wide${small ? ' mid' : ''}${rails.list ? ' list-off' : ''}${rails.dock ? ' dock-off' : ''}`}${panes.length > 1 ? ' multi' : ''}${swiping(f) ? ' swiping' : ''}`;
     // A phone: the top bar, the chips, the screen, then the sheet or the bottom bar. A wide window: the top bar, the list, the stage with its toolbar, the dock.
     // Between the two: the top bar, the chips, then the stage beside the dock.
-    const before = ph ? [top, sheetOpen ? null : h('div', { class: 'sv-chips' }, chips, pill)] : small ? [top, h('div', { class: 'sv-chips' }, chips, pill, zoomBox)] : [top, listPane];
+    const before = ph ? [top, sheetOpen ? null : h('div', { class: 'sv-chips' }, chips, pill), sheetOpen ? null : cmpBar] : small ? [top, h('div', { class: 'sv-chips' }, chips, pill, zoomBox), cmpBar] : [top, listPane, cmpBar];
     const after = ph ? [dock, sheetOpen ? null : h('footer', { class: 'sv-bottom' }, stepBtn(-1), modeSeg, stepBtn(1))]
       : [h('div', { class: 'sv-float', role: 'toolbar', 'aria-label': 'View' }, modeSeg, small ? null : [chips, zoomBox]), dock];
     if (sheet) {
@@ -2790,6 +2911,7 @@ var WF_CANVAS_LOGIC = (() => {
       if (p === live && kept && Boolean(wasBound) !== Boolean(bound)) hug(p); else sizeShot(p);
     }
     $('#focus .sv-zoom output')?.replaceChildren(`${Math.round(scale * 100)}%`);
+    placeSwipe();
     drawMarks();
     if (scrolls) {
       const side = $('#focus .sv-body');
