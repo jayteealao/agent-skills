@@ -47,8 +47,8 @@ export const capturePicture = (root, workflow, slice, key) => join(designRecords
 
 /**
  * The captures of every screen, in one walk of the captures folder: a Map from the screen key to
- * `[{ workflow, slice, url }]`, with `url` relative to the canvas. An entry that cannot be read
- * is left out.
+ * `[{ workflow, slice, url, at }]`, the newest first, with `url` relative to the canvas and `at` the
+ * time of the file. An entry that cannot be read is left out.
  */
 export function capturesIndex(root) {
   const dir = join(designRecordsDir(root), 'captures');
@@ -62,13 +62,16 @@ export function capturesIndex(root) {
         if (!f.endsWith('.png')) continue;
         const key = f.slice(0, -4);
         if (!out.has(key)) out.set(key, []);
-        out.get(key).push({ workflow, slice, url: `captures/${workflow}/${slice}/${key}.png` });
+        let at = null;
+        try { at = statSync(join(dir, workflow, slice, f)).mtime.toISOString(); } catch { continue; }
+        out.get(key).push({ workflow, slice, url: `captures/${workflow}/${slice}/${key}.png`, at });
       }
     }
   }
+  for (const list of out.values()) list.sort((a, b) => b.at.localeCompare(a.at));
   return out;
 }
-/** The captures of one screen: `[{ workflow, slice, url }]`, with `url` relative to the canvas. */
+/** The captures of one screen: `[{ workflow, slice, url, at }]`, the newest first, with `url` relative to the canvas. */
 export function capturesOf(root, key) {
   return capturesIndex(root).get(key) ?? [];
 }

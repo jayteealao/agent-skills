@@ -2445,7 +2445,7 @@ var WF_CANVAS_LOGIC = (() => {
       const approval = (s.approvals || []).at(-1);
       const shotOf = (s.captures || [])[0];
       const src = shotOf ? `${BASE}${shotOf.url}` : (approval ? `${BASE}approvals/${approval.commit}/${s.key}.png` : '');
-      panes.push(src ? shot(shotOf ? `Built, slice ${shotOf.slice}` : 'The picture of the approval', h('img', { alt: shotOf ? 'The built screen' : 'The approved screen', src }), size)
+      panes.push(src ? shot(shotOf ? `Built, slice ${shotOf.slice}${shotOf.at ? `, ${L.agoText(shotOf.at)}` : ''}` : 'The picture of the approval', h('img', { alt: shotOf ? 'The built screen' : 'The approved screen', src }), size)
         : shot('Built screen', h('div', { class: 'missing' }, h('span', {}, 'No picture of the built screen yet. The build takes one when it finishes a slice.')), size));
     }
     for (const p of panes.slice(1)) view.append(p);
@@ -3121,8 +3121,17 @@ var WF_CANVAS_LOGIC = (() => {
       ...(comps.length ? [h('h3', {}, 'Components'), ...comps.map((c) => h('a', { href: `#component=${encodeURIComponent(c.key)}`, onclick: () => setTimeout(done, 0) }, c.title || c.key))] : []),
       ...(toks.length ? [h('h3', {}, 'Tokens'), ...toks.map((t) => h('a', { href: `#token=${encodeURIComponent(t.name)}`, onclick: () => setTimeout(done, 0) }, t.name))] : []));
   }
-  /** The small picture of a row: the approval picture of the screen, else a plain placeholder. A row loads no page. */
-  const rowThumb = (s, past = null) => (!SNAP && !past && s.picture ? h('img', { class: 'thumb', src: `${BASE}${s.picture}`, alt: '', loading: 'lazy' })
+  /**
+   * The picture of a row: the approval picture of the screen, else the newest capture of the built
+   * screen, with its time. Null when there is none, and the row shows a plain placeholder: a row loads no page.
+   */
+  function rowPicture(s, past = null) {
+    if (SNAP || past) return null;
+    if (s.picture) return { src: s.picture, title: null };
+    const c = (s.captures || [])[0];
+    return c ? { src: c.url, title: `The built screen, slice ${c.slice}${c.at ? `, ${L.agoText(c.at)}` : ''}`, at: c.at } : null;
+  }
+  const rowThumb = (s, past = null, p = rowPicture(s, past)) => (p ? h('img', { class: 'thumb', src: `${BASE}${p.src}${p.at ? `?at=${Date.parse(p.at)}` : ''}`, alt: '', title: p.title, loading: 'lazy' })
     : h('span', { class: 'thumb ph', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')));
   /**
    * The board of a phone: a list. One section for each area, flow or slice, one row for each
@@ -3159,7 +3168,7 @@ var WF_CANVAS_LOGIC = (() => {
       const title = detailText(s, past);
       const line = lineOf(s, st);
       const unread = past ? [] : unreadOf(s);
-      const words = [href, title, unread.length, titleOf(s), line, st.kind, st.text, !SNAP && !past ? s.picture || '' : ''].join('\u0001');
+      const words = [href, title, unread.length, titleOf(s), line, st.kind, st.text, rowPicture(s, past)?.src ?? '', rowPicture(s, past)?.at ?? ''].join('\u0001');
       used.add(id);
       const kept = listRows.get(id);
       if (kept?.words === words) return kept.el;

@@ -352,7 +352,7 @@ test('one bad entry of the manifest or the captures does not stop the state', ()
     writeFileSync(join(caps, 'stray.txt'), 'x');
     writeFileSync(join(caps, 'w1', 'stray.txt'), 'x');
     writeFileSync(join(caps, 'w1', 's1', 'basket.png'), 'png');
-    assert.deepEqual(capturesIndex(p.root).get('basket'), [{ workflow: 'w1', slice: 's1', url: 'captures/w1/s1/basket.png' }]);
+    assert.deepEqual(capturesIndex(p.root).get('basket').map(({ at, ...c }) => [c, /^\d{4}-.*Z$/.test(at)]), [[{ workflow: 'w1', slice: 's1', url: 'captures/w1/s1/basket.png' }, true]]);
     writeFileSync(join(p.root, '.ai', 'workflows', '_design', 'checks.json'), JSON.stringify({ at: 'x', failures: [null, { screen: 'basket', check: 'contrast', message: 'm' }] }));
     const state = canvasState(p.root);
     assert.deepEqual(state.screens.map((s) => [s.key, s.failureTotal]), [['basket', 1], ['pay', 0]]);

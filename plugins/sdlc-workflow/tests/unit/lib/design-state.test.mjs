@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { addScreen, initSurface, listScreens, readManifest, screenFile, setViewports, writeManifest } from '../../../lib/design-surface.mjs';
-import { addComment, approvalPicture, openThreads, writeChecks } from '../../../lib/design-records.mjs';
+import { addComment, approvalPicture, capturePicture, openThreads, writeChecks } from '../../../lib/design-records.mjs';
 import { addReference, checkReferences, readReferences } from '../../../lib/design-references.mjs';
 import { runDesign } from '../../../lib/design-cli.mjs';
 import { addComponent, componentFile } from '../../../lib/design-components.mjs';
@@ -102,6 +102,24 @@ test('the state carries the saved questions of the workflows that own a screen, 
     assert.doesNotMatch(snapshotHtml(root), /Which direction do you want/);
     writeFileSync(join(dir, '00-index.md'), index('').replace('open-questions:\n', 'open-questions: []\n'));
     assert.deepEqual(canvasState(root).asks, []);
+  } finally { done(); }
+});
+
+test('the captures of a screen come with their time, the newest first', () => {
+  const { root, done } = repo();
+  try {
+    initSurface(root);
+    addScreen(root, 'basket', { title: 'Basket', workflow: 'w1' });
+    const shot = (slice, at) => {
+      const file = capturePicture(root, 'w1', slice, 'basket');
+      mkdirSync(join(file, '..'), { recursive: true });
+      writeFileSync(file, 'png');
+      utimesSync(file, new Date(at), new Date(at));
+    };
+    shot('a', '2026-12-01T10:00:00Z');
+    shot('b', '2026-12-03T10:00:00Z');
+    shot('c', '2026-12-02T10:00:00Z');
+    assert.deepEqual(canvasState(root).screens[0].captures.map((c) => [c.slice, c.at]), [['b', '2026-12-03T10:00:00.000Z'], ['c', '2026-12-02T10:00:00.000Z'], ['a', '2026-12-01T10:00:00.000Z']]);
   } finally { done(); }
 });
 
