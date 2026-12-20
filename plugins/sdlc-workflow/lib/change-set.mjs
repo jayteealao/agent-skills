@@ -40,7 +40,7 @@ import { LEGACY_PROGRESS, STEPS_FILE } from './steps.mjs';
 import { TALK_FILE } from './talk.mjs';
 import { COUNT_FILE, RECEIPTS_FILE } from './suite-runs.mjs';
 import { addDecision, cleanScope, copyPacketDecisions, decisionsOf, isLive, readDecisions } from './decisions.mjs';
-import { readCarried } from './carried-reds.mjs';
+import { carriedTests, readCarried } from './carried-reds.mjs';
 import { readLedger, repointDeferred } from './findings.mjs';
 import { movePacketIssues } from './issue-apply.mjs';
 import { CHECKS_FILE, readChecks } from './slice-checks.mjs';
@@ -421,7 +421,7 @@ function sliceCut(run, c) {
     const made = r.parts.map((x) => x.slice).filter((s) => s !== c.slice);
     for (const p of made) setRosterEntry(wf.dir, p, by);
     touches(run, wf, made, what);
-    return { workflow: wf.label, slice: c.slice, parts: r.parts.map((p) => p.slice) };
+    return { workflow: wf.label, slice: c.slice, parts: r.parts.map((p) => p.slice), ...(r.carried ? { carried: r.carried } : {}) };
   }
   const r = mergeSlices(wf.dir, c.into, c.from, { decision: run.decision, reason, maxSteps: limitsOf(run.ctx.root).maxSteps }, { decisions: run.decisions });
   // The slices that the merge retired name the set, so a running driver says why it drops them.
@@ -771,7 +771,7 @@ function slugsOf(ctx, changes) {
   for (const s of [...out]) {
     let rows = [];
     try { rows = readChecks(workflowDir(ctx.root, s)); } catch { rows = []; }
-    for (const r of rows) if (r.carried?.to && String(r.carried.to).includes(':')) out.add(String(r.carried.to).split(':')[0]);
+    for (const t of rows.flatMap(carriedTests)) if (String(t.to).includes(':')) out.add(String(t.to).split(':')[0]);
   }
   return [...out].filter((s) => existsSync(workflowDir(ctx.root, s)));
 }

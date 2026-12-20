@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { carriedInto, readCarried } from '../../lib/carried-reds.mjs';
+import { carriedInto, carriedOutOf, readCarried } from '../../lib/carried-reds.mjs';
 import { readChecks } from '../../lib/slice-checks.mjs';
 import { jobFile } from '../../lib/jobs.mjs';
 import { storeFile } from '../../lib/measures.mjs';
@@ -89,6 +89,27 @@ test('a measure out of its band at the base is a red carried from the base, thou
     assert.equal(row.result, 'not-met');
     assert.equal(row.carried.base, f.base);
     assert.equal(row.carried.job, 'J-red');
+  } finally { f.done(); }
+});
+
+test('each red test of one check goes to its own slice; the same test carried again moves alone', () => {
+  const f = fixture();
+  try {
+    const carry = (red, to, ...more) => { const r = f.cli(['step', 'check', f.root, 'demo', 'two', '--name', 'guards', '--carry-to', to, '--red', red, '--reason', `${to} owns it`, '--json', ...more]); assert.equal(r.status, 0, r.stdout + r.stderr); return JSON.parse(r.stdout); };
+    const into = (s) => carriedInto(f.dir, s, readChecks(f.dir)).map((e) => e.name);
+    carry('core gap', 'three', '--run', 'exit 1');
+    const row = carry('core depth', 'four', '--run', 'exit 1');
+    assert.deepEqual(row.carried.tests.map((t) => [t.test, t.to]), [['core gap', 'three'], ['core depth', 'four']]);
+    assert.deepEqual([into('three'), into('four')], [['core gap'], ['core depth']]);
+    assert.deepEqual(carriedOutOf(readChecks(f.dir), 'two').map((r) => [r.name, r.to]), [['core gap', 'three'], ['core depth', 'four']]);
+    carry('core gap', 'four');
+    assert.deepEqual([into('three'), into('four')], [[], ['core depth', 'core gap']]);
+    // A row of an older release holds one slice and no test: the entry of that slice names the test.
+    const file = path.join(f.dir, 'slice-checks.jsonl');
+    writeFileSync(file, `${JSON.stringify({ ...readChecks(f.dir).at(-1), carried: { to: 'four', reason: 'x' } })}\n`);
+    const after = carry('core press', 'three');
+    assert.deepEqual(after.carried.tests.map((t) => [t.test, t.to]), [['core depth', 'four'], ['core gap', 'four'], ['core press', 'three']]);
+    assert.deepEqual([into('three'), into('four')], [['core press'], ['core depth', 'core gap']]);
   } finally { f.done(); }
 });
 

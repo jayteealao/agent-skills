@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { agentFix, refuse } from './fix.mjs';
 import { appendRecord } from './atomic-write.mjs';
 import { CHECK_RUN_MINUTES } from './enums.mjs';
+import { carriedTests } from './carried-reds.mjs';
 import { measureChecks, measureOfCheck, rejudgeRow } from './measures.mjs';
 
 export const CHECKS_FILE = 'slice-checks.jsonl';
@@ -165,6 +166,7 @@ export function checksOf(dir, slice) {
  *   `owes`: the slice whose owed pass this run settles (lib/carried-reds.mjs).
  *   `baseRed`: the base job is judged red although it exited 0 (a measure out of its band).
  *   `carryTo`: the later slice that takes this red, as `<slice>` or `<slug>:<slice>` (checked by the caller).
+ *   `carryTests`: the red tests of the check that slices took, `[{ test, to, reason }]`, when it is more than the check as a whole.
  *   `proof`: `{ by: 'job' | 'run' | 'receipt' | 'unchanged', id, exit, log, command, since }`, the run that wf saw. A check is `met` only with one.
  * @param {object} [o]
  * @param {(sha: string) => string | null} [o.resolve] the full commit of a name, or null
@@ -204,7 +206,7 @@ export function addCheck(dir, c, { now = nowIso(), resolve = () => null, isAnces
   if (c.carryTo) {
     if (carried) throw redo('step check: give --carried-from or --carry-to, not both', 'A red of an earlier slice is --carried-from; a red that a later slice takes is --carry-to.');
     if (c.result !== 'not-met') throw redo('step check: --carry-to is for a check that ran and is not met', 'Run the check through wf first (--run or --job). Carry it only when it is red.');
-    carried = { to: String(c.carryTo), reason: String(c.carryReason ?? '').trim() };
+    carried = { to: String(c.carryTo), reason: String(c.carryReason ?? '').trim(), ...(c.carryTests?.length ? { tests: c.carryTests } : {}) };
   }
   const row = {
     at: now, slice: c.slice, name, result: c.result, required: c.required !== false,
@@ -295,7 +297,7 @@ export function sliceCheckState(dir, slice, { checkout, planBody = '' }) {
 
 /** One line of a check. */
 export function checkLine(c) {
-  return `${c.name}: ${c.result}${c.required === false ? ' (optional)' : ''}${c.sha ? ` at ${c.sha.slice(0, 8)}` : ''}${c.proof ? ` (${c.proof.by === 'job' ? `job ${c.proof.id}` : c.proof.by === 'unchanged' ? `no code change since ${String(c.proof.since ?? '').slice(0, 8)}` : 'run by wf'}, exit ${c.proof.exit}${c.proof.value != null ? `, value ${c.proof.value}${c.proof.band ? ` for the band [${c.proof.band.join(', ')}]` : ''}` : ''}${c.proof.known?.length ? `, only known reds: ${c.proof.known.join('; ')}` : ''})` : ''}${c.carried?.base ? ` (carried from ${c.carried.base.slice(0, 8)}, proof ${c.carried.job ?? c.carried.log})` : ''}${c.carried?.to ? ` (carried to ${c.carried.to}: ${c.carried.reason})` : ''}${c.envFault ? ` (environment fault: ${c.envFault})` : ''}${c.note ? ` — ${c.note}` : ''}`;
+  return `${c.name}: ${c.result}${c.required === false ? ' (optional)' : ''}${c.sha ? ` at ${c.sha.slice(0, 8)}` : ''}${c.proof ? ` (${c.proof.by === 'job' ? `job ${c.proof.id}` : c.proof.by === 'unchanged' ? `no code change since ${String(c.proof.since ?? '').slice(0, 8)}` : 'run by wf'}, exit ${c.proof.exit}${c.proof.value != null ? `, value ${c.proof.value}${c.proof.band ? ` for the band [${c.proof.band.join(', ')}]` : ''}` : ''}${c.proof.known?.length ? `, only known reds: ${c.proof.known.join('; ')}` : ''})` : ''}${c.carried?.base ? ` (carried from ${c.carried.base.slice(0, 8)}, proof ${c.carried.job ?? c.carried.log})` : ''}${c.carried?.to ? ` (${carriedTests(c).map((t) => `${c.carried.tests ? `${t.test} ` : ''}carried to ${t.to}: ${t.reason}`).join('; ')})` : ''}${c.envFault ? ` (environment fault: ${c.envFault})` : ''}${c.note ? ` — ${c.note}` : ''}`;
 }
 
 /** The lines of the brief of a verify: the checks that the implement left not met (a red carried to a later slice is not one). */

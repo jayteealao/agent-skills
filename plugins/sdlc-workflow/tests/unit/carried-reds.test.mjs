@@ -31,8 +31,11 @@ test('a red goes only forward, to an open slice, with the reason of the later wo
   assert.throws(() => checkCarry({ ...ok, to: { slug: 'demo', slice: 'two' } }), /cannot carry a red to itself/);
   assert.throws(() => checkCarry({ ...ok, to: { slug: 'demo', slice: 'nine' } }), /has no slice nine/);
   assert.throws(() => checkCarry({ ...ok, to: { slug: 'demo', slice: 'one' } }), /one is complete, so it takes no red/);
+  // The place of a row says nothing of the order of the run: what counts is who depends on whom.
   const back = [{ slug: 'zero', status: 'defined' }, ...roster];
-  assert.throws(() => checkCarry({ ...ok, roster: back, to: { slug: 'demo', slice: 'zero' } }), /comes before two: a red is never carried back/);
+  assert.doesNotThrow(() => checkCarry({ ...ok, roster: back, to: { slug: 'demo', slice: 'zero' } }));
+  const needs = back.map((s) => ({ ...s, dependsOn: { two: ['mid'], mid: ['zero'] }[s.slug] ?? [] })).concat({ slug: 'mid', status: 'defined', dependsOn: ['zero'] });
+  assert.throws(() => checkCarry({ ...ok, roster: needs, to: { slug: 'demo', slice: 'zero' } }), /two depends on the slice zero: a red is never carried back/);
   // Another workflow has its own order: only an open slice is asked for.
   assert.doesNotThrow(() => checkCarry({ ...ok, roster: back, to: { slug: 'defence', slice: 'zero' } }));
 });

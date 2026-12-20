@@ -12,8 +12,11 @@
 //   - refuses a pass of the verify of the later slice until that slice records the same check as
 //     met, on a run after the carry.
 //
-// A red is never carried back: the later slice is open, and in the same workflow it comes after
-// this one in the roster.
+// One check can hold several red tests, and each may go to its own slice (`--red <test>`): the row
+// then keeps one line for each test (`carried.tests`), and the same test carried again moves.
+//
+// A red is never carried back: the slice that takes it is open, and the slice that found the red
+// does not depend on it. The place of a row in the roster says nothing of the order of the run.
 //
 // The same store holds owed passes (`kind: 'pass'`). A slice whose verify passed at its verified
 // head V, and whose fix commits then joined other work (a merge), owes each of its slice checks
@@ -56,13 +59,27 @@ export function carryTarget(spec, slug) {
   return to;
 }
 
+/** True when `slice` depends on `other`, directly or through other slices of the roster. */
+function dependsOnSlice(roster, slice, other) {
+  const deps = new Map(roster.map((s) => [s.slug, s.dependsOn ?? s['depends-on'] ?? []]));
+  const seen = new Set();
+  const next = [slice];
+  while (next.length) {
+    for (const d of deps.get(next.pop()) ?? []) {
+      if (d === other) return true;
+      if (!seen.has(d)) { seen.add(d); next.push(d); }
+    }
+  }
+  return false;
+}
+
 /**
  * Refuse a carry that is not a carry forward to open work.
  *
  * @param {object} o
  * @param {{ slug: string, slice: string }} o.from the slice that found the red
  * @param {{ slug: string, slice: string }} o.to the slice that takes it
- * @param {{ slug: string, status: string }[]} o.roster the roster of the workflow of `to`, in order
+ * @param {{ slug: string, status: string, dependsOn?: string[] }[]} o.roster the roster of the workflow of `to`, in order
  * @param {string} o.reason why the later slice fixes it: its own work in that code
  * @param {string} o.result the result of the check
  */
@@ -74,8 +91,8 @@ export function checkCarry({ from, to, roster, reason, result }) {
   const at = roster.findIndex((s) => s.slug === to.slice);
   if (at < 0) throw redo(`step check: the workflow ${to.slug} has no slice ${to.slice}`, `Run step check again with --carry-to a slice of the roster of ${to.slug}.`);
   if (SLICE_CLOSED.has(roster[at].status)) throw redo(`step check: the slice ${to.slice} is ${roster[at].status}, so it takes no red`, 'Fix the red here. A red goes only to a later slice that is still open and has its own work in that code.');
-  if (same && at < roster.findIndex((s) => s.slug === from.slice)) {
-    throw redo(`step check: the slice ${to.slice} comes before ${from.slice}: a red is never carried back`, 'Fix the red here, or carry it to a later slice that has its own work in that code.');
+  if (same && dependsOnSlice(roster, from.slice, to.slice)) {
+    throw redo(`step check: ${from.slice} depends on the slice ${to.slice}: a red is never carried back`, 'Fix the red here, or carry it to a later slice that has its own work in that code.');
   }
 }
 
@@ -231,11 +248,25 @@ export function settleCommand(e, to, { named = false } = {}) {
   return `step check${where} --name "${name}"${e.command ? ` --run "${e.command}"` : ''}${isPass(e) ? ` (or --unchanged when no code changed since ${String(e.from?.sha ?? '').slice(0, 8)})` : ''}`;
 }
 
+/** The red tests that a row of a check carried out: `{ test, to, reason }`. A row with no list carried the check as a whole. */
+export function carriedTests(row) {
+  const c = row?.carried;
+  if (!c?.to) return [];
+  return Array.isArray(c.tests) && c.tests.length ? c.tests : [{ test: row.name, to: c.to, reason: c.reason }];
+}
+
+/** The row with each slice that took a red of it renamed by `rename`. */
+export function retargetCarried(row, rename) {
+  if (!row?.carried?.to) return row;
+  const { tests } = row.carried;
+  return { ...row, carried: { ...row.carried, to: rename(String(row.carried.to)), ...(Array.isArray(tests) ? { tests: tests.map((t) => ({ ...t, to: rename(String(t.to)) })) } : {}) } };
+}
+
 /** The reds that a slice carried out, from the rows of its checks: `{ name, to, reason, sha }`. */
 export function carriedOutOf(rows, slice) {
   const last = new Map();
   for (const r of rows) if (r.slice === slice && r.name) last.set(r.name, r);
-  return [...last.values()].filter((r) => r.carried && r.carried.to).map((r) => ({ name: r.name, to: r.carried.to, reason: r.carried.reason, sha: r.sha ?? null }));
+  return [...last.values()].flatMap((r) => carriedTests(r).map((t) => ({ name: t.test, to: t.to, reason: t.reason, sha: r.sha ?? null })));
 }
 
 /** The reds of a slice carried from its base (proved red at the base commit). */
@@ -463,6 +494,23 @@ export function moveCarriedInto(fromDir, toDir, slice, { from, to, why }, { now 
     moved.push(e.name);
   }
   return moved;
+}
+
+/**
+ * A slice is split: each red owed to it goes to the part that `partOf(entry)` names, else it stays.
+ * Returns `{ name, to, named }` for each owed red; `named`: a criterion of the part names it.
+ */
+export function divideCarried(dir, slice, partOf, { why, rows }, { now = nowIso() } = {}) {
+  const out = [];
+  for (const { state, last: _l, ...e } of carriedInto(dir, slice, rows)) {
+    if (isPass(e) || state !== 'owed') continue;
+    const part = partOf(e);
+    out.push({ name: e.name, to: part ?? slice, named: part != null });
+    if (part == null || part === slice) continue;
+    dropCarried(dir, { name: e.name, to: slice, reason: `went to the part ${part}: ${why}` }, { now });
+    appendRecord(join(dir, CARRIED_FILE), `${JSON.stringify({ ...e, to: part, moves: [...(e.moves ?? []), { at: now, from: slice, to: part, why: String(why) }] })}\n`);
+  }
+  return out;
 }
 
 /**

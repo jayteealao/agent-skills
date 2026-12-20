@@ -1050,7 +1050,7 @@ import { addScratchWorktree, removeScratchWorktrees, leftoverBranches } from '..
 import { fleetReport, fleetText, orderReport, orderText, pairOf, samePlace, sliceFiles } from '../lib/slice-files.mjs';
 import { addDecision, answeredBy, applyTidy, decisionBrief, decisionLine, decisionShort, decisionsOf, dropAnswered, endDecision, importLegacy, liveDecisions, tidyPlan } from '../lib/decisions.mjs';
 import { rosterOf } from '../lib/roster-edit.mjs';
-import { OLD_LIST, REVIEW_TARGET, passName, runOf, testOf, addCarried, addKnownRed, knownRedsOf, unknownReds, addOwedPasses, carriedInto, carriedLine, carriedNow, carryTarget, checkCarry, dropCarried, isPass, knownNames, parseCarriedList, planImport, readCarried, readUnplaced, writeUnplaced } from '../lib/carried-reds.mjs';
+import { OLD_LIST, REVIEW_TARGET, passName, runOf, testOf, addCarried, addKnownRed, knownRedsOf, unknownReds, addOwedPasses, carriedInto, carriedLine, carriedNow, carriedTests, carryTarget, checkCarry, dropCarried, isPass, knownNames, parseCarriedList, planImport, readCarried, readUnplaced, writeUnplaced } from '../lib/carried-reds.mjs';
 import { SCOPE_RECORDS, bindingScope } from '../lib/scope-hint.mjs';
 import { auditOf, auditRules, auditText, existsIn } from '../lib/rules-audit.mjs';
 import { deriveWorkflow } from '../lib/roster.mjs';
@@ -2270,29 +2270,44 @@ export function runStep(pos, opt) {
       try { text = base.log ? readFileSync(base.log, 'utf8') : ''; } catch { text = ''; }
       baseRed = !judgeMeasure(measure, { exit: base.exit, text }).met;
     }
+    // The red tests of this check that slices took before, and the ones that this carry gives: one
+    // test (--red), each test again when only the owner changes, else the check as a whole.
+    const dirOf = (s) => (s === slug ? dir : join(wfRoot(projectRoot), s));
+    const redsAt = (t) => carriedNow(dirOf, carryTarget(t.to, slug), (e) => !isPass(e) && e.from?.slug === slug && e.from?.slice === slice && (e.check ?? e.name) === checkName && (!t.test || e.name === t.test));
+    // A row of an older release names no test: the entry of the slice that took it does.
+    const before = !carry || prior?.result !== 'not-met' ? [] : prior.carried?.tests ?? carriedTests(prior).flatMap((t) => {
+      const found = redsAt({ to: t.to }).entries.map((e) => ({ ...t, test: e.name }));
+      return found.length ? found : [t];
+    });
+    const redNow = opt.red != null ? String(opt.red).trim().replace(/\s+/g, ' ') : null;
+    const given = redNow ? [redNow] : ownerOnly && before.length ? before.map((t) => t.test) : [checkName];
+    // A carry of the whole check replaces what was carried before; a carry of one test leaves the others.
+    const moving = redNow || ownerOnly ? before.filter((t) => given.includes(t.test)) : before;
+    const carrySpec = carry ? (carry.to.slug === slug ? carry.to.slice : `${carry.to.slug}:${carry.to.slice}`) : null;
+    const carryTests = carry ? [...before.filter((t) => !moving.includes(t)), ...given.map((test) => ({ test, to: carrySpec, reason: String(opt.reason).trim() }))] : [];
     const row = addCheck(dir, { slice, name: opt.name, result, sha, required: !opt.optional, note: opt.note, envFault: opt['env-fault'] ?? null, carriedFrom: opt['carried-from'], proof, base, baseRed, owes: owedPass?.from?.slice ?? null,
-      ...(carry && result === 'not-met' ? { carryTo: carry.to.slug === slug ? carry.to.slice : `${carry.to.slug}:${carry.to.slice}`, carryReason: opt.reason } : {}) }, {
+      ...(carry && result === 'not-met' ? { carryTo: carrySpec, carryReason: opt.reason, carryTests: carryTests.some((t) => t.test !== checkName) ? carryTests : null } : {}) }, {
       resolve: (name) => gitRevParse(checkout, name),
       isAncestor: (base, tip) => spawnSync('git', ['-C', checkout, 'merge-base', '--is-ancestor', base, tip], { windowsHide: true }).status === 0,
     });
     // The red goes into the workflow of the slice that takes it, with a note that its stages read.
-    let carriedOut = null;
-    if (carry && row.carried?.to) {
-      const red = opt.red != null ? String(opt.red).trim().replace(/\s+/g, ' ') : row.name;
+    const carriedOut = [];
+    for (const red of carry && row.carried?.to ? given : []) {
       // A red that this slice carried to another slice before moves: it leaves the store of that
       // slice (a drop row), and the new entry keeps where it went (moves).
       const moves = [];
-      const old = prior?.result === 'not-met' && prior.carried?.to ? carryTarget(prior.carried.to, slug) : null;
-      if (old && (old.slug !== carry.to.slug || old.slice !== carry.to.slice)) {
+      for (const t of moving.filter((x) => given.length === 1 || x.test === red)) {
+        const old = carryTarget(t.to, slug);
+        if (old.slug === carry.to.slug && old.slice === carry.to.slice) continue;
         // The slice that took it may have moved to another workflow since: the red went with it.
-        const now = carriedNow((s) => (s === slug ? dir : join(wfRoot(projectRoot), s)), old, (e) => !isPass(e) && e.from?.slug === slug && e.from?.slice === slice && (e.check ?? e.name) === row.name);
+        const now = redsAt(t);
         for (const e of now.entries) {
           dropCarried(now.dir, { name: e.name, to: now.slice, reason: `carried on to ${carry.to.slug}:${carry.to.slice}` });
           moves.push(...(e.moves ?? []));
         }
         moves.push({ at: row.at, from: `${old.slug}/${old.slice}`, to: `${carry.to.slug}/${carry.to.slice}`, why: String(opt.reason).trim() });
       }
-      carriedOut = addCarried(carry.toDir, { name: red, check: row.name, command: proof?.command ?? null, from: { slug, slice }, to: carry.to, reason: opt.reason, sha: row.sha ?? null, log: proof?.log ?? null, moves });
+      carriedOut.push(addCarried(carry.toDir, { name: red, check: row.name, command: proof?.command ?? null, from: { slug, slice }, to: carry.to, reason: opt.reason, sha: row.sha ?? null, log: proof?.log ?? null, moves }));
       const fixIt = `step check --name "${row.name}"${proof?.command ? ` --run "${proof.command}"` : ''}`;
       addDecision(carry.toDir, {
         kind: 'note', by: 'stage', scope: { slice: carry.to.slice },
@@ -2308,11 +2323,11 @@ export function runStep(pos, opt) {
     const undone = stepUndoLines(checkout, dir, slice);
     const missing = notFound ? [`not met: the shell (${proof.shell ?? 'unknown'}) did not find a command: ${notFound}. Put the tool on the PATH, or write the check without it, then run step check again.`] : [];
     const named = [...(band?.why ? [`not met: ${measure.id}: ${band.why}`] : []), ...(dirtyNamed.length ? [`recorded ${dirtyNamed.length} change(s) outside the planned files of the slice that are in no commit: ${dirtyNamed.map((d) => d.path).join(', ')}`] : [])];
-    const carriedNote = carry && !carriedOut ? [`${row.result}: nothing is carried (--carry-to takes a red)`] : carriedOut ? [
-      `carried${carriedOut.check ? ` the test ${carriedOut.name}` : ''} to ${carry.to.slug}:${carry.to.slice}: owed there until that slice records "${row.name}" met`,
-      ...(testOf(carriedOut.name) ? [] : [`note: the carried red is named "${carriedOut.name}", which is no "<binary_id> <test>": carried list --names leaves it out. Name the red test with --red when you carry a check.`]),
-    ] : [];
-    (opt[EMIT] ?? out)(opt.json ? { ...row, ...(carriedOut ? { carriedTo: carriedOut } : {}), ...(knownAsked.length ? { knownAdded: knownAsked } : {}), ...(routeBack ? { warning: `rounds out: ${routeBack.message}`, next: routeBack.fix } : {}), ...(undone.length ? { undoes: undone } : {}) } : [checkLine(row), ...carriedNote, ...missing, ...named, ...(knownAsked.length ? [`known reds of ${slice} now: ${knownAsked.join('; ')} (${opt.reason})`] : []), ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : []), ...(routeBack ? [`warning: rounds out: ${routeBack.message}`, `next: ${routeBack.fix}`] : []), ...undone.map((u) => `warning: ${u}`)].join('\n'));
+    const carriedNote = carry && !carriedOut.length ? [`${row.result}: nothing is carried (--carry-to takes a red)`] : carriedOut.flatMap((c) => [
+      `carried${c.check ? ` the test ${c.name}` : ''} to ${carry.to.slug}:${carry.to.slice}: owed there until that slice records "${row.name}" met`,
+      ...(testOf(c.name) ? [] : [`note: the carried red is named "${c.name}", which is no "<binary_id> <test>": carried list --names leaves it out. Name the red test with --red when you carry a check.`]),
+    ]);
+    (opt[EMIT] ?? out)(opt.json ? { ...row, ...(carriedOut.length ? { carriedTo: carriedOut.length === 1 ? carriedOut[0] : carriedOut } : {}), ...(knownAsked.length ? { knownAdded: knownAsked } : {}), ...(routeBack ? { warning: `rounds out: ${routeBack.message}`, next: routeBack.fix } : {}), ...(undone.length ? { undoes: undone } : {}) } : [checkLine(row), ...carriedNote, ...missing, ...named, ...(knownAsked.length ? [`known reds of ${slice} now: ${knownAsked.join('; ')} (${opt.reason})`] : []), ...(proof && (proof.exit !== 0 || notFound) ? [`output: ${proof.log}`] : []), ...(routeBack ? [`warning: rounds out: ${routeBack.message}`, `next: ${routeBack.fix}`] : []), ...undone.map((u) => `warning: ${u}`)].join('\n'));
     return 0;
   }
   const step = n == null ? null : Number(n);
@@ -4427,7 +4442,7 @@ async function runMain(cmd, pos, opt) {
           }
           await reconcileIndex(projectRoot);
           out(opt.json ? r : verb === 'split'
-            ? `split ${slice} of ${slug} into ${r.parts.map((p) => `${p.slice} (${p.acs} criteria${p.estimatedSteps ? `, ${p.estimatedSteps} steps` : ''})`).join(', ')}${r.decisions.moved.length + r.decisions.copied.length ? `; decisions moved ${r.decisions.moved.length}, copied ${r.decisions.copied.length}` : ''}`
+            ? `split ${slice} of ${slug} into ${r.parts.map((p) => `${p.slice} (${p.acs} criteria${p.estimatedSteps ? `, ${p.estimatedSteps} steps` : ''})`).join(', ')}${r.decisions.moved.length + r.decisions.copied.length ? `; decisions moved ${r.decisions.moved.length}, copied ${r.decisions.copied.length}` : ''}${(r.carried ?? []).map((c) => `; the carried red ${c.name} ${c.named ? `goes to ${c.to}` : `stays with ${c.to}: no criterion names it`}`).join('')}`
             : `merged ${r.merged.join(', ')} into ${slice} of ${slug}${r.estimatedSteps ? ` (${r.estimatedSteps} steps)` : ''}${r.decisions.moved.length ? `; decisions moved ${r.decisions.moved.length}` : ''}`);
           return 0;
         }

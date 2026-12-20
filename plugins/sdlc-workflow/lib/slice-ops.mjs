@@ -17,7 +17,7 @@ import { appendRecord } from './atomic-write.mjs';
 import { keepFiles, putBack } from './fs-snapshot.mjs';
 import { closesCycle } from './roster-edit.mjs';
 import { CHECKS_FILE, readChecks } from './slice-checks.mjs';
-import { moveCarriedInto, repointCarriedFrom, retargetPasses } from './carried-reds.mjs';
+import { carriedTests, divideCarried, moveCarriedInto, repointCarriedFrom, retargetCarried, retargetPasses, testOf } from './carried-reds.mjs';
 import { moveFindings } from './findings.mjs';
 import { close as closeTalk, messagesOf, post, readTalk } from './talk.mjs';
 import { driverHolds, lastJournalLine } from './progress.mjs';
@@ -228,7 +228,7 @@ export function moveSlice(fromDir, toDir, slice, { fromSlug, toSlug, reason, aft
   const now = nowIso();
   const moveWhy = String(why ?? `slice move: ${text}`);
   const wfRoot = dirname(fromDir);
-  const outward = readChecks(fromDir).filter((r) => r.slice === slice && r.carried?.to && String(r.carried.to).includes(':')).map((r) => join(wfRoot, String(r.carried.to).split(':')[0]));
+  const outward = readChecks(fromDir).filter((r) => r.slice === slice).flatMap(carriedTests).filter((t) => String(t.to).includes(':')).map((t) => join(wfRoot, String(t.to).split(':')[0]));
   // The retired copies of a rewritten record (.old/) go back too on a failure.
   const kept0 = keepFiles([fromDir, toDir, ...outward].flatMap((d) => [d, join(d, OLD_DIR)]));
   try {
@@ -269,7 +269,7 @@ export function moveSlice(fromDir, toDir, slice, { fromSlug, toSlug, reason, aft
     if (stepRows.length) appendRecord(join(toDir, STEPS_FILE), stepRows.map((r) => `${JSON.stringify({ ...r, 'moved-from': fromSlug })}\n`).join(''));
     const checkRows = readChecks(fromDir).filter((r) => r.slice === slice);
     if (checkRows.length) {
-      const out = (r) => (r.carried?.to && !String(r.carried.to).includes(':') && !names.has(r.carried.to) ? { ...r, carried: { ...r.carried, to: `${fromSlug}:${r.carried.to}` } } : r);
+      const out = (r) => retargetCarried(r, (s) => (s.includes(':') || names.has(s) ? s : `${fromSlug}:${s}`));
       appendRecord(join(toDir, CHECKS_FILE), checkRows.map((r) => `${JSON.stringify({ ...out(r), 'moved-from': fromSlug })}\n`).join(''));
     }
     const ids = { from: fromSlug, to: toSlug, why: moveWhy };
@@ -555,7 +555,8 @@ function repointRecords(dir, roster, map) {
  * its slug, and each criterion goes to one part. Each part depends on the part before it, so
  * the slices that depended on `slice` depend on the last part. The estimate is divided by the
  * share of criteria. Decisions scoped to the slice go to the part whose criteria they name
- * (`AC-<n>`), else to every part.
+ * (`AC-<n>`), else to every part. A red that an earlier slice carried to it goes to the part whose
+ * criteria name its test, else it stays with the first part (`carried` of the result).
  */
 export function splitSlice(dir, slice, input, { decisions = [] } = {}) {
   personGuard(decisions, input.decision);
@@ -650,8 +651,15 @@ export function splitSlice(dir, slice, input, { decisions = [] } = {}) {
     const hits = named.length ? specs.filter((p) => named.some((l) => new RegExp(`\\b${l}\\b`, 'i').test(acsOf(p).join('\n')))) : [];
     return (hits.length ? hits : specs).map((p) => p.slice);
   }, `slice split: ${slice} into ${partNames.join(', ')}`);
+  // A red owed to the slice goes to the part whose criteria name its test or its check; one that no
+  // criterion names stays with the first part, and the result says so.
+  const reds = divideCarried(dir, slice, (e) => {
+    const words = [e.name, testOf(e.name)?.test, e.check].filter(Boolean).map((w) => String(w).toLowerCase());
+    const names = (p) => { const text = acsOf(p).join('\n').toLowerCase(); return words.some((w) => text.includes(w)); };
+    return specs.find(names)?.slice ?? null;
+  }, { why: `slice split: ${slice} into ${partNames.join(', ')}`, rows: readChecks(dir) });
   syncRosterCopies(dir);
-  return { slice, ...(keepBuilt ? { keptBuilt: true } : {}), parts: specs.map((p) => ({ slice: p.slice, acs: acsOf(p).length, ...(estOf(p) ? { estimatedSteps: estOf(p) } : {}) })), decisions: rescoped };
+  return { slice, ...(reds.length ? { carried: reds } : {}), ...(keepBuilt ? { keptBuilt: true } : {}), parts: specs.map((p) => ({ slice: p.slice, acs: acsOf(p).length, ...(estOf(p) ? { estimatedSteps: estOf(p) } : {}) })), decisions: rescoped };
 }
 
 /**

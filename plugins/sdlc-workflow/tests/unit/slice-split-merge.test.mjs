@@ -8,6 +8,7 @@ import path from 'node:path';
 
 import { INDEX_NAME, frontmatterOfDoc, readDoc, writeDoc } from '../../lib/records.mjs';
 import { acBlocks, mergeSlices, splitSlice } from '../../lib/slice-ops.mjs';
+import { addCarried, carriedInto } from '../../lib/carried-reds.mjs';
 import { appendStep } from '../../lib/steps.mjs';
 import { readDecisions, writeDecisions } from '../../lib/decisions.mjs';
 
@@ -69,6 +70,19 @@ test('split: the parts divide the criteria and the estimate, run in order, and t
     assert.equal(d.find((e) => e.id === 'D-003').scope.slice, 'engine');
     const copy = d.find((e) => e['copied-from'] === 'D-003');
     assert.equal(copy.scope.slice, 'engine-rules');
+  } finally { f.done(); }
+});
+
+test('split: a carried red goes to the part whose criteria name its test; one that none names stays, and the result says so', () => {
+  const f = fixture();
+  try {
+    const rec = readDoc(f.dir, '03-slice-engine.md');
+    writeDoc(f.dir, '03-slice-engine.md', { frontmatter: rec.frontmatter, body: rec.body.replace('Then 3 holds', 'Then the claim depth_read holds') });
+    for (const name of ['core depth_read', 'core other_claim']) addCarried(f.dir, { name, check: 'guards', from: { slug: 'demo', slice: 'base' }, to: { slug: 'demo', slice: 'engine' }, reason: 'engine rewrites it' });
+    const r = splitSlice(f.dir, 'engine', { parts: [{ slice: 'engine', acs: '1,2' }, { slice: 'engine-rules', acs: '3,4' }], decision: 'D-001' }, { decisions: f.decisions });
+    assert.deepEqual(r.carried, [{ name: 'core depth_read', to: 'engine-rules', named: true }, { name: 'core other_claim', to: 'engine', named: false }]);
+    const into = (s) => carriedInto(f.dir, s, []).map((e) => e.name);
+    assert.deepEqual([into('engine'), into('engine-rules')], [['core other_claim'], ['core depth_read']]);
   } finally { f.done(); }
 });
 
