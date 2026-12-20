@@ -5,6 +5,20 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.74] - 2026-12-20
+
+- test(sdlc-workflow): the status gives the count of its slices, and a carry is refused only to a slice that this one builds on
+- fix(sdlc-workflow): an accept closes a verify only when it names every failing item, and a restart does not verify an accepted slice again
+- fix(sdlc-workflow): the review at the end of a run waits for every slice, and a short roster read drops none
+- fix(sdlc-workflow): an implement or a verify whose plan does not hold gets a new plan, in the same run and after a restart
+- fix(sdlc-workflow): a prototype decides and keeps its records in its own worktree when git ignores .ai, with a synced copy of its ledger
+- fix(sdlc-workflow): each red test of a check can go to its own open slice, and a split keeps the tests that were carried to it
+- fix(sdlc-workflow): the watch of a run starts again when it ends before the run does
+- fix(sdlc-workflow): a row of the Intake Fidelity table, or a note of what a packet took up, no longer cancels a design approval
+- fix(sdlc-workflow): an owed check is met by its command with the placeholders filled in, and never waits for a bare file name
+- fix(sdlc-workflow): a measure line of a plan keeps its id, its optional mark counts, and two lines of one name each take a result
+- fix(sdlc-workflow): a known red is found in the log of bun, of a nextest time limit and of a launcher's list
+
 ## [10.0.0-next.73] - 2026-12-19
 
 - feat(sdlc-workflow): the canvas marks what looks different, undoes a move, names its links, and keeps off a fold
