@@ -1115,7 +1115,7 @@ import { NO_SUITE, implementSuites, noSuiteReceipt, receiptState, treeChanges } 
 import { loadRegistry, reservedWords } from '../lib/registry.mjs';
 import { TERMINAL_WORKFLOW_STATUSES, scanWorkflowIndexes } from '../lib/workflow-index.mjs';
 import { releaseLaunchClaim, stageYoloDriver } from './stage-yolo-driver.mjs';
-import { linkedProject, localWorkflowsRoot, projectConfigPath, recordsHome, runRoot, workflowDir, workflowsRoot } from '../lib/records-root.mjs';
+import { linkedProject, localWorkflowsRoot, projectConfigPath, prototypeEnv, recordsHome, runRoot, workflowDir, workflowsRoot } from '../lib/records-root.mjs';
 import { briefText, costSummary, count, sinceAwayText, statusBrief, statusOf, stepGit } from '../lib/wf-status.mjs';
 import { resolveTarget, targetText } from '../lib/wf-target.mjs';
 import { refuseNoteToDoneSlice, refuseStageAnswerToHeld, checkDecideAll, checkDismissDecision, decideAdd, refuseUncoveredStandingEntry, defOfType, editRecord, holdQuestion, noRecord, pick, recordName, resolveRecord, resolveRef, schemaOf, setRecordPaths, settleQuestion } from '../lib/wf-ops.mjs';
@@ -3997,6 +3997,8 @@ export async function main(argv = process.argv.slice(2)) {
     return 2;
   }
   const { pos, opt } = flags(rest);
+  // A record or a decision of a prototype, with its worktree as the root, is in that worktree.
+  if (cmd === 'record' || cmd === 'decide') Object.assign(process.env, prototypeEnv(pos[1] ? resolve(pos[1]) : null, pos[2]));
   const code = await runMain(cmd, pos, opt);
   const putSome = cmd === 'record' && pos[0] === 'put' && code === 1 && opt.landed === true;
   // Scripts keep INDEX.md: a change of the index of a workflow refreshes its row.

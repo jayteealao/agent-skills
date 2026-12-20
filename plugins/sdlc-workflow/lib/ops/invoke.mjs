@@ -10,7 +10,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SIBLINGS, allOps, argvOf, scriptOf } from './forms.mjs';
-import { workflowDir } from '../records-root.mjs';
+import { prototypeEnv, workflowDir } from '../records-root.mjs';
 import { unreadNoticeIn } from '../talk-notice.mjs';
 
 export const CALL_TIMEOUT_MS = 10 * 60_000;
@@ -39,7 +39,7 @@ const CODE_HOST = fileURLToPath(new URL('./code-host.mjs', import.meta.url));
  */
 export function invokeCode({ root, checkout = root, caller = 'unknown', slug = null, code, mode = 'query', dryRun = false, timeoutMs, env: extraEnv = {} } = {}) {
   return new Promise((done) => {
-    const child = spawn(process.execPath, [CODE_HOST], { cwd: checkout, env: workerEnv(caller, extraEnv), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(process.execPath, [CODE_HOST], { cwd: checkout, env: workerEnv(caller, { ...prototypeEnv(checkout, slug), ...extraEnv }), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => { stdout += d; });
@@ -196,7 +196,7 @@ export function invoke({ op, fields = {}, root, checkout = root, caller = 'unkno
   const before = c.warnings ?? [];
   const { argv, json } = c;
   return new Promise((done) => {
-    const child = spawn(process.execPath, c.words, { cwd: checkout, env: workerEnv(caller, extraEnv), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, signal });
+    const child = spawn(process.execPath, c.words, { cwd: checkout, env: workerEnv(caller, { ...(/^(record|decide) /.test(op) ? prototypeEnv(checkout, fields.slug) : {}), ...extraEnv }), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, signal });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => { stdout += d; });

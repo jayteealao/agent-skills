@@ -67,6 +67,7 @@ export function projectConfigPath(projectRoot) {
  * records clone, and the project folder in it. Else null, and the records stay local.
  */
 export function linkedProject(projectRoot) {
+  if (process.env[PROTOTYPE_ENV]) return null;
   const file = projectConfigPath(projectRoot);
   let mtime;
   try { mtime = statSync(file).mtimeMs; } catch { return null; }
@@ -86,11 +87,24 @@ export function linkedProject(projectRoot) {
   return existsSync(join(home, '.git')) && existsSync(join(home, hit.project)) ? hit.project : null;
 }
 
+// A prototype keeps its records in its own worktree, also when the project keeps its records in a
+// clone. A record or decision call that names that worktree works on them: the process of the call
+// gets this variable. Every other record, and the run files of the project, keep their place.
+export const PROTOTYPE_LEDGER = 'prototype-ledger.json';
+export const PROTOTYPE_ENV = 'SDLC_PROTOTYPE_RECORDS';
+
+/** The env of a call on the workflow `slug` in the checkout `dir`: names `dir` when the prototype `slug` lives there. */
+export function prototypeEnv(dir, slug) {
+  if (!dir || typeof slug !== 'string' || !slug) return {};
+  return existsSync(join(localWorkflowsRoot(dir), slug, PROTOTYPE_LEDGER)) && mainWorktreeOf(dir) ? { [PROTOTYPE_ENV]: resolve(dir) } : {};
+}
+
 /** The local records folder of a project: every wf-dir of an unlinked project (and the old drafts of a linked one, read for one release). */
 export const localWorkflowsRoot = (projectRoot) => join(projectRoot, AI_DIR, WORKFLOWS_DIR);
 
 /** The folder of all workflow records of a project. */
 export function workflowsRoot(projectRoot) {
+  if (process.env[PROTOTYPE_ENV]) return localWorkflowsRoot(process.env[PROTOTYPE_ENV]);
   const project = linkedProject(projectRoot);
   return project ? join(recordsHome(), project) : localWorkflowsRoot(projectRoot);
 }

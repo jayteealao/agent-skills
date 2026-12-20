@@ -197,6 +197,69 @@ test('decide commits explicit paths only: no weights, no scratch, no staged stra
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
+test('a project that keeps .ai out of git: decide commits the proof alone, the records stay in the worktree, and the ledger is backed up', async () => {
+  const { base, root } = makeRepo();
+  const saved = { ...process.env };
+  try {
+    writeFileSync(path.join(root, '.gitignore'), '.ai/\nsecret/\n');
+    git(root, 'add', '.gitignore');
+    git(root, 'commit', '-q', '-m', 'ignore');
+    // A linked project: its records live in a clone.
+    const home = path.join(base, 'home');
+    const clone = path.join(home, 'records');
+    mkdirSync(path.join(clone, 'app-notes'), { recursive: true });
+    writeFileSync(path.join(home, 'config.json'), JSON.stringify({ records: { machine: 'alpha' } }));
+    git(clone, 'init', '-q', '-b', 'main');
+    git(clone, 'config', 'user.email', 'p@test');
+    git(clone, 'config', 'user.name', 'p');
+    git(clone, 'commit', '-q', '--allow-empty', '-m', 'init');
+    mkdirSync(path.join(root, '.ai'), { recursive: true });
+    writeFileSync(path.join(root, '.ai', 'sdlc-config.json'), JSON.stringify({ records: { project: 'app-notes' } }));
+    Object.assign(process.env, { SDLC_HOME: home, SDLC_RECORDS_PUSH: 'off' });
+
+    const { worktree: wt } = run(root, 'start', '--idea', 'faces');
+    runRounds(wt);
+    const d = run(root, 'decide', 'D-01');
+    assert.equal(d.ok, true, JSON.stringify(d));
+    assert.deepEqual(git(wt, 'show', '--name-only', '--format=', 'HEAD').split('\n').sort(), ['poc/config.json', 'poc/fit.py']);
+    assert.ok(d.ignored.includes('.ai/workflows/faces/prototype-ledger.json'));
+    const copy = JSON.parse(readFileSync(path.join(clone, 'app-notes', '_project', 'prototype-faces.json'), 'utf8'));
+    assert.equal(copy.decisions[0].commit, d.commit);
+
+    // A decision on a proof that is in a commit already has only records to commit: it is recorded with none.
+    const l = readLedger(wt);
+    l.rounds.push({ id: 'R-03', kind: 'decide', request: 'Keep it at 0.6', question: 'Which strength?' });
+    l.decisions.push({ id: 'D-02', round: 'R-03', component: 'the strength', proofs: ['P-01'], generalized: false, words: 'Keep it at 0.6' });
+    writeLedger(wt, l);
+    const head = git(wt, 'rev-parse', 'HEAD');
+    const only = run(root, 'decide', 'D-02');
+    assert.deepEqual([only.ok, only.commit, git(wt, 'rev-parse', 'HEAD')], [true, null, head], JSON.stringify(only));
+
+    // A proof file that git ignores is still refused.
+    put(wt, 'secret/key.txt', 'x\n');
+    const l2 = readLedger(wt);
+    l2.rounds.push({ id: 'R-04', kind: 'decide', request: 'Take the key', question: 'Which key?', files: ['secret/key.txt'] });
+    l2.decisions.push({ id: 'D-03', round: 'R-04', component: 'the key', proofs: ['P-01'], generalized: false, words: 'Take the key' });
+    writeLedger(wt, l2);
+    assert.deepEqual(run(root, 'decide', 'D-03').refused, ['secret/key.txt: git ignores it']);
+
+    // A record or decision call that names the worktree works on its records, not on the clone's.
+    const call = (op, fields) => invoke({ op, fields: { slug: S, ...fields }, root, checkout: wt, caller: 'agent' });
+    const got = await call('record get', { name: '01-prototype.md' });
+    assert.equal(got.ok, true, JSON.stringify(got.error));
+    const added = await call('decide add', { key: 'tone', question: 'Which tone?', answer: 'plain', by: 'stage' });
+    assert.equal(added.ok, true, JSON.stringify(added.error));
+    assert.ok(existsSync(path.join(wt, '.ai', 'workflows', S, 'decisions.yaml')));
+    assert.equal(existsSync(path.join(clone, 'app-notes', S)), false, 'nothing of the prototype is in the clone');
+    // With no worktree named, the same call looks in the clone, as before.
+    assert.equal((await invoke({ op: 'record get', fields: { slug: S, name: '01-prototype.md' }, root, caller: 'agent' })).ok, false);
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+    rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});
+
 test('graduate keeps the person\'s words for the build, and status hands intake the proof', () => {
   const { base, root } = makeRepo();
   try {

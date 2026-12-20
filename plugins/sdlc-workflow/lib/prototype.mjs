@@ -9,7 +9,9 @@
 
 import { posix } from 'node:path';
 
-export const LEDGER_FILE = 'prototype-ledger.json';
+import { PROTOTYPE_LEDGER as LEDGER_FILE } from './records-root.mjs';
+
+export { LEDGER_FILE };
 export const DOC_FILE = '01-prototype.md';
 export const REPORT_FILE = 'report.html';
 export const SCRATCH_DIR = '.scratch/prototype';
@@ -165,6 +167,7 @@ export function commitPlan(ledger, decisionId, wfRel) {
   return {
     decision: d,
     paths,
+    records,
     skipped: [...new Set(skipped)],
     message: `poc: accept ${d.component}`,
     warning: d.generalized === true ? null : 'the component was accepted without a generalize check (generalized: false)',

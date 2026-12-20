@@ -92,7 +92,7 @@ A decide round accepts a component only from the person's words.
 3. Record the decision in `decisions` (`D-NN`): `component`, `proofs`, `words` (the person's words), `generalized`, and `generalize-proof` when there is one. Without a generalize proof, `generalized` is `false`.
 4. Add the component to `pipeline`: `stage`, `component`, `settings`, `decision`, and the measured `time` and `cost` when you have them.
 5. Update `01-prototype.md` (Step 4).
-6. Run `decide <D-NN>`. The script builds the report, stages the decision's files and the prototype's records by explicit path, and commits `poc: accept <component>`. It refuses a missing, ignored or oversized file, and staged files that the decision does not name.
+6. Run `decide <D-NN>`. The script builds the report, stages the decision's files and the prototype's records by explicit path, and commits `poc: accept <component>`. It refuses a missing, ignored or oversized file, and staged files that the decision does not name. Records that git ignores stay out of the commit (`ignored` of the result); with nothing else to commit, the decision is recorded with no commit.
 
 ## Step 4 — Write the person's document
 

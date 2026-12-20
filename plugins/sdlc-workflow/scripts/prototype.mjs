@@ -8,7 +8,8 @@
  *   status  <root> <slug>            the accepted pipeline, the open proofs, the report link, the problems
  *   check   <root> <slug>            the ledger against $defs.prototypeLedger and the ledger rules
  *   report  <root> <slug>            build report.html from the ledger and the proof media
- *   decide  <root> <slug> <D-NN>     commit one decision: explicit paths only, message poc: accept <component>
+ *   decide  <root> <slug> <D-NN>     commit one decision: explicit paths only, message poc: accept <component>;
+ *                                    records that git ignores stay out of the commit
  *   exit    <root> <slug> park|graduate|close [--note "<words>"]
  *                                    record the person's exit; graduate keeps the person's words for the build in --note and prints the intake line
  *   cleanup <root> <slug>            remove the worktree after close; refuses while it holds a link
@@ -33,7 +34,9 @@ import {
   branchFor, buildReport, commitPlan, ledgerProblems, mediaKind, newLedger, openProofs, reportProblems,
 } from '../lib/prototype.mjs';
 import { validatePrototypeLedger } from '../lib/schema-validator.mjs';
-import { workflowRel, workflowsRoot } from '../lib/records-root.mjs';
+import { projectRecordsDir } from '../lib/project-records.mjs';
+import { linkedProject, workflowRel, workflowsRoot } from '../lib/records-root.mjs';
+import { commitRecords } from '../lib/records-sync.mjs';
 import { INDEX_HEADER, INDEX_NAME, META_FILE, STATE_FILE, hasDoc, locate as recordPlace, readDoc, setFields, writeDoc } from '../lib/records.mjs';
 
 const USAGE = 'Usage: prototype.mjs <start|status|check|report|decide|exit|cleanup> <projectRoot> <slug> ...';
@@ -350,6 +353,19 @@ function report(root, slug) {
   return { ok: r.problems.length === 0, slug, worktree: wt, ...r };
 }
 
+/**
+ * A copy of the ledger in the project records of a linked project, which sync. It is a backup
+ * only: no tool reads it, and a copy that cannot be written never fails the decision.
+ */
+function backUpLedger(wt, slug) {
+  const main = mainCheckout(wt);
+  if (!linkedProject(main)) return;
+  try {
+    writeAtomic(join(projectRecordsDir(main), `prototype-${slug}.json`), readFileSync(ledgerPath(wt, slug), 'utf8'));
+    commitRecords({ root: main, label: `the ledger of the prototype ${slug}` });
+  } catch (e) { process.stderr.write(`prototype: no backup of the ledger: ${e.message}\n`); }
+}
+
 function decide(root, slug, decisionId, f) {
   if (!decisionId) throw new Error('decide needs the decision id, for example D-01');
   const wt = needWorktree(root, slug);
@@ -358,9 +374,15 @@ function decide(root, slug, decisionId, f) {
   if (problems.length) return { ok: false, slug, error: 'the ledger has problems: repair them before the commit', problems };
   const plan = commitPlan(ledger, decisionId, wfRel(slug));
   if (plan.error) return { ok: false, slug, error: plan.error };
+  plan.records = recordPaths(wt, slug, plan.records);
   plan.paths = recordPaths(wt, slug, plan.paths);
   const built = buildAndWrite(wt, slug);
 
+  // A project can keep its records out of git: they stay out of the commit, and the result says so.
+  // A proof file that git ignores is refused: the accepted component would not be in the commit.
+  const records = `${wfRel(slug)}/`;
+  const uncommitted = plan.paths.filter((p) => p.startsWith(records) && plan.records.includes(p) && git(wt, ['check-ignore', '-q', '--', p]).ok);
+  plan.paths = plan.paths.filter((p) => !uncommitted.includes(p));
   const refused = [];
   for (const p of plan.paths) {
     const abs = join(wt, p);
@@ -375,10 +397,16 @@ function decide(root, slug, decisionId, f) {
   const extra = before.filter((p) => !plan.paths.includes(p));
   if (extra.length) return { ok: false, slug, error: 'the index already holds staged files that this decision does not name: unstage them first', staged: extra };
 
-  gitOk(wt, ['add', '--', ...plan.paths], 'stage');
+  if (plan.paths.length) gitOk(wt, ['add', '--', ...plan.paths], 'stage');
   const message = f.message && f.message !== true ? `${plan.message}\n\n${f.message}` : plan.message;
   const staged = git(wt, ['diff', '--cached', '--name-only']).out.split(/\r?\n/).filter(Boolean);
-  if (!staged.length) return { ok: false, slug, error: 'nothing changed since the last commit: there is nothing to commit' };
+  const kept = uncommitted.length ? { ignored: uncommitted, note: 'git ignores the records of this prototype: they stay in its worktree, out of the commit' } : {};
+  const rest = { message: plan.message, paths: staged, ...kept, skipped: plan.skipped, warning: plan.warning, report: { bytes: built.bytes, problems: built.problems } };
+  if (!staged.length) {
+    if (!uncommitted.length) return { ok: false, slug, error: 'nothing changed since the last commit: there is nothing to commit' };
+    backUpLedger(wt, slug);
+    return { ok: true, slug, worktree: wt, commit: null, ...rest };
+  }
   gitOk(wt, ['commit', '-q', '-m', message], 'commit');
   const sha = gitOk(wt, ['rev-parse', 'HEAD'], 'rev-parse');
   // The commit id goes into the ledger, which the next decide commit carries.
@@ -387,7 +415,8 @@ function decide(root, slug, decisionId, f) {
   d.commit = sha;
   after['updated-at'] = nowIso();
   saveLedger(wt, slug, after);
-  return { ok: true, slug, worktree: wt, commit: sha, message: plan.message, paths: staged, skipped: plan.skipped, warning: plan.warning, report: { bytes: built.bytes, problems: built.problems } };
+  backUpLedger(wt, slug);
+  return { ok: true, slug, worktree: wt, commit: sha, ...rest };
 }
 
 /** The description of the intake line: the first sentence of the person's note, else the idea. Quoted, so it parses as one argument. */
