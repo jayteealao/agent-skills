@@ -71,6 +71,8 @@ export function bareSuiteChecks(planBody, profile) {
 const ITEM = /^(?:[-*]|\d+\.)\s+(.*\S)/;
 // A check is a list item that names its command in a code span; a bullet with no command is prose.
 const COMMAND = /`([^`]+)`/;
+// The name of a measure check at the start of an item: the colon in it does not end the name.
+const MEASURE_NAME = /^measure:[a-z0-9]+(?:-[a-z0-9]+)*/;
 
 /** The number of checks that the section lists: its top-level list items that carry a command. */
 export const countChecks = (section) => planChecks(section).length;
@@ -94,7 +96,9 @@ export function proseCheckWarnings(planBody) {
  * The checks that the section lists, one per top-level item that carries a command:
  * `{ name, command, optional }`. The name is the text before the first colon or command; the
  * command is the first code span; a check is optional only when its own line says so. A bullet
- * with no command is prose, not a check.
+ * with no command is prose, not a check. The name of a measure keeps its id (`measure:<id>`). A
+ * name that an earlier line has gets a number, `tick cost (2)`, and `base`, so each line of the
+ * plan takes its own result.
  */
 export function planChecks(section) {
   const out = [];
@@ -104,19 +108,31 @@ export function planChecks(section) {
     const text = m[1];
     const command = COMMAND.exec(text)?.[1] ?? null;
     if (!command) continue;
-    const name = text.split(/[:`]/)[0].replace(/\(optional\)/i, '').trim() || command || text;
-    out.push({ name, command, optional: /\boptional\b/i.test(text) });
+    const name = MEASURE_NAME.exec(text)?.[0] ?? (text.split(/[:`]/)[0].replace(/\(optional\)/i, '').trim() || command || text);
+    const same = out.filter((c) => (c.base ?? c.name) === name).length;
+    out.push({ name: same ? `${name} (${same + 1})` : name, command, optional: /\boptional\b/i.test(text), ...(same ? { base: name } : {}) });
   }
   return out;
 }
 
 const normName = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
+/**
+ * The checks that a slice must record: those of its plan, and each live shared measure that it
+ * affects (`{ name, command, optional, measure? }`). A measure that the plan lists too is one
+ * check: the store gives its command, and the line of the plan may make it optional.
+ */
+export function requiredChecks(dir, slice, planBody) {
+  const listed = planChecks(checksSection(planBody));
+  const measured = measureChecks(dir, slice).map((c) => ({ ...c, optional: listed.find((p) => p.name === c.name)?.optional ?? c.optional }));
+  return [...listed.filter((p) => !measured.some((c) => c.name === (p.base ?? p.name))), ...measured];
+}
+
 /** The plan check that a recorded check is a result of: same name, one name inside the other, or the same command. */
 function planCheckOf(row, plan, taken) {
   const n = normName(row.name);
   const fits = (p) => {
-    const q = normName(p.name);
+    const q = normName(p.base ?? p.name);
     return (n && q && (n === q || q.includes(n) || n.includes(q))) || (p.command && row.proof?.command === p.command);
   };
   return plan.find((p) => !taken.has(p) && normName(p.name) === n) ?? plan.find((p) => !taken.has(p) && fits(p)) ?? null;
@@ -265,12 +281,14 @@ export function sliceCheckState(dir, slice, { checkout, planBody = '' }) {
   // A section whose bullets name no command lists no check: its prose asks for no result.
   // Each live shared measure that the slice affects is one more check (lib/measures.mjs), judged
   // against its band as it is now; a measure the slice no longer affects asks for nothing.
-  const measured = measureChecks(dir, slice);
-  const plan = [...planChecks(checksSection(planBody)), ...measured.map(({ measure, ...c }) => c)];
+  // A measure:<id> that only the plan lists, with its own command, is an ordinary check.
+  const all = requiredChecks(dir, slice, planBody);
+  const measured = all.filter((c) => c.measure);
+  const plan = all.map(({ measure, ...c }) => c);
   const rows = checksOf(dir, slice).flatMap((r) => {
     if (measureOfCheck(r.name) == null) return [r];
     const m = measured.find((c) => c.name === r.name)?.measure;
-    return m ? [rejudgeRow(r, m)] : [];
+    return m ? [rejudgeRow(r, m)] : plan.some((c) => c.name === r.name) ? [r] : [];
   });
   return { head, ...checkState(rows, { planned: plan.length > 0, head, changedSince, count: plan.length, optionalOk: false, plan }) };
 }

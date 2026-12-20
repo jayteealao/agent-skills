@@ -86,6 +86,20 @@ test('each check of the plan needs its own result by name, and only the line mar
   assert.equal(checkState([met('tests'), { name: 'guard set', result: 'not-run', required: false }, met('device check')], at).blocking.length, 1);
 });
 
+test('a measure line keeps its id, and two lines of one name each need a result', () => {
+  const plan = planChecks('- measure:goals-a-match (optional): `a`\n- measure:shots-a-team: `b`\n- tick cost: `c`\n- tick cost: `d`\n- keys: `e`\n');
+  assert.deepEqual(plan.map((c) => [c.name, c.optional]), [['measure:goals-a-match', true], ['measure:shots-a-team', false], ['tick cost', false], ['tick cost (2)', false], ['keys', false]]);
+  const at = { planned: true, head: B, changedSince: () => [], plan };
+  const met = (name) => ({ name, result: 'met', required: true, sha: B });
+  const rest = [{ name: 'measure:goals-a-match', result: 'not-run', required: false }, met('measure:shots-a-team'), met('keys')];
+  assert.deepEqual(checkState([...rest, met('tick cost')], at).blocking, ['the plan check "tick cost (2)" has no recorded result']);
+  assert.deepEqual(checkState([...rest, met('tick cost'), met('tick cost (2)')], at).blocking, []);
+  // A row under a longer name, from before the lines had numbers, still counts.
+  assert.deepEqual(checkState([...rest, met('tick cost'), met('tick cost at the commit')], at).blocking, []);
+  // So does a row named "measure" for a plan with one measure line.
+  assert.deepEqual(checkState([met('measure')], { ...at, plan: planChecks('- measure:goals-a-match: `a`') }).blocking, []);
+});
+
 test('a bullet of ## Slice Checks with no command is prose, not a check, and the put of the plan warns about it', () => {
   const body = '# Plan\n\n## Slice Checks\n\n- the tests of the slice: `npm test`\n- Run these once after the last step, in order.\n- the guard set: `npm run guards`\n\n## Risks\n';
   const section = checksSection(body);

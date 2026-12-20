@@ -136,6 +136,23 @@ test('a slice that affects a measure gets it as a slice check: verify refuses a 
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test('a measure line of the plan: it may make the shared measure optional, and with no shared measure it is an ordinary check', () => {
+  const root = repo();
+  try {
+    const dir = workflow(root, 'sim', [{ slug: 'shots', status: 'in-progress', affects: [{ measure: 'goals-per-match', role: 'attack' }] }]);
+    store(storeFile(dir), [GOALS]);
+    writeDoc(dir, '04-plan-shots.md', { frontmatter: { schema: 'sdlc/v1', type: 'plan', slug: 'sim', 'slice-slug': 'shots', status: 'complete' }, body: '# Plan\n\n## Slice Checks\n\n- measure:goals-per-match (optional): `node sim.js`\n- measure:foot-long-shots: `node -e 0`\n' });
+    const step = (...args) => spawnSync(process.execPath, [WF, 'step', 'check', root, 'sim', 'shots', ...args], { cwd: root, encoding: 'utf8' });
+    const own = step('--name', 'measure:foot-long-shots', '--run', 'node -e 0');
+    assert.equal(own.status, 0, own.stdout + own.stderr);
+    const skipped = step('--name', 'measure:goals-per-match', '--result', 'not-run', '--optional');
+    assert.equal(skipped.status, 0, skipped.stdout + skipped.stderr);
+    const end = step();
+    assert.equal(end.status, 0, end.stdout + end.stderr);
+    assert.match(step('--name', 'measure:unknown', '--run', 'node -e 0').stderr, /affects no live measure unknown/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('a change set adds, edits and ends a measure and sets the effect map of a slice; undo puts it back', () => {
   const root = tmp('sdlc-measure-set-');
   try {

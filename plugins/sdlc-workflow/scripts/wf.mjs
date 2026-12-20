@@ -1098,10 +1098,10 @@ import { notFoundLine } from '../lib/agent-shell.mjs';
 import { withFileLock } from '../lib/file-lock.mjs';
 import { runTalk } from '../lib/talk-cli.mjs';
 import { implementNameOf, lateSteerLine, lateSteers, openRedirects, openRequests, stageStartOf, unhonouredSteers, unreadNoticeIn } from '../lib/talk-notice.mjs';
-import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, checksSection, fixRounds, isProse, planChecks, readChecks, sliceCheckState } from '../lib/slice-checks.mjs';
+import { MAX_FIX_ROUNDS, RESULTS as CHECK_RESULTS, addCheck, checkLine, checksOf, checksSection, fixRounds, isProse, planChecks, readChecks, requiredChecks, sliceCheckState } from '../lib/slice-checks.mjs';
 import { CHECK_RUN_MINUTES } from '../lib/enums.mjs';
 import { noteUnsettled, provesSuite, settledState, unsettledMessage } from '../lib/settled.mjs';
-import { judgeMeasure, measureChecks, measureOfCheck, measureOfSliceCheck, measuresOf, packetPairWarnings, rejudgeRow } from '../lib/measures.mjs';
+import { judgeMeasure, measureOfCheck, measureOfSliceCheck, measuresOf, packetPairWarnings, rejudgeRow } from '../lib/measures.mjs';
 import { jobState, listJobs } from '../lib/jobs.mjs';
 import { owedAtReviewGate, redTestGate, verifyGate } from '../lib/stage-gates.mjs';
 import { actorOf, markRead, markSeen, messageLine, post as talkPost, readTalk, unreadFor } from '../lib/talk.mjs';
@@ -2057,7 +2057,7 @@ export function runStep(pos, opt) {
       const v = verified ? gitRevParse(checkout, String(verified)) : null;
       if (!v) throw refuse(`step check: --owe needs the verified head of ${slice}: ${verified ? `${verified} is not a commit here` : 'its verify record names no verified-head'}`, agentFix('Run the command again with --sha <the commit that the verify of the slice passed at>.'));
       // The checks of the plan and each live measure that the slice affects, as its verify judged them.
-      const checks = [...planChecks(checksSection(planBody)), ...measureChecks(dir, slice).map(({ measure: _m, ...c }) => c)];
+      const checks = requiredChecks(dir, slice, planBody).map(({ measure: _m, ...c }) => c);
       const owed = addOwedPasses(dir, { from: { slug, slice, sha: v }, to, checks, reason: opt.reason ?? 'its fix commits joined other work in a merge', merge: gitRevParse(checkout, 'HEAD') }, { rows: readChecks(dir) });
       const already = checks.filter((c) => !owed.some((e) => e.of === String(c.name).trim())).map((c) => passName(slice, c.name));
       // `names`: every pass of the slice owed to the target now; `none`: the slice has no check, so nothing is owed.
@@ -2120,7 +2120,10 @@ export function runStep(pos, opt) {
     const measure = passMeasureId != null
       ? measureOfSliceCheck(dir, (owedPass ?? owedToReview).from.slice, passOf) ?? measuresOf(dir).find((m) => m.id === passMeasureId) ?? null
       : measureOfSliceCheck(dir, slice, opt.name);
-    if (measureOfCheck(passOf ?? opt.name) != null && !measure) throw refuse(`step check: ${slice} affects no live measure ${measureOfCheck(passOf ?? opt.name)}`, agentFix('Name a measure that the slice affects (step check with no --name lists its checks), or change its effect map with a change set (slice-affects).'));
+    // A measure:<id> that is no live measure is an ordinary check when the plan lists it with its own command.
+    const ofSlice = (owedPass ?? owedToReview)?.from.slice ?? slice;
+    const listed = !measure && planChecks(checksSection(ofSlice === slice ? planBody : planDocOf(dir, ofSlice)?.body ?? '')).some((c) => c.name === String(passOf ?? opt.name).trim());
+    if (measureOfCheck(passOf ?? opt.name) != null && !measure && !listed) throw refuse(`step check: ${slice} affects no live measure ${measureOfCheck(passOf ?? opt.name)}`, agentFix('Name a measure that the slice affects (step check with no --name lists its checks), or change its effect map with a change set (slice-affects).'));
     // A red already carried that only changes the slice that takes it needs no new run: the carry
     // keeps the result and the commit of the row that carried it.
     const prior = checksOf(dir, slice).find((r) => r.name === String(opt.name).trim()) ?? null;
