@@ -81,22 +81,36 @@ const FAILED_PATTERNS = [
   [/^not ok \d+ - (.+?)(?:\s+#.*)?$/gm, (m) => m[1]], // TAP: node --test, tape
   [/^\s*✖ (.+?)(?: \([\d.]+m?s\))?$/gm, (m) => m[1]], // node --test spec reporter
   [/^test (\S+) \.\.\. FAILED$/gm, (m) => m[1]], // cargo test
-  [/^\s*FAIL \[\s*[\d.]+s\]\s+(?:\(\s*\d+\/\d+\)\s+)?(\S+)\s+(\S+)\s*$/gm, (m) => `${m[1]} ${m[2]}`], // cargo nextest
+  // cargo nextest; a test that it ends at its time limit is a failed test of the run too.
+  [/^\s*(?:FAIL|TIMEOUT) \[\s*[\d.]+s\]\s+(?:\(\s*\d+\/\d+\)\s+)?(\S+)\s+(\S+)\s*$/gm, (m) => `${m[1]} ${m[2]}`],
   [/^(\S+) > (.+) FAILED$/gm, (m) => `${m[1]} > ${m[2]}`], // gradle
   [/^FAILED (\S+)/gm, (m) => m[1]], // pytest
   [/^\s*[✕×] (.+?)(?: \(\d+ ?ms\))?$/gm, (m) => m[1]], // jest, vitest
   [/^--- FAIL: (\S+)/gm, (m) => m[1]], // go test
+  [/^\s*\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/gm, (m) => m[1]], // bun test
 ];
+// The summary block of a launcher that prints its red tests as a list: `failing (6):`, then one
+// indented `<binary_id> <test>` a line. The block ends at the first line of another form.
+const FAILING_BLOCK = /^\s*failing \(\d+\):[ \t]*\n((?:[ \t]+\S+[ \t]+\S+[ \t]*(?:\n|$))+)/gim;
+// The colour codes of a terminal, which a runner also writes into a log.
+// eslint-disable-next-line no-control-regex
+const COLOURS = /\u001b\[[\d;]*m/g;
 
 /** The failed tests that the output of a run names, deduplicated and capped. */
 export function failedTests(text) {
   const seen = new Set();
-  const s = String(text ?? '');
+  const s = String(text ?? '').replace(/\r\n/g, '\n').replace(COLOURS, '');
   for (const [re, pick] of FAILED_PATTERNS) {
     for (const m of s.matchAll(re)) {
       const name = pick(m).trim();
       // A spec reporter prints the failed suite line and a summary line: one name each.
       if (name && !/^failing tests:?$/i.test(name)) seen.add(name);
+      if (seen.size >= FAILED_KEPT) return [...seen];
+    }
+  }
+  for (const block of s.matchAll(FAILING_BLOCK)) {
+    for (const line of block[1].split('\n').filter((l) => l.trim())) {
+      seen.add(line.trim().replace(/\s+/g, ' '));
       if (seen.size >= FAILED_KEPT) return [...seen];
     }
   }

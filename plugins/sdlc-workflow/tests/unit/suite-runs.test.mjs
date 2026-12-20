@@ -67,6 +67,13 @@ test('failedTests names the failed tests of each runner', () => {
   assert.deepEqual(failedTests('MathTest > adds() FAILED\n'), ['MathTest > adds()']);
   assert.deepEqual(failedTests('FAILED tests/test_a.py::test_adds - assert 1 == 2\n'), ['tests/test_a.py::test_adds']);
   assert.deepEqual(failedTests('--- FAIL: TestAdds (0.00s)\n'), ['TestAdds']);
+  // bun, with the lines of a child run and its summary around it.
+  assert.deepEqual(failedTests('(pass) opens [2.10ms]\r\n(fail) with the stand-in > Stop ends a turn [5004.30ms]\r\n 12 pass\n 1 fail\n'), ['with the stand-in > Stop ends a turn']);
+  // A test that nextest ends at its time limit is a failed test of the run.
+  assert.deepEqual(failedTests('     TIMEOUT [1200.034s] (3/9) engine::it measures::gap\n        PASS [   0.004s] core tests::adds\n        SLOW [> 60.000s] core tests::subs\n'), ['engine::it measures::gap']);
+  // A launcher that lists its reds; the lines after the block are not reds.
+  assert.deepEqual(failedTests('ran 40\nfailing (2):\n   engine::it unit::a\n   engine::it unit::b\n\n   total time\n'), ['engine::it unit::a', 'engine::it unit::b']);
+  assert.deepEqual(failedTests('  core tests::adds\n  core tests::subs\n'), []);
 });
 
 test('wholeSuiteOf: the unfiltered suite command is a whole run; a filtered one is not', () => {
