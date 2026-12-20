@@ -14,7 +14,10 @@ export function implementStepsClause(slice, retry) {
     `conventional commit about the product, \`<type>: <what the step does>\` (feat, fix, test, refactor or docs), ` +
     `that names no slug, slice, step number or finding id. After you commit it, run ` +
     `${step(`done "${projectRoot}" ${slug} ${slice} <n> --sha HEAD`)}. When you hard-stop, run ` +
-    `${step(`stop "${projectRoot}" ${slug} ${slice} --reason "<one line>"`)}. After the final commit of the slice, ` +
+    `${step(`stop "${projectRoot}" ${slug} ${slice} --reason "<one line>"`)}. When you stop because the plan does not hold ` +
+    `(a later decision, the scope or the code contradicts it), write the implement record with status: awaiting-input and ` +
+    `route-back: plan, and return routeBack: 'plan': the driver writes the plan again and starts the implement on it. ` +
+    `After the final commit of the slice, ` +
     `run ${step(`complete "${projectRoot}" ${slug} ${slice} --sha HEAD`)}.` +
     `\n\nSLICE CHECKS. Run each slice check of the plan through wf, on committed code, so that wf sees its exit ` +
     `code. A check under ${CHECK_RUN_MINUTES} minutes: ${step(`check "${projectRoot}" ${slug} ${slice} --name "<the check, as the plan names it>" --run "<its command>"`)}. ` +

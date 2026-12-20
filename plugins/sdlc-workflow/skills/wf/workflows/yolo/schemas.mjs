@@ -129,7 +129,7 @@ export const ORIENT_RESULT = {
           implementAt: { type: ['string', 'null'] },
           planAt: { type: ['string', 'null'] },
           carriedAt: { type: ['string', 'null'] },
-          // An implement that routed back to plan after the plan was written: the plan is written again first.
+          // An implement or a verify that routed back to plan after the plan was written: the plan is written again first.
           routeBack: { type: ['string', 'null'] },
           routeBackWhy: { type: ['string', 'null'] },
           firstStepSha: { type: ['string', 'null'] },
@@ -218,7 +218,7 @@ export const STAGE_RESULT = {
     },
     // The questions of a 'questions' return (the question contract).
     questions: STAGE_QUESTIONS,
-    // An answered implement or verify that needs a new plan or new code.
+    // An answered implement or verify that needs a new plan or new code, or one whose plan does not hold.
     routeBack: { enum: ['plan', 'implement'] },
     // The implement: HEAD before its work and HEAD when it returns. Equal ids mean it made no commit.
     headStart: { type: 'string' },

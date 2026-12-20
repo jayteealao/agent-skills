@@ -33,14 +33,18 @@ PRIOR_BUILD = newestBuild(idx.slices)
 // An issue carried into a slice after its plan was written: the plan is written again before its
 // implement, on the first slice of this run as on every later one.
 for (const s of idx.slices || []) {
-  if (!s || (s.stages && s.stages.implement === 'done')) continue
-  // An implement that routed back to plan (its fix rounds ran out on an earlier version): the
-  // plan is written again from its notes, then the implement runs on the revised plan.
+  if (!s) continue
+  // An implement or a verify that routed back to plan: the plan is written again from its notes,
+  // then the implement and the verify run on the revised plan, also when they were done on the old one.
   if (s.routeBack === 'plan') {
+    const st = s.stages || (s.stages = {})
+    for (const k of ['implement', 'verify', 'review']) if (st[k] !== 'n-a') st[k] = 'todo'
+    s.reverifyReason = 'new-work'
     CARRIED_ISSUES.add(s.slice)
-    ROUTED_BACK.set(s.slice, s.routeBackWhy || 'the implement routed back to plan')
+    ROUTED_BACK.set(s.slice, s.routeBackWhy || 'a stage found that the plan does not hold')
     continue
   }
+  if (s.stages && s.stages.implement === 'done') continue
   if (!s.carriedAt) continue
   const plan = Date.parse(s.planAt || '')
   if (Number.isNaN(plan) || Date.parse(s.carriedAt) > plan) CARRIED_ISSUES.add(s.slice)
@@ -120,7 +124,7 @@ if (idx.workflowType === 'update-deps') {
   const next = later ? later.slice : null
   const chain = retired(target)
     ? stopOut('orient', `slice '${idx.targetSlice}' is status: ${target.status} in the roster: there is nothing to drive`, { ran: [], route: next ? `/wf yolo ${slug} ${next}` : `/wf yolo ${slug}` })
-    : await driveChain(stages, idx.targetSlice, idx)
+    : await driveChain(stages, idx.targetSlice, idx, CARRIED_ISSUES.delete(idx.targetSlice) ? { carriedIssues: true } : {})
   let route
   if (chain.stopped) {
     route = chain.route || `address the gate at '${chain.stoppedAt}', then re-run /wf yolo ${slug} ${idx.targetSlice}`
@@ -305,6 +309,14 @@ if (idx.workflowType === 'update-deps') {
     if (back) {
       log(`verify:${p.slice} routes back to ${back} on the answer ${p.answered.key || ''} — running ${back} and the stages after it at the tip`)
       const v = await driveChain(perSliceStages.slice(perSliceStages.indexOf(back)), p.slice, idx, { forceFrom: back, carried: p.answered })
+      settledHead = (v && !v.stopped && v.verifyHead) || settledHead
+      p.chain.ran.push(...(v.ran || []))
+      return v.stopped ? stopAt(v) : null
+    }
+    // The verify behind asks for a new plan on its own word: the plan is written again once, and the
+    // slice is built and verified on it, at the tip.
+    if (!passed && !p.answered && ownRouteBack('verify', raw)) {
+      const v = await driveChain(perSliceStages, p.slice, idx, { replan: { stage: 'verify', why: raw.hardStopReason || 'the verify found that the plan does not hold' }, replanned: p.chain.replanned === true })
       settledHead = (v && !v.stopped && v.verifyHead) || settledHead
       p.chain.ran.push(...(v.ran || []))
       return v.stopped ? stopAt(v) : null
@@ -575,7 +587,7 @@ if (idx.workflowType === 'update-deps') {
           startBehind(s.slice, at, (nextUp() || {}).slice || null, chain)
         } else {
           // No commit id to verify at, or no slice left to build: the rest of the slice runs here.
-          const v = await driveChain(perSliceStages.filter(x => x !== 'plan' && x !== 'implement'), s.slice, idx, {})
+          const v = await driveChain(perSliceStages.filter(x => x !== 'plan' && x !== 'implement'), s.slice, idx, chain.replanned ? { replanned: true } : {})
           chain.ran.push(...(v.ran || []))
           if (v.stopped) return stopOut(v.stoppedAt, v.reason, { ...walk, stoppedSlice: s.slice, route: v.route || `address the gate at '${v.stoppedAt}' on slice '${s.slice}', then re-run /wf yolo ${slug}`, ...(v.questions ? { questions: v.questions } : {}) })
         }

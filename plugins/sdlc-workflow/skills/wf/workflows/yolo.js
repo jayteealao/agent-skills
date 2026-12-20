@@ -1205,7 +1205,7 @@ const ORIENT_RESULT = {
           implementAt: { type: ['string', 'null'] },
           planAt: { type: ['string', 'null'] },
           carriedAt: { type: ['string', 'null'] },
-          // An implement that routed back to plan after the plan was written: the plan is written again first.
+          // An implement or a verify that routed back to plan after the plan was written: the plan is written again first.
           routeBack: { type: ['string', 'null'] },
           routeBackWhy: { type: ['string', 'null'] },
           firstStepSha: { type: ['string', 'null'] },
@@ -1294,7 +1294,7 @@ const STAGE_RESULT = {
     },
     // The questions of a 'questions' return (the question contract).
     questions: STAGE_QUESTIONS,
-    // An answered implement or verify that needs a new plan or new code.
+    // An answered implement or verify that needs a new plan or new code, or one whose plan does not hold.
     routeBack: { enum: ['plan', 'implement'] },
     // The implement: HEAD before its work and HEAD when it returns. Equal ids mean it made no commit.
     headStart: { type: 'string' },
@@ -1962,6 +1962,12 @@ function clearingTripwire(priorDeferrals) {
 
 
 
+// ownRouteBack() — an implement or a verify that stopped and asks for a new plan on its own word, with
+// no answer that the driver passed to it: the slice gets one new plan in this run (chain.mjs).
+function ownRouteBack(stage, res) {
+  return !!res && (stage === 'implement' || stage === 'verify') && res.status === 'hard-stop' && res.routeBack === 'plan'
+}
+
 // fixRoundLeft() — whether a verify that returned 'hard-stop' stopped for a code reason only: an
 // acceptance criterion still fails after its fix round. A steering conflict, a question for the
 // person, a route back, missing evidence that was not deferred, or an accepted verify is not fixed
@@ -2372,7 +2378,10 @@ function implementStepsClause(slice, retry) {
     `conventional commit about the product, \`<type>: <what the step does>\` (feat, fix, test, refactor or docs), ` +
     `that names no slug, slice, step number or finding id. After you commit it, run ` +
     `${step(`done "${projectRoot}" ${slug} ${slice} <n> --sha HEAD`)}. When you hard-stop, run ` +
-    `${step(`stop "${projectRoot}" ${slug} ${slice} --reason "<one line>"`)}. After the final commit of the slice, ` +
+    `${step(`stop "${projectRoot}" ${slug} ${slice} --reason "<one line>"`)}. When you stop because the plan does not hold ` +
+    `(a later decision, the scope or the code contradicts it), write the implement record with status: awaiting-input and ` +
+    `route-back: plan, and return routeBack: 'plan': the driver writes the plan again and starts the implement on it. ` +
+    `After the final commit of the slice, ` +
     `run ${step(`complete "${projectRoot}" ${slug} ${slice} --sha HEAD`)}.` +
     `\n\nSLICE CHECKS. Run each slice check of the plan through wf, on committed code, so that wf sees its exit ` +
     `code. A check under ${CHECK_RUN_MINUTES} minutes: ${step(`check "${projectRoot}" ${slug} ${slice} --name "<the check, as the plan names it>" --run "<its command>"`)}. ` +
@@ -3317,7 +3326,7 @@ async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     `${extra.stopCheck === true ? ", 'stopped' when the stop-request check stopped you" : ''}), the primary ` +
     `artifactPath, and terminal fields: ${terminalFieldsOf(stage)}${extra.selfVerify ? ` (and for the verify of SELF VERIFY: ${terminalFieldsOf('verify')})` : ''} — plus the questions, the class-stamped decisions you recorded, any ` +
     `residual (could-not-fix) notes, your recovered-error list, routeBack when the answered ` +
-    `question asks for one, and steeringHonored (plus steeringConflict when a steering entry stopped you) when a ` +
+    `question asks for one or your plan does not hold, and steeringHonored (plus steeringConflict when a steering entry stopped you) when a ` +
     `steer entry exists.` +
     // A review that writes the missing rows of ## Decision Fidelity journals in the phase Fidelity: the
     // campaign walk reads it to know that a run was spent on those rows (campaign.mjs fidelityRunSpent).
@@ -4071,6 +4080,18 @@ function verifyRoundsLeft(used) {
   return Math.max(0, VERIFY_ROUND_CAP - (Number(used) || 0))
 }
 
+// The stages that a route back runs: from its target to the stage that routed back, all of them, then
+// the later stages of the chain.
+function stagesAfterBack(back, stage, stages) {
+  const at = CHAIN_ORDER.indexOf(stage)
+  return CHAIN_ORDER.slice(CHAIN_ORDER.indexOf(back)).filter((s) => CHAIN_ORDER.indexOf(s) <= at || stages.includes(s))
+}
+
+// What a plan that is written again reads first, when the slice routed back to it.
+function replanReason(why) {
+  return `the slice routed back to plan: ${why}. Read the implement and the verify record of the slice (their bodies, the checks that are not met, and the notes they name) and revise the plan so that it fixes what they showed; keep the steps that are built`
+}
+
 async function driveChain(stages, sliceArg, idx, opts = {}) {
   const entry = idx.slices.find(s => s.slice === sliceArg)
   const done = (entry && entry.stages) || {}
@@ -4086,6 +4107,8 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
   const forced = new Set()
   let carried = null
   let routeBacks = 0
+  // An implement or a verify that stops and asks for a new plan on its own word gets one in a run.
+  let replanned = opts.replanned === true
   // The stage that the last route back went to, and whether the forced implement after it
   // moved HEAD: the implement agent returns the HEAD it started at and the HEAD it ended at.
   // A forced verify at an unchanged HEAD, after a clean verify, runs no checks again.
@@ -4112,10 +4135,10 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
     const back = ROUTED_BACK.get(sliceArg)
     if (back || done.plan === 'done' || opts.planAhead || !stages.includes('plan')) {
       refresh = back
-        ? { reason: `the implement routed back to plan: ${back}. Read the implement record of the slice (its body, its checks that are not met, and the notes it names) and revise the plan so that it fixes what the checks showed; keep the steps that are built` }
+        ? { reason: replanReason(back) }
         : { reason: 'issues were carried into the slice record after its plan was written (its section "Carried Issues")' }
       if (!queue.includes('plan')) queue.unshift('plan')
-      log(`the plan of '${sliceArg}' is written again: ${back ? `the implement routed back to plan (${back})` : 'issues were carried into the slice after its plan'}`)
+      log(`the plan of '${sliceArg}' is written again: ${back ? `the slice routed back to plan (${back})` : 'issues were carried into the slice after its plan'}`)
       ROUTED_BACK.delete(sliceArg)
     }
   }
@@ -4126,6 +4149,29 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
     CHAIN_ORDER.slice(CHAIN_ORDER.indexOf(opts.forceFrom)).filter(s => stages.includes(s)).forEach(s => forced.add(s))
     carried = opts.carried ? { ...opts.carried, routedBack: opts.forceFrom } : null
     routedTo = opts.forceFrom
+  }
+  // startReplan() — the plan of the slice is written again, then every stage up to `stage` runs on it.
+  const startReplan = (stage, why) => {
+    replanned = true
+    freshChecked = true
+    refresh = { reason: replanReason(why) }
+    const run = stagesAfterBack('plan', stage, stages)
+    run.forEach(s => forced.add(s))
+    carried = null
+    selfVerified = null
+    again = null
+    verifyRoundsUsed = 0
+    routedTo = 'plan'
+    noCodeChange = false
+    queue.length = 0
+    queue.push(...run)
+    log(`${stage}:${sliceArg} routes back to plan (${why}) — the plan is written again once, then ${run.slice(1).join(' → ')}`)
+  }
+  const replanStop = (stage, why) => stopOut(stage, `${stage} of '${sliceArg}' routed back to plan again, after its plan was written again in this run: ${why}`, { slice: sliceArg, ran })
+  // A verify that ran behind asked for the new plan: the caller passes its stage and its reason.
+  if (opts.replan) {
+    if (replanned) return replanStop(opts.replan.stage, opts.replan.why)
+    startReplan(opts.replan.stage, opts.replan.why)
   }
   while (queue.length) {
     const stage = queue.shift()
@@ -4263,14 +4309,22 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
       }
       routeBacks++
       verifyRoundsUsed = 0
-      const again = CHAIN_ORDER.slice(CHAIN_ORDER.indexOf(back)).filter(s => s === back || stages.includes(s))
-      log(`${stage}:${sliceArg} routes back to ${back} on the answer ${answered.key || ''} — running ${again.join(' → ')} again`)
-      again.forEach(s => forced.add(s))
+      const run = stagesAfterBack(back, stage, stages)
+      log(`${stage}:${sliceArg} routes back to ${back} on the answer ${answered.key || ''} — running ${run.join(' → ')} again`)
+      run.forEach(s => forced.add(s))
       routedTo = back
       noCodeChange = false
       carried = { ...answered, routedBack: back }
       queue.length = 0
-      queue.push(...again)
+      queue.push(...run)
+      continue
+    }
+    // With no answer, the stage itself says that its plan does not hold: the same plan would stop it
+    // again, so the plan is written again once. A second time stops the run.
+    if (!answered && ownRouteBack(stage, res)) {
+      const why = res.hardStopReason || `the ${stage} found that the plan does not hold`
+      if (replanned) return replanStop(stage, why)
+      startReplan(stage, why)
       continue
     }
     // A verify that still fails for a code reason after its fix rounds runs once more: a new
@@ -4324,7 +4378,8 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
     else if (v && v.onTrack) log(`fidelity:${sliceArg} on track`)
   }
   // A caller that drives the slice in parts writes the status back itself, after the last part.
-  if (opts.noWriteBack) return { stopped: false, slice: sliceArg, ran, headEnd: implHead, verifyHead }
+  const out = { stopped: false, slice: sliceArg, ran, headEnd: implHead, verifyHead, ...(replanned ? { replanned: true } : {}) }
+  if (opts.noWriteBack) return out
   // The chain cleared every gate: record the slice as complete at DRIVE
   // time. Only when this run actually drove something (a chain that skipped every
   // stage as already-done has nothing new to write back).
@@ -4342,7 +4397,7 @@ async function driveChain(stages, sliceArg, idx, opts = {}) {
     else if (wb && wb.ok) log(`slice '${sliceArg}' complete but the write-back wrote nothing${wb.note ? `: ${wb.note}` : ''} — /wf ship will self-repair the index`)
     else log(`slice '${sliceArg}' complete but the status write-back did not confirm${wb && wb.note ? `: ${wb.note}` : ''} — /wf ship will self-repair the index`)
   }
-  return { stopped: false, slice: sliceArg, ran, headEnd: implHead, verifyHead }
+  return out
 }
 
 // The keys of the carried decisions that have no row of ## Decision Fidelity, as the walk passes
@@ -4915,14 +4970,18 @@ PRIOR_BUILD = newestBuild(idx.slices)
 // An issue carried into a slice after its plan was written: the plan is written again before its
 // implement, on the first slice of this run as on every later one.
 for (const s of idx.slices || []) {
-  if (!s || (s.stages && s.stages.implement === 'done')) continue
-  // An implement that routed back to plan (its fix rounds ran out on an earlier version): the
-  // plan is written again from its notes, then the implement runs on the revised plan.
+  if (!s) continue
+  // An implement or a verify that routed back to plan: the plan is written again from its notes,
+  // then the implement and the verify run on the revised plan, also when they were done on the old one.
   if (s.routeBack === 'plan') {
+    const st = s.stages || (s.stages = {})
+    for (const k of ['implement', 'verify', 'review']) if (st[k] !== 'n-a') st[k] = 'todo'
+    s.reverifyReason = 'new-work'
     CARRIED_ISSUES.add(s.slice)
-    ROUTED_BACK.set(s.slice, s.routeBackWhy || 'the implement routed back to plan')
+    ROUTED_BACK.set(s.slice, s.routeBackWhy || 'a stage found that the plan does not hold')
     continue
   }
+  if (s.stages && s.stages.implement === 'done') continue
   if (!s.carriedAt) continue
   const plan = Date.parse(s.planAt || '')
   if (Number.isNaN(plan) || Date.parse(s.carriedAt) > plan) CARRIED_ISSUES.add(s.slice)
@@ -5002,7 +5061,7 @@ if (idx.workflowType === 'update-deps') {
   const next = later ? later.slice : null
   const chain = retired(target)
     ? stopOut('orient', `slice '${idx.targetSlice}' is status: ${target.status} in the roster: there is nothing to drive`, { ran: [], route: next ? `/wf yolo ${slug} ${next}` : `/wf yolo ${slug}` })
-    : await driveChain(stages, idx.targetSlice, idx)
+    : await driveChain(stages, idx.targetSlice, idx, CARRIED_ISSUES.delete(idx.targetSlice) ? { carriedIssues: true } : {})
   let route
   if (chain.stopped) {
     route = chain.route || `address the gate at '${chain.stoppedAt}', then re-run /wf yolo ${slug} ${idx.targetSlice}`
@@ -5187,6 +5246,14 @@ if (idx.workflowType === 'update-deps') {
     if (back) {
       log(`verify:${p.slice} routes back to ${back} on the answer ${p.answered.key || ''} — running ${back} and the stages after it at the tip`)
       const v = await driveChain(perSliceStages.slice(perSliceStages.indexOf(back)), p.slice, idx, { forceFrom: back, carried: p.answered })
+      settledHead = (v && !v.stopped && v.verifyHead) || settledHead
+      p.chain.ran.push(...(v.ran || []))
+      return v.stopped ? stopAt(v) : null
+    }
+    // The verify behind asks for a new plan on its own word: the plan is written again once, and the
+    // slice is built and verified on it, at the tip.
+    if (!passed && !p.answered && ownRouteBack('verify', raw)) {
+      const v = await driveChain(perSliceStages, p.slice, idx, { replan: { stage: 'verify', why: raw.hardStopReason || 'the verify found that the plan does not hold' }, replanned: p.chain.replanned === true })
       settledHead = (v && !v.stopped && v.verifyHead) || settledHead
       p.chain.ran.push(...(v.ran || []))
       return v.stopped ? stopAt(v) : null
@@ -5457,7 +5524,7 @@ if (idx.workflowType === 'update-deps') {
           startBehind(s.slice, at, (nextUp() || {}).slice || null, chain)
         } else {
           // No commit id to verify at, or no slice left to build: the rest of the slice runs here.
-          const v = await driveChain(perSliceStages.filter(x => x !== 'plan' && x !== 'implement'), s.slice, idx, {})
+          const v = await driveChain(perSliceStages.filter(x => x !== 'plan' && x !== 'implement'), s.slice, idx, chain.replanned ? { replanned: true } : {})
           chain.ran.push(...(v.ran || []))
           if (v.stopped) return stopOut(v.stoppedAt, v.reason, { ...walk, stoppedSlice: s.slice, route: v.route || `address the gate at '${v.stoppedAt}' on slice '${s.slice}', then re-run /wf yolo ${slug}`, ...(v.questions ? { questions: v.questions } : {}) })
         }

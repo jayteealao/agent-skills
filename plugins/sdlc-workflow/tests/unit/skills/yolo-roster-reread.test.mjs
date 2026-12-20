@@ -40,12 +40,12 @@ function answerOf(label) {
   return undefined;
 }
 
-async function run(slices, roster, more = () => undefined) {
+async function run(slices, roster, more = () => undefined, branch = null) {
   const calls = [];
   const logs = [];
   const agent = async (prompt, opts = {}) => {
     calls.push({ label: opts.label, prompt });
-    if (opts.label === 'orient') return orientResult(slices);
+    if (opts.label === 'orient') return { ...orientResult(slices), ...(branch ? { branch } : {}) };
     if (String(opts.label).startsWith('roster:')) return roster(opts.label, calls);
     return more(opts.label, calls) ?? answerOf(opts.label);
   };
@@ -166,8 +166,37 @@ test('a slice whose implement routed back to plan gets its plan written again fr
   const iImpl = r.labels.indexOf('implement:a');
   assert.ok(iPlan >= 0 && iImpl > iPlan, r.labels.join(', '));
   assert.match(r.calls[iPlan].prompt, /routed back to plan: three fix rounds left 17 reds/);
-  assert.ok(r.logs.some((m) => /written again: the implement routed back to plan/.test(m)), r.logs.join('\n'));
+  assert.ok(r.logs.some((m) => /written again: the slice routed back to plan/.test(m)), r.logs.join('\n'));
   assert.deepEqual(r.implemented, ['a', 'b'], 'the revised plan is a new plan: no split stop on the old stops');
+});
+
+test('a verify that routed back to plan in an earlier run gets plan, implement and verify again, though its implement was done', async () => {
+  const r = await run([slice('a', { ...DONE, verify: 'todo' }, { routeBack: 'plan', routeBackWhy: 'the mechanism does not reach the goal', reverifyReason: 'deferral-rechallenge' }), slice('b', PLANNED)],
+    () => ({ slices: [row('a'), row('b')] }));
+  assert.equal(r.outcome.ok, true, r.outcome.reason);
+  assert.deepEqual(r.labels.filter((l) => /^(plan|implement|verify):a$/.test(l)), ['plan:a', 'implement:a', 'verify:a']);
+  assert.match(r.calls.find((c) => c.label === 'plan:a').prompt, /routed back to plan: the mechanism does not reach the goal/);
+});
+
+test('a verify that ran behind and asks for a new plan gets one, at the tip; its next one stops the run', async () => {
+  const shared = { current: 'b', target: 'b', match: true, base: 'main', strategy: 'shared' };
+  const noPlan = { stage: 'verify', slice: 'a', status: 'hard-stop', routeBack: 'plan', hardStopReason: 'the mechanism does not reach the goal', artifactPath: 'x', terminal: { result: 'fail', convergence: 'escalated', substantiveResidual: true } };
+  const go = (times) => {
+    let n = 0;
+    return run([slice('a', PLANNED), slice('b', PLANNED)], () => ({ slices: [row('a'), row('b')] }), (label) => {
+      if (label === 'verify:a' && n++ < times) return noPlan;
+      if (/^implement:/.test(label)) return { ...answerOf(label), headStart: 'aaaaaaa', headEnd: 'bbbbbbb' };
+      if (/^merge:/.test(label)) return { ok: true, merged: false, head: 'ccccccc' };
+      return undefined;
+    }, shared);
+  };
+  const once = await go(1);
+  assert.equal(once.outcome.ok, true, once.outcome.reason);
+  assert.ok(once.logs.some((m) => /verify demo a \(behind/.test(m)), once.logs.join('\n'));
+  assert.deepEqual(once.labels.filter((l) => /^(plan|implement|verify):a$/.test(l)), ['implement:a', 'verify:a', 'plan:a', 'implement:a', 'verify:a']);
+  const twice = await go(9);
+  assert.equal(twice.outcome.stopped, true);
+  assert.match(twice.outcome.reason, /routed back to plan again/);
 });
 
 test('a slice that an approved change set moved in is driven in this run, records and all; one it moved out is retired naming the set', async () => {

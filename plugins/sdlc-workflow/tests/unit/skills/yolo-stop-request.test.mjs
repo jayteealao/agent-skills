@@ -156,6 +156,36 @@ test('a route back without an answer is ignored, and a route back that repeats s
   assert.equal(loop.calls.filter((c) => c.stage === 'verify').length, 3);
 });
 
+const NO_PLAN = (stage) => ({ stage, slice: 'auth', status: 'hard-stop', routeBack: 'plan', hardStopReason: 'the plan predates the widened scope', artifactPath: '', terminal: {} });
+
+test('an implement that stops because its plan does not hold gets one new plan in the same run', async () => {
+  const h = chainHarness({ implement: (n) => (n === 1 ? NO_PLAN('implement') : null) });
+  const chain = await h.driveChain(['plan', 'implement', 'verify'], 'auth', { slices: [{ slice: 'auth', stages: { plan: 'done' } }], priorDeferrals: [] });
+  assert.equal(chain.stopped, false, chain.reason);
+  assert.deepEqual(h.calls.map((c) => c.stage), ['implement', 'plan', 'implement', 'verify']);
+  assert.match(h.calls[1].extra.refresh.reason, /routed back to plan: the plan predates the widened scope/);
+  // A second route back stops the run: the same plan is never tried for ever.
+  const loop = chainHarness({ implement: NO_PLAN('implement') });
+  const stopped = await loop.driveChain(['plan', 'implement', 'verify'], 'auth', IDX);
+  assert.equal(stopped.stopped, true);
+  assert.equal(stopped.stoppedAt, 'implement');
+  assert.match(stopped.reason, /routed back to plan again/);
+  assert.deepEqual(loop.calls.map((c) => c.stage), ['plan', 'implement', 'plan', 'implement']);
+});
+
+test('a verify that asks for a new plan runs plan and implement again, also in a chain that holds the verify alone', async () => {
+  const h = chainHarness({ verify: (n) => (n === 1 ? NO_PLAN('verify') : null) });
+  const built = { slices: [{ slice: 'auth', stages: { plan: 'done', implement: 'done' } }], priorDeferrals: [] };
+  const chain = await h.driveChain(['verify'], 'auth', built);
+  assert.equal(chain.stopped, false, chain.reason);
+  assert.equal(chain.replanned, true);
+  assert.deepEqual(h.calls.map((c) => c.stage), ['verify', 'plan', 'implement', 'verify']);
+  // The new plan of this slice was already used by the chain before it.
+  const used = chainHarness({ verify: NO_PLAN('verify') });
+  assert.match((await used.driveChain(['verify'], 'auth', built, { replanned: true })).reason, /routed back to plan again/);
+  assert.deepEqual(used.calls.map((c) => c.stage), ['verify']);
+});
+
 // The slug-wide review with its dispatches stubbed: `reviews` is the list of the review results
 // in order.
 function slugWideHarness(reviews, { opt = {}, answered = [], state = {} } = {}) {

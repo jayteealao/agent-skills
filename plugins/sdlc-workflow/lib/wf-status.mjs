@@ -135,8 +135,9 @@ export function sliceRows(dir) {
     if (estimate != null) row.estimatedSteps = estimate;
     row.planAt = fms.plan?.['updated-at'] ?? null;
     Object.assign(row, buildOf(stepRows.filter((r) => r.slice === name), fms.implement));
-    // An implement that routed back to plan, newer than the plan: a driver writes the plan again first.
-    const back = routeBackOf(fms.implement, row.planAt);
+    // An implement or a verify that routed back to plan, newer than the plan: a driver writes the plan
+    // again first. A slice that is closed routes nowhere.
+    const back = SLICE_DONE.has(String(row.roster)) ? null : routeBackOf(fms.implement, row.planAt) ?? routeBackOf(v, row.planAt, 'verify');
     if (back) Object.assign(row, back);
     if (rec?.['made-for']) row.madeFor = rec['made-for'];
     // A change set or the person added or removed the slice during a run: a running driver takes it so.
@@ -146,21 +147,23 @@ export function sliceRows(dir) {
 }
 
 /**
- * The route back of an implement record that is not complete and is newer than the plan:
- * `{ routeBack: 'plan', routeBackAt, routeBackWhy }`, or null. An implement marks it with
- * `route-back: plan`, the tag `route-back-plan`, or `next-command: wf-plan`.
+ * The route back of an implement or a verify record that is newer than the plan:
+ * `{ routeBack: 'plan', routeBackAt, routeBackWhy }`, or null. A record marks it with
+ * `route-back: plan` or the tag `route-back-plan`; an implement also with `next-command: wf-plan`
+ * (in a verify that names the plan of the next slice). A complete implement and a verify that
+ * passed route nowhere.
  */
-export function routeBackOf(implementFm, planAt) {
-  const fm = implementFm;
-  if (!fm || fm.status === 'complete') return null;
+export function routeBackOf(fm, planAt, stage = 'implement') {
+  if (!fm || (stage === 'verify' ? fm.result === 'pass' : fm.status === 'complete')) return null;
   const tags = Array.isArray(fm.tags) ? fm.tags.map(String) : [];
-  const marked = fm['route-back'] === 'plan' || tags.includes('route-back-plan') || fm['next-command'] === 'wf-plan';
+  const marked = fm['route-back'] === 'plan' || tags.includes('route-back-plan') || (stage === 'implement' && fm['next-command'] === 'wf-plan');
   if (!marked) return null;
   const at = fm['updated-at'] ? String(fm['updated-at']) : null;
   const plan = Date.parse(planAt ?? '');
   if (at && !Number.isNaN(plan) && !(Date.parse(at) > plan)) return null;
   const route = Array.isArray(fm['recommended-routes']) ? fm['recommended-routes'].find((r) => r?.reason) : null;
-  return { routeBack: 'plan', routeBackAt: at, routeBackWhy: route?.reason ? String(route.reason) : null };
+  const why = route?.reason ? String(route.reason) : stage === 'verify' ? 'the verify found that the plan falls short' : null;
+  return { routeBack: 'plan', routeBackAt: at, routeBackWhy: why };
 }
 
 /**

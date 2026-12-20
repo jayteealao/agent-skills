@@ -883,7 +883,7 @@
             }
           }
         },
-        "route-back": { "enum": ["plan", "implement", null], "description": "An answered route back: the driver runs that stage again with the answer. The plan stage-done of the slice clears it." },
+        "route-back": { "enum": ["plan", "implement", null], "description": "A route back: the driver runs that stage again, with the answer when there is one. The plan stage-done of the slice clears it." },
         "status": { "enum": ["complete", "awaiting-input"] },
         "stage-number": { "const": 5 },
         "metric-files-changed":         { "type": "integer", "minimum": 0 },

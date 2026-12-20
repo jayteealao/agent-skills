@@ -21,6 +21,16 @@ test('no route back: no mark, a complete implement, or a plan written after the 
   assert.equal(routeBackOf(null, null), null);
 });
 
+test('a verify routes back by its own mark, until a newer plan answers it or it passes', () => {
+  const v = fm({ status: 'complete', result: 'partial', 'route-back': 'plan' });
+  assert.equal(routeBackOf(v, '2026-12-08T12:10:00Z', 'verify').routeBack, 'plan');
+  assert.match(routeBackOf(v, '2026-12-08T12:10:00Z', 'verify').routeBackWhy, /plan falls short/);
+  assert.equal(routeBackOf(v, '2026-12-08T17:00:00Z', 'verify'), null);
+  assert.equal(routeBackOf({ ...v, result: 'pass' }, '2026-12-08T12:10:00Z', 'verify'), null);
+  // In a verify record, next-command: wf-plan names the plan of the next slice.
+  assert.equal(routeBackOf(fm({ result: 'partial', 'next-command': 'wf-plan' }), '2026-12-08T12:10:00Z', 'verify'), null);
+});
+
 test('the plan stage-done of the slice clears the marks, so a relaunch reads no route back', async () => {
   const { mkdirSync, mkdtempSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
@@ -32,7 +42,11 @@ test('the plan stage-done of the slice clears the marks, so a relaunch reads no 
     const dir = path.join(root, '.ai', 'workflows', 'demo');
     mkdirSync(dir, { recursive: true });
     writeDoc(dir, '05-implement-goals.md', { frontmatter: { schema: 'sdlc/v1', type: 'implement', slug: 'demo', 'slice-slug': 'goals', ...fm({ 'route-back': 'plan', tags: ['route-back-plan', 'perf'], 'next-command': 'wf-plan' }) } });
+    writeDoc(dir, '06-verify-goals.md', { frontmatter: { schema: 'sdlc/v1', type: 'verify', slug: 'demo', 'slice-slug': 'goals', ...fm({ 'route-back': 'plan', result: 'partial', 'next-command': 'wf-plan' }) } });
     clearRouteBack(dir, 'goals');
+    const verify = frontmatterOfDoc(dir, '06-verify-goals.md');
+    assert.equal(routeBackOf(verify, '2026-12-08T12:10:00Z', 'verify'), null);
+    assert.equal(verify['next-command'], 'wf-plan', 'the next command of a verify is its own');
     const after = frontmatterOfDoc(dir, '05-implement-goals.md');
     assert.deepEqual(after.tags, ['perf']);
     assert.equal(after['next-command'], 'wf-implement');

@@ -472,7 +472,7 @@ export async function runStageOnce(stage, sliceArg, idx, extra = {}) {
     `${extra.stopCheck === true ? ", 'stopped' when the stop-request check stopped you" : ''}), the primary ` +
     `artifactPath, and terminal fields: ${terminalFieldsOf(stage)}${extra.selfVerify ? ` (and for the verify of SELF VERIFY: ${terminalFieldsOf('verify')})` : ''} — plus the questions, the class-stamped decisions you recorded, any ` +
     `residual (could-not-fix) notes, your recovered-error list, routeBack when the answered ` +
-    `question asks for one, and steeringHonored (plus steeringConflict when a steering entry stopped you) when a ` +
+    `question asks for one or your plan does not hold, and steeringHonored (plus steeringConflict when a steering entry stopped you) when a ` +
     `steer entry exists.` +
     // A review that writes the missing rows of ## Decision Fidelity journals in the phase Fidelity: the
     // campaign walk reads it to know that a run was spent on those rows (campaign.mjs fidelityRunSpent).

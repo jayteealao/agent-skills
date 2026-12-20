@@ -208,6 +208,12 @@ export function clearingTripwire(priorDeferrals) {
 
 
 
+// ownRouteBack() — an implement or a verify that stopped and asks for a new plan on its own word, with
+// no answer that the driver passed to it: the slice gets one new plan in this run (chain.mjs).
+export function ownRouteBack(stage, res) {
+  return !!res && (stage === 'implement' || stage === 'verify') && res.status === 'hard-stop' && res.routeBack === 'plan'
+}
+
 // fixRoundLeft() — whether a verify that returned 'hard-stop' stopped for a code reason only: an
 // acceptance criterion still fails after its fix round. A steering conflict, a question for the
 // person, a route back, missing evidence that was not deferred, or an accepted verify is not fixed

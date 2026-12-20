@@ -105,19 +105,22 @@ function writePlannedSteps(dir, slice, index) {
   setFields(dir, '03-slice.md', { slices: roster.map((s, i) => (i === at ? { ...s, 'estimated-steps': n } : s)) });
 }
 
-// A revised plan answers the route back of the implement before it: the marks of that route back
-// go, so a later relaunch does not read them as a new one (lib/wf-status.mjs routeBackOf).
+// A revised plan answers the route back of the implement or the verify before it: the marks of that
+// route back go, so a later relaunch does not read them as a new one (lib/wf-status.mjs routeBackOf).
 export function clearRouteBack(dir, slice, index = {}) {
-  const name = stageFileOf(dir, '05-implement', slice, index);
+  for (const prefix of ['05-implement', '06-verify']) clearMarks(dir, stageFileOf(dir, prefix, slice, index), slice, prefix === '05-implement');
+}
+
+function clearMarks(dir, name, slice, implement) {
   const fm = frontmatterOfDoc(dir, name);
   if (!fm) return;
   const tags = Array.isArray(fm.tags) ? fm.tags : null;
-  const marked = fm['route-back'] === 'plan' || (tags && tags.includes('route-back-plan')) || fm['next-command'] === 'wf-plan';
-  if (!marked) return;
+  const next = implement && fm['next-command'] === 'wf-plan';
+  if (!(fm['route-back'] === 'plan' || tags?.includes('route-back-plan') || next)) return;
   setFields(dir, name, {
     'route-back': null,
     ...(tags ? { tags: tags.filter((t) => t !== 'route-back-plan') } : {}),
-    ...(fm['next-command'] === 'wf-plan' ? { 'next-command': 'wf-implement', 'next-invocation': `/wf implement ${fm.slug ?? '<slug>'} ${slice}` } : {}),
+    ...(next ? { 'next-command': 'wf-implement', 'next-invocation': `/wf implement ${fm.slug ?? '<slug>'} ${slice}` } : {}),
     ...(fm['updated-at'] ? { 'updated-at': fm['updated-at'] } : {}),
   });
 }
