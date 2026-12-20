@@ -10,6 +10,7 @@ import { runDir, workflowDir } from '../lib/records-root.mjs';
 import { TEXT_LIMIT, commandOf, invoke, invokeCode } from '../lib/ops/invoke.mjs';
 import { jobFile, jobState, listJobs, startJob, stopJob, tailOf, writeJob } from '../lib/jobs.mjs';
 import { SOURCES, cursorNow, readRunEvents, waitRunEvents } from '../lib/run-events.mjs';
+import { keepWatchJob } from '../lib/watch-job.mjs';
 import { readWatchAck, readWatchWait, startWatchWait, writeWatchAck } from '../lib/watch-events.mjs';
 import { existsSync } from 'node:fs';
 import { writeFileAtomic } from '../lib/atomic-write.mjs';
@@ -700,7 +701,11 @@ export function taskOf(id, root) {
     let r;
     try { r = readRunEvents(root, slug, ref, { as: as ?? null, source: kind }); } catch { return null; }
     const view = { id, createdAt: new Date().toISOString(), pollMs: 2000 };
-    if (!r.events.length) return { ...view, status: 'working' };
+    if (!r.events.length) {
+      // The watch can end before the run does (its limit, a restart): the wait keeps it alive.
+      if (kind === 'watch') { try { keepWatchJob(root, slug); } catch { /* the wait still reads the events */ } }
+      return { ...view, status: 'working' };
+    }
     const again = { for: 'run', slug, cursor: r.cursor, ...(kind !== 'run' ? { source: kind } : {}), ...(as ? { as } : {}) };
     return { ...view, status: 'completed', result: { ok: true, data: { state: 'events', ...r }, warnings: [], next: [{ tool: 'wf_wait', arguments: again, why: 'handle the events, then call again for the next ones' }] } };
   }

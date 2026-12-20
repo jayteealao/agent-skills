@@ -103,7 +103,7 @@ import { agentFix, defectFix, fixLines, refuse } from '../lib/fix.mjs';
 import { createDriveActivity, driveRunsDir, newestRun, queueMessage, watchMessage } from '../lib/drive-detach.mjs';
 import { appendRecord, writeFileAtomic } from '../lib/atomic-write.mjs';
 import { appendWatchEvents, watchEventsPath } from '../lib/watch-events.mjs';
-import { WATCH_JOB_NAME } from '../lib/watch-job.mjs';
+import { WATCH_JOB_NAME, WATCH_STATE_FILE as STATE_FILE, keepWatchJob } from '../lib/watch-job.mjs';
 import { isAway } from '../lib/presence.mjs';
 import { standingKeyOf } from '../lib/standing.mjs';
 
@@ -121,7 +121,6 @@ export { STAGE_KINDS, frontmatterField, judgeSilence, liveLimitMs, stageOf };
 export const STOP_AFTER = Object.freeze(['current', 'step', 'plan', 'implement', 'verify', 'review']);
 export { STALE_FLOOR_MS };
 export const DEFAULT_PROTECTED = Object.freeze(['PRODUCT.md', 'DESIGN.md']);
-const STATE_FILE = '.watch-state.json';
 /** The steps a slice records as done between two fidelity looks. */
 export const FIDELITY_EVERY = 5;
 const CONTROL_FILE = '.control.json';
@@ -1371,7 +1370,8 @@ export async function main(argv = process.argv.slice(2)) {
         const file = journalPath(path.resolve(root), slug);
         const run = readJournalFrom(file, 0).lines.findLast((l) => l && l.run)?.run ?? null;
         appendRecord(file, `${JSON.stringify({ at: iso(Date.now()), run, event: 'watch-missing', agent: 'stop-check', reason: `no watch polled the run for ${WATCH_MISSING_MS / 60000} min` })}\n`);
-        verdict.watch = 'missing';
+        // A watch job that reached its limit while the run goes on starts again.
+        verdict.watch = keepWatchJob(path.resolve(root), slug) ? 'restarted' : 'missing';
       }
     } catch { /* the check of the watch never fails the stop-check */ }
     process.stdout.write(`${JSON.stringify(verdict)}\n`);

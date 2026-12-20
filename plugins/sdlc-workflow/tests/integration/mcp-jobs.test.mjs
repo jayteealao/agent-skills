@@ -2,7 +2,7 @@
 // the same job at once make one job; a wf_job call starts a job, a wait sees its end, and the job
 // verbs read and stop it.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -314,6 +314,45 @@ test('a wait on the watch: a watch~ Task, the acknowledged cursor, and one watch
     if (watchJob) await callTool('wf_job', { op: 'stop', slug: 'demo', job: watchJob }, { root: p.root });
     if (saved === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = saved;
     if (watchJob) await until(() => { const r = readJob(jobFile(p.root, 'demo', watchJob)); return Number.isInteger(r.runnerPid) && !pidAlive(r.runnerPid); }, 20_000);
+    p.done();
+  }
+});
+
+test('a watch that ends before its run starts again by the wait that is held, and a question of the gap comes once', async () => {
+  const { taskOf } = await import('../../mcp/tools.mjs');
+  const { readWatchEventsAfter, watchEventsPath } = await import('../../lib/watch-events.mjs');
+  const { statePath } = await import('../../scripts/yolo-watch.mjs');
+  const { holdQuestion } = await import('../../lib/wf-ops.mjs');
+  const { INDEX_NAME, writeDoc } = await import('../../lib/records.mjs');
+  const p = project();
+  const dir = join(p.root, '.ai', 'workflows', 'demo');
+  const watches = () => listJobs(p.root, 'demo').filter((j) => j.name === 'watch');
+  const say = (o) => appendFileSync(join(dir, '.driver-journal.jsonl'), `${JSON.stringify({ run: 'r', at: new Date().toISOString(), agent: 'implement:a', stage: 'implement', slice: 'a', ...o })}\n`);
+  try {
+    writeDoc(dir, INDEX_NAME, { frontmatter: { schema: 'sdlc/v1', type: 'index', slug: 'demo', status: 'active' } });
+    const held = await callTool('wf_wait', { for: 'run', slug: 'demo', source: 'watch' }, { root: p.root, tasks: true });
+    say({ seq: 1, event: 'agent-start' });
+    const state = () => { try { return JSON.parse(readFileSync(statePath(p.root, 'demo'), 'utf8')); } catch { return {}; } };
+    assert.ok(await until(() => state().run === 'r'), 'the watch reads the run');
+    const [first] = watches();
+    process.kill(readJob(jobFile(p.root, 'demo', first.id)).childPid);
+    assert.ok(await until(() => watches()[0].state !== 'running'), 'the watch is gone');
+    // The job and its last poll are hours and minutes old, as after the limit of the watch.
+    const file = jobFile(p.root, 'demo', first.id);
+    writeFileSync(file, JSON.stringify({ ...readJob(file), startedAt: new Date(Date.now() - 86_400_000).toISOString() }));
+    writeFileSync(statePath(p.root, 'demo'), JSON.stringify({ ...state(), polledAt: Date.now() - 600_000 }));
+    holdQuestion(dir, { key: 'scope', question: 'Which one?', stage: 'implement', slice: 'a' });
+    say({ seq: 2, event: 'held', key: 'scope' });
+    assert.ok(await until(() => taskOf(held.task.id, p.root).status === 'completed'), 'the wait that was held delivers');
+    assert.equal(watches().length, 2, 'one new watch job');
+    say({ seq: 3, event: 'waiting', keys: ['scope'] });
+    say({ seq: 4, event: 'run-end' });
+    const told = () => readWatchEventsAfter(watchEventsPath(p.root, 'demo'), 0).events.map((e) => e.event);
+    assert.ok(await until(() => told().includes('run-end')), 'the new watch reads to the end of the run');
+    assert.equal(told().filter((e) => e === 'question').length, 1, told().join(', '));
+  } finally {
+    for (const j of watches().filter((x) => x.state === 'running')) await callTool('wf_job', { op: 'stop', slug: 'demo', job: j.id }, { root: p.root });
+    await until(() => watches().every((j) => { const r = readJob(jobFile(p.root, 'demo', j.id)); return !pidAlive(r.runnerPid); }), 20_000);
     p.done();
   }
 });
