@@ -304,6 +304,32 @@ test('a brief rewritten after the approval unsettles the design until it is appr
   } finally { done(); }
 });
 
+test('the Intake Fidelity table of the shape is no part of what an approved design answers', () => {
+  const { root, dir, done } = project();
+  try {
+    const shape = (body) => writeFileSync(join(dir, '02-shape.md'), `---\nschema: sdlc/v1\ntype: shape\nslug: w1\n---\n# Shape\n\n## In scope\n\n${body}`);
+    const table = (how) => `## Intake Fidelity\n\n| directive | disposition |\n|---|---|\n| the basket | ${how} |\n\n### Notes\n\n- none\n\n`;
+    shape(`The basket.\n\n${table('honored')}## Acceptance Criteria\n\n- AC-1 it opens\n`);
+    saveApproved(root, 'w1', ['basket'], { commit: 'a'.repeat(40), now: at(1) });
+    const contract = { 'direction-confirmed-by': 'answer-event', 'approval-commit': 'a'.repeat(40), 'design-version': 'v1', screens: ['basket'] };
+    const briefOnes = () => approvalProblems(root, 'w1', contract).filter((p) => /the brief/.test(p));
+    shape(`The basket.\n\n${table('honored, in the slice open [D-4]')}## Acceptance Criteria\n\n- AC-1 it opens\n`);
+    assert.deepEqual(briefOnes(), [], 'a new row of the table keeps the approval');
+    shape('The basket.\n\n## Acceptance Criteria\n\n- AC-1 it opens\n');
+    assert.deepEqual(briefOnes(), [], 'and so does a shape without the table');
+    shape(`The basket.\n\n${table('honored')}## Acceptance Criteria\n\n- AC-1 it opens\n- AC-2 it pays\n`);
+    assert.equal(briefOnes().length, 1, 'a section after the table still counts');
+    // A version that keeps the old digest alone is compared by the whole text, as before.
+    shape(`The basket.\n\n${table('honored')}`);
+    const vfile = join(versionDir(root, 'w1', 'v1'), 'version.json');
+    const { briefScope: _s, ...meta } = JSON.parse(readFileSync(vfile, 'utf8'));
+    writeFileSync(vfile, JSON.stringify({ ...meta, brief: briefDigest(root, 'w1') }));
+    assert.deepEqual(briefOnes(), []);
+    shape(`The basket.\n\n${table('narrowed')}`);
+    assert.equal(briefOnes().length, 1);
+  } finally { done(); }
+});
+
 test('an approval that keeps no digest of the brief stands when the brief was written again with the same text', () => {
   const { root, dir, done } = project();
   try {
@@ -312,7 +338,7 @@ test('an approval that keeps no digest of the brief stands when the brief was wr
     saveApproved(root, 'w1', ['basket'], { commit: 'a'.repeat(40), now: at(1) });
     // A version approved before the brief digest existed.
     const vfile = join(versionDir(root, 'w1', 'v1'), 'version.json');
-    const { brief: _b, ...meta } = JSON.parse(readFileSync(vfile, 'utf8'));
+    const { brief: _b, briefScope: _s, ...meta } = JSON.parse(readFileSync(vfile, 'utf8'));
     writeFileSync(vfile, JSON.stringify(meta));
     const contract = { 'direction-confirmed-by': 'answer-event', 'approval-commit': 'a'.repeat(40), 'design-version': 'v1', screens: ['basket'] };
     const briefOnes = () => approvalProblems(root, 'w1', contract).filter((p) => /the brief/.test(p));

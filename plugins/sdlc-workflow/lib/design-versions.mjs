@@ -142,14 +142,19 @@ function decisionsSince(root, slug, since) {
 
 /** The records that hold the brief of a workflow: the scope that its design answers. */
 const BRIEF_DOCS = ['01-intake.md', '02-shape.md'];
+const FIDELITY_SECTION = /^## Intake Fidelity[^\n]*(?:\n(?!#{1,2} )[^\n]*)*\n?/gm;
 
 /**
  * A digest of the brief of a workflow, the text of its intake and its shape, or null when it has
  * neither. An approved version keeps it, so a brief that changes after the approval is seen.
+ * With `scope`, the digest leaves out the Intake Fidelity table: it records what became of each
+ * request, and does not say what to build. A version keeps both: `briefScope` decides, and a
+ * version without it is compared by `brief`, the whole text.
  */
-export function briefDigest(root, slug, { bodies = null } = {}) {
+export function briefDigest(root, slug, { bodies = null, scope = false } = {}) {
   const dir = workflowDir(root, slug);
-  const texts = (bodies ?? BRIEF_DOCS.map((n) => readDoc(dir, n)?.body)).map((b) => (b == null ? '' : String(b).replace(/\r\n/g, '\n').trimEnd()));
+  const texts = (bodies ?? BRIEF_DOCS.map((n) => readDoc(dir, n)?.body)).map((b) => (b == null ? '' : String(b).replace(/\r\n/g, '\n')))
+    .map((t) => (scope ? t.replace(FIDELITY_SECTION, '') : t).trimEnd());
   if (texts.every((t) => !t)) return null;
   return createHash('sha256').update(texts.join('\n\n')).digest('hex').slice(0, 16);
 }
@@ -161,9 +166,9 @@ export function briefDigest(root, slug, { bodies = null } = {}) {
  */
 function briefProblem(root, slug, v) {
   const fix = `run /wf design ${slug} amend, so the design answers the new scope, and approve it again`;
-  if (v.brief) {
-    const now = briefDigest(root, slug);
-    return now && now !== v.brief ? `the brief (${BRIEF_DOCS.join(', ')}) changed after ${v.id} was approved: ${fix}` : null;
+  if (v.briefScope || v.brief) {
+    const now = briefDigest(root, slug, { scope: Boolean(v.briefScope) });
+    return now && now !== (v.briefScope ?? v.brief) ? `the brief (${BRIEF_DOCS.join(', ')}) changed after ${v.id} was approved: ${fix}` : null;
   }
   const dir = workflowDir(root, slug);
   const at = BRIEF_DOCS.map((n) => frontmatterOfDoc(dir, n)?.['updated-at']).filter(Boolean).map(String).sort().at(-1);
@@ -309,7 +314,7 @@ export function saveApproved(root, slug, keys, { commit, answeredAt = null, reas
     writeFolder(root, versionDir(root, slug, id), {
       kind: 'approved', number, reason: said || (prior ? decisionsSince(root, slug, prior.at) || 'The design changed' : 'The first approved design'),
       at: nowIso(now), commit, ...(answeredAt ? { answeredAt } : {}), ...(slice ? { slice } : {}),
-      ...((b) => (b ? { brief: b } : {}))(briefDigest(root, slug)),
+      ...((b) => (b ? { brief: b, briefScope: briefDigest(root, slug, { scope: true }) } : {}))(briefDigest(root, slug)),
       screens: [...keys, ...carried].map((k) => entryOf(m, k)), changed: changedSince(root, keys, prior),
     }, keys, carried, fromPrior);
     return id;

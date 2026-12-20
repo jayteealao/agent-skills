@@ -189,6 +189,8 @@ test('the fold: a steer the shape does not cite stops it; a folded steer is name
     assert.equal(runCampaign(['open', root, SRC, 'engine']).ok, true);
     const slug = 'demo-engine';
     const s = addDecision(wf(root, slug), { kind: 'steer', answer: 'Keep the engine free of any rendering code.', by: 'person', key: 'pure' }).entry;
+    // What the start of the packet took up is a note: the shape cites nothing for it.
+    addDecision(wf(root, slug), { kind: 'steer', answer: 'Two tokens changed.', by: 'policy', key: 'design-sheets-taken' });
     const refused = runCampaign(['fold', root, SRC, 'engine']);
     assert.equal(refused.ok, false);
     assert.match(refused.error ?? '', /pure/);

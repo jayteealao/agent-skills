@@ -82,6 +82,12 @@ export function listSteersOf(packet, { all = false } = {}) {
   return list.filter((e) => isListSteer(e, packet.source) && (all || isLive(e)) && (!Number.isFinite(doneAt) || (Date.parse(String(e.at ?? '')) || 0) <= doneAt));
 }
 
+/**
+ * True for a steer that the start of a packet wrote by itself to say what it took up (the sheets of
+ * the design system). It asks for no text in the shape, so it is never folded and never stale.
+ */
+export const isTakenNote = (e) => e?.by === 'policy' && /-taken$/.test(String(e?.key ?? ''));
+
 /** True when a steer of the packet store, or a list steer, is folded into the packet's shape. */
 export function foldedInto(e, packetKey) {
   const f = e?.['folded-into'];
@@ -103,8 +109,8 @@ export function foldState(dir) {
   const listAll = listSteersOf(packet, { all: true });
   const list = listAll.filter(isLive);
   const key = packet?.key ?? null;
-  const unfolded = [...own.filter((e) => !foldedInto(e, key)).map((e) => ({ ...e, from: 'packet' })), ...list.filter((e) => !foldedInto(e, key)).map((e) => ({ ...e, from: 'list' }))];
-  const stale = [...ownSteers.filter((e) => !isLive(e) && foldedInto(e, key)).map((e) => ({ ...e, from: 'packet' })), ...listAll.filter((e) => !isLive(e) && foldedInto(e, key)).map((e) => ({ ...e, from: 'list' }))];
+  const unfolded = [...own.filter((e) => !foldedInto(e, key) && !isTakenNote(e)).map((e) => ({ ...e, from: 'packet' })), ...list.filter((e) => !foldedInto(e, key)).map((e) => ({ ...e, from: 'list' }))];
+  const stale = [...ownSteers.filter((e) => !isLive(e) && foldedInto(e, key) && !isTakenNote(e)).map((e) => ({ ...e, from: 'packet' })), ...listAll.filter((e) => !isLive(e) && foldedInto(e, key)).map((e) => ({ ...e, from: 'list' }))];
   return { packet, own, list, unfolded, stale, revision: packet?.fold?.revision ?? 0, at: packet?.fold?.at ?? null };
 }
 
@@ -130,7 +136,7 @@ export function foldPacket(dir, { now = nowIso() } = {}) {
   const st = foldState(dir);
   if (!st.packet) throw refuse(`${basename(dir)} is not a packet of a list: only a packet folds its steers`, agentFix('Run the fold on a workflow that a list opened (its index names an origin-packet).'));
   const shape = readDoc(dir, FOLD_RECORD)?.body ?? '';
-  const live = [...st.own.map((e) => ({ ...e, from: 'packet' })), ...st.list.map((e) => ({ ...e, from: 'list' }))];
+  const live = [...st.own.filter((e) => !isTakenNote(e)).map((e) => ({ ...e, from: 'packet' })), ...st.list.map((e) => ({ ...e, from: 'list' }))];
   const missing = live.filter((e) => !cites(shape, e, st.packet.source));
   if (missing.length) {
     throw refuse(`the shape cites no place for ${missing.length} steer(s): ${missing.slice(0, 12).map((e) => `${citeOf(e, st.packet.source)}${e.key ? ` [${e.key}]` : ''}`).join(', ')}${missing.length > 12 ? ', …' : ''}`,
@@ -146,7 +152,7 @@ export function foldPacket(dir, { now = nowIso() } = {}) {
     const list = readDecisions(dir);
     for (const e of list) {
       if (e.kind !== 'steer') continue;
-      if (isLive(e)) { e['folded-into'] = mark; folded.push(e.id); } else if (e['folded-into']) { delete e['folded-into']; cleared.push(e.id); }
+      if (isLive(e) && !isTakenNote(e)) { e['folded-into'] = mark; folded.push(e.id); } else if (e['folded-into']) { delete e['folded-into']; cleared.push(e.id); }
     }
     writeDecisions(dir, list);
   });
