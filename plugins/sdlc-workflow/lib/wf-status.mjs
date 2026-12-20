@@ -238,6 +238,8 @@ export async function statusOf(root, slug = null, now = Date.now()) {
     workflow: summary,
     stages,
     slices,
+    // Every slice, closed ones too: a reader that copies the rows sees whether it has them all.
+    sliceTotal: slices.length,
     ...reviewAndIssues(dir),
     // The limits of the project, and the steps that this workflow holds against them.
     size: sizeOf(root, dir),

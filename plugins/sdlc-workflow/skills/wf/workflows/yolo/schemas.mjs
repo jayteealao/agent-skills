@@ -495,6 +495,8 @@ export const ROSTER_NOW = {
   type: 'object',
   required: ['slices'],
   properties: {
+    // The number of slices that the status output gives: fewer copied rows make the read unusable.
+    total: { type: ['integer', 'null'] },
     slices: {
       type: 'array',
       items: {

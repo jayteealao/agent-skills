@@ -90,6 +90,32 @@ test('a slice added during the run is reported once and not driven', async () =>
     () => ({ slices: [row('a'), row('b'), row('c'), row('d')] }));
   assert.deepEqual(r.implemented, ['a', 'b', 'c']);
   assert.equal(r.logs.filter((m) => /added to the roster after this run started: d/.test(m)).length, 1);
+  // The review never reads a packet that lacks a slice: the run stops and names it.
+  assert.equal(r.outcome.stoppedAt, 'open-slice');
+  assert.match(r.outcome.reason, /'d' \(it has stage records that orient did not judge\)/);
+  assert.ok(!r.labels.includes('review'), r.labels.join(' '));
+});
+
+test('a read with fewer rows than the roster has slices is not used, so the slice it left out is built', async () => {
+  const r = await run([slice('a', PLANNED), slice('b', PLANNED), slice('c', PLANNED)],
+    () => ({ total: 3, slices: [row('a'), row('c')] }));
+  assert.equal(r.outcome.ok, true, r.outcome.reason);
+  assert.deepEqual(r.implemented, ['a', 'b', 'c']);
+  assert.ok(r.logs.some((m) => /gave 2 of 3 slices and is not used/.test(m)), r.logs.join('\n'));
+});
+
+test('a slice that one read did not list and the last one lists is built before the review', async () => {
+  let reads = 0;
+  const r = await run([slice('a', PLANNED), slice('b', PLANNED), slice('c', PLANNED)],
+    () => (reads++ < 2 ? { slices: [row('a'), row('c')] } : { slices: [row('a'), row('b'), row('c')] }));
+  assert.equal(r.outcome.ok, true, r.outcome.reason);
+  assert.deepEqual(r.implemented, ['a', 'c', 'b']);
+  assert.ok(r.labels.indexOf('verify:b') < r.labels.indexOf('review'), r.labels.join(' '));
+  // A slice that really left the roster holds nothing up.
+  const gone = await run([slice('a', PLANNED), slice('b', PLANNED)], () => ({ total: 1, slices: [row('a')] }));
+  assert.equal(gone.outcome.ok, true, gone.outcome.reason);
+  assert.deepEqual(gone.implemented, ['a']);
+  assert.ok(gone.labels.includes('review'));
 });
 
 test('no read follows a slice that ran no stage; the last slice is followed by one', async () => {
@@ -212,7 +238,8 @@ test('a slice that an approved change set moved in is driven in this run, record
 test('a slice the person added is driven in this run; a change-set slice that started, or waits for the design, is not', async () => {
   const r = await run([slice('a', PLANNED), slice('b', PLANNED)],
     () => ({ slices: [row('a'), row('b'), added('p', { changedBy: 'the person (D-7)' }), added('s', { fresh: false, roster: 'in-progress', changedBy: 'change set 1' }), added('v', { fresh: false, uxImpact: 'visual', changedBy: 'change set 1' })] }));
-  assert.equal(r.outcome.ok, true, r.outcome.reason);
+  assert.equal(r.outcome.stoppedAt, 'open-slice', 'the review waits for the slices that this run could not build');
+  assert.match(r.outcome.reason, /2 slices are still open.*'s'.*'v'/);
   assert.deepEqual(r.implemented, ['a', 'b', 'p']);
   assert.ok(r.logs.some((m) => /slice 'p' was added .* by the person \(D-7\)/.test(m)), r.logs.join('\n'));
   assert.ok(r.logs.some((m) => /s \(it has stage records that orient did not judge\)/.test(m) && /v \(its ux-impact is not none/.test(m)), r.logs.join('\n'));

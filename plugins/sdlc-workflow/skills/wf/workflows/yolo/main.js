@@ -1,4 +1,5 @@
 import { reconcileDeferrals } from '../../../../lib/verify-gate.mjs'
+import { SLICE_DONE } from '../../../../lib/enums.mjs'
 import { issueKeyOf, issueRecordOf } from '../../../../lib/issue-keys.mjs'
 
 // ===========================================================================
@@ -177,6 +178,11 @@ if (idx.workflowType === 'update-deps') {
   let settledHead = null
   const REVIEW_OWED = '@review'
   const plannedEarly = new Set()
+  // What the review at the end waits for (buildLeftOver): the slices that a roster read no longer
+  // listed, the ones added and not driven (with why), and the ones whose verify is still open.
+  const vanished = new Set()
+  const waitingSlices = new Map()
+  const verifyOwed = new Set()
   const planDone = (name) => stagesOf(name).plan === 'done' || plannedEarly.has(name)
   const retiredNow = (x) => x.status === 'skipped' || x.status === 'dropped'
   const wroteAny = (w) => w && w.ok === true && Array.isArray(w.wrote) && w.wrote.length > 0
@@ -244,7 +250,8 @@ if (idx.workflowType === 'update-deps') {
       const why = m && (m.conflicts || []).length ? `a conflict in ${m.conflicts.join(', ')}${m.note ? ` (${m.note})` : ''}` : (m && m.note) || 'the merge agent did not return'
       if (carryTo && carryTo !== p.slice) {
         CARRIED_BRANCHES.set(carryTo, { branch: p.side.branch, from: p.slice, conflicts: (m && m.conflicts) || [] })
-        log(`merge:${p.slice} — the fix branch ${p.side.branch} is not merged (${why}): it is carried into the implement of '${carryTo}', and the run goes on. The verify of '${p.slice}' stays open until a later run`)
+        verifyOwed.add(p.slice)
+        log(`merge:${p.slice} — the fix branch ${p.side.branch} is not merged (${why}): it is carried into the implement of '${carryTo}', and the run goes on. The verify of '${p.slice}' runs again after the last slice`)
         return null
       }
       return stopOut('merge', `the fix branch ${p.side.branch} of the verify of '${p.slice}' is not merged: ${why}. Its fixes are on that branch. Merge it with a merge commit so that both changes hold, then re-run /wf yolo ${slug}`, { mode: 'slug', reviewScope: idx.reviewScope, results, stoppedSlice: p.slice, route: `git merge --no-ff ${p.side.branch}, then /wf yolo ${slug}` })
@@ -356,7 +363,7 @@ if (idx.workflowType === 'update-deps') {
     // No slice verifies after the last one: what it owes goes to the packet review.
     const late = await settleBehind(null, REVIEW_OWED)
     // A plan written ahead for a slice that this run did not reach is on disk: the next run uses it.
-    for (const [name, p] of plansAhead) { await p.promise; log(`the plan of '${name}' was written ahead and not used in this run — the next run starts from it`) }
+    for (const [name, p] of plansAhead) { const r = await p.promise; if (r && r.status === 'complete') stagesOf(name).plan = 'done'; log(`the plan of '${name}' was written ahead and not used in this run — the next run starts from it`) }
     plansAhead.clear()
     return bothStops(stop, late)
   }
@@ -484,7 +491,9 @@ if (idx.workflowType === 'update-deps') {
     }
     const added = next.added.filter(a => !announced.has(a.slice))
     added.forEach(a => announced.add(a.slice))
-    if (added.length) log(`slice(s) added to the roster after this run started: ${added.map(a => `${a.slice} (${a.why})`).join(', ')} — not driven in this run; the next /wf yolo ${slug} drives them`)
+    next.added.forEach(a => waitingSlices.set(a.slice, a.why))
+    ;(next.vanished || []).forEach(n => vanished.add(n))
+    if (added.length) log(`slice(s) added to the roster after this run started: ${added.map(a => `${a.slice} (${a.why})`).join(', ')} — not driven now; the end of the walk looks at them again`)
     for (const n of next.carried) {
       if (!next.list.some(x => x.slice === n) || CARRIED_ISSUES.has(n)) continue
       const pa = plansAhead.get(n)
@@ -639,8 +648,58 @@ if (idx.workflowType === 'update-deps') {
     return null
   }
 
+  // buildLeftOver() — after the walk, before the review: every slice of the roster is done, deferred,
+  // skipped or dropped. A slice that is still open is built now; one that cannot be stops the run,
+  // named, so a review never reads a packet that lacks a slice. Returns a stop, or null.
+  async function buildLeftOver() {
+    const base = { mode: 'slug', reviewScope: idx.reviewScope, results }
+    const stopLeft = (open) => stopOut('open-slice', `${open.length === 1 ? 'a slice is' : `${open.length} slices are`} still open, so the review does not start: ${open.map(([n, why]) => `'${n}' (${why})`).join(', ')}`, { ...base, stoppedSlice: open[0][0], route: `settle what each open slice waits for, then re-run /wf yolo ${slug}` })
+    for (const name of verifyOwed) {
+      const c = [...CARRIED_BRANCHES.values()].find(b => b.from === name)
+      if (c) return stopLeft([[name, `the fix branch ${c.branch} of its verify is not merged`]])
+      log(`the verify of '${name}' is still open — it runs now, with its fix branch merged`)
+      const v = await driveChain(perSliceStages.filter(x => x !== 'plan' && x !== 'implement'), name, idx, {})
+      const chain = results.find(r => r && r.slice === name)
+      if (chain) chain.ran.push(...(v.ran || []))
+      if (v.stopped) return stopOut(v.stoppedAt, v.reason, { ...base, stoppedSlice: name, route: v.route || `address the gate at '${v.stoppedAt}' on slice '${name}', then re-run /wf yolo ${slug}`, ...(v.questions ? { questions: v.questions } : {}) })
+    }
+    verifyOwed.clear()
+    for (let round = 0; round < 2; round++) {
+      const names = [...new Set([...vanished, ...waitingSlices.keys()])].filter(n => !finished.has(n))
+      vanished.clear()
+      if (!names.length) return null
+      const fresh = await rosterNow([...finished].pop() || names[0])
+      if (STOP_SEEN.reason) return stopOut('stop-request', `${STOP_SEEN.reason} — stopped before the review`, { ...base, route: `/wf yolo ${slug}` })
+      const short = shortRead(fresh)
+      const rows = new Map(((fresh && fresh.slices) || []).filter(r => r && r.slice).map(r => [r.slice, r]))
+      const next = rewalk([], fresh, new Set(idx.slices.map(x => x.slice)), { designSettled: idx.designSettled === true })
+      const open = []
+      const build = []
+      for (const n of names) {
+        const r = rows.get(n)
+        if (!r && !short) continue // two whole reads agree: it left the roster
+        if (r && SLICE_DONE.has(String(r.roster))) continue
+        const known = idx.slices.find(x => x.slice === n)
+        const taken = next.taken.includes(n) ? next.list.find(x => x.slice === n) : null
+        if (r && known) build.push({ ...known, status: r.roster || known.status, dependsOn: Array.isArray(r.dependsOn) ? r.dependsOn.map(String) : known.dependsOn || [] })
+        else if (taken) { idx.slices.push(taken); build.push(taken) }
+        else open.push([n, !r ? 'the roster could not be read whole' : (next.added.find(a => a.slice === n) || {}).why || waitingSlices.get(n) || 'it is not built'])
+      }
+      waitingSlices.clear()
+      if (build.length && round === 0) {
+        log(`the walk ended with ${build.map(b => `'${b.slice}'`).join(', ')} not built — building before the review`)
+        const stop = await driveRoster(walkOrder(build), false)
+        if (stop) return stop
+      }
+      for (const b of build) if (!finished.has(b.slice)) open.push([b.slice, 'it is not built'])
+      if (open.length) return stopLeft(open)
+    }
+    return null
+  }
+
   // The walk follows depends-on, then roster order.
   outcome = await driveRoster(walkOrder(primary), false)
+  if (!outcome) outcome = await buildLeftOver()
   if (!outcome) {
     if (reviewPer) {
       // Endpoint: every per-slice review clean. Stop before ship.

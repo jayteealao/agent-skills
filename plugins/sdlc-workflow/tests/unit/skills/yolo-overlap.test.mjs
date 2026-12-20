@@ -132,6 +132,8 @@ test('a verify branch that the merge stage cannot merge is carried into the next
   assert.match(go.prompt('implement:c'), /CARRIED FIX BRANCH\. The fix commits of the verify of slice 'a' are on the branch verify\/demo\/a.*a conflict in src\/x\.js/s);
   assert.doesNotMatch(go.prompt('implement:b'), /CARRIED FIX BRANCH/);
   assert.ok(go.logs.some((m) => /verify\/demo\/a is not merged .* carried into the implement of 'c'/.test(m)), go.logs.join('\n'));
+  assert.equal(go.count('verify:a'), 2, 'its verify runs again once its fixes are in');
+  assert.ok(go.labels.lastIndexOf('verify:a') < go.labels.indexOf('review'), go.labels.join(' '));
   // With no slice left to take the branch, the run stops with the branch kept: its fixes are never left behind.
   const r = await run([slice('a'), slice('b')], { answer: conflict });
   assert.equal(r.outcome.ok, false);

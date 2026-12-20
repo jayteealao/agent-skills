@@ -590,7 +590,7 @@ export async function rosterNow(afterSlice) {
     `ROSTER RE-READ for slug '${slug}', after slice '${afterSlice}'. READ-ONLY — write, edit and commit nothing.\n\n` +
     `1. Run ${wf(`${WF_CMD} status "${projectRoot}" ${slug} --full --json`)} once. Return its slices[] in the order of the ` +
     `output, each as { slice, roster, dependsOn, fresh, uxImpact, complexity, estimatedSteps, carriedAt, planAt, changedBy } with the values ` +
-    `copied as they are. Do not reorder, add or leave out an entry. When the command fails, return { slices: [] }.\n` +
+    `copied as they are. Do not reorder, add or leave out an entry. Return its sliceTotal as total, copied as it is, not counted by you. When the command fails, return { slices: [] }.\n` +
     `2. Run ${wf(`${WF_CMD} talk read "${projectRoot}" ${slug} --as driver --issues --open --json`)} once. Return its ` +
     `issues[] as issues, each as { id, by, text, refs, placed, refused, answered, issueKind, blockingStage } copied as they are (answered, issueKind and blockingStage only when the output has them; [] when it fails).\n` +
     `3. Run \`node "${WATCH}" stop-check "${projectRoot}" ${slug}\` once. It prints one JSON line: return its "stop" ` +

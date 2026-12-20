@@ -81,6 +81,13 @@ export function walkOrder(slices) {
   return out
 }
 
+// shortRead() — a roster read that cannot be used: it is empty, or it holds fewer rows than the roster has
+// slices. A row that the copying agent left out would look like a slice that left the roster.
+export function shortRead(fresh) {
+  const rows = ((fresh && fresh.slices) || []).filter(r => r && r.slice)
+  return !rows.length || (Number.isInteger(fresh.total) && rows.length < fresh.total)
+}
+
 // rewalk() — the walk of the slices still to drive, from a fresh read of the roster.
 // `left` are the slices not yet driven, in walk order; `fresh` is a rosterNow() result;
 // `known` holds every slice that orient saw. The fresh depends-on and roster order win.
@@ -91,17 +98,19 @@ export function walkOrder(slices) {
 // (`changedBy`, roster defined), its design gate holds (ux-impact none, or `designSettled`), and
 // every slice it depends on is on the roster; else it is reported and the next run drives it.
 // A slice whose issues were carried in after its plan is listed in `carried`: its plan is
-// written again before its implement. An empty read keeps `left`.
+// written again before its implement. `vanished` names the slices with no row: the end of the walk
+// looks for each of them again. An empty or a short read (shortRead) keeps `left`.
 export function rewalk(left, fresh, known, { designSettled = false } = {}) {
   const rows = ((fresh && fresh.slices) || []).filter(r => r && r.slice)
-  if (!rows.length) return { list: left, changes: [], added: [], taken: [], carried: [] }
+  if (shortRead(fresh)) return { list: left, changes: rows.length ? [`the read gave ${rows.length} of ${fresh.total} slices and is not used`] : [], added: [], taken: [], carried: [], vanished: [] }
   const at = new Map(rows.map(r => [r.slice, r]))
   const pos = new Map(rows.map((r, i) => [r.slice, i]))
   const changes = []
+  const vanished = []
   const kept = left.map(s => {
     const r = at.get(s.slice)
     if (!r) {
-      if (s.status !== 'dropped') changes.push(`'${s.slice}' left the roster`)
+      if (s.status !== 'dropped') { changes.push(`'${s.slice}' left the roster`); vanished.push(s.slice) }
       return { ...s, status: 'dropped' }
     }
     const status = r.roster === 'skipped' || r.roster === 'dropped' ? r.roster : s.status
@@ -142,7 +151,7 @@ export function rewalk(left, fresh, known, { designSettled = false } = {}) {
     changes.push(`the walk is now ${list.map(s => s.slice).join(' → ')}`)
   }
   const carried = rows.filter(r => r.carriedAt && (!r.planAt || String(r.carriedAt) > String(r.planAt))).map(r => r.slice)
-  return { list, changes, added, taken, carried }
+  return { list, changes, added, taken, carried, vanished }
 }
 
 // sliceRange() — the commits of one slice for its review: from the parent of its first step commit
