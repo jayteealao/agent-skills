@@ -120,6 +120,23 @@ function itemKey(item) {
   return head.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 }
 
+const AC_TOKEN = /\bAC[-\s]?\d\w*(?:\.\d+)?/gi
+
+/**
+ * The failing items that no accepted item names. An accepted item names each criterion whose token
+ * (AC-4) stands in its text, or the item with its own itemKey. An accepted item with no token is a
+ * description in free words: each one stands in for one failing item, so an accept in words is not
+ * read as an accept that forgot something.
+ */
+function notAccepted(failing, accepted) {
+  const items = (accepted || []).map((i) => String(i ?? '').trim()).filter(Boolean)
+  const named = new Set(items.flatMap((i) => [itemKey(i), ...(i.match(AC_TOKEN) || []).map(acKey)]))
+  const keys = new Set((failing || []).map(itemKey))
+  const left = (failing || []).filter((i) => !named.has(itemKey(i)))
+  const free = items.filter((i) => !(i.match(AC_TOKEN) || []).length && !keys.has(itemKey(i))).length
+  return left.length > free ? left : []
+}
+
 /** The stage results of a driver outcome: each chain of a slug run, or the one chain of a slice run, and the slug-wide review once. */
 function stageResults(o) {
   if (!o) return []
@@ -299,18 +316,43 @@ function verifyResultProblems(fm) {
 }
 
 /**
+ * What an accept of a verify record leaves open: each criterion that its `ac-evidence` calls not-met
+ * or failed, that is no open runtime-evidence deferral of the slice, and that no item of
+ * `accepted-items` names. [] for a record with no accept, or with no list of items (an older record).
+ */
+function acceptLeavesOpen(verify, index, slice) {
+  const items = Array.isArray(verify?.['accepted-items']) ? verify['accepted-items'].filter((i) => String(i ?? '').trim()) : [];
+  if (!String(verify?.['accepted-by'] ?? '').trim() || !items.length) return [];
+  const deferred = new Set(sliceDeferrals(index, slice).map(({ d }) => acKey(d.ac ?? '')).filter(Boolean));
+  const failing = (Array.isArray(verify['ac-evidence']) ? verify['ac-evidence'] : [])
+    .filter((e) => e && /^(not[- ]met|fail(ed)?)$/i.test(String(e.result ?? '')) && /^AC/i.test(String(e.ac ?? '').trim()))
+    .map((e) => String(e.ac).trim())
+    .filter((ac) => !deferred.has(acKey(ac)));
+  return notAccepted(failing, items);
+}
+
+/**
+ * Does the accept of a verify record close the verify? True when it names every failing item and the
+ * record waits for nothing. A missing runtime evidence is never accepted this way.
+ */
+function acceptCloses(verify, index, slice) {
+  const items = Array.isArray(verify?.['accepted-items']) ? verify['accepted-items'].filter((i) => String(i ?? '').trim()) : [];
+  return !!String(verify?.['accepted-by'] ?? '').trim() && items.length > 0 && String(verify.result ?? '') !== 'blocked-runtime-evidence-missing' &&
+    String(verify.status ?? '') !== 'awaiting-input' && !acceptLeavesOpen(verify, index, slice).length;
+}
+
+/**
  * Where a verify leaves its slice in the roster: `complete` for a pass, `deferred` for a clean
  * partial whose only residue is open runtime-evidence deferrals, and `in-progress` for each other
  * outcome. A partial or fail whose failing items a decision accepted (`accepted-by` and
  * `accepted-items`; `record stage-done verify` checks the accept against the decision store first)
  * settles the slice like a pass: `complete`, or `deferred` while an open runtime-evidence deferral
- * of the slice stands. A missing runtime evidence is never accepted this way.
+ * of the slice stands. With a failing item that the accept leaves out, the slice stays `in-progress`. A missing runtime evidence is never accepted this way.
  */
 function verifyRosterStatus(verify, index, slice) {
   const t = recordTerminal(verify, index, slice);
   if (t.result === 'pass') return 'complete';
-  const items = Array.isArray(verify?.['accepted-items']) ? verify['accepted-items'].filter((i) => String(i ?? '').trim()) : [];
-  if (String(verify?.['accepted-by'] ?? '').trim() && items.length && t.result !== 'blocked-runtime-evidence-missing') {
+  if (acceptCloses(verify, index, slice)) {
     return runtimeDeferralCount(t, []) > 0 ? 'deferred' : 'complete';
   }
   if (t.result === 'partial' && runtimeDeferralCount(t, []) > 0 && verifyClean(t, [])) return 'deferred';
@@ -1208,6 +1250,8 @@ const ORIENT_RESULT = {
           // An implement or a verify that routed back to plan after the plan was written: the plan is written again first.
           routeBack: { type: ['string', 'null'] },
           routeBackWhy: { type: ['string', 'null'] },
+          // Whether the accept of its verify closed it, judged in code by the status (settleAccepted).
+          verifyAccepted: { type: ['boolean', 'null'] },
           firstStepSha: { type: ['string', 'null'] },
           lastStepSha: { type: ['string', 'null'] },
           // roster status from the roster of 03-slice.md (defined | in-progress |
@@ -1765,6 +1809,8 @@ const RUN_END_RESULT = {
 // its held question reaches the store, not the answers that the chain started with.
 function personAccepted(t, { answered = null, record = null } = {}) {
   if (!t || !Array.isArray(t.acceptedItems)) return false
+  // An accept of some items never clears the ones that the verify still calls failing.
+  if (Array.isArray(t.failingItems) && notAccepted(t.failingItems, t.acceptedItems.map(a => a && a.item)).length) return false
   const ids = new Set([answered && answered.id, ...((answered && Array.isArray(answered.all)) ? answered.all.map(x => x && x.id) : [])].filter(Boolean).map(String))
   const rec = record || t.record || null
   const held = (by) => recordAccepted(rec) && String(rec.acceptedBy).trim() === by
@@ -1779,7 +1825,8 @@ function personAccepted(t, { answered = null, record = null } = {}) {
 // recordAccepted() — the verify record, as the verify agent read it when it returned
 // (terminal.record), says a held decision accepted the slice: status complete, accepted-by set,
 // accepted-items not empty, no bare blocked-runtime-evidence-missing, and `record stage-done verify`
-// ran with no refusal (acceptHeld: its gate checks the accept against the decision store). The same
+// ran with no refusal (acceptHeld: its gate checks the accept against the decision store) and named no
+// failing item that the accept leaves open. The same
 // record clears the slice for orient and for record stage-done, so the driver never sends it back.
 function recordAccepted(rec) {
   if (!rec || typeof rec !== 'object') return false
@@ -2166,6 +2213,18 @@ function orientGaps(idx) {
     return { stop: 'no base branch: the index records no base-branch and the repository has no default branch', route: 'set base-branch in 00-index.md', notes }
   }
   return { stop: null, route: '', notes }
+}
+
+// settleAccepted() — the status judged in code whether the accept of a verify closed it
+// (verifyAccepted); it outranks the stage marks that orient wrote. A slice that routes back is left.
+function settleAccepted(slices) {
+  for (const s of slices || []) {
+    if (!s || !s.stages || typeof s.verifyAccepted !== 'boolean' || s.routeBack === 'plan') continue
+    s.stages.verify = s.verifyAccepted ? 'done' : 'todo'
+    const open = Object.values(s.stages).includes('todo')
+    if (!open) s.reverifyReason = 'none'
+    else if (!s.verifyAccepted || s.reverifyReason === 'none') s.reverifyReason = 'new-work'
+  }
 }
 
 // walkOrder() — the walk order of a roster: topological
@@ -2781,7 +2840,7 @@ function workRulesFor(stage) {
 // run started with.
 const VERIFY_RECORD_FIELD = `record ({ status, result, acceptedBy, acceptedItems } of the verify record ` +
   `frontmatter as it stands when you return (accepted-by and accepted-items as written; '' and [] when unset), ` +
-  `and acceptHeld: true only when record stage-done verify ran after accepted-by was written and did not refuse)`
+  `and acceptHeld: true only when record stage-done verify ran after accepted-by was written, did not refuse, and printed no accept-leaves-open)`
 
 // The terminal fields that one stage returns.
 function terminalFieldsOf(stage) {
@@ -2924,7 +2983,7 @@ async function orient() {
     `2. Read the roster from the slices[] of the status output (slice, roster). Run ${wf(`${REC('get')} 03-slice.md`)} ` +
     `only when the output has no slices. Capture EVERY slice slug in roster ` +
     `order, and record each entry's roster status from the \`roster\` of the status output (defined | in-progress | complete | ` +
-    `deferred | skipped | dropped) as slices[].status, and its \`complexity:\` (xs | s | m | l | xl; null when the entry has none) as slices[].complexity, and copy implementAt, planAt, carriedAt, routeBack, routeBackWhy, firstStepSha and lastStepSha of its status row as they are (null when the row has none) — capture 'skipped' and 'dropped' entries too (the driver skips them itself; dropping them here ` +
+    `deferred | skipped | dropped) as slices[].status, and its \`complexity:\` (xs | s | m | l | xl; null when the entry has none) as slices[].complexity, and copy implementAt, planAt, carriedAt, routeBack, routeBackWhy, verifyAccepted, firstStepSha and lastStepSha of its status row as they are (null when the row has none) — capture 'skipped' and 'dropped' entries too (the driver skips them itself; dropping them here ` +
     `would break slice-mode routing to the NEXT slice). When drive.singleScope is true (03-slice.md is absent: a ` +
     `forwarded rca, or a one-slice standard workflow with selected-slice set), synthesize a one-entry roster ` +
     `[selected-slice] (fall back to the slug if selected-slice is empty) and set singleScope=true; drive.reviewScope ` +
@@ -2965,10 +3024,8 @@ async function orient() {
     `   - implement: artifact present AND status: complete\n` +
     `   - verify: artifact present AND convergence ∈ {not-needed, converged} AND result: pass (a partial with an ` +
     `open runtime-evidence deferral stays 'todo' so the next verify re-challenges the wall)\n` +
-    `     ALSO 'done', whatever its convergence: artifact present AND accepted-items is not empty AND result is not ` +
-    `blocked-runtime-evidence-missing AND every failing or residual item that the artifact names is in ` +
-    `accepted-items. A decision accepted those items and the verify gate cleared the slice on them; a new verify ` +
-    `only accepts them again. An item that fails and is not in accepted-items keeps verify 'todo'.\n` +
+    `     When its status row has verifyAccepted, that value decides: true is 'done', whatever its convergence ` +
+    `(a decision accepted its failing items), and false is 'todo'. Do not judge the accept yourself.\n` +
     `   - review: artifact present AND verdict ∈ {ship, ship-with-caveats} AND metric-findings-blocker == 0\n` +
     `   In slug-wide review scope, mark every per-slice 'review' as 'n-a' (review runs once at slug level, not per slice).\n` +
     `   dependsOn: the slice's depends-on list in the roster of 03-slice.md ([] when it has none).\n` +
@@ -3355,7 +3412,7 @@ async function writeBackSliceStatus(sliceArg, idx, stagesRun) {
     `ONE-WRITER RULE: /wf verify is the one writer of a roster \`status: complete\` or \`deferred\`. You only ` +
     `MIRROR it. Read the frontmatter of this slice's verify record with ${wf(`${REC('get')} <name>`)} ` +
     `(06-verify-${sliceArg}.md, or 06-verify.md for an un-suffixed change-mode workflow). Take <status>: ` +
-    `\`complete\` when it records \`result: pass\`, or a partial whose failing items are all in \`accepted-items\` ` +
+    `\`complete\` when it records \`result: pass\`, or a partial or a fail whose failing items are all in \`accepted-items\` ` +
     `with \`accepted-by\` set; \`deferred\` when it records \`result: partial\` and its only ` +
     `residue, apart from accepted items, is open runtime-evidence deferrals. Any other result: write nothing and say so in note.\n` +
     `1. When verify did not already set this slice's roster status to <status>, set it with ` +
@@ -4974,6 +5031,7 @@ if (idx.ok !== false) {
     return { ok: false, stopped: true, reason: gaps.stop, route: `${gaps.route}, then re-run /wf yolo ${slug}${slice ? ' ' + slice : ''}` }
   }
 }
+settleAccepted(idx.slices)
 // A plan that an earlier run wrote can be older than the code of a slice that was built after it.
 // The counter of this run starts at 0, so the built slices of the roster say that code has moved:
 // such a plan is checked against the code before its implement, as a plan written ahead in this run is.

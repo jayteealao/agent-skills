@@ -406,7 +406,7 @@ export function workRulesFor(stage) {
 // run started with.
 export const VERIFY_RECORD_FIELD = `record ({ status, result, acceptedBy, acceptedItems } of the verify record ` +
   `frontmatter as it stands when you return (accepted-by and accepted-items as written; '' and [] when unset), ` +
-  `and acceptHeld: true only when record stage-done verify ran after accepted-by was written and did not refuse)`
+  `and acceptHeld: true only when record stage-done verify ran after accepted-by was written, did not refuse, and printed no accept-leaves-open)`
 
 // The terminal fields that one stage returns.
 export function terminalFieldsOf(stage) {

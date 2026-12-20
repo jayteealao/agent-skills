@@ -32,6 +32,23 @@ export function itemKey(item) {
   return head.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 }
 
+const AC_TOKEN = /\bAC[-\s]?\d\w*(?:\.\d+)?/gi
+
+/**
+ * The failing items that no accepted item names. An accepted item names each criterion whose token
+ * (AC-4) stands in its text, or the item with its own itemKey. An accepted item with no token is a
+ * description in free words: each one stands in for one failing item, so an accept in words is not
+ * read as an accept that forgot something.
+ */
+export function notAccepted(failing, accepted) {
+  const items = (accepted || []).map((i) => String(i ?? '').trim()).filter(Boolean)
+  const named = new Set(items.flatMap((i) => [itemKey(i), ...(i.match(AC_TOKEN) || []).map(acKey)]))
+  const keys = new Set((failing || []).map(itemKey))
+  const left = (failing || []).filter((i) => !named.has(itemKey(i)))
+  const free = items.filter((i) => !(i.match(AC_TOKEN) || []).length && !keys.has(itemKey(i))).length
+  return left.length > free ? left : []
+}
+
 /** The stage results of a driver outcome: each chain of a slug run, or the one chain of a slice run, and the slug-wide review once. */
 export function stageResults(o) {
   if (!o) return []
@@ -211,18 +228,43 @@ export function verifyResultProblems(fm) {
 }
 
 /**
+ * What an accept of a verify record leaves open: each criterion that its `ac-evidence` calls not-met
+ * or failed, that is no open runtime-evidence deferral of the slice, and that no item of
+ * `accepted-items` names. [] for a record with no accept, or with no list of items (an older record).
+ */
+export function acceptLeavesOpen(verify, index, slice) {
+  const items = Array.isArray(verify?.['accepted-items']) ? verify['accepted-items'].filter((i) => String(i ?? '').trim()) : [];
+  if (!String(verify?.['accepted-by'] ?? '').trim() || !items.length) return [];
+  const deferred = new Set(sliceDeferrals(index, slice).map(({ d }) => acKey(d.ac ?? '')).filter(Boolean));
+  const failing = (Array.isArray(verify['ac-evidence']) ? verify['ac-evidence'] : [])
+    .filter((e) => e && /^(not[- ]met|fail(ed)?)$/i.test(String(e.result ?? '')) && /^AC/i.test(String(e.ac ?? '').trim()))
+    .map((e) => String(e.ac).trim())
+    .filter((ac) => !deferred.has(acKey(ac)));
+  return notAccepted(failing, items);
+}
+
+/**
+ * Does the accept of a verify record close the verify? True when it names every failing item and the
+ * record waits for nothing. A missing runtime evidence is never accepted this way.
+ */
+export function acceptCloses(verify, index, slice) {
+  const items = Array.isArray(verify?.['accepted-items']) ? verify['accepted-items'].filter((i) => String(i ?? '').trim()) : [];
+  return !!String(verify?.['accepted-by'] ?? '').trim() && items.length > 0 && String(verify.result ?? '') !== 'blocked-runtime-evidence-missing' &&
+    String(verify.status ?? '') !== 'awaiting-input' && !acceptLeavesOpen(verify, index, slice).length;
+}
+
+/**
  * Where a verify leaves its slice in the roster: `complete` for a pass, `deferred` for a clean
  * partial whose only residue is open runtime-evidence deferrals, and `in-progress` for each other
  * outcome. A partial or fail whose failing items a decision accepted (`accepted-by` and
  * `accepted-items`; `record stage-done verify` checks the accept against the decision store first)
  * settles the slice like a pass: `complete`, or `deferred` while an open runtime-evidence deferral
- * of the slice stands. A missing runtime evidence is never accepted this way.
+ * of the slice stands. With a failing item that the accept leaves out, the slice stays `in-progress`. A missing runtime evidence is never accepted this way.
  */
 export function verifyRosterStatus(verify, index, slice) {
   const t = recordTerminal(verify, index, slice);
   if (t.result === 'pass') return 'complete';
-  const items = Array.isArray(verify?.['accepted-items']) ? verify['accepted-items'].filter((i) => String(i ?? '').trim()) : [];
-  if (String(verify?.['accepted-by'] ?? '').trim() && items.length && t.result !== 'blocked-runtime-evidence-missing') {
+  if (acceptCloses(verify, index, slice)) {
     return runtimeDeferralCount(t, []) > 0 ? 'deferred' : 'complete';
   }
   if (t.result === 'partial' && runtimeDeferralCount(t, []) > 0 && verifyClean(t, [])) return 'deferred';

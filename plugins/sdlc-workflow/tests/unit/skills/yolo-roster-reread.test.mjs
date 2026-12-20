@@ -225,6 +225,15 @@ test('a verify that ran behind and asks for a new plan gets one, at the tip; its
   assert.match(twice.outcome.reason, /routed back to plan again/);
 });
 
+test('a verify that the status calls accepted is not run again; one whose accept left an item out is', async () => {
+  const OPEN = { ...DONE, verify: 'todo' };
+  const r = await run([slice('a', OPEN, { reverifyReason: 'new-work', verifyAccepted: true }), slice('b', DONE, { verifyAccepted: false })],
+    () => ({ slices: [row('a'), row('b')] }));
+  assert.equal(r.outcome.ok, true, r.outcome.reason);
+  assert.deepEqual(r.labels.filter((l) => /^verify:/.test(l)), ['verify:b']);
+  assert.match(r.calls[0].prompt, /verifyAccepted, that value decides/);
+});
+
 test('a slice that an approved change set moved in is driven in this run, records and all; one it moved out is retired naming the set', async () => {
   const r = await run([slice('a', PLANNED), slice('b', PLANNED), slice('c', PLANNED)],
     () => ({ slices: [row('a'), row('b'), { ...row('c', [], 'dropped'), changedBy: 'change set 2' }, added('m', { fresh: false, dependsOn: ['a'], changedBy: 'change set 2' })] }));

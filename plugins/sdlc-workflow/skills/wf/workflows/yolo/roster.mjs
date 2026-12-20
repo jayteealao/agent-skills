@@ -62,6 +62,18 @@ export function orientGaps(idx) {
   return { stop: null, route: '', notes }
 }
 
+// settleAccepted() — the status judged in code whether the accept of a verify closed it
+// (verifyAccepted); it outranks the stage marks that orient wrote. A slice that routes back is left.
+export function settleAccepted(slices) {
+  for (const s of slices || []) {
+    if (!s || !s.stages || typeof s.verifyAccepted !== 'boolean' || s.routeBack === 'plan') continue
+    s.stages.verify = s.verifyAccepted ? 'done' : 'todo'
+    const open = Object.values(s.stages).includes('todo')
+    if (!open) s.reverifyReason = 'none'
+    else if (!s.verifyAccepted || s.reverifyReason === 'none') s.reverifyReason = 'new-work'
+  }
+}
+
 // walkOrder() — the walk order of a roster: topological
 // order of dependsOn, with roster order as the tie-break. A cycle, or a name outside the
 // roster, keeps roster order for the slices that are left.

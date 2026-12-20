@@ -132,6 +132,8 @@ export const ORIENT_RESULT = {
           // An implement or a verify that routed back to plan after the plan was written: the plan is written again first.
           routeBack: { type: ['string', 'null'] },
           routeBackWhy: { type: ['string', 'null'] },
+          // Whether the accept of its verify closed it, judged in code by the status (settleAccepted).
+          verifyAccepted: { type: ['boolean', 'null'] },
           firstStepSha: { type: ['string', 'null'] },
           lastStepSha: { type: ['string', 'null'] },
           // roster status from the roster of 03-slice.md (defined | in-progress |

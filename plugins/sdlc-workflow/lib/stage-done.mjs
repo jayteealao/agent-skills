@@ -10,7 +10,7 @@ import { INDEX_NAME, frontmatterOfDoc, readDoc, setFields } from './records.mjs'
 import { readPlan } from './steps.mjs';
 import { bestFirstOf } from './derive.mjs';
 import { syncRosterCopies } from './roster.mjs';
-import { verifyRosterStatus } from './verify-gate.mjs';
+import { acceptLeavesOpen, verifyRosterStatus } from './verify-gate.mjs';
 import { decisionsOf, personHere } from './decisions.mjs';
 import { readLedger, unplacedFindings } from './findings.mjs';
 import { DESIGN_UX_IMPACT, PROGRESS_VALUES, SLICE_CLOSED, SLICE_DONE } from './enums.mjs';
@@ -162,6 +162,8 @@ export function defaultRoute(dir, stage, slice = null) {
       // unless the decision store holds an accept of its failing items (record stage-done checks it).
       const fm = frontmatterOfDoc(dir, stageFileOf(dir, '06-verify', slice, index)) ?? {};
       const result = String(fm.result ?? '');
+      // An accept that leaves a failing item out, or a verify that waits: the slice is verified again.
+      if (slice && String(fm['accepted-by'] ?? '').trim() && result !== 'pass' && (fm.status === 'awaiting-input' || acceptLeavesOpen(fm, index, slice).length)) return { stage: 'verify', slice };
       const back = slice && !String(fm['accepted-by'] ?? '').trim() && (result === 'fail' || (result === 'partial' && verifyRosterStatus(fm, index, slice) !== 'deferred'));
       return { stage: back ? 'implement' : 'review', slice };
     }
@@ -227,8 +229,8 @@ export function stageDone(dir, slug, stage, slice = null, { next = null, status 
     if (open.some((s) => !frontmatterOfDoc(dir, stageFileOf(dir, prefix, s.slug, index)))) progress = 'in-progress';
   }
   const route = next ? null : defaultRoute(dir, stage, slice);
-  // A verify that routes back to implement has not ended the verify of the slice.
-  if (!status && stage === 'verify' && route?.stage === 'implement') progress = 'in-progress';
+  // A verify that routes back to implement, or to a verify again, has not ended the verify of the slice.
+  if (!status && stage === 'verify' && ['implement', 'verify'].includes(route?.stage)) progress = 'in-progress';
   const invocation = next ?? invocationOf(slug, route);
   const nextStage = next ? /^\/wf\s+(\S+)/.exec(next)?.[1] ?? null : route?.stage ?? null;
   const listed = Array.isArray(index['workflow-files']) ? index['workflow-files'] : [];
@@ -246,5 +248,6 @@ export function stageDone(dir, slug, stage, slice = null, { next = null, status 
   setFields(dir, INDEX_NAME, changes);
   // The roster is the one stored copy: its read-only copies follow it (lib/roster.mjs).
   syncRosterCopies(dir);
-  return rosterStatus ? { ...changes, 'roster-status': rosterStatus } : changes;
+  const open = stage === 'verify' && slice ? acceptLeavesOpen(frontmatterOfDoc(dir, stageFileOf(dir, '06-verify', slice, index)) ?? {}, index, slice) : [];
+  return { ...changes, ...(rosterStatus ? { 'roster-status': rosterStatus } : {}), ...(open.length ? { 'accept-leaves-open': open } : {}) };
 }

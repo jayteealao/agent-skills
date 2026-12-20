@@ -1,5 +1,5 @@
 import { REVIEW_CLEAN_VERDICTS } from '../../../../lib/enums.mjs'
-import { acKey, isRuntimeEvidenceClass, notRuntimeAcs, probeGaps, stageResults, verifyClean } from '../../../../lib/verify-gate.mjs'
+import { acKey, isRuntimeEvidenceClass, notAccepted, notRuntimeAcs, probeGaps, stageResults, verifyClean } from '../../../../lib/verify-gate.mjs'
 
 // The answer of the person accepted the slice with its failing items: verify lists each of them
 // in terminal.acceptedItems with by 'person', or with by the id of the decision that accepts them.
@@ -9,6 +9,8 @@ import { acKey, isRuntimeEvidenceClass, notRuntimeAcs, probeGaps, stageResults, 
 // its held question reaches the store, not the answers that the chain started with.
 export function personAccepted(t, { answered = null, record = null } = {}) {
   if (!t || !Array.isArray(t.acceptedItems)) return false
+  // An accept of some items never clears the ones that the verify still calls failing.
+  if (Array.isArray(t.failingItems) && notAccepted(t.failingItems, t.acceptedItems.map(a => a && a.item)).length) return false
   const ids = new Set([answered && answered.id, ...((answered && Array.isArray(answered.all)) ? answered.all.map(x => x && x.id) : [])].filter(Boolean).map(String))
   const rec = record || t.record || null
   const held = (by) => recordAccepted(rec) && String(rec.acceptedBy).trim() === by
@@ -23,7 +25,8 @@ export function personAccepted(t, { answered = null, record = null } = {}) {
 // recordAccepted() — the verify record, as the verify agent read it when it returned
 // (terminal.record), says a held decision accepted the slice: status complete, accepted-by set,
 // accepted-items not empty, no bare blocked-runtime-evidence-missing, and `record stage-done verify`
-// ran with no refusal (acceptHeld: its gate checks the accept against the decision store). The same
+// ran with no refusal (acceptHeld: its gate checks the accept against the decision store) and named no
+// failing item that the accept leaves open. The same
 // record clears the slice for orient and for record stage-done, so the driver never sends it back.
 export function recordAccepted(rec) {
   if (!rec || typeof rec !== 'object') return false

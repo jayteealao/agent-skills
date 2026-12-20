@@ -59,7 +59,7 @@ export async function orient() {
     `2. Read the roster from the slices[] of the status output (slice, roster). Run ${wf(`${REC('get')} 03-slice.md`)} ` +
     `only when the output has no slices. Capture EVERY slice slug in roster ` +
     `order, and record each entry's roster status from the \`roster\` of the status output (defined | in-progress | complete | ` +
-    `deferred | skipped | dropped) as slices[].status, and its \`complexity:\` (xs | s | m | l | xl; null when the entry has none) as slices[].complexity, and copy implementAt, planAt, carriedAt, routeBack, routeBackWhy, firstStepSha and lastStepSha of its status row as they are (null when the row has none) — capture 'skipped' and 'dropped' entries too (the driver skips them itself; dropping them here ` +
+    `deferred | skipped | dropped) as slices[].status, and its \`complexity:\` (xs | s | m | l | xl; null when the entry has none) as slices[].complexity, and copy implementAt, planAt, carriedAt, routeBack, routeBackWhy, verifyAccepted, firstStepSha and lastStepSha of its status row as they are (null when the row has none) — capture 'skipped' and 'dropped' entries too (the driver skips them itself; dropping them here ` +
     `would break slice-mode routing to the NEXT slice). When drive.singleScope is true (03-slice.md is absent: a ` +
     `forwarded rca, or a one-slice standard workflow with selected-slice set), synthesize a one-entry roster ` +
     `[selected-slice] (fall back to the slug if selected-slice is empty) and set singleScope=true; drive.reviewScope ` +
@@ -100,10 +100,8 @@ export async function orient() {
     `   - implement: artifact present AND status: complete\n` +
     `   - verify: artifact present AND convergence ∈ {not-needed, converged} AND result: pass (a partial with an ` +
     `open runtime-evidence deferral stays 'todo' so the next verify re-challenges the wall)\n` +
-    `     ALSO 'done', whatever its convergence: artifact present AND accepted-items is not empty AND result is not ` +
-    `blocked-runtime-evidence-missing AND every failing or residual item that the artifact names is in ` +
-    `accepted-items. A decision accepted those items and the verify gate cleared the slice on them; a new verify ` +
-    `only accepts them again. An item that fails and is not in accepted-items keeps verify 'todo'.\n` +
+    `     When its status row has verifyAccepted, that value decides: true is 'done', whatever its convergence ` +
+    `(a decision accepted its failing items), and false is 'todo'. Do not judge the accept yourself.\n` +
     `   - review: artifact present AND verdict ∈ {ship, ship-with-caveats} AND metric-findings-blocker == 0\n` +
     `   In slug-wide review scope, mark every per-slice 'review' as 'n-a' (review runs once at slug level, not per slice).\n` +
     `   dependsOn: the slice's depends-on list in the roster of 03-slice.md ([] when it has none).\n` +
@@ -490,7 +488,7 @@ export async function writeBackSliceStatus(sliceArg, idx, stagesRun) {
     `ONE-WRITER RULE: /wf verify is the one writer of a roster \`status: complete\` or \`deferred\`. You only ` +
     `MIRROR it. Read the frontmatter of this slice's verify record with ${wf(`${REC('get')} <name>`)} ` +
     `(06-verify-${sliceArg}.md, or 06-verify.md for an un-suffixed change-mode workflow). Take <status>: ` +
-    `\`complete\` when it records \`result: pass\`, or a partial whose failing items are all in \`accepted-items\` ` +
+    `\`complete\` when it records \`result: pass\`, or a partial or a fail whose failing items are all in \`accepted-items\` ` +
     `with \`accepted-by\` set; \`deferred\` when it records \`result: partial\` and its only ` +
     `residue, apart from accepted items, is open runtime-evidence deferrals. Any other result: write nothing and say so in note.\n` +
     `1. When verify did not already set this slice's roster status to <status>, set it with ` +

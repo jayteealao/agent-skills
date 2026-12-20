@@ -74,7 +74,7 @@ metric-a11y-violations-new: <N>                # new WCAG AA violations in slice
 a11y-result: <pass | fail | not-automatable>   # HIGH if fail; not-automatable surfaces as a gap
 accepted-by: <D-id | delegate | person>       # who accepted the failing items; only when a live decision accepts them
 accepted-at: <ISO 8601>
-accepted-items: []                             # the accepted items, one line each; the store holds a verify-accept:<slice>:<item> answer for each (by the person or a delegate), or accepted-by names the decision that settles them; record stage-done verify refuses an item with no such accept
+accepted-items: []                             # the accepted items, one line each; the store holds a verify-accept:<slice>:<item> answer for each (by the person or a delegate), or accepted-by names the decision that settles them; record stage-done verify refuses an item with no such accept. A criterion that ac-evidence calls not-met and no item names keeps the slice in progress, and its next step is verify
 cross-slice-regressions-found: 0               # verify runs no sibling suite; the packet-end full suite covers it
 stack-source: <confirmed | unconfirmed-auto-detect>   # the stack gate of Step 0, item 5; downstream stages may refuse unconfirmed-auto-detect
 skipped-gating-specs: []                       # [{spec, ac, precondition}] from sub-agent 2

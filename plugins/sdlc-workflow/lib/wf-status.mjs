@@ -26,6 +26,7 @@ import { smallSlices } from './small-path.mjs';
 import { gitSteps, lastSlice, planDocOf, readSteps, whereLine, whereOf } from './steps.mjs';
 import { TERMINAL_WORKFLOW_STATUSES, scanWorkflowIndexes } from './workflow-index.mjs';
 import { SLICE_DONE } from './enums.mjs';
+import { acceptCloses, sliceDeferrals } from './verify-gate.mjs';
 import { unheldAsks } from './issue-asks.mjs';
 
 // A record by its old file name, in either layout.
@@ -110,6 +111,7 @@ export function costSummary(dir) {
  */
 export function sliceRows(dir) {
   const sliceFm = frontmatterOf(dir, '03-slice.md');
+  const index = frontmatterOf(dir, INDEX_NAME) ?? {};
   let stepRows = [];
   try { stepRows = readSteps(dir); } catch { stepRows = []; }
   return (Array.isArray(sliceFm?.slices) ? sliceFm.slices : []).map((s) => {
@@ -139,6 +141,11 @@ export function sliceRows(dir) {
     // again first. A slice that is closed routes nowhere.
     const back = SLICE_DONE.has(String(row.roster)) ? null : routeBackOf(fms.implement, row.planAt) ?? routeBackOf(v, row.planAt, 'verify');
     if (back) Object.assign(row, back);
+    // Whether the accept of a verify closed it: a driver copies the answer and does not judge the record.
+    // A slice that the roster already calls complete stays closed.
+    if (String(v?.['accepted-by'] ?? '').trim() && v.result !== 'pass') {
+      row.verifyAccepted = v.result !== 'blocked-runtime-evidence-missing' && (row.roster === 'complete' || (acceptCloses(v, index, name) && !sliceDeferrals(index, name).length));
+    }
     if (rec?.['made-for']) row.madeFor = rec['made-for'];
     // A change set or the person added or removed the slice during a run: a running driver takes it so.
     if (typeof s === 'object' && s?.['changed-by']) row.changedBy = String(s['changed-by']);

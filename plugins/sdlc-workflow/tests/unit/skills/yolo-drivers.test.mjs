@@ -112,6 +112,12 @@ test('a record accept that is not held, not complete, or blocked on evidence doe
   }
 });
 
+test('an accept of some items does not clear the ones that still fail', () => {
+  const t = { result: 'fail', acceptedItems: [{ item: 'AC-3', by: 'person' }], failingItems: ['AC-3', 'AC-8'] }
+  assert.equal(personAccepted(t, { answered: { key: 'verify:auth' } }), false)
+  assert.equal(personAccepted({ ...t, failingItems: ['AC-3'] }, { answered: { key: 'verify:auth' } }), true)
+})
+
 test('a person accept by decision id counts from the answers or from the held record', () => {
   const { personAccepted } = scope({});
   const t = { acceptedItems: [{ item: 'AC-3', by: 'D-7' }] };

@@ -27,6 +27,7 @@ if (idx.ok !== false) {
     return { ok: false, stopped: true, reason: gaps.stop, route: `${gaps.route}, then re-run /wf yolo ${slug}${slice ? ' ' + slice : ''}` }
   }
 }
+settleAccepted(idx.slices)
 // A plan that an earlier run wrote can be older than the code of a slice that was built after it.
 // The counter of this run starts at 0, so the built slices of the roster say that code has moved:
 // such a plan is checked against the code before its implement, as a plan written ahead in this run is.

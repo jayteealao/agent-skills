@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import {
   acKey, classificationIndex, isRuntimeEvidenceClass, itemKey, notRuntimeAcs, probeGaps, reconcileDeferrals,
-  recordTerminal, runtimeDeferralCount, verifyClean, verifyResultProblems, verifyRosterStatus,
+  acceptCloses, acceptLeavesOpen, notAccepted, recordTerminal, runtimeDeferralCount, verifyClean, verifyResultProblems, verifyRosterStatus,
 } from '../../lib/verify-gate.mjs';
 
 // A verify terminal of a converged loop with a known, empty residual.
@@ -279,6 +279,28 @@ test('verifyRosterStatus: a partial whose failing items a decision accepted sett
   assert.equal(verifyRosterStatus({ ...accepted, 'accepted-by': '' }, idx([]), 'api'), 'in-progress');
   assert.equal(verifyRosterStatus({ ...accepted, 'accepted-items': [] }, idx([]), 'api'), 'in-progress');
   assert.equal(verifyRosterStatus({ ...accepted, result: 'blocked-runtime-evidence-missing' }, idx([]), 'api'), 'in-progress');
+});
+
+test('an accept that leaves a failing criterion out keeps the slice in progress', () => {
+  const v = {
+    status: 'complete', result: 'fail', convergence: 'escalated', 'accepted-by': 'D-1358',
+    'accepted-items': ['AC-1: the key passes', 'AC-4: decisions over its top', 'AC-4: the corners', 'AC-6: the lofted climb'],
+    'ac-evidence': [{ ac: 'AC-1', result: 'not-met' }, { ac: 'AC-3', result: 'met' }, { ac: 'AC-4', result: 'not-met' }, { ac: 'AC-5', result: 'partial' }, { ac: 'AC-6', result: 'not-met' }, { ac: 'AC-8', result: 'not-met' }],
+  };
+  assert.deepEqual(acceptLeavesOpen(v, idx([]), 'api'), ['AC-8']);
+  assert.equal(verifyRosterStatus(v, idx([]), 'api'), 'in-progress');
+  const whole = { ...v, 'accepted-items': [...v['accepted-items'], 'AC-8: the tick cost'] };
+  assert.equal(verifyRosterStatus(whole, idx([]), 'api'), 'complete');
+  assert.equal(acceptCloses({ ...whole, status: 'awaiting-input' }, idx([]), 'api'), false, 'a verify that waits is not closed');
+  // A runtime-evidence deferral is not a failing item of the accept.
+  assert.deepEqual(acceptLeavesOpen(v, idx([{ slice: 'api', ac: 'AC-8', 'cleared-by': null }]), 'api'), []);
+});
+
+test('notAccepted: an accept in free words stands in for a criterion; an accept by number does not', () => {
+  assert.deepEqual(notAccepted(['AC-1'], ['the tick cost']), []);
+  assert.deepEqual(notAccepted(['AC-1', 'AC-2'], ['the tick cost']), ['AC-1', 'AC-2']);
+  assert.deepEqual(notAccepted(['AC-1', 'AC-2'], ['AC-1 and AC-2 as they are']), []);
+  assert.deepEqual(notAccepted(['Strength gap: 3 of 5'], ['strength-gap']), []);
 });
 
 test('recordTerminal: an index entry is keyed by its ac, else its reason, and keeps its position and receipt', () => {
