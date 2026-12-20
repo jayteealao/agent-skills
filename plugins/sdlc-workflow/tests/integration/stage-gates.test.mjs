@@ -312,7 +312,7 @@ test('a step is a step of the plan, a done follows its start, and two hard-stops
 test('step check --carry-to gives a red to a later open slice: no unmet check here, owed there until it is met', () => {
   const f = fixture();
   try {
-    writeFileSync(path.join(f.dir, '03-slice.md'), '---\nschema: sdlc/v1\ntype: slice-index\nslug: demo\nslices:\n  - slug: api\n    status: in-progress\n  - slug: web\n    status: defined\n---\n');
+    writeFileSync(path.join(f.dir, '03-slice.md'), '---\nschema: sdlc/v1\ntype: slice-index\nslug: demo\nslices:\n  - slug: api\n    status: in-progress\n  - slug: web\n    status: defined\n    depends-on: [api]\n  - slug: docs\n    status: defined\n---\n');
     const red = `"${process.execPath}" -e "process.exit(1)"`;
     const green = `"${process.execPath}" -e "process.exit(0)"`;
     let r = check(f, '--name', 'depth', '--run', red, '--carry-to', 'web');
@@ -339,9 +339,12 @@ test('step check --carry-to gives a red to a later open slice: no unmet check he
     assert.match(f.cli('status', f.root, 'demo').stdout, /carried red owed by web: depth \(from demo:api: web rewrites the depth read\)\n.*carried red out of api: depth to web/);
     f.cli('step', 'check', f.root, 'demo', 'web', '--name', 'depth', '--run', green);
     assert.deepEqual(web().blocking, []);
-    // A red never goes back to an earlier slice.
+    // A red never goes back to a slice that this one builds on.
     r = f.cli('step', 'check', f.root, 'demo', 'web', '--name', 'other', '--run', red, '--carry-to', 'api', '--reason', 'x');
-    assert.match(r.stderr, /api comes before web: a red is never carried back/);
+    assert.match(r.stderr, /web depends on the slice api: a red is never carried back/);
+    // The place in the list alone refuses nothing: docs is listed last, and does not build on web.
+    r = f.cli('step', 'check', f.root, 'demo', 'docs', '--name', 'other', '--run', red, '--carry-to', 'web', '--reason', 'web rewrites it');
+    assert.match(r.stdout, /carried to demo:web/, r.stderr);
   } finally { f.done(); }
 });
 
