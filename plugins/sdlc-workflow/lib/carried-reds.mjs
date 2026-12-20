@@ -135,12 +135,39 @@ export function addOwedPasses(dir, { from, to, checks, reason, merge = null }, {
   return out;
 }
 
+const oneLine = (c) => String(c ?? '').replace(/\s+/g, ' ').trim();
+// A placeholder of a command in a plan, such as <commit> or <slice base>: the run fills it in.
+const PLACEHOLDER = /<[^<>\s][^<>]*>/;
+
+/** True when the command `run` is the command `owed`, with one argument in the place of each placeholder. */
+export function sameOwedCommand(owed, run) {
+  const [a, b] = [oneLine(owed), oneLine(run)];
+  if (a === b) return true;
+  if (!PLACEHOLDER.test(a)) return false;
+  const parts = a.split(new RegExp(PLACEHOLDER.source, 'g')).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`^${parts.join('(?:"[^"]*"|\'[^\']*\'|[^\\s"\']+)')}$`).test(b);
+}
+
+/**
+ * The command of an owed pass. A plan line can name a file in its first code span (`keys.json`),
+ * which runs nothing: when the stored command is one word, the command of the run that last met the
+ * check before it was owed stands for it.
+ */
+function owedCommandOf(e, rows) {
+  if (!isPass(e) || !e.command || /\s/.test(oneLine(e.command))) return e.command ?? null;
+  const at = Date.parse(e.at ?? '');
+  const met = rows.filter((r, i) => r.slice === e.from?.slice && r.name === e.of && r.result === 'met' && r.proof?.command
+    && (Number.isInteger(e.after) ? i < e.after : !(Date.parse(r.at ?? '') > at))).at(-1);
+  return met?.proof.command ?? e.command;
+}
+
 /**
  * The reds and owed passes carried into a slice (or REVIEW_TARGET), each with its state: `owed`
  * until the slice records the same check (`check` of the entry, else its `name`) as met on a run
  * after the carry, then `cleared`. An owed pass is also settled by the slice it came from, when
  * that slice records the check (its own name `of`, or the pass name) met after it was owed: the
- * packet review settles a pass owed to it so. A run of another command meets no owed pass.
+ * packet review settles a pass owed to it so. A run of another command meets no owed pass
+ * (sameOwedCommand: a placeholder of the command takes any one argument).
  *
  * @param {string} dir the folder of the workflow of the slice
  * @param {string} slice
@@ -150,14 +177,15 @@ export function carriedInto(dir, slice, rows) {
   const all = readCarried(dir);
   // A red that the person dropped is no longer carried: a drop row after it takes it out.
   const droppedAfter = (e) => all.some((d) => d.dropped && d.name === e.name && d.to === e.to && String(d.at ?? '') >= String(e.at ?? ''));
-  const norm = (c) => String(c ?? '').replace(/\s+/g, ' ').trim();
   const meets = (e, r) => {
     if (!r.name) return false;
     if (!isPass(e)) return r.slice === slice && r.name === (e.check ?? e.name);
     const named = (r.slice === slice && r.name === e.name) || (r.slice === e.from?.slice && (r.name === e.name || r.name === e.of));
-    return named && (!e.command || !r.proof?.command || norm(r.proof.command) === norm(e.command));
+    return named && (!e.command || !r.proof?.command || sameOwedCommand(e.command, r.proof.command));
   };
-  return all.filter((e) => e.to === slice && !isKnown(e) && !e.dropped && !droppedAfter(e)).map((e) => {
+  return all.filter((e) => e.to === slice && !isKnown(e) && !e.dropped && !droppedAfter(e)).map((stored) => {
+    const command = owedCommandOf(stored, rows);
+    const e = command && command !== stored.command ? { ...stored, command } : stored;
     const since = Date.parse(e.at ?? '');
     const runs = Number.isInteger(e.after) ? rows.filter((r, i) => i >= e.after && meets(e, r)) : rows.filter((r) => meets(e, r) && (!Number.isFinite(since) || Date.parse(r.at ?? '') >= since));
     const last = runs[runs.length - 1] ?? null;

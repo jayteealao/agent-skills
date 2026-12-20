@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { REVIEW_TARGET, addCarried, addOwedPasses, carriedInto, carriedLines, carriedNow, carryTarget, checkCarry, knownNames, moveCarriedInto, readCarried, retargetPasses, settleCommand } from '../../lib/carried-reds.mjs';
+import { REVIEW_TARGET, addCarried, addOwedPasses, sameOwedCommand, carriedInto, carriedLines, carriedNow, carryTarget, checkCarry, knownNames, moveCarriedInto, readCarried, retargetPasses, settleCommand } from '../../lib/carried-reds.mjs';
 import { addCheck, checkLine, checkState, checksOf, fixRounds, readChecks, unmetLines } from '../../lib/slice-checks.mjs';
 
 const A = 'a'.repeat(40);
@@ -100,6 +100,25 @@ test('an owed pass is settled by the slice that owes it, or by the slice it came
     // The lines say owed pass, not red; a launcher never leaves an owed pass out of its runs.
     assert.match(carriedLines(f.dir, 'three', readChecks(f.dir))[0], /^- owed pass: two: parser tests: cleared — owed pass of demo:two, verified at aaaaaaaa \(its fix commits joined other work\); run: npm test -- parser$/);
     assert.equal(knownNames(path.dirname(f.dir), [f.dir]).size, 0);
+  } finally { f.done(); }
+});
+
+test('an owed pass takes any argument for a placeholder, and the recorded command for a bare file name', () => {
+  assert.equal(sameOwedCommand('bash run.sh <commit> engine:scenario', 'bash  run.sh 0ab12 engine:scenario'), true);
+  assert.equal(sameOwedCommand('bash run.sh <slice base>..HEAD', 'bash run.sh 0ab12..HEAD'), true);
+  assert.equal(sameOwedCommand('bash run.sh <commit> engine:scenario', 'bash run.sh 0ab12 core'), false);
+  assert.equal(sameOwedCommand('bash run.sh <commit> x', 'bash run.sh 0ab12 rm -rf x'), false, 'one argument, not several');
+  const f = fixture();
+  try {
+    const check = (slice, name, command) => addCheck(f.dir, { slice, name, result: 'met', sha: 'HEAD', proof: { by: 'run', exit: 0, command } }, git);
+    check('two', 'keys', 'node check-keys.js keys.json');
+    addOwedPasses(f.dir, { from: { slug: 'demo', slice: 'two', sha: A }, to: 'three', checks: [{ name: 'keys', command: 'keys.json' }], reason: 'a merge' }, { rows: readChecks(f.dir) });
+    const now = () => carriedInto(f.dir, 'three', readChecks(f.dir))[0];
+    assert.deepEqual([now().state, now().command], ['owed', 'node check-keys.js keys.json']);
+    check('three', 'two: keys', 'node other.js');
+    assert.equal(now().state, 'owed', 'another command meets nothing');
+    check('three', 'two: keys', 'node check-keys.js keys.json');
+    assert.equal(now().state, 'cleared');
   } finally { f.done(); }
 });
 
