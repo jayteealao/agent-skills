@@ -89,7 +89,8 @@ W.viewer = (() => {
       case 'deck': f.wfDeck = m; if (main) { V.slides = m; size(); bar(); } break;
       case 'slide': if (main && V.slides) { V.slides.index = m.index; lineNow(); locate(); } break;
       case 'answer': if (main) answered(m); break;
-      case 'call': if (main) call(f, m); break;
+      // A page reads what it shows while it still loads under the old one, and it asks only once.
+      case 'call': call(f, m, f !== old); break;
       case 'texts': f.wfTexts?.(m.parts); break;
       case 'under': f.wfUnder?.(m); break;
       default: break;
@@ -99,12 +100,12 @@ W.viewer = (() => {
 
   /** A call of the page: the server says whether the artifact may make it. A page that calls without end waits. */
   let calls = [];
-  async function call(f, m) {
+  async function call(f, m, writes = true) {
     const reply = (x) => post(f, { type: 'result', id: m.id, ...x }); const now = Date.now(); calls = calls.filter((t) => now - t < 10000);
     if (calls.length >= 120) { reply({ error: { code: 'rate_limited', message: 'too many calls: wait a moment' } }); return; }
     calls.push(now);
-    if (m.method === 'download') { if (!V.st.capabilities.includes('download')) { reply({ error: { code: 'not_granted', message: 'this artifact may not save files' } }); return; } offerFile(m.params); reply({ value: true }); return; }
-    if (V.v !== live().v && /set|put|remove/.test(m.method)) { reply({ error: { code: 'read_only', message: 'an older version changes nothing' } }); return; }
+    if (m.method === 'download') { if (f !== frame) return; if (!V.st.capabilities.includes('download')) { reply({ error: { code: 'not_granted', message: 'this artifact may not save files' } }); return; } offerFile(m.params); reply({ value: true }); return; }
+    if ((!writes || V.v !== live().v) && /set|put|remove/.test(m.method)) { reply({ error: { code: 'read_only', message: 'an older version changes nothing' } }); return; }
     try { reply({ value: (await api(`${V.id}/call`, { method: m.method, params: m.params })).value }); } catch (e) { reply({ error: { code: e.code ?? 'unavailable', message: e.message, current: e.current } }); }
   }
   const offerFile = (p) => { const name = String(p?.name ?? 'file.txt').replace(/[^\w. -]/g, '_').slice(0, 80); toast(`The page wants to save ${name}.`, 'Save', () => save(new Blob([String(p?.text ?? '')], { type: 'text/plain' }), name)); };

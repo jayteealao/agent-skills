@@ -3,7 +3,7 @@
 //
 //   <wf-check> <wf-lanes> <wf-board> <wf-sheet>   items that the person and the agent both change
 //   <wf-ask> <wf-tune>                            an answer that waits beside the page for Send
-//   <wf-live>                                     a template filled from a named view of wf
+//   <wf-live>                                     a template filled from a named view of wf, or from the data of the page
 //   data-open, data-step, data-edit               a dialog, a walk in steps, text edited in place
 //
 // The page can be open on its own, or without the right to keep data. Then each part works in
@@ -1052,9 +1052,11 @@
 
   /** The attributes that data may fill. None of them loads a file, runs code or makes a link. */
   const SAFE = /^(?:data-(?!key$|wf)[\w-]+|title|alt|aria-label|value|max|min|datetime)$/;
+  /** The items that an agent keeps on the page, as rows: the fields of the value beside `id`, `at` and `by`. */
+  const flat = (items) => (Array.isArray(items) ? items : []).map((x) => ({ at: x.at, by: x.by, ...(isObject(x.value) ? x.value : { value: x.value }), id: x.id }));
   class Live extends Part {
     build() {
-      const t = this.querySelector('template'); if (!t) throw new Error('<wf-live> needs a <template> for one row'); this.query = this.attr('query'); this.mold = t.content; this.mark = D.createComment(''); t.replaceWith(this.mark); this.shown = new Map(); this.empties = [...this.querySelectorAll('[data-when]')];
+      const t = this.querySelector('template'); if (!t) throw new Error('<wf-live> needs a <template> for one row'); this.own = this.attr('data'); this.query = this.own || this.attr('query'); this.mold = t.content; this.mark = D.createComment(''); t.replaceWith(this.mark); this.shown = new Map(); this.empties = [...this.querySelectorAll('[data-when]')];
       const inTable = this.mark.parentElement.closest('table'); const put = (when, text) => { if (!this.querySelector(`[data-when="${when}"]`)) { const p = h('p', { 'data-when': when, class: 'wfk-state' }, text); this.empties.push(p); if (inTable) inTable.after(p); else this.mark.before(p); } };
       put('loading', 'Loading…'); put('empty', 'Nothing to show now.'); put('error', ''); this.line = h('p', { class: 'wfk-say', role: 'status' }); this.append(this.line); this.state('loading');
       this.args = clean({ slug: this.attr('slug') || null }); const again = () => { if (!D.hidden) this.load(); };
@@ -1064,7 +1066,7 @@
     state(now, text = '') { this.dataset.state = now; for (const e of this.empties) e.hidden = e.dataset.when !== now; const err = this.empties.find((e) => e.dataset.when === 'error'); if (now === 'error' && text) err.replaceChildren(text); }
     async load() {
       if (this.going) return; this.going = true;
-      try { const v = await window.wf.query(this.query, this.args); this.last = v; this.fails = 0; this.draw(v); if (!this.listens) { this.listens = true; window.wf.watchQuery(this.query, (x) => { if (!same(x, this.last)) { this.last = x; this.draw(x); } }, this.args); } } catch (e) {
+      try { const v = this.own ? flat(await window.wf.data.list(this.own)) : await window.wf.query(this.query, this.args); this.last = v; this.fails = 0; this.draw(v); if (!this.listens) { this.listens = true; const hear = (x) => { if (!same(x, this.last)) { this.last = x; this.draw(x); } }; if (this.own) window.wf.data.watch(this.own, (x) => hear(flat(x))); else window.wf.watchQuery(this.query, hear, this.args); } } catch (e) {
         this.fails = (this.fails ?? 0) + 1; const why = e.code === 'not_granted' ? 'This page may not read the work of wf.' : e.code === 'not_found' ? 'There is no such view.' : 'The view cannot be read now.';
         // Old rows stay when one reading fails: they say more than an empty place.
         if (this.last === undefined) { this.state('error', why); if (!['not_granted', 'not_found'].includes(e.code)) this.empties.find((x) => x.dataset.when === 'error').append(' ', h('button', { type: 'button', class: 'wfk-link', on: { click: () => this.load() } }, 'Try again')); } else if (this.fails > 1) this.line.textContent = `${why} This is what it showed at ${this.when}.`;

@@ -90,7 +90,7 @@ export const FAMILIES = [
   {
     // One canonical spelling: `/wf`. The `$` sigil maps ONLY in _host-invocation.md.
     name: 'invocation-sigil',
-    pattern: /\$(wf|consult|diataxis|study-sources|review)\b/,
+    pattern: /\$(wf|artifact|consult|diataxis|study-sources|review)\b/,
   },
   {
     // Plugin-root variables live only in the hook wiring. Executables use <skill-dir>.

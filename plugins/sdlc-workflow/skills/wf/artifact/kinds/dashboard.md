@@ -12,11 +12,12 @@ For a state that is looked at often: is it good, and where is it not? A result t
 `<ul class="stats"><li data-key="stat-open"><strong>2</strong> wait for you</li></ul>`, or a `stat` chart (`chart.md`) when each number has a change.
 
 ## Live rows
-`<wf-live>` fills a `<template>` from a named view of wf and reads it again by itself. It needs the capability `queries`.
+`<wf-live>` fills a `<template>` with rows and follows them by itself. The rows come from a named view of wf (`query`), or from what you keep on this page with `artifact keep` (`data`).
 
 | Attribute | Meaning |
 |---|---|
 | `query` | `workflows`, `slices`, `findings` or `runs` |
+| `data` | in place of `query`: the key of your own rows. Each item is a row with its fields, and `id`, `at` and `by` |
 | `slug` | the workflow; `slices` and `findings` need it |
 | `where` | `group=blocked`, `field!=value`, `done>3`, `!plan`; join two with `&` |
 | `sort`, `limit` | a field, `-field` turns the order round; the most rows |
@@ -39,6 +40,15 @@ Fields: workflows `slug title stage status group slices done updated run`, where
     <td class="num">{{done}} of {{slices}}</td><td>{{updated|ago}}</td>
   </tr></template></tbody></table>
   <p data-when="empty">Nothing is open. Good.</p>
+</wf-live>
+```
+
+Your own rows, for work that you do now:
+```html
+<wf-live data="build">
+  <p><b data-live="count:state=done"></b> of <b data-live="count"></b> steps are done</p>
+  <table><tbody><template><tr><td>{{name}}</td><td>{{state}}</td><td>{{at|ago}}</td></tr></template></tbody></table>
+  <p data-when="empty">Not begun.</p>
 </wf-live>
 ```
 

@@ -39,7 +39,7 @@ export const KINDS = Object.freeze({
 export const CAPABILITIES = Object.freeze(['state', 'data', 'questions', 'tune', 'queries', 'download']);
 
 // The controls of a page say what it needs, so that the writer does not have to name it as well.
-const NEEDED = [['data', /<wf-(?:check|lanes|board|sheet)\b/i], ['state', /\bdata-edit\s*=/i], ['questions', /<wf-ask\b/i], ['tune', /<wf-tune\b/i], ['queries', /<wf-live\b/i]];
+const NEEDED = [['data', /<wf-(?:check|lanes|board|sheet)\b|<wf-live\b(?:"[^"]*"|[^>"])*?\sdata\s*=/i], ['state', /\bdata-edit\s*=/i], ['questions', /<wf-ask\b/i], ['tune', /<wf-tune\b/i], ['queries', /<wf-live\b(?:"[^"]*"|[^>"])*?\squery\s*=/i]];
 /** The capabilities that the controls of a page use. */
 export const neededBy = (html) => NEEDED.filter(([, re]) => re.test(String(html))).map(([c]) => c);
 

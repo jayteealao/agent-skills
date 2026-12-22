@@ -122,14 +122,15 @@ test('codex.hooks.json wires the full event roster and its Windows commands reso
   }
 });
 
-test('the four skills: openai.yaml parses with the expected shape; SKILL.md name is its directory', () => {
+test('the five skills: openai.yaml parses with the expected shape; SKILL.md name is its directory', () => {
   const skills = readdirSync(path.join(pluginRoot, 'skills')).filter((d) => existsSync(path.join(pluginRoot, 'skills', d, 'SKILL.md')));
-  assert.equal(skills.length, 4);
+  assert.equal(skills.length, 5);
   for (const dir of skills) {
     const doc = parseYaml(read('skills', dir, 'agents', 'openai.yaml'));
     assert.ok(doc?.interface?.display_name && doc.interface.short_description && doc.interface.default_prompt, `${dir}: openai.yaml interface incomplete`);
-    // wf and study-sources are implicit: wf under the consent rule of its SKILL.md, study-sources because it only reads.
-    const implicit = ['wf', 'study-sources'].includes(dir);
+    // wf and study-sources are implicit: wf under the consent rule of its SKILL.md, study-sources because it only reads,
+    // artifact because it writes only the artifacts that the person asks to see.
+    const implicit = ['wf', 'artifact', 'study-sources'].includes(dir);
     assert.equal(doc.policy?.allow_implicit_invocation, implicit, `${dir}: allow_implicit_invocation must be ${implicit}`);
     const name = /^name:\s*(\S+)/m.exec(read('skills', dir, 'SKILL.md'))?.[1];
     assert.equal(name, dir, `${dir}: SKILL.md name is ${name}`);

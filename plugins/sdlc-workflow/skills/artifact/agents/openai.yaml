@@ -1,0 +1,6 @@
+interface:
+  display_name: "Artifact"
+  short_description: "Show a page, dashboard, chart, diagram, deck, board or film in the browser at a lasting link, list the artifacts of this repo, and keep them current"
+  default_prompt: "List the artifacts of this repo, then make or change the one that shows what I ask for."
+policy:
+  allow_implicit_invocation: true

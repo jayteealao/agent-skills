@@ -108,16 +108,16 @@ test('hooks/hooks.json (Claude Code): every command runs a hook source that exis
 
 // ── skills: Codex interface metadata and explicit-only invocation ───────────────
 
-test('every skill carries agents/openai.yaml with interface metadata, and only wf and study-sources are implicit', () => {
+test('every skill carries agents/openai.yaml with interface metadata, and only wf, artifact and study-sources are implicit', () => {
   const skills = readdirSync(path.join(pluginRoot, 'skills')).filter((s) => existsSync(path.join(pluginRoot, 'skills', s, 'SKILL.md')));
-  assert.equal(skills.length, 4, `expected 4 skills, found ${skills.join(', ')}`);
+  assert.equal(skills.length, 5, `expected 5 skills, found ${skills.join(', ')}`);
   for (const s of skills) {
     const p = path.join(pluginRoot, 'skills', s, 'agents', 'openai.yaml');
     assert.ok(existsSync(p), `${s}: missing agents/openai.yaml`);
     const y = readFileSync(p, 'utf8');
     assert.match(y, /display_name:\s*"[^"]+"/, `${s}: no display_name`);
     assert.match(y, /short_description:\s*"[^"]+"/, `${s}: no short_description`);
-    assert.match(y, ['wf', 'study-sources'].includes(s) ? /allow_implicit_invocation:\s*true/ : /allow_implicit_invocation:\s*false/, `${s}: only wf and study-sources are implicit`);
+    assert.match(y, ['wf', 'artifact', 'study-sources'].includes(s) ? /allow_implicit_invocation:\s*true/ : /allow_implicit_invocation:\s*false/, `${s}: only wf, artifact and study-sources are implicit`);
   }
 });
 

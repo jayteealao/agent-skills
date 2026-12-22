@@ -57,6 +57,16 @@ A refusal that names a newer version means that another session or the person ch
 
 Only when the person says that they look at it now. On a host that wakes you when a background command ends ([_host-invocation.md](_host-invocation.md)), run `<S> wait "<projectRoot>" <id> --seconds 3600` in the background; it ends when they press Send, and you go to Step 4. On another host: `wf_wait { "op": "artifact wait", "id": "<id>", "seconds": 540 }` (CLI: `<S> wait "<projectRoot>" <id> --seconds 540`), at most twice. Without a wait nothing is lost: the comments reach you with the next result of a wf tool, at the end of your turn, or at the start of the next session.
 
+# Follow live work
+
+When the person wants to watch work that you do now:
+
+1. Publish a `dashboard` with `<wf-live data="<key>">` (its guide has the markup), and give the link before you begin the work.
+2. Put each row there at once, with its first state, so the page shows the whole way.
+3. When a row changes, write that row: `wf_run { "op": "artifact keep", "id": "<id>", "key": "<key>", "item": "<item>", "value": { "state": "done" } }` (CLI: `<S> keep "<projectRoot>" <id> <key> --item <item> --value '<json>'`). Name only the fields that change. The open page shows it in about a second, and no version is made.
+4. Write at a change that the person cares about, not at each line of a log: every write is kept in the records.
+5. At the end, write the last state of every row, a failed one too. A row that still says "running" after you stopped is false.
+
 # More
 
 | The person wants | Call |

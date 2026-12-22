@@ -104,6 +104,8 @@ test('the controls of a page give it what they need, and a named list is taken a
   assert.deepEqual(readHead(root, a.id).capabilities, ['data']);
   publish(root, { id: a.id, files: files('<wf-check key="k"></wf-check><wf-live query="runs"></wf-live>') });
   assert.deepEqual(readHead(root, a.id).capabilities, ['data', 'queries']);
+  const own = publish(root, { title: 'Own rows', files: files('<wf-live where="n>1" data="build"></wf-live>') });
+  assert.deepEqual(readHead(root, own.id).capabilities, ['data']);
   const b = publish(root, { title: 'Closed', files: files('<wf-live query="runs"></wf-live>'), capabilities: [] });
   assert.deepEqual(readHead(root, b.id).capabilities, []);
   assert.deepEqual(readHead(root, publish(root, { title: 'Plain', files: files() }).id).capabilities, []);
