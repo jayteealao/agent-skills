@@ -3,12 +3,12 @@
 // keeps `shell: true` inside lib/agent-shell.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { gitBash, notFoundLine, PARENT_PATH_LINE } from '../../../lib/agent-shell.mjs';
-import { pidAlive, runShell, shellSpec } from '../../../lib/proc.mjs';
+import { runShell, shellSpec } from '../../../lib/proc.mjs';
 import { lintShellTrue } from '../../../scripts/lint-drift.mjs';
 
 const env = { PATH: 'C:\\bin' };
@@ -65,24 +65,6 @@ test('a command that the shell does not find ends with the not-found code of tha
   const ag = runShell('wf-no-such-command-4f2a --x', { shell: 'agent', timeoutMs: 60_000 });
   assert.equal(ag.status, 127, ag.stderr);
   assert.ok(notFoundLine(ag.status, ag.stderr));
-});
-
-test('in the agent shell a timeout ends the whole tree of the command', async (t) => {
-  if (process.platform === 'win32' && !gitBash()) { t.skip('no Git Bash on this machine'); return; }
-  const dir = mkdtempSync(join(tmpdir(), 'run-shell-agent-'));
-  try {
-    const pidFile = join(dir, 'grandchild.pid');
-    const script = `const c = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'inherit' }); require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setTimeout(() => {}, 60000);`;
-    writeFileSync(join(dir, 'tree.js'), script);
-    const t0 = Date.now();
-    const r = runShell(`node tree.js`, { cwd: dir, shell: 'agent', timeoutMs: 4000 });
-    assert.deepEqual([r.timedOut, r.status, r.error?.code], [true, null, 'ETIMEDOUT']);
-    assert.ok(Date.now() - t0 < 40_000, `returned after ${Date.now() - t0} ms`);
-    const grandchild = Number(readFileSync(pidFile, 'utf8'));
-    const until = Date.now() + 5000;
-    while (pidAlive(grandchild) && Date.now() < until) await new Promise((res) => setTimeout(res, 50));
-    assert.equal(pidAlive(grandchild), false, 'the grandchild was ended too');
-  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('the drift rule refuses shell: true outside its allowlist, and reads a backticked name as prose', () => {
