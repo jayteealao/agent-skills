@@ -5,6 +5,11 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.75] - 2026-12-22
+
+- feat(sdlc-workflow): /wf artifact makes pages, charts, diagrams, decks, boards and films to look at and comment on
+- feat(sdlc-workflow): the records keep a place for artifacts, and each version and comment is a unit of its own
+
 ## [10.0.0-next.74] - 2026-12-20
 
 - test(sdlc-workflow): the status gives the count of its slices, and a carry is refused only to a slice that this one builds on
