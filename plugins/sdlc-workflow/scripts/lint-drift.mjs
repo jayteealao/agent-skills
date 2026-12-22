@@ -540,7 +540,7 @@ export function lintCards(root, reg) {
 /**
  * The ids of internal plans and reviews: the name of a plan or a review, a section mark, a part,
  * a wave, a lettered item, and a letter-number item id. An acceptance criterion id (AC and a
- * number), a heading tag, an ECMAScript edition and the V8 engine are product words, not ids.
+ * number), a heading tag, an ECMAScript edition, the V8 engine and the MP4 format are product words, not ids.
  */
 export const PLAN_ID_RE = new RegExp([
   String.raw`\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-(?:PLAN|AUDIT|REVIEW|FINDINGS|CONSENT|HARDENING|LIFECYCLE|INTEROP|SEMANTIC|FIDELITY|REMEDIATION)\b`,
@@ -549,7 +549,7 @@ export const PLAN_ID_RE = new RegExp([
   String.raw`\bPart [A-Z]\b`,
   String.raw`\bwaves? [A-Z]\d*\b`,
   String.raw`\b(?!AC-)[A-Z]{1,2}-[A-Z]{1,2}-?\d+\b`,
-  String.raw`(?<![\w.-])(?!AC\d|ES\d|H[1-6]\b|V8\b)[A-Z]{1,2}\d+(?:\.\d+)*[a-z]?\b`,
+  String.raw`(?<![\w.-])(?!AC\d|ES\d|H[1-6]\b|V8\b|MP4\b)[A-Z]{1,2}\d+(?:\.\d+)*[a-z]?\b`,
 ].join('|'), 'g');
 
 /**

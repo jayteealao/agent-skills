@@ -334,6 +334,18 @@
       "artifacts": [],
       "reference": "reference/docs.md",
       "hosts": { "claude": "full", "codex": "full", "pi": "full" }
+    },
+    {
+      "name": "artifact",
+      "group": "navigation",
+      "args": ["<what to see>", "comments", "<id>|<title> [text]", "list", "wait"],
+      "needs": "none",
+      "does": "Something to look at in the browser: a page, dashboard, chart, diagram, deck, board or film, with versions, a look that the person can change, and comments on the exact place. `comments` reads and answers what the person sent.",
+      "summary": "A page, dashboard, chart, diagram, deck, board or film to look at and comment on in the browser, at one link that stays the same. It has versions, 14 styles that change at once, and files to take away. `artifact comments` reads what you sent and answers it.",
+      "writes": "`_artifacts/<id>/` beside the workflows; nothing in a workflow",
+      "artifacts": [],
+      "reference": "reference/artifact.md",
+      "hosts": { "claude": "full", "codex": "full", "pi": "full" }
     }
   ],
   "manifest": {

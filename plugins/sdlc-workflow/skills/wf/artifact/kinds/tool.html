@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><title>Where the events go</title></head>
+<body>
+<h1>One choice sets the next two weeks</h1>
+<p>Both stores survive a restart. They differ in what you have to run.</p>
+<wf-ask name="storage" type="choice" label="Storage" other>
+  <p>Where do the events go?</p>
+  <ul>
+    <li data-value="pg" data-best><b>Postgres</b> <small>One thing to run. Slower above 5,000 events a second.</small></li>
+    <li data-value="kafka"><b>Kafka</b> <small>Fast, and a second system to keep alive.</small></li>
+  </ul>
+</wf-ask>
+<wf-ask name="confidence" type="scale" label="Confidence" low="a guess" high="certain"><p>How sure are you?</p></wf-ask>
+<h2>The card</h2>
+<div id="card" data-key="card" style="padding: 1.2rem 1.4rem; background: var(--surface); border-radius: var(--card-corner, 8px)"><strong>Ferry at 14:20</strong><br>Pier 3, boarding in 12 minutes</div>
+<wf-tune name="card-corner" type="range" label="Corners" min="0" max="32" unit="px" value="8" var="--card-corner" target="#card"></wf-tune>
+</body>
+</html>

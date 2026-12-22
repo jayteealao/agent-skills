@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><title>How a build runs</title></head>
+<body>
+<main>
+<wf-board fill key="build" label="How a build runs"><ul>
+  <li data-id="push" data-type="box">Push</li>
+  <li data-id="cache" data-type="box" data-tone="2">Cache</li>
+  <li data-id="tests" data-type="box">Tests</li>
+  <li data-id="ship" data-type="box" data-tone="1">Ship</li>
+  <li data-id="to-cache" data-type="arrow" data-from="push" data-to="cache"></li>
+  <li data-id="to-tests" data-type="arrow" data-from="cache" data-to="tests">45 s</li>
+  <li data-id="to-ship" data-type="arrow" data-from="tests" data-to="ship">on green</li>
+  <li data-id="ask-branch" data-type="note" data-tone="3">Why does each new branch miss the cache?</li>
+  <li data-id="ask-half" data-type="note" data-tone="3">Can the tests run in two halves?</li>
+</ul></wf-board>
+</main>
+</body>
+</html>

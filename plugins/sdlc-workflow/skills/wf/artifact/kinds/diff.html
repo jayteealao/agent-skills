@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><title>The cache follows the lock file</title></head>
+<body>
+<h1>Take the change, and add one test</h1>
+<p>The key of the cache came from the commit, so each branch began cold. Now it comes from the lock file.</p>
+<script type="application/json" data-diagram>
+{ "id": "cache-key", "kind": "diff", "title": "The key of the cache is the lock file now",
+  "verdict": { "text": "Right in idea and in code. An empty lock file has no test.", "tone": "warn" },
+  "path": "ci/cache.js",
+  "before": "import { hash } from './hash.js';\n\nexport function keyOf(run) {\n  return 'deps-' + run.commit;\n}\n",
+  "after": "import { readFileSync } from 'node:fs';\nimport { hash } from './hash.js';\n\nexport function keyOf(run) {\n  const lock = readFileSync(run.lockFile);\n  return 'deps-' + run.os + '-' + hash(lock);\n}\n",
+  "notes": [{ "file": "ci/cache.js", "line": 5, "text": "An empty file gives the same key for every project.", "tone": "bad" }],
+  "source": "example change" }
+</script>
+<wf-ask name="cache-change" type="review" label="Cache change">
+  <p>What should happen with each part?</p>
+  <ul><li data-value="key">The key from the lock file</li><li data-value="os">The system in the key</li></ul>
+</wf-ask>
+</body>
+</html>

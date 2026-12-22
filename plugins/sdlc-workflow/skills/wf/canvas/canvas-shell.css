@@ -328,7 +328,7 @@ body.bare:not(.viewing) #show-ui { position: absolute; right: 12px; bottom: 12px
   body { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; font-size: var(--fs-14); }
   .side { display: none; }
   .bar-tools { display: contents; }
-  .tabs { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: calc(68px + env(safe-area-inset-bottom)); padding: 0 4px calc(8px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+  .tabs { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: calc(68px + env(safe-area-inset-bottom)); padding: 0 4px calc(8px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
   .tabs a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 44px; color: var(--pencil); font-size: var(--fs-12); font-weight: 500; text-decoration: none; }
   .tabs a[aria-current] { color: var(--accent); font-weight: 600; }
   .tabs a:focus-visible { outline-offset: -4px; }
@@ -419,3 +419,11 @@ body.bare:not(.viewing) #show-ui { position: absolute; right: 12px; bottom: 12px
 @media (width >= 600px) and (height >= 480px) {
   :root[data-fold="y"] #panel { max-height: calc(var(--fold-a) - var(--bar-h, 56px) - 24px); }
 }
+
+/* The other room of the server, the artifacts: one more place beside the views (canvas-rooms.js). */
+@view-transition { navigation: auto; }
+.to-room[hidden] { display: none !important; }
+.nav .to-room { margin-left: 6px; } .nav .to-room::before { content: ""; position: absolute; left: -5px; top: 9px; bottom: 9px; width: 1px; background: var(--line); }
+.to-room.news::after { content: ""; position: absolute; top: 6px; right: 5px; width: 8px; height: 8px; border-radius: var(--rad-pill); background: var(--accent); }
+.tabs .to-room.news::after { top: 8px; right: calc(50% - 17px); }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }

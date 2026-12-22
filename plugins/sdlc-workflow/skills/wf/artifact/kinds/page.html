@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head><title>The cache took the build to 8 minutes</title></head>
+<body>
+<h1>The cache took the build from 41 minutes to 8</h1>
+<p data-edit="lead">Half of all runs now end before anybody looks away. It costs €410 a month.</p>
+<ul class="stats">
+  <li class="hot" data-key="stat-build"><strong>8 min</strong> median build</li>
+  <li data-key="stat-warm"><strong>92%</strong> runs with a warm cache</li>
+  <li data-key="stat-cost"><strong>€410</strong> a month for storage</li>
+</ul>
+<section>
+  <h2>What changed</h2>
+  <p>The key of the cache is the lock file now, not the commit. So a new branch finds the packages of the last one. <button data-open="why-lock">Why the lock file?</button></p>
+  <table data-key="steps">
+    <thead><tr><th>Step</th><th class="num">Before</th><th class="num">After</th></tr></thead>
+    <tbody>
+      <tr data-key="step-restore"><td>Restore the cache</td><td class="num">0:20</td><td class="num">0:45</td></tr>
+      <tr data-key="step-install" class="hot"><td>Install</td><td class="num">12:10</td><td class="num">0:30</td></tr>
+      <tr data-key="step-test"><td>Test</td><td class="num">28:30</td><td class="num">6:45</td></tr>
+    </tbody>
+  </table>
+  <p class="source">Source: example numbers. Name your own runs and days here.</p>
+</section>
+<section>
+  <h2>What is open</h2>
+  <p>Old layers go after a week. A branch that rests longer pays the full install once.</p>
+  <aside data-tone="warn" data-key="risk-lock"><strong>An empty lock file gives one key for all.</strong><p>It has no test yet.</p></aside>
+</section>
+<dialog id="why-lock"><h2>Why the lock file?</h2><p>It names every package with its version. When it is the same, the installed packages are the same too.</p></dialog>
+</body>
+</html>

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The design server, in the foreground: `node scripts/design-server.mjs [--port n] [--local]`.
-// With --local it listens on 127.0.0.1 only, not on the tailnet.
+// With --local it listens on 127.0.0.1 only, not on the tailnet. With a Tailscale Serve entry for
+// its port it listens on 127.0.0.1 only too: the phone then uses the HTTPS address of the entry.
 //
 // `wf.mjs design server start` runs this script in the background, and the scheduled task of
 // `wf.mjs design server install` runs it at logon. The script writes ~/.sdlc/design-server.json
@@ -11,7 +12,7 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { appendLogLine, errorsLogPath } from '../lib/home.mjs';
-import { listenDesignServer, rebindTailnet, serverInfoPath, serverPort, warmStates, writeServerInfo } from '../lib/design-server.mjs';
+import { listenDesignServer, rebindTailnet, refreshServe, serveNow, serverInfoPath, serverPort, startServe, warmStates, writeServerInfo } from '../lib/design-server.mjs';
 
 const REBIND_MS = 30_000;
 
@@ -33,16 +34,23 @@ const port = given ?? serverPort();
 
 try {
   const hosts = process.argv.includes('--local') ? ['127.0.0.1'] : undefined;
+  if (!hosts) startServe(port);
   const live = await listenDesignServer({ port, hosts });
   const { servers, addresses, port: bound } = live;
   const startedAt = new Date().toISOString();
-  const writeInfo = () => writeServerInfo({ pid: process.pid, port: bound, addresses, startedAt });
+  const writeInfo = () => writeServerInfo({ pid: process.pid, port: bound, addresses, startedAt, serve: serveNow().entry?.url ?? null });
   mkdirSync(dirname(info), { recursive: true });
   writeInfo();
   process.on('unhandledRejection', (e) => keepServing('unhandled rejection', e));
   process.on('uncaughtException', (e) => keepServing('uncaught exception', e));
   // The tailnet can come up after the server, at logon: the server listens on it when it does.
-  if (!hosts) setInterval(() => { rebindTailnet(live).then((changed) => { if (changed) writeInfo(); }).catch((e) => keepServing('rebind', e)); }, REBIND_MS).unref();
+  // So can the Serve entry: the server then leaves the tailnet address and takes the name of the entry.
+  const again = async () => {
+    const entry = await refreshServe(bound);
+    const moved = await rebindTailnet(live);
+    if (entry || moved) writeInfo();
+  };
+  if (!hosts) setInterval(() => { again().catch((e) => keepServing('rebind', e)); }, REBIND_MS).unref();
   process.stdout.write(`design server: ${addresses.join(' ')}\n`);
   // The state of each repo is built now, in the background, so the first canvas opens at once.
   warmStates().catch(() => {});

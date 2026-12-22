@@ -1,7 +1,7 @@
 ---
 name: wf
-description: The single entry point for the SDLC lifecycle. Runs one operation per key — the nine stages (intake → design → slice → plan → implement → verify → review → ship → retro), the drivers (probe, yolo, campaign), the loops (`loop`), navigation (`status`), and the routers (`project`, `docs`) — and writes its artifact to the folder of the workflow, `<wf-dir>/`. `intake` also runs the entry modes, extension, and the maintenance words; `review` is the whole review surface. Plain words and questions about `/wf` go to the router.
-argument-hint: "<slug> | <intake|study|shape|design|slice|plan|implement|verify|review|handoff|ship|retro|probe|yolo|campaign|orchestrate|loop|status|project|docs> [args...]"
+description: The single entry point for the SDLC lifecycle. Runs one operation per key — the nine stages (intake → design → slice → plan → implement → verify → review → ship → retro), the drivers (probe, yolo, campaign), the loops (`loop`), navigation (`status`), pages (`artifact`), and the routers (`project`, `docs`) — and writes its artifact to the folder of the workflow, `<wf-dir>/`. `intake` also runs the entry modes, extension, and the maintenance words; `review` is the whole review surface. Plain words and questions about `/wf` go to the router.
+argument-hint: "<slug> | <intake|study|shape|design|slice|plan|implement|verify|review|handoff|ship|retro|probe|yolo|campaign|orchestrate|loop|status|project|docs|artifact> [args...]"
 ---
 
 # Role
@@ -62,8 +62,8 @@ When the work turns on how a dependency behaves, read its real source per [refer
 
 # Step 3 — Execute
 
-1. Read the reference that Step 0 named in full and follow it verbatim, with the remaining `$ARGUMENTS` unchanged. Do not summarize, paraphrase, or skip. Honor its `## Requires` table and every artifact write it describes.
-2. Router references (`route.md`, `design`, `docs`, `ship-plan.md`, `observability.md`) resolve a sub-command and load a further reference. Follow that chain.
+1. Read the reference that Step 0 named in full and follow it verbatim, with the remaining `$ARGUMENTS` unchanged. Do not paraphrase or skip. Honor its `## Requires` table and every artifact write it describes.
+2. Router references (`route.md`, `design`, `docs`, `ship-plan.md`, `observability.md`) resolve a sub-command and load another. Follow that chain.
 
 # Step 4 — Final summary
 

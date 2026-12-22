@@ -139,6 +139,11 @@ test('the design server serves the canvas and the brainstorm pages, and writes o
       assert.match(csp, /form-action 'none'; base-uri 'none'/, path);
       assert.doesNotMatch(csp, /https?:|\*/, `${path} names no outside source`);
     }
+    // Opened on its own it also has no origin, so its scripts reach no page of this server.
+    const alone = (await raw(port, '/r/shop/s/screens/basket.html', { headers: { 'sec-fetch-dest': 'document' } })).headers;
+    assert.match(alone['content-security-policy'], /^sandbox allow-scripts; default-src 'none'/);
+    assert.equal(alone.vary, 'sec-fetch-dest');
+    assert.equal((await raw(port, '/r/shop/s/screens/basket.html', { headers: { 'tailscale-funnel-request': '?1' } })).status, 403, 'nothing from the public internet');
     assert.equal((await raw(port, '/r/shop/')).headers['content-security-policy'], undefined, 'the canvas is not a design page');
 
     // The health answer names the server, so no other program on the port passes for it.

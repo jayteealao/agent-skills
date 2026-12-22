@@ -786,7 +786,7 @@ export function packetsView(contract, units) {
 
 // ---------------------------------------------------------------- secrets
 
-const SECRET_PATTERNS = [
+export const SECRET_PATTERNS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
   /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}\b/g,
   /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g,

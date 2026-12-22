@@ -80,6 +80,19 @@ test('a section heading names a kind, numbered or not, and a role prefix names a
   assert.equal(valueProblem('type', '14px/20px'), null);
 });
 
+test('a value that holds more than a value is refused: no end of a rule, no file, no open quote', () => {
+  for (const [kind, v] of [['font', 'x", y} body{display:none'], ['font', '"Open'], ['font', 'a, b; color: red'], ['shadow', '0 1px 2px url(https://x.test/a)'], ['shadow', '0 0 1px red; } * { color: red'],
+    ['color', 'rgb(url(x))'], ['size', 'calc(1px + 2px) } a { color: red'], ['size', 'calc(1px))('], ['space', '4px /* x */']]) assert.ok(valueProblem(kind, v), `${kind}: ${v}`);
+  for (const [kind, v] of [['font', '"Source Serif 4", Georgia, serif'], ['shadow', '0 1px 2px rgb(0 0 0 / 0.2), 0 0 0 1px #0001'], ['size', 'clamp(1rem, 2vw + 4px, 3rem)'], ['color', 'oklch(62% 0.1 250)'], ['motion', 'cubic-bezier(0.2, 0, 0, 1)'], ['color', 'var(--ink)']]) assert.equal(valueProblem(kind, v), null, `${kind}: ${v}`);
+});
+
+test('a theme restates the alias of each value that it changes, and names its colour scheme', () => {
+  const css = tokensCss(parseTokenTables('## Colors\n\n| Role | Token | Light | Dark |\n|---|---|---|---|\n| ground | --paper | #fff | #111 |\n| accent | --link | #06c | |\n'));
+  assert.match(css, /:root, \[data-theme="light"\] \{[^}]*color-scheme: light;/);
+  assert.match(css, /\n\[data-theme="dark"\] \{\n {2}--ground: #111;\n {2}--paper: var\(--ground\);\n {2}color-scheme: dark;\n\}/, 'an alias that the theme does not change stays with the root');
+  assert.match(css, /:root:not\(\[data-theme\]\) \{[^}]*color-scheme: dark;/);
+});
+
 test('the tables give typed rows: theme columns, kinds by section, prefix and Kind column, prose refused', () => {
   const rows = parseTokenTables(MD);
   assert.deepEqual(rows.map((r) => [r.role, r.kind]), [
@@ -100,7 +113,7 @@ test('the token sheet: the default theme on :root, each other theme on its data-
   const css = tokensCss(parseTokenTables(MD));
   assert.match(css, /^\/\* From the token tables of DESIGN\.md\. wf\.mjs design tokens writes this file/);
   assert.match(css, /:root, \[data-theme="moss"\] \{\n {2}--ground: #101510;/);
-  assert.match(css, /\[data-theme="paper"\] \{\n {2}--ground: #faf9f6;\n\}/);
+  assert.match(css, /\[data-theme="paper"\] \{\n {2}--ground: #faf9f6;\n {2}color-scheme: light;\n\}/);
   assert.match(css, /@media \(prefers-color-scheme: light\) \{\n {2}:root:not\(\[data-theme\]\) \{\n {4}--ground: #faf9f6;/);
   assert.doesNotMatch(css, /\[data-theme="paper"\] \{[^}]*--accent/, 'an empty cell takes the default value');
   const one = tokensCss(parseTokenTables('## Colors\n\n| Role | Token | Value |\n|---|---|---|\n| ground | --color-paper | #fff |\n'));

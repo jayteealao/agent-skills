@@ -75,7 +75,7 @@ When a workflow changes screens, `/wf design` draws each screen as an HTML page 
 
 `scripts/wf.mjs design server start` serves a canvas of every screen of every repo on this computer, on 127.0.0.1 and your tailnet. Open it on a phone to review the screens, comment on them and approve them. `scripts/wf.mjs design migrate <repo>` moves the design boards of an older workflow onto the surface, once per repo. [skills/wf/reference/design/_surface.md](skills/wf/reference/design/_surface.md) lists every design command.
 
-## The 20 keys
+## The 21 keys
 
 <!-- generated from skills/wf/keys.json by npm run generate; edit keys.json -->
 | Key | Does |
@@ -100,6 +100,7 @@ When a workflow changes screens, `/wf design` draws each screen as an HTML page 
 | `status` | Dashboard; per-slug detail with the next command; `deep` drift check; `advise` sequencing; `metrics` over a period in words. `status recap` is the plain-language catch-up for a slug or a branch; `recap <slug> trace` shows the evidence of each criterion. |
 | `project` | The project-level contracts: `project ship-plan`, `project observability`, `project architecture` and `project health` (`init`, `edit`, `audit`; `build` for the first two, `run` for health). Alone, it shows each contract and offers the next action; `project standing` lists the standing answers. |
 | `docs` | Documentation router: the orchestrator pipeline, or one Diátaxis primitive. |
+| `artifact` | A page, dashboard, chart, diagram, deck, board or film to look at and comment on in the browser, at one link that stays the same. It has versions, 14 styles that change at once, and files to take away. `artifact comments` reads what you sent and answers it. |
 
 Every key runs on every host.
 <!-- end generated -->

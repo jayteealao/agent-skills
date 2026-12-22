@@ -52,9 +52,15 @@ import { isWorkflowSlug, restoreVersion, versionDir, versionName } from './desig
 import { COMPONENTS_FILE, KEY_RE, LAYOUT_FILE, LAYOUT_SHEET, MANIFEST_FILE, SURFACE_REL, TOKENS_FILE, TOKENS_JSON, manifestFault, readDesignRepos, readManifest, surfaceDir, withDesignLock } from './design-surface.mjs';
 import { checkReferences } from './design-references.mjs';
 import { PAGE_REL } from './brainstorm-page.mjs';
+import { artifactRoutes } from './artifact-server.mjs';
+import { listArtifacts } from './artifacts.mjs';
 import { recordsHome, workflowsRoot } from './records-root.mjs';
+import { forwardedFor, loginOf, readServe, readServeAsync, viaFunnel, viaServe } from './tailscale-serve.mjs';
 
 export const DEFAULT_PORT = 4711;
+// The version and the build that this server runs: a caller compares them, and restarts an old server.
+const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
+export const VERSION = (() => { try { return JSON.parse(readFileSync(join(PLUGIN_ROOT, 'package.json'), 'utf8')).version ?? null; } catch { return null; } })();
 export const TASK_NAME = 'sdlc-design-server';
 export const serverInfoPath = () => join(sdlcHomeDir(), 'design-server.json');
 const MAX_BODY = 64 * 1024;
@@ -77,6 +83,16 @@ const PAGE_SANDBOX = { 'content-security-policy': "sandbox allow-scripts; defaul
 // It opens no connection, sends no form and frames nothing.
 export const SCREEN_CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const SCREEN_PAGE = { 'content-security-policy': SCREEN_CSP };
+// A design page that is opened on its own runs with no origin: its scripts reach no other page of
+// this server, and so no write token. In a frame of the canvas it keeps the origin of the server,
+// because the canvas reads the elements of the page for the comments and the diffs.
+const SCREEN_ALONE = { 'content-security-policy': `sandbox allow-scripts; ${SCREEN_CSP}` };
+// A page with no origin loads a font only when the font says that any page may use it.
+const FONT_FILE = /\.woff2?$/i;
+const screenHeaders = (req, rel) => ({
+  ...(String(req.headers['sec-fetch-dest'] ?? '') === 'document' ? SCREEN_ALONE : SCREEN_PAGE),
+  vary: 'sec-fetch-dest', ...(FONT_FILE.test(rel) ? { 'access-control-allow-origin': '*' } : {}),
+});
 
 /** The header of a write that carries the write token of this run. */
 export const WRITE_HEADER = 'x-wf-canvas';
@@ -85,6 +101,17 @@ export const WRITE_HEADER = 'x-wf-canvas';
 const WRITE_TOKEN = randomBytes(24).toString('base64url');
 /** The write token of this run, for the canvas (`hello`, `state.json`) and for a test. */
 export const writeToken = () => WRITE_TOKEN;
+
+// The Tailscale Serve entry that leads to this server: `{ entry, owner, clash }` (tailscale-serve.mjs).
+let serve = { entry: null, owner: null, clash: null };
+/** The Serve entry that the server works with now. */
+export const serveNow = () => serve;
+/** Set the Serve entry of this server. Returns true when the address of the entry changed. */
+export function setServe(next) {
+  const was = serve.entry?.url ?? null;
+  serve = { entry: next?.entry ?? null, owner: next?.owner ?? null, clash: next?.clash ?? null };
+  return (serve.entry?.url ?? null) !== was;
+}
 
 /** The port of the server: machine config `design.port`, else 4711. */
 export function serverPort(config = readMachineConfig()) {
@@ -179,15 +206,20 @@ export function brainstormPages(root) {
 }
 
 function indexPage(repos) {
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const rows = repos.map((r) => {
-    const pages = existsSync(r.root) ? brainstormPages(r.root) : [];
-    const screens = existsSync(r.root) ? Object.keys(readManifest(r.root).screens).length : 0;
-    return `<li><a href="/r/${encodeURIComponent(r.name)}/">${escapeHtml(r.name)}</a> <small>${screens} screen(s)${existsSync(r.root) ? '' : ' · the folder is gone'}</small>${
-      pages.length ? `<ul>${pages.map((p) => `<li><a href="/b/${encodeURIComponent(r.name)}/${encodeURIComponent(p.slug)}/">${escapeHtml(p.slug)}</a> <small>brainstorm</small></li>`).join('')}</ul>` : ''}</li>`;
+    const here = existsSync(r.root);
+    const pages = here ? brainstormPages(r.root) : [];
+    const screens = here ? Object.keys(readManifest(r.root).screens).length : 0;
+    const made = here ? listArtifacts(r.root).length : 0;
+    const name = encodeURIComponent(r.name);
+    const door = (href, title, what, first) => `<a class="door${first ? ' first' : ''}" href="${href}"><b>${title}</b><span>${what}</span></a>`;
+    return `<li><h2>${escapeHtml(r.name)}</h2>${here ? `<div>${door(`/r/${name}/`, 'Design', plural(screens, 'screen'), screens >= made && screens > 0)}${door(`/a/${name}/`, 'Artifacts', made ? plural(made, 'artifact') : 'none yet', made > screens)}${
+      pages.map((p) => door(`/b/${name}/${encodeURIComponent(p.slug)}/`, escapeHtml(p.slug), 'brainstorm', false)).join('')}</div>` : '<p>The folder of this project is gone.</p>'}</li>`;
   }).join('\n');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Design</title><style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:16px;max-width:720px}li{margin:6px 0}a{display:inline-block;min-height:24px}small{color:GrayText}</style></head>
-<body><h1>Design</h1>${repos.length ? `<ul>${rows}</ul>` : '<p>No repo yet. Run <code>wf.mjs design init &lt;root&gt;</code> in a product repo.</p>'}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Projects</title><link rel="stylesheet" href="/canvas/canvas.css"><style>@view-transition{navigation:auto}html,body{height:auto;overflow:auto}body{display:block;margin:0;padding:max(48px,8vh) clamp(18px,5vw,72px) 72px;background:var(--ground);color:var(--ink)}h1{margin:0 0 clamp(32px,6vh,64px);max-width:20ch;font-size:clamp(30px,4.6vw,52px);line-height:1.06;letter-spacing:-.03em;font-weight:640;text-wrap:balance}ul{list-style:none;margin:0;padding:0;display:grid;gap:34px}h2{margin:0 0 10px;font-size:16px;font-weight:600}li>div{display:flex;flex-wrap:wrap;gap:10px}.door{display:grid;gap:3px;min-width:min(210px,100%);padding:14px 18px;border-radius:16px;background:var(--surface);color:inherit;text-decoration:none;box-shadow:var(--raise,0 1px 2px rgb(0 0 0/12%))}.door.first{background:var(--ink);color:var(--ground)}.door b{font-weight:600}.door span{font-size:13px;opacity:.72}.door:hover{translate:0 -1px}.door:focus-visible{outline:3px solid var(--accent);outline-offset:3px}@media(max-width:560px){.door{flex:1 1 100%}}@media(prefers-reduced-motion:reduce){@view-transition{navigation:none}.door:hover{translate:none}}</style></head>
+<body><h1>${repos.length ? 'Which project do you want to see?' : 'No project is here yet.'}</h1>${repos.length ? `<ul>${rows}</ul>` : '<p>Ask for an artifact with <code>/wf artifact</code>, or start the design of a product with <code>/wf design</code>.</p>'}</body></html>`;
 }
 
 // Text compresses about ten times; a picture or a font is compressed already.
@@ -428,6 +460,7 @@ export function phoneBase(addresses) {
 }
 /** The address that a phone reaches this server at: a tailnet address that it listens on now, or null. */
 export function phoneAddress() {
+  if (serve.entry) return serve.entry.url;
   const at = [];
   for (const s of listening) { const a = s.address(); if (a && typeof a === 'object' && a.family === 'IPv4') at.push(`http://${a.address}:${a.port}/`); }
   return phoneBase(at);
@@ -604,9 +637,11 @@ function readBody(req) {
 /**
  * True when the Host of the request names this server: 127.0.0.1, localhost or [::1], or the
  * address that the connection came in on, with the port of that connection. A page that rebinds
- * its own DNS name to this computer sends its own name as the Host.
+ * its own DNS name to this computer sends its own name as the Host. Behind Tailscale Serve, the
+ * name of the entry counts too, and only on a connection from this computer.
  */
-export function hostAllowed(req) {
+export function hostAllowed(req, entry = serve.entry) {
+  if (viaServe(req, entry)) return true;
   const port = req.socket?.localPort;
   const host = String(req.headers.host ?? '').toLowerCase();
   if (!port || !host) return false;
@@ -616,14 +651,19 @@ export function hostAllowed(req) {
 }
 
 // The routes that serve design pages and references. A write never comes from one of them.
-const PAGE_ROUTE = /^\/(?:r\/[^/]+\/(?:s|at|versions|ref)\/|b\/)/;
+const PAGE_ROUTE = /^\/(?:r\/[^/]+\/(?:s|at|versions|ref)\/|b\/|a\/[^/]+\/[^/]+\/v\/)/;
 
 /**
  * Why a write is refused, or null. A write is JSON from the canvas of this server: its Origin or
  * its Referer names this server (one of them must be there), its Referer is no design page, and
- * it carries the write token of this run.
+ * it carries the write token of this run. A write that came through Tailscale Serve also has the
+ * login of the owner of this computer.
  */
-function writeAllowed(req) {
+export function writeAllowed(req, { entry, owner } = serve) {
+  if (viaServe(req, entry)) {
+    if (!owner) return 'the server does not know the Tailscale login of the owner of this computer yet: try again in a moment';
+    if (loginOf(req) !== owner) return 'only the owner of this computer writes here: sign in to Tailscale on this device with the same login';
+  }
   if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) return 'a write must be application/json';
   const host = String(req.headers.host ?? '').toLowerCase();
   const { origin, referer } = req.headers;
@@ -643,9 +683,9 @@ function writeAllowed(req) {
   return null;
 }
 
-/** Where a request comes from: this computer, by any of its addresses, or another device. */
-export function deviceOf(req, ifaces = networkInterfaces()) {
-  const from = String(req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
+/** Where a request comes from: this computer, by any of its addresses, or another device. Behind Tailscale Serve, the address of the device is the forwarded one. */
+export function deviceOf(req, ifaces = networkInterfaces(), entry = serve.entry) {
+  const from = String((viaServe(req, entry) ? forwardedFor(req) : req.socket?.remoteAddress) ?? '').replace(/^::ffff:/, '');
   const own = Object.values(ifaces).flatMap((l) => (l ?? []).map((a) => a.address));
   return /^127\./.test(from) || from === '::1' || own.includes(from) ? 'this-computer' : 'another-device';
 }
@@ -696,6 +736,9 @@ function atCommit(root, sha, rel) {
   });
 }
 
+/** What the routes of the artifacts share with this server. */
+const ARTIFACT_KIT = { send, json, fail, fresh, readBody, writeAllowed, deviceOf, publicText, boot: BOOT, writeToken, phone: phoneAddress, secure: (req) => viaServe(req, serve.entry) };
+
 /**
  * The request handler. `repos` is read for each request, so a new repo needs no restart.
  * `audit` starts and reads the design audit, and `approve` the approvals; a test passes its own.
@@ -704,6 +747,7 @@ export function designHandler({ repos = readDesignRepos, audit = { start: startA
   return async (req, res) => {
     let root = null;
     try {
+      if (viaFunnel(req)) return fail(res, 403, 'this server takes no request from the public internet');
       if (!hostAllowed(req)) return fail(res, 403, 'the Host of the request is not this server');
       const url = new URL(req.url, 'http://localhost');
       let parts;
@@ -713,8 +757,12 @@ export function designHandler({ repos = readDesignRepos, audit = { start: startA
       if (method !== 'GET' && method !== 'HEAD' && method !== 'POST') return fail(res, 405, 'method not allowed');
       if (parts.length === 0) return send(res, 200, indexPage(repos()), { 'content-type': TYPES['.html'] });
       // The pid tells a caller that this server, and no other program on the port, answered.
-      if (parts[0] === 'health') return json(res, 200, { ok: true, repos: repos().length, pid: process.pid });
+      if (parts[0] === 'health') return json(res, 200, { ok: true, repos: repos().length, pid: process.pid, version: VERSION });
       if (parts[0] === 'canvas' && parts.length === 2 && CANVAS_FILE_RE.test(parts[1])) return file(res, join(CANVAS_DIR, parts[1]));
+      if (parts[0] === 'a' || parts[0] === 'artifact') {
+        root = repos().find((r) => r.name === parts[1])?.root ?? null;
+        return await artifactRoutes(req, res, { url, parts, repos: repos(), kit: ARTIFACT_KIT });
+      }
       if (parts[0] !== 'r' && parts[0] !== 'b') return fail(res, 404, 'not found');
       const repo = repos().find((r) => r.name === parts[1]);
       if (!repo || !existsSync(repo.root)) return fail(res, 404, 'no such repo on the list');
@@ -794,14 +842,14 @@ export function designHandler({ repos = readDesignRepos, audit = { start: startA
       if (kind === 'failures' && rest.length === 1 && /^[a-z0-9-]+\.json$/.test(rest[0])) return json(res, 200, screenFailures(root, rest[0].slice(0, -5)));
       if (kind === 'approvals.json' && rest.length === 0) return json(res, 200, Object.fromEntries(Object.entries(approve.read(root)).map(([w, r]) => [w, publicRun(r, root)])));
       if (kind === 'audit.json' && rest.length === 0) return json(res, 200, audit.read(root));
-      if (kind === 's') return file(res, insideReal(surfaceDir(root), rest.join('/'), root), SCREEN_PAGE);
+      if (kind === 's') return file(res, insideReal(surfaceDir(root), rest.join('/'), root), screenHeaders(req, rest.join('/')));
       if (kind === 'at' && rest.length >= 2) {
         if (!SHA_RE.test(rest[0])) return fail(res, 400, 'a bad commit');
         const rel = rest.slice(1).join('/');
         if (!inside(surfaceDir(root), rel)) return fail(res, 400, 'a bad path');
         const buf = await atCommit(root, rest[0], rel);
         // A file at a commit never changes.
-        return buf ? send(res, 200, buf, { 'content-type': TYPES[extname(rel).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'max-age=31536000, immutable', ...SCREEN_PAGE }) : fail(res, 404, 'not in that commit');
+        return buf ? send(res, 200, buf, { 'content-type': TYPES[extname(rel).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'max-age=31536000, immutable', ...screenHeaders(req, rel) }) : fail(res, 404, 'not in that commit');
       }
       if (kind === 'versions' && rest.length >= 3) {
         const dir = versionDir(root, rest[0], rest[1]);
@@ -809,12 +857,12 @@ export function designHandler({ repos = readDesignRepos, audit = { start: startA
         const rel = rest.slice(2).join('/');
         if (!inside(dir, rel)) return fail(res, 400, 'a bad path');
         const own = insideReal(dir, rel, workflowsRoot(root));
-        if (own) return file(res, own, SCREEN_PAGE);
+        if (own) return file(res, own, screenHeaders(req, rel));
         // A version keeps the pages and the sheets. A page that it lacks is missing: the page of
         // today is another design, and it never stands in for the page of a version.
         if (/^screens\/[^/]+\.html$/.test(rel) || !existsSync(join(dir, 'version.json'))) return fail(res, 404, `${versionName(rest[1])} of ${rest[0]} holds no such page`);
         // Any other file of a page, such as the picture of a legacy frame, comes from the surface.
-        return file(res, insideReal(surfaceDir(root), rel, root), SCREEN_PAGE);
+        return file(res, insideReal(surfaceDir(root), rel, root), screenHeaders(req, rel));
       }
       if (kind === 'approvals' && rest.length === 2 && SHA_RE.test(rest[0]) && /^[a-z0-9-]+\.png$/.test(rest[1])) return file(res, recordsFile(root, approvalPicture(root, rest[0], rest[1].slice(0, -4))), { 'cache-control': 'max-age=31536000, immutable' });
       if (kind === 'captures' && rest.length === 3 && rest.slice(0, 2).every((p) => /^[a-z0-9._-]+$/i.test(p)) && /^[a-z0-9-]+\.png$/.test(rest[2])) {
@@ -833,8 +881,11 @@ export function designHandler({ repos = readDesignRepos, audit = { start: startA
   };
 }
 
-/** Listen on 127.0.0.1 and on each tailnet address. Returns `{ servers, addresses, port }`. */
-export async function listenDesignServer({ port = serverPort(), hosts = ['127.0.0.1', ...tailnetAddresses()], handler = designHandler(), log = (t) => process.stderr.write(t) } = {}) {
+/** The hosts to listen on: behind Tailscale Serve this computer only, else each tailnet address too. */
+const hostsNow = () => ['127.0.0.1', ...(serve.entry ? [] : tailnetAddresses())];
+
+/** Listen on 127.0.0.1 and, with no Tailscale Serve entry, on each tailnet address. Returns `{ servers, addresses, port }`. */
+export async function listenDesignServer({ port = serverPort(), hosts = hostsNow(), handler = designHandler(), log = (t) => process.stderr.write(t) } = {}) {
   const servers = [];
   const addresses = [];
   for (const host of hosts) {
@@ -860,7 +911,7 @@ export async function listenDesignServer({ port = serverPort(), hosts = ['127.0.
  * Returns true when the addresses changed.
  */
 export async function rebindTailnet(live, { hosts = null, handler = designHandler(), log = (t) => process.stderr.write(t) } = {}) {
-  hosts ??= await tailnetAddressesAsync();
+  hosts ??= serve.entry ? [] : await tailnetAddressesAsync();
   const port = live.port;
   const want = new Set(['127.0.0.1', ...hosts]);
   let changed = false;
@@ -887,6 +938,18 @@ export async function rebindTailnet(live, { hosts = null, handler = designHandle
   }
   return changed;
 }
+
+/**
+ * Read the Tailscale Serve entry of the port again, with no wait of the server. Returns true when
+ * the address changed: the caller then binds the listeners again. When Tailscale does not answer,
+ * the server keeps the entry that it had.
+ */
+export async function refreshServe(port, { read = readServeAsync } = {}) {
+  const next = await read(port);
+  return next === null ? false : setServe(next);
+}
+/** Read the Serve entry of a port at the start of the server. */
+export const startServe = (port, { read = readServe } = {}) => setServe(read(port));
 
 /* ───────────────────────── control ───────────────────────── */
 
@@ -919,7 +982,7 @@ export async function serverStatus({ health = healthOf, alive = pidAlive } = {})
   if (!info || typeof info !== 'object' || !info.pid) return { running: false, port: serverPort(), addresses: [], stale: Boolean(info) };
   const answer = Number.isInteger(info.port) ? await health(info.port) : null;
   const pid = Number.isInteger(answer?.pid) ? answer.pid : null;
-  if (pid !== null) return { running: true, pid, port: info.port, addresses: info.addresses ?? [], startedAt: pid === info.pid ? info.startedAt ?? null : null, ...(pid === info.pid ? {} : { stale: true }) };
+  if (pid !== null) return { running: true, pid, port: info.port, addresses: info.addresses ?? [], version: answer.version ?? null, startedAt: pid === info.pid ? info.startedAt ?? null : null, ...(pid === info.pid ? {} : { stale: true }) };
   if (!alive(info.pid)) return { running: false, port: serverPort(), addresses: [], stale: true };
   // A live pid: the server of an older version when the health route answers, else a server that
   // hangs or another program that got the pid.

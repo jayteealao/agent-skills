@@ -20,6 +20,7 @@ import { addComment, approvalComponentPictures, approvalPicture, capturePicture,
 import { addReference, checkReferences } from './design-references.mjs';
 import { REVIEW_AUTHOR_RE, sameOpenThread } from './design-records.mjs';
 import { reviewDone, reviewPack, reviewState, reviewSummary, stampThreadFix, waiveReview } from './design-review.mjs';
+import { readServe, serveCommand } from './tailscale-serve.mjs';
 import { installTask, serverPort, serverStatus, startServer, stopServer, tailnetAddresses, taskStatus, uninstallTask } from './design-server.mjs';
 import { canvasState, designDecisions, snapshotHtml } from './design-state.mjs';
 import {
@@ -969,9 +970,21 @@ async function runServer(sub, opt, out, root = null) {
     if (opt.json) out(r); else { out(text); if (r.ok === false) process.stderr.write(`${fixLines(r.fix).join('\n')}\n`); }
     return code ?? (r.ok === false ? 1 : 0);
   };
-  /** The address of this computer, and the address on the tailnet for a phone, or null. */
+  let served = null;
+  /** The Tailscale Serve entry of the server, read once for a command. */
+  const serveOf = (port) => { served ??= readServe(port); return served; };
+  /** What the person can do for one HTTPS link, or null when the entry is there. */
+  const serveNote = (port) => {
+    const { entry, clash } = serveOf(port);
+    if (entry) return entry.funnel ? 'Funnel is on for this port: the server refuses each request from the public internet' : null;
+    return clash ? `the HTTPS port ${port} of Tailscale Serve leads to ${clash}, not to this server: set design.port in the machine config to a free port`
+      : `no HTTPS link yet: the person runs "${serveCommand(port)}" once, and the phone then uses one HTTPS address`;
+  };
+  /** The address of this computer, and the address for a phone: the HTTPS address of Tailscale Serve, else the tailnet address, or null. */
   const addresses = (s) => {
     const port = s.port ?? serverPort();
+    const entry = serveOf(port).entry;
+    if (entry) return { computer: `http://127.0.0.1:${port}/`, phone: entry.url };
     const hosts = [...new Set([...(s.addresses ?? []).map(hostOf), ...tailnetAddresses()])].filter((h) => h && h !== '127.0.0.1' && h !== 'localhost');
     return { computer: `http://127.0.0.1:${port}/`, phone: hosts.length ? `http://${hosts[0]}:${port}/` : null };
   };
@@ -993,7 +1006,9 @@ async function runServer(sub, opt, out, root = null) {
       const t = taskStatus();
       const a = addresses(s);
       // A stopped server is a state, not a failure of the command: the exit code tells it.
-      return finish({ ok: true, ...s, ...a, task: t }, [`server: ${s.running ? `runs (pid ${s.pid}) ${a.computer}` : 'stopped'}`,
+      const note = serveNote(s.port ?? serverPort());
+      return finish({ ok: true, ...s, ...a, task: t, ...(note ? { 'serve-note': note } : {}) }, [`server: ${s.running ? `runs (pid ${s.pid}) ${a.computer}` : 'stopped'}`,
+        `phone: ${a.phone ?? 'none (no tailnet address)'}`, ...(note ? [note] : []),
         `scheduled task: ${!t.supported ? 'not on this platform' : t.installed ? `installed${t.targetExists === false ? ' — its script is gone: run design server install again' : ''}` : 'not installed'}`].join('\n'), s.running ? 0 : 1);
     }
     case 'url': {

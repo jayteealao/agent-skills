@@ -1,0 +1,42 @@
+// One awkward example of each kind of chart and diagram: long names, gaps, negative values, tiny and huge numbers.
+const source = 'sample data';
+const day = (i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+const month = (i) => `2026-${String(i + 1).padStart(2, '0')}`;
+const wave = (i, a, b) => +(a + b * Math.sin(i / 2)).toFixed(1);
+const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+
+export const CHARTS = {
+  line: { kind: 'line', title: 'Main fell after the cache', data: range(12, (i) => [{ week: day(i * 7), kind: 'main', min: i < 6 ? 14 : 8 - i * 0.02 }, { week: day(i * 7), kind: 'release, candidate', min: i === 4 ? null : wave(i, 13, 1) }]).flat(), x: 'week', y: 'min', color: 'kind', highlight: 'main', unit: 'min', notes: [{ at: day(42), text: 'cache on', series: 'main' }], target: { y: 10, text: 'goal' }, source },
+  area: { kind: 'area', title: 'Compute is most of the cost', data: range(8, (i) => ['compute', 'storage', 'network', 'support'].map((k, j) => ({ month: month(i), part: k, cost: 9000 - j * 2500 + i * 100 }))).flat(), x: 'month', y: 'cost', color: 'part', unit: '$', source },
+  bar: { kind: 'bar', title: 'Search gained the most', data: [{ team: 'Search and recommendations', d: 18.4 }, { team: 'Mobile application for Android and iOS', d: 2.2 }, { team: 'Identity', d: 0 }, { team: 'Checkout', d: -12.9 }, { team: 'Labs', d: null }], x: 'team', y: 'd', unit: '%', sort: 'down', source },
+  'bar-grouped': { kind: 'bar', title: 'The new parser is faster', data: [{ size: '1 KB', old: 3, new: 2 }, { size: '10 MB', old: 890, new: 210 }], x: 'size', y: ['old', 'new'], unit: 'ms', source },
+  'bar-stacked': { kind: 'bar', mode: 'stacked', title: 'Checkout has the most bugs', data: [{ area: 'Checkout', high: 9, low: 22 }, { area: 'Mail', high: 1, low: 8 }], x: 'area', y: ['high', 'low'], source },
+  'bar-time': { kind: 'bar', title: 'Releases stopped in April', data: [4, 6, 5, null, 7, 3].map((n, i) => ({ month: month(i), n })), x: 'month', y: 'n', source },
+  dot: { kind: 'dot', title: 'Larger pages are slower', data: range(14, (i) => ({ page: `Page ${'abcdefghijklmn'[i]}`, kb: 100 + i * 60, s: +(0.5 + i * 0.2).toFixed(1) })), x: 'kb', y: 's', label: 'page', unit: 's', xUnit: 'KB', source },
+  strip: { kind: 'strip', title: 'Reviews vary', data: range(60, (i) => ({ team: i % 2 ? 'Platform' : 'Web', h: wave(i, 20, 9) })), x: 'team', y: 'h', unit: 'h', source },
+  histogram: { kind: 'histogram', title: 'Answers have a long tail', data: range(200, (i) => ({ ms: Math.round(60 + 400 * (i / 200) ** 4) })), x: 'ms', unit: 'ms', source },
+  heatmap: { kind: 'heatmap', title: 'Alerts come on Monday', data: ['Mon', 'Tue', 'Sat'].flatMap((d) => ['00:00', '06:00', '12:00', '18:00'].map((h, i) => ({ d, h, n: d === 'Sat' && i === 1 ? null : d === 'Mon' ? 30 - i : i }))), x: 'h', y: 'd', value: 'n', source },
+  calendar: { kind: 'calendar', title: 'Failures fall in winter', data: range(120, (i) => ({ day: day(i), n: i % 9 ? 0 : 3 })), x: 'day', y: 'n', source },
+  waterfall: { kind: 'waterfall', title: 'The build lost time', data: [{ s: 'Before', v: 14.2 }, { s: 'Cache of packages', v: -4.1 }, { s: 'New end-to-end tests', v: 1.4 }], x: 's', y: 'v', totals: ['Before'], better: 'down', unit: 'min', source },
+  funnel: { kind: 'funnel', title: 'People leave at the vehicle page', data: [{ s: 'Opened the page', n: 12480 }, { s: 'Entered vehicle details', n: 4480 }, { s: 'Paid', n: 96 }], x: 's', y: 'n', source },
+  slope: { kind: 'slope', title: 'Search went from last to first', data: [['Search', 41, 83], ['Mail', 62, 64], ['Billing', 58, 62], ['Profile and account settings', 60, 61]].flatMap(([t, a, b]) => [{ y: '2024', t, v: a }, { y: '2026', t, v: b }]), x: 'y', y: 'v', color: 't', highlight: 'Search', source },
+  bullet: { kind: 'bullet', title: 'Checkout misses its goal', data: [{ s: 'Search', v: 180, g: 200 }, { s: 'Checkout', v: 340, g: 250 }], x: 's', y: 'v', goal: 'g', better: 'down', unit: 'ms', source },
+  range: { kind: 'range', title: 'The north waits longest', data: [{ r: 'North', a: 2, m: 5, b: 9 }, { r: 'South', a: 2, m: 3, b: 6 }], x: 'r', low: 'a', mid: 'm', high: 'b', unit: 'days', source },
+  waffle: { kind: 'waffle', title: 'Few checks fail', data: [{ r: 'pass', n: 34 }, { r: 'pass after a retry', n: 4 }, { r: 'fail', n: 3 }], x: 'r', y: 'n', source },
+  sparkline: { kind: 'sparkline', title: 'Two measures', data: range(10, (i) => [{ w: day(i * 7), m: 'Errors per thousand requests', v: wave(i, 5, 2) }, { w: day(i * 7), m: 'Coverage', v: i === 3 ? null : 70 + i }]).flat(), x: 'w', y: 'v', color: 'm', source },
+  'small-multiples': { kind: 'small-multiples', title: 'Oslo kept its level', data: ['Oslo', 'Osaka and Kobe', 'Montréal'].flatMap((c, k) => range(8, (i) => ({ m: month(i), c, n: 40 + k * i }))), x: 'm', y: 'n', by: 'c', highlight: 'Oslo', source },
+  stat: { kind: 'stat', title: 'The release is ready', data: [{ n: 'Median answer', v: 184, d: -22, unit: 'ms', better: 'down', t: '210 190 184' }, { n: 'Errors for each thousand requests', v: 0.42, d: 0.08, better: 'down' }], x: 'n', y: 'v', delta: 'd', trend: 't', source },
+  table: { kind: 'table', title: 'Checkout is the largest', data: [{ page: 'Checkout', kb: 1840, s: 3.2 }, { page: 'Map', kb: 2350, s: null }], columns: ['page', 'kb', 's'], bars: ['kb'], units: { kb: 'KB', s: 's' }, highlight: 'Checkout', source },
+  gantt: { kind: 'gantt', title: 'The export holds the release', data: [{ t: 'Charge', p: 'build', a: '2026-11-02', z: '2026-11-18' }, { t: 'Ledger export', p: 'check', a: '2026-11-12', z: '2026-12-15' }], x: 't', start: 'a', end: 'z', color: 'p', target: { at: '2026-12-11', text: 'planned release' }, source },
+};
+
+export const DIAGRAMS = {
+  flow: { kind: 'flow', title: 'A payment crosses the bank', nodes: [{ id: 'app', label: 'Phone app', shape: 'person' }, { id: 'api', label: 'Booking API' }, { id: 'hold', label: 'Hold service', note: 'ten minutes' }, 'pay', { id: 'bank', label: 'Bank', shape: 'external' }, { id: 'db', label: 'Orders', shape: 'db' }], edges: [{ from: 'app', to: 'api', label: 'book a seat', rate: 50 }, 'api -> hold: hold it', 'api -> pay', 'pay -> bank: charge once', 'pay -> db: write the order', 'hold -> db: release', 'bank --> api: result'], steps: [{ text: 'The app books.', show: ['app', 'api', 'app -> api'] }, { text: 'The bank answers.', show: ['pay', 'bank', 'api -> pay', 'pay -> bank'] }] },
+  architecture: { kind: 'architecture', title: 'Only the gateway is open', groups: [{ id: 'edge', label: 'Edge' }, { id: 'core', label: 'Core services' }], nodes: [{ id: 'gw', label: 'Gateway', group: 'edge' }, { id: 'auth', label: 'Identity', group: 'core' }, { id: 'orders', label: 'Orders', group: 'core' }], edges: ['gw -> auth: who is it', 'gw -> orders'], highlight: 'gw' },
+  states: { kind: 'states', title: 'A hold ends in a ticket', states: ['Free', 'Held', { id: 'Paying', note: 'one attempt at a time' }, 'Ticket'], transitions: ['Free -> Held: tap', 'Held -> Paying: pay', 'Paying -> Held: card refused', 'Paying -> Paying: retry', 'Paying -> Ticket: bank says yes'] },
+  sequence: { kind: 'sequence', title: 'The second try finds the answer', actors: ['Phone', 'Booking API', 'Key store'], messages: ['Phone -> Booking API: pay, with a long key', 'Booking API -> Key store: is this key new?', { phase: 'The connection drops' }, 'Key store --> Booking API: no', 'Booking API -> Booking API: store it'] },
+  tree: { kind: 'tree', title: 'The renderer is small', root: { label: 'charts', children: [{ label: 'xy.mjs', note: 'lines and columns' }, { label: 'graphs', children: ['graph.mjs', 'diagrams.mjs'] }] } },
+  timeline: { kind: 'timeline', title: 'The fault was seen late', events: [{ at: '2026-11-04T09:02', text: 'Deploy', note: 'with the new pool size' }, { at: '2026-11-04T09:05', text: 'Connections run out', tone: 'bad' }, { at: '2026-11-04T11:04', text: 'All queues empty' }] },
+  cycle: { kind: 'cycle', title: 'Each part goes round once', states: ['Plan', { id: 'Build', note: 'and prove it' }, 'Check', 'Ship'] },
+  diff: { kind: 'diff', title: 'The retry keeps its key', verdict: { tone: 'good', text: 'Take it.' }, path: 'src/pay.ts', before: 'a\nfor (let i = 0; i < 3; i++) {\n  send(uuid());\n}\n', after: 'a\nconst key = id;\nfor (let i = 0; i < 4; i++) {\n  send(key);\n}\n', notes: [{ file: 'src/pay.ts', line: 2, text: 'One key.', tone: 'good' }] },
+};

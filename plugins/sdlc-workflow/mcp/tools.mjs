@@ -146,7 +146,7 @@ function codeAbout(tool) {
  */
 export const LISTED_BY_FAMILY = new Set(['wf_query', 'wf_run', 'wf_act', 'wf_job']);
 /** The families of operations that the description names without their operations. */
-export const RARE_FAMILIES = new Set(['orchestrate', 'optimize', 'goal', 'prototype', 'ideate-sources', 'design-boards', 'campaign', 'obligation', 'flaky', 'records', 'design', 'board', 'gh', 'msg', 'solutions', 'docs-drift', 'packet', 'carried', 'consent', 'standing', 'rule', 'page', 'stamp', 'cost']);
+export const RARE_FAMILIES = new Set(['orchestrate', 'optimize', 'goal', 'prototype', 'ideate-sources', 'design-boards', 'artifact', 'campaign', 'obligation', 'flaky', 'records', 'design', 'board', 'gh', 'msg', 'solutions', 'docs-drift', 'packet', 'carried', 'consent', 'standing', 'rule', 'page', 'stamp', 'cost']);
 
 /** The operations of a tool, by family: `record put|draft|set; findings add|set; index`, and the rare families by name only. */
 export function opsByFamily(tool) {

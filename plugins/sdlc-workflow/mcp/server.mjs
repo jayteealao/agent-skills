@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainModule } from '../lib/proc.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
+import { noteFor } from '../lib/artifact-inbox.mjs';
 import { BEAT_MS, callerOf, takeCaller, writeBeat } from '../lib/mcp-callers.mjs';
 import { callTool, taskOf, taskCancel, toolList } from './tools.mjs';
 import { runsNoticeOf } from '../lib/talk-notice.mjs';
@@ -150,6 +151,13 @@ export function withRunsNotice(r, identity, { rootDir = root(), env = process.en
   return text ? { ...r, warnings: [...(r.warnings ?? []), text] } : r;
 }
 
+/** The result with a note when the person sent comments on an artifact since the last note. A sub-agent gets none. */
+export function withCommentsNote(r, identity, { rootDir = root(), env = process.env, note = noteFor } = {}) {
+  if (callerOf(identity).startsWith('agent:')) return r;
+  const text = note(rootDir, identity?.session_id ?? env.CLAUDE_CODE_SESSION_ID ?? null, 'tool');
+  return text ? { ...r, warnings: [...(r.warnings ?? []), text] } : r;
+}
+
 /** Forget the check of the runs, as a new server start does (tests). */
 export const resetRunsCheck = () => { runsChecked = false; };
 
@@ -240,7 +248,7 @@ export async function handle(m) {
         const { [PAGE_ARG]: _page, ...opArgs } = args;
         const r = await callTool(name, opArgs, { root: root(), tasks, caller: callerOf(identity), identity });
         if (r.task) return ok({ ...taskView(r.task, root()), ...(modern ? { resultType: 'task' } : {}) });
-        return ok(toolResult(withVersionNotice(withRunsNotice(r, identity), identity), { name, args }));
+        return ok(toolResult(withVersionNotice(withCommentsNote(withRunsNotice(r, identity), identity), identity), { name, args }));
       } catch (e) {
         log('call failed', name, e.stack ?? e.message);
         return ok(toolResult({ ok: false, error: { message: e.message, who: 'person', fix: 'Report this error: it is a defect of the wf server.' } }));

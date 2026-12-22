@@ -77,10 +77,28 @@ const LENGTH = /^-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em|dp|sp|pt|%|vw|vh|ch|ex|svh|dv
 const FN = /^(?:calc|clamp|min|max)\(.*\)$/i;
 const isVar = (v) => /^var\(\s*--[a-z0-9-]+\s*(?:,[^)]*)?\)$/i.test(v);
 
+// What no token value holds: the characters that end a declaration or start a rule or a comment,
+// and the functions that load a file.
+const BREAKS_OUT = /[;{}<>\\]|\/\*|\*\/|[\r\n]/;
+const LOADS = /(?:url|image|image-set|src|element|expression|attr|env)\s*\(/i;
+/** True when each quote and each bracket of a value closes in order: an open one would take in the rest of the sheet. */
+function closed(v) {
+  let depth = 0;
+  let quote = null;
+  for (const c of v) {
+    if (quote) { if (c === quote) quote = null; } else if (c === '"' || c === "'") quote = c;
+    else if (c === '(') depth += 1;
+    else if (c === ')') { depth -= 1; if (depth < 0) return false; }
+  }
+  return depth === 0 && quote === null;
+}
+
 /** Why a value is no value of its kind, or null when it is one. */
 export function valueProblem(kind, value) {
   const v = String(value ?? '').trim().replace(/^`|`$/g, '');
   if (!v) return 'no value';
+  if (BREAKS_OUT.test(v) || !closed(v)) return 'more than one value: a token holds no ; { } < > \\, no comment and no open quote or bracket';
+  if (LOADS.test(v)) return 'a value that loads a file: a token holds no url()';
   if (isVar(v)) return null;
   switch (kind) {
     case 'color':
@@ -211,6 +229,9 @@ export function parseTokenTables(text) {
 
 const decl = (r, value) => `  --${r.role}: ${cssValue(value)};`;
 
+/** The `color-scheme` line of a theme, so the native controls and the scrollbars follow it; none when no scheme is known. */
+const schemeLine = (t) => (t.scheme ? [`  color-scheme: ${t.scheme};`] : []);
+
 /** The token sheet: the default theme on `:root` and on its own `[data-theme]`, each other theme on its `[data-theme]`, and the system scheme. */
 export function tokensCss(rows) {
   const themes = rows.themes?.length ? rows.themes : [{ name: 'default', scheme: null }];
@@ -218,12 +239,15 @@ export function tokensCss(rows) {
   const aliases = rows.flatMap((r) => (r.token && r.token !== `--${r.role}` ? [`  ${r.token}: var(--${r.role});`] : []));
   const head = `/* From the token tables of DESIGN.md. ${GENERATED_MARK}; do not edit it. */`;
   const rootSel = def.name === 'default' ? ':root' : `:root, [data-theme="${def.name}"]`;
-  const blocks = [`${rootSel} {\n${[...rows.map((r) => decl(r, r.value)), ...aliases].join('\n')}\n}`];
+  const blocks = [`${rootSel} {\n${[...rows.map((r) => decl(r, r.value)), ...aliases, ...schemeLine(def)].join('\n')}\n}`];
   const lines = (t) => rows.filter((r) => r.values?.[t.name] && r.values[t.name] !== r.value).map((r) => decl(r, r.values[t.name]));
   for (const t of themes.slice(1)) {
-    const body = lines(t);
-    if (!body.length) continue;
-    // A theme restates every value that differs; the rest come from :root.
+    const own = lines(t);
+    if (!own.length) continue;
+    // A theme restates every value that differs; the rest come from :root. An alias resolves where
+    // it is declared, so a theme on a part of a page restates the aliases of its values too.
+    const roles = new Set(rows.filter((r) => r.values?.[t.name] && r.values[t.name] !== r.value).map((r) => r.role));
+    const body = [...own, ...rows.filter((r) => roles.has(r.role) && r.token && r.token !== `--${r.role}`).map((r) => `  ${r.token}: var(--${r.role});`), ...schemeLine(t)];
     blocks.push(`[data-theme="${t.name}"] {\n${body.join('\n')}\n}`);
     if (t.scheme && t.scheme !== def.scheme) blocks.push(`@media (prefers-color-scheme: ${t.scheme}) {\n  :root:not([data-theme]) {\n${body.map((x) => `  ${x}`).join('\n')}\n  }\n}`);
   }

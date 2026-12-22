@@ -44,6 +44,11 @@ const OUTSIDE = {
   'scripts/optimize.mjs': 'the files of the product in its worktree',
   'hooks/_adapter.mjs': 'the debug log and ledger of the plugin',
   'hooks/permission-request.mjs': 'the log of the plugin',
+  'lib/artifacts.mjs': 'a draft folder beside the version, moved into place whole',
+  'lib/artifact-browser.mjs': 'the pictures of this machine',
+  'lib/artifact-export.mjs': 'the export folder of this machine',
+  'lib/film/export.mjs': 'a part file of the export folder, renamed into place',
+  'scripts/artifact.mjs': 'the writing folder of a new artifact, in the run folder of this machine',
 };
 
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.mjs') ? [join(dir, e.name)] : []));

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head><title>What the move costs</title></head>
+<body>
+<h1>What the move costs</h1>
+<p>Change a number, and the total follows.</p>
+<wf-sheet key="budget" label="Budget"><table>
+  <thead><tr><th data-id="item">Item</th><th data-id="n" data-type="number">Pieces</th><th data-id="each" data-type="money" data-unit="EUR">Each</th><th data-id="cost" data-type="money" data-unit="EUR" data-total="sum">Cost</th><th data-id="state" data-type="choice" data-options="open, ordered, here">State</th></tr></thead>
+  <tbody>
+    <tr data-id="van"><td>Van</td><td>2</td><td>180</td><td>=B1*C1</td><td>ordered</td></tr>
+    <tr data-id="boxes"><td>Boxes</td><td>60</td><td>2.40</td><td>=B2*C2</td><td>here</td></tr>
+    <tr data-id="help"><td>Helpers</td><td>3</td><td>95</td><td>=B3*C3</td><td>open</td></tr>
+  </tbody>
+</table></wf-sheet>
+</body>
+</html>

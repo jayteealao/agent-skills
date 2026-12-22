@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Encoder of a film</title>
+<!-- The second page of an export. The first pages draw the frames; this one turns them into H.264 and
+     AAC with WebCodecs. It never opens the film, so no script of a film runs here. -->
+<script>window.filmSoundOnly = true;</script>
+<script src="runtime.js"></script>
+<script>
+  const b64 = (bytes) => { let t = ''; for (let i = 0; i < bytes.length; i += 32768) t += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(t); };
+  const bytesOf = (chunk) => { const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d); return d; };
+  const state = {};
+
+  async function canEncode({ codec, width, height, fps, bitrate }) {
+    if (typeof VideoEncoder !== 'function') return false;
+    return (await VideoEncoder.isConfigSupported({ codec, width, height, framerate: fps, bitrate, avc: { format: 'avc' } }).catch(() => ({}))).supported === true;
+  }
+
+  // `scan` is the class FlashScan, or null: the check reads the very frames that the file gets.
+  function begin({ codec, width, height, fps, bitrate, thumb }, Scan) {
+    Object.assign(state, { width, height, fps, chunks: [], config: null, space: null, error: null, turn: Promise.resolve(), waiting: new Map(), next: 0 });
+    state.encoder = new VideoEncoder({
+      output(chunk, meta) {
+        if (meta?.decoderConfig?.description && !state.config) { state.config = b64(new Uint8Array(meta.decoderConfig.description)); state.space = meta.decoderConfig.colorSpace ? { ...(meta.decoderConfig.colorSpace.toJSON?.() ?? {}) } : null; }
+        state.chunks.push([chunk.type === 'key', b64(bytesOf(chunk))]);
+      },
+      error(e) { state.error = String(e?.message ?? e); },
+    });
+    state.encoder.configure({ codec, width, height, framerate: fps, bitrate, avc: { format: 'avc' }, latencyMode: 'quality' });
+    if (Scan) {
+      state.small = new OffscreenCanvas(thumb[0], thumb[1]).getContext('2d', { willReadFrequently: true });
+      state.small.imageSmoothingQuality = 'medium';
+      state.scan = new Scan(thumb[0], thumb[1], 4);
+    }
+  }
+
+  // The frames come from several pages, so they can arrive out of order: each waits for its turn.
+  async function push(i, jpeg) {
+    const picture = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${jpeg}`)).blob());
+    if (state.next !== i) await new Promise((ok) => state.waiting.set(i, ok));
+    let source = picture;
+    if (picture.width !== state.width || picture.height !== state.height) { const c = new OffscreenCanvas(state.width, state.height); c.getContext('2d').drawImage(picture, 0, 0, state.width, state.height); source = c; }
+    const frame = new VideoFrame(source, { timestamp: Math.round(i * 1e6 / state.fps), duration: Math.round(1e6 / state.fps) });
+    if (!state.error) state.encoder.encode(frame, { keyFrame: i % Math.round(state.fps * 2) === 0 });
+    frame.close();
+    if (state.scan) { state.small.drawImage(picture, 0, 0, state.scan.width, state.scan.height); state.scan.add(state.small.getImageData(0, 0, state.scan.width, state.scan.height).data, i / state.fps); }
+    picture.close();
+    while (state.encoder.encodeQueueSize > 6 && !state.error) await new Promise((ok) => setTimeout(ok, 1));
+    state.next = i + 1;
+    state.waiting.get(i + 1)?.(); state.waiting.delete(i + 1);
+    return state.error;
+  }
+  const take = () => state.chunks.splice(0);
+  async function finish() {
+    await state.encoder.flush().catch((e) => { state.error ??= String(e); });
+    state.encoder.close();
+    return { error: state.error, config: state.config, space: state.space, spans: state.scan?.spans() ?? [] };
+  }
+
+  /* ---------- sound ---------- */
+
+  const AAC = { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 };
+  async function aac(channels) {
+    const chunks = [];
+    let config = null, error = null;
+    const encoder = new AudioEncoder({ output(c, meta) { if (meta?.decoderConfig?.description && !config) config = new Uint8Array(meta.decoderConfig.description); chunks.push(c); }, error(e) { error = String(e?.message ?? e); } });
+    encoder.configure(AAC);
+    const total = channels[0].length, step = 9600;
+    for (let i = 0; i < total && !error; i += step) {
+      const n = Math.min(step, total - i), data = new Float32Array(n * 2);
+      data.set(channels[0].subarray(i, i + n), 0); data.set(channels[1].subarray(i, i + n), n);
+      const a = new AudioData({ format: 'f32-planar', sampleRate: AAC.sampleRate, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(i / AAC.sampleRate * 1e6), data });
+      encoder.encode(a); a.close();
+    }
+    await encoder.flush(); encoder.close();
+    if (error) throw new Error(error);
+    return { chunks, config };
+  }
+  // An AAC encoder puts silence in front, and how much depends on the encoder. One click at a known
+  // place goes through it and back: the shift is what the file must skip.
+  async function lead() {
+    const click = new Float32Array(24000), at = 12000;
+    for (let i = 0; i < 48; i += 1) click[at + i] = Math.sin(i / 48 * Math.PI) * .9;
+    const { chunks, config } = await aac([click, click]);
+    let seen = 0, best = 0, where = 0;
+    const decoder = new AudioDecoder({ output(d) { const x = new Float32Array(d.numberOfFrames); d.copyTo(x, { planeIndex: 0, format: 'f32-planar' }); for (let i = 0; i < x.length; i += 1) if (Math.abs(x[i]) > best) { best = Math.abs(x[i]); where = seen + i; } seen += d.numberOfFrames; d.close(); }, error() {} });
+    decoder.configure({ codec: AAC.codec, sampleRate: AAC.sampleRate, numberOfChannels: 2, description: config });
+    for (const c of chunks) decoder.decode(c);
+    await decoder.flush(); decoder.close();
+    const shift = where - (at + 24);
+    return best > .1 && shift >= 0 && shift < 8192 ? shift : 0;
+  }
+  async function sound(events, from, seconds) {
+    if (typeof AudioEncoder !== 'function' || !(await AudioEncoder.isConfigSupported(AAC).catch(() => ({}))).supported) return null;
+    const ctx = new OfflineAudioContext(2, Math.ceil(seconds * AAC.sampleRate), AAC.sampleRate);
+    filmSound.schedule(ctx, ctx.destination, events, from, 1 / 30);
+    const pcm = await ctx.startRendering();
+    let peak = 0;
+    const channels = [pcm.getChannelData(0), pcm.getChannelData(1)];
+    for (const c of channels) for (let i = 0; i < c.length; i += 1) peak = Math.max(peak, Math.abs(c[i]));
+    // Several effects at once can go over the top: the whole track goes down, so nothing is cut off.
+    if (peak > .95) for (const c of channels) for (let i = 0; i < c.length; i += 1) c[i] *= .95 / peak;
+    const skip = await lead();
+    const { chunks, config } = await aac(channels);
+    return { config: b64(config), skip, peak, chunks: chunks.map((c) => b64(bytesOf(c))) };
+  }
+</script>
+</html>

@@ -22,6 +22,7 @@
  */
 import { existsSync } from 'node:fs';
 
+import { noteFor } from '../lib/artifact-inbox.mjs';
 import { agentHostOf, runNotices, writeSessionFile } from '../lib/progress.mjs';
 import { hostProcess } from '../lib/proc.mjs';
 import { workflowsRoot } from '../lib/records-root.mjs';
@@ -53,7 +54,8 @@ async function main() {
       if (h) writeSessionFile(projectRoot, { hostPid: h.pid, sessionId, agentHost: agentHostOf(), source });
     } catch { /* the host variable still names the session */ }
   }
-  const text = runNotice(projectRoot, { sessionId, source });
+  // The comments on artifacts that wait since before this session, or that its context lost.
+  const text = [runNotice(projectRoot, { sessionId, source }), noteFor(projectRoot, sessionId, source === 'compact' ? 'compact' : 'start', { fresh: false })].filter(Boolean).join('\n') || null;
   if (text) outputSessionStart({ systemMessage: text, additionalContext: text });
 }
 

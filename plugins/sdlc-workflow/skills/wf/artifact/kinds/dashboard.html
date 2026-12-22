@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head><title>Where the work stands</title></head>
+<body>
+<h1>Where the work stands</h1>
+<p>This page reads the work by itself. Nobody has to write it again.</p>
+<wf-live query="workflows" where="group!=completed" sort="-updated" by="slug" limit="20">
+  <ul class="stats">
+    <li class="hot" data-key="stat-open"><strong data-live="count:group!=completed">–</strong> open</li>
+    <li data-key="stat-review"><strong data-live="count:stage=review">–</strong> in review</li>
+    <li data-key="stat-done"><strong data-live="count:group=completed">–</strong> complete</li>
+  </ul>
+  <table>
+    <thead><tr><th>Work</th><th>Stage</th><th class="num">Slices done</th><th>Changed</th></tr></thead>
+    <tbody><template><tr>
+      <td><b>{{title}}</b></td>
+      <td>{{stage|words}}</td>
+      <td class="num">{{done}} of {{slices}}</td>
+      <td>{{updated|ago}}</td>
+    </tr></template></tbody>
+  </table>
+  <p data-when="empty">Nothing is open. Good.</p>
+</wf-live>
+</body>
+</html>

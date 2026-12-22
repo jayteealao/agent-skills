@@ -1,0 +1,87 @@
+/* The figures of charts and diagrams. Only the variables of the look are used, never a value of the interface. */
+.wf-chart { container: wf-chart / inline-size; position: relative; min-width: 0; margin: calc(28px * var(--space-scale, 1)) 0; color: var(--ink); font-family: var(--font-body); }
+.wf-chart > figcaption { display: grid; gap: 3px; margin: 0 0 calc(14px * var(--space-scale, 1)); max-width: 46em; color: var(--ink); font-size: 1em; text-align: left; }
+.wf-chart > figcaption b { font: var(--head-weight, 700) max(1.08em, calc(1.22em * min(var(--head-scale, 1), 1.25))) / 1.22 var(--font-head); text-transform: var(--head-case, none); text-wrap: balance; }
+.wf-chart > figcaption span { color: var(--quiet); line-height: 1.4; }
+.wf-chart svg { display: block; overflow: visible; }
+.wf-chart svg text { font-variant-numeric: tabular-nums; white-space: pre; }
+.wf-chart svg .wf-big { font-variant-numeric: proportional-nums; letter-spacing: -.02em; }
+.wf-wide > svg { width: 100%; max-width: 980px; height: auto; }
+.wf-phone > svg { width: 100%; max-width: 470px; height: auto; }
+.wf-phone { display: none; }
+@container wf-chart (width < 600px) { .wf-wide { display: none; } .wf-phone { display: block; } }
+/* Bars have the corners of the look at the end that is the value, and none at zero. */
+.wf-bar { --c: min(var(--radius, 0px), 7px); }
+.wf-br { clip-path: inset(0 round 0 var(--c) var(--c) 0); }
+.wf-bl { clip-path: inset(0 round var(--c) 0 0 var(--c)); }
+.wf-bu { clip-path: inset(0 round var(--c) var(--c) 0 0); }
+.wf-bd { clip-path: inset(0 round 0 0 var(--c) var(--c)); }
+.wf-cell { rx: min(var(--radius, 0px), 4px); }
+.wf-box { rx: min(var(--radius, 0px), 12px); }
+.wf-chart .wf-source { margin: calc(10px * var(--space-scale, 1)) 0 0; color: var(--quiet); font-size: .84em; }
+.wf-more, .wf-none { color: var(--quiet); }
+.wf-failed { padding: 16px; border: 1px solid var(--bad); border-radius: min(var(--radius, 0px), 12px); }
+.wf-failed p { margin: 0; }
+/* The table under a chart, and the kind “table”. */
+.wf-data { margin-top: 8px; font-size: .88em; }
+.wf-data > summary { width: fit-content; padding: 4px 0; color: var(--quiet); cursor: pointer; }
+.wf-data .wf-scroll { max-height: 420px; }
+.wf-scroll { overflow: auto; max-width: 100%; scrollbar-width: thin; }
+.wf-scroll:focus-visible, .wf-chart svg:focus-visible, .wf-chart button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wf-chart table { width: 100%; margin: 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.wf-chart :is(th, td) { padding: calc(6px * var(--space-scale, 1)) 26px calc(6px * var(--space-scale, 1)) 0; border: 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; }
+.wf-chart :is(th, td):last-child { padding-right: 2px; }
+.wf-chart thead th { color: var(--quiet); font-weight: 500; }
+.wf-chart .r { text-align: right; white-space: nowrap; } .wf-chart .wf-date { white-space: nowrap; }
+.wf-chart tr.wf-hot td { color: var(--accent); font-weight: 700; }
+.wf-inbar { min-width: 130px; } .wf-inbar svg { display: inline-block; width: calc(100% - 72px); min-width: 40px; height: .7em; vertical-align: -.02em; } .wf-inbar span { display: inline-block; min-width: 64px; }
+/* Diff. */
+.wf-diff { display: grid; gap: calc(18px * var(--space-scale, 1)); min-width: 0; } .wf-diff > * { min-width: 0; }
+.wf-note { --t: var(--quiet); }
+.wf-verdict { display: flex; gap: 12px; align-items: baseline; margin: 0; padding: 12px 16px; background: var(--surface); border-radius: min(var(--radius, 0px), 12px); --t: var(--quiet); font-weight: 600; }
+.wf-verdict b { color: var(--t); font-size: 1.2em; line-height: 1; } .wf-verdict { box-shadow: inset 0 0 0 1.5px var(--t); }
+.wf-good { --t: var(--good); } .wf-warn { --t: var(--warn); } .wf-bad { --t: var(--bad); }
+.wf-path { font-family: var(--font-mono); font-size: .88em; overflow-wrap: anywhere; } .wf-path i { color: var(--quiet); } .wf-file > .wf-path { margin: 0 0 6px; }
+.wf-add { color: var(--good); } .wf-del { color: var(--bad); } .wf-size { width: 22%; } .wf-size svg { width: 100%; height: 8px; }
+.wf-diff :is(.wf-split, .wf-one) { table-layout: fixed; font: .82em / 1.55 var(--font-mono); } .wf-diff .wf-cn { width: 3.6em; }
+.wf-diff :is(.wf-split, .wf-one) :is(td, th) { padding: 0 8px; border: 0; } .wf-diff .wf-no { color: var(--quiet); text-align: right; user-select: none; }
+.wf-diff .wf-code { position: relative; padding-left: 20px !important; white-space: pre-wrap; overflow-wrap: anywhere; } .wf-diff code { padding: 0; background: none; font: inherit; color: var(--ink); }
+.wf-diff .wf-code::before { content: attr(data-sign); position: absolute; left: 6px; color: var(--quiet); font-weight: 700; }
+.wf-new { background: color-mix(in oklab, var(--good) 13%, var(--ground)); } .wf-old { background: color-mix(in oklab, var(--bad) 12%, var(--ground)); } .wf-nil { background: color-mix(in oklab, var(--quiet) 7%, var(--ground)); }
+.wf-new mark { color: inherit; background: color-mix(in oklab, var(--good) 34%, var(--ground)); } .wf-old mark { color: inherit; background: color-mix(in oklab, var(--bad) 32%, var(--ground)); }
+.wf-skip td { color: var(--quiet); background: var(--surface); }
+.wf-diff .wf-note td { padding: 9px 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--t); font: 1.12em / 1.45 var(--font-body); white-space: normal; } .wf-note b { color: var(--t); margin-right: 6px; }
+@container wf-chart (width < 600px) { .wf-chart table { font-size: .94em; } .wf-chart :is(th, td) { padding-right: 16px; } .wf-diff .wf-cn { width: 2.9em; } .wf-size { display: none; } .wf-map th:nth-child(3) { display: none; } }
+/* What the script adds: tooltip, chip, stepper. */
+.wf-tip { position: fixed; z-index: 60; left: 0; top: 0; max-width: min(300px, calc(100vw - 16px)); padding: 8px 11px; border-radius: min(var(--radius, 0px), 10px); background: var(--ink); color: var(--ground); font: 13.5px / 1.4 var(--font-body); font-variant-numeric: tabular-nums; pointer-events: none; }
+.wf-tip[hidden] { display: none; } .wf-tip div { display: flex; gap: 8px; align-items: baseline; } .wf-tip i { flex: none; width: 12px; height: 3px; border-radius: 2px; align-self: center; } .wf-tip b { font-weight: 700; white-space: nowrap; }
+.wf-ring { fill: none; stroke: var(--ink); stroke-width: 2; pointer-events: none; } .wf-cross { stroke: var(--quiet); stroke-width: 1; pointer-events: none; }
+.wf-chips { position: sticky; top: 8px; z-index: 50; display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; } .wf-chips:empty { display: none; }
+.wf-chips span { color: var(--quiet); font: 14px / 1.3 var(--font-body); align-self: center; }
+.wf-chips button, .wf-play button { min-height: 32px; padding: 5px 13px; border: 1px solid var(--line); border-radius: min(var(--radius, 0px), 16px); background: var(--surface); color: var(--ink); font: 600 14px / 1.3 var(--font-body); cursor: pointer; }
+.wf-chips button { border-color: var(--accent); }
+.wf-play { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; } .wf-play p { flex: 1 1 240px; margin: 0; } .wf-play button:disabled { opacity: .45; cursor: default; } .wf-play small { color: var(--quiet); font-size: 14px; }
+.wf-chart [data-pick], .wf-chart [data-dim] { cursor: pointer; }
+.wf-chart .wf-dim { opacity: .16; } .wf-chart .wf-off { opacity: .1; } .wf-chart tr.wf-gone { display: none; }
+.wf-chart .wf-wait { opacity: .07; } .wf-stepping .wf-now .wf-wire { stroke-width: 3; stroke: var(--accent); } .wf-stepping .wf-now rect.wf-box, .wf-stepping .wf-now rect.wf-pill { stroke: var(--accent); stroke-width: 2.6; }
+.wf-steps { margin: 14px 0 0; padding-left: 1.4em; } .wf-stepping .wf-steps { display: none; }
+.wf-token { fill: var(--accent); pointer-events: none; }
+html:not([data-motion="off"]) .wf-chart :is(.wf-node, .wf-edge, [data-mark], text) { transition: opacity .22s; }
+@media (prefers-reduced-motion: reduce) { .wf-chart * { transition: none !important; } }
+@media print { .wf-chart { break-inside: avoid; } .wf-tip, .wf-chips, .wf-play { display: none !important; } .wf-chart :is(.wf-wait, .wf-dim, .wf-off) { opacity: 1; } .wf-stepping .wf-steps { display: block; } }
+@media (forced-colors: active) { .wf-chart svg { forced-color-adjust: none; } }
+/* The hand of each style: the page names it on its root. Only paint changes here, never a size that a label was measured against. */
+html:is([data-chart="thin"], [data-chart="ruled"]) .wf-line { stroke-width: 1.3; } html:is([data-chart="thin"], [data-chart="ruled"]) .wf-strong { stroke-width: 1.9; }
+html[data-chart="soft"] .wf-line { stroke-width: 2.2; } html[data-chart="soft"] .wf-strong { stroke-width: 3.4; }
+html:is([data-chart="heavy"], [data-chart="unit"]) .wf-line { stroke-width: 2.6; stroke-linecap: butt; stroke-linejoin: miter; } html:is([data-chart="heavy"], [data-chart="unit"]) .wf-strong { stroke-width: 4.2; }
+html:is([data-chart="segment"], [data-chart="hatch"], [data-chart="halftone"]) .wf-line { stroke-linecap: butt; stroke-linejoin: miter; } html:is([data-chart="segment"], [data-chart="hatch"], [data-chart="halftone"]) .wf-strong { stroke-width: 3; }
+html[data-chart="round"] .wf-strong { stroke-width: 3.4; }
+html[data-chart="glow"] .wf-strong { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent)); }
+html[data-chart="pin"] .wf-chart path[stroke="var(--line)"] { stroke-dasharray: 1 5; stroke-linecap: round; stroke: var(--quiet); }
+html[data-diagram="plain"] rect.wf-box { stroke-width: .8; }
+html[data-diagram="cell"] rect.wf-box { rx: 0; }
+html:is([data-diagram="track"], [data-diagram="map"]) rect.wf-box { rx: 12px; }
+html:is([data-diagram="slab"], [data-diagram="overlap"], [data-diagram="chunk"]) rect.wf-box { stroke-width: 2.6; }
+html[data-diagram="lit"] rect.wf-box { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 30%, transparent)); }
+html[data-diagram="plate"] rect.wf-box { filter: drop-shadow(0 2px 0 var(--line)); }
+html[data-diagram="sketch"] rect.wf-box { stroke-width: 1.8; stroke-linejoin: round; }

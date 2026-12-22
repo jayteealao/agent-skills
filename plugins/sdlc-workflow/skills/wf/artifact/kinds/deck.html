@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head><title>Builds in eight minutes</title></head>
+<body>
+<main>
+<section data-slide data-layout="title">
+  <h1 data-edit="title">Builds in eight minutes</h1>
+  <p>What the cache changed, and what it costs</p>
+  <small>Example deck</small>
+  <aside data-notes>Ask who waited for a build this week.</aside>
+</section>
+<section data-slide>
+  <h2>The cache took the build from 41 minutes to 8</h2>
+  <div class="stats">
+    <div class="hot" data-key="stat-build"><strong>8 min</strong>median build</div>
+    <div data-key="stat-warm"><strong>92%</strong>runs with a warm cache</div>
+    <div data-key="stat-cost"><strong>€410</strong>a month for storage</div>
+  </div>
+  <small class="source">Source: example numbers</small>
+</section>
+<section data-slide data-layout="split">
+  <h2>Two things made the difference</h2>
+  <div><ul>
+    <li data-step>The key is the lock file, not the commit</li>
+    <li data-step>The tests run in two halves</li>
+  </ul></div>
+  <div><table data-key="steps">
+    <thead><tr><th>Step</th><th class="num">Before</th><th class="num">After</th></tr></thead>
+    <tbody>
+      <tr><td>Install</td><td class="num">12:10</td><td class="num">0:30</td></tr>
+      <tr><td>Test</td><td class="num">28:30</td><td class="num">6:45</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section data-slide data-layout="number">
+  <strong>€410</strong>
+  <p>a month. One hour of waiting for the whole team costs more.</p>
+</section>
+</main>
+</body>
+</html>

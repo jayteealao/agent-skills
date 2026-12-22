@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><title>One build, read once</title></head>
+<body>
+<main data-film="1920x1080" data-fps="30" data-poster="now@2.6">
+  <section data-scene="ask" data-title="The question" data-dur="3" data-say="Why does the build take 41 minutes?">
+    <h1 data-in="rise@-.3/.8" data-split="word" data-stagger=".08">Why does the build take 41 minutes?</h1>
+  </section>
+  <section data-scene="why" data-title="The cause" data-dur="6" data-enter="wipe/.7" data-say="Every step reads the same files again.">
+    <h2 data-in="rise@.2/.7">Every step reads the same files again</h2>
+    <figure><svg viewBox="0 0 1640 300" width="1640" height="300" aria-hidden="true" fill="none" stroke-width="10" stroke-linecap="round">
+      <path data-draw="1/1.2" d="M60 150H1580" stroke="var(--line)"/>
+      <path id="round" data-draw="2.2/1.6" d="M1580 150C1580 20 60 20 60 150" stroke="var(--accent)"/>
+      <g fill="var(--ink)" stroke="none"><circle data-in="pop@1/.4" cx="60" cy="150" r="26"/><circle data-in="pop@1.4/.4" cx="566" cy="150" r="26"/><circle data-in="pop@1.7/.4" cx="1073" cy="150" r="26"/><circle data-in="pop@2/.4" cx="1580" cy="150" r="26"/></g>
+    </svg></figure>
+  </section>
+  <section data-scene="now" data-title="The answer" data-dur="5" data-enter="wipe/.7" data-say="Read once and kept, it takes four minutes.">
+    <b data-count="41@.3/1.4">4</b>
+    <p data-in="fade@1/.6">minutes, when they are read once and kept</p>
+  </section>
+</main>
+</body>
+</html>

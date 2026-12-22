@@ -66,7 +66,7 @@ export function renderOp(host, op, fields = {}) {
   return MCP_HOSTS.has(host) ? renderCall(op, fields) : renderCli(op, fields);
 }
 
-const SCRIPT = /^(?:node\s+)?(?:"[^"]*[\\/])?(wf|campaign|orchestrate|optimize|goal|prototype|ideate-sources|design-boards)\.mjs"?\s+(.*)$/;
+const SCRIPT = /^(?:node\s+)?(?:"[^"]*[\\/])?(wf|campaign|orchestrate|optimize|goal|prototype|ideate-sources|design-boards|artifact)\.mjs"?\s+(.*)$/;
 // A placeholder (`<its name in the code>`) is one word, as a quoted value is.
 export const words = (line) => [...line.matchAll(/"([^"]*)"|(<[^<>\n]*>\S*|\S+)/g)].map((m) => m[1] ?? m[2]);
 
@@ -85,7 +85,7 @@ export function parseCliLine(line) {
   return { op: c.op, fields };
 }
 
-const CLI_SPAN = /`([^`\n]*\b(?:wf|campaign|orchestrate|optimize|goal|prototype|ideate-sources|design-boards)\.mjs\b[^`\n]*)`/g;
+const CLI_SPAN = /`([^`\n]*\b(?:wf|campaign|orchestrate|optimize|goal|prototype|ideate-sources|design-boards|artifact)\.mjs\b[^`\n]*)`/g;
 const TOOL_SPAN = /`wf_(?:context|read|query|run|step|decide|wait|job|act|person)\b[^`\n]*`/;
 
 /**

@@ -50,21 +50,23 @@ const SIBLING_ROWS = {
   wf_query: `campaign check | campaign status | campaign plan | campaign scope-report | campaign place | campaign change show
     | orchestrate contract get | orchestrate screen | orchestrate state | orchestrate roster | orchestrate holdout | orchestrate helpers | orchestrate outcome
     | optimize status | optimize propose-context | optimize report | goal status | goal lifecycle | prototype status | prototype check
-    | ideate-sources args | ideate-sources check | design-boards check`,
+    | ideate-sources args | ideate-sources check | design-boards check
+    | artifact list | artifact show | artifact guide | artifact comments | artifact data | artifact check`,
   wf_run: `campaign write | campaign archive | campaign next | campaign open | campaign reopen | campaign close | campaign slice-order
     | campaign ci-findings | campaign fidelity-fix | campaign propose | campaign fold | campaign change propose
     | orchestrate contract put | orchestrate change propose | orchestrate path | orchestrate hold | orchestrate unproven | orchestrate milestones
     | orchestrate unit | orchestrate unit amend | orchestrate unit drop | orchestrate result | orchestrate scenario-wrong | orchestrate evidence | orchestrate scrub
     | orchestrate started | orchestrate resumed | orchestrate recover | orchestrate pause | orchestrate resume
     | optimize merge-consider | optimize idea-claim | optimize profile-record | optimize resume
-    | goal arm | goal park | goal clear | prototype report | ideate-sources reference | ideate-sources pick`,
-  wf_job: `orchestrate dispatch | orchestrate measure | orchestrate baseline | goal check
+    | goal arm | goal park | goal clear | prototype report | ideate-sources reference | ideate-sources pick
+    | artifact put | artifact edit | artifact reply | artifact change | artifact restore | artifact keep | artifact style`,
+  wf_job: `orchestrate dispatch | orchestrate measure | orchestrate baseline | goal check | artifact export
     | optimize metric-check | optimize baseline | optimize trial | optimize merge-trial | optimize checkpoint | optimize profile | optimize probe | optimize ablate`,
-  wf_wait: 'orchestrate wait',
+  wf_wait: 'orchestrate wait | artifact wait',
   wf_act: `campaign land | campaign start | campaign built | campaign done | campaign merge | campaign migrate | campaign remove-worktree
     | orchestrate send | orchestrate keys | orchestrate end | orchestrate take-over | orchestrate hand-back | orchestrate reap
     | optimize round-open | optimize round-close | optimize merge-close | optimize finish | optimize cleanup | optimize probe-open | optimize prune
-    | prototype start | prototype decide | prototype cleanup | ideate-sources issues | design-boards ansi`,
+    | prototype start | prototype decide | prototype cleanup | ideate-sources issues | design-boards ansi | artifact url`,
   wf_person: `campaign skip | campaign unskip | campaign ahead | campaign digest | campaign reshape | campaign confirm | campaign move | campaign split
     | campaign change approve | campaign change refuse | campaign change undo
     | orchestrate contract design | orchestrate contract approve | orchestrate change approve | orchestrate change refuse | orchestrate answer | orchestrate agents

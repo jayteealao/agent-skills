@@ -1,0 +1,562 @@
+/* The page sheet of artifacts. It draws plain HTML with no classes, in every style, from the
+   variables of the look and the attributes of <html>. It goes in a layer, or before the sheet of
+   the page: any rule of the page is stronger. Its selectors are weak on purpose (:where).
+
+   The page is a grid with named lines, and each part finds its own column:
+     full | page | text ... text | page | full
+   Prose keeps to `text`. Tables, figures and rows of numbers reach the end of `page`. A header or a
+   section spans `full` and passes the lines on. A style changes the widths, and what sits where.
+
+   Names that start with --p- belong to this sheet. It loads no file. */
+
+/* ── 1. the page ── */
+*, ::before, ::after { box-sizing: border-box; }
+:where(:root) {
+  --p-gap: calc(1.05rem * var(--space-scale));      /* between two blocks */
+  --p-part: calc(3.2rem * var(--space-scale));      /* above a section */
+  --p-gutter: clamp(20px, 5.6vw, 76px);
+  --p-top: calc(clamp(2rem, 5.4vw, 4.6rem) * var(--space-scale));
+  --p-label: 0px;                                   /* a column before the text */
+  --p-measure: 39rem;
+  --p-side: 17rem;                                  /* a column after the text */
+  --p-page: min(100vw - 2 * var(--p-gutter), var(--p-label) + var(--p-measure) + var(--p-side));
+  --p-corner: min(var(--radius), 14px);
+  --p-tint: color-mix(in oklab, var(--accent) 10%, var(--ground));
+  --p-head: calc(.42 + .58 * var(--head-scale));    /* smaller headings follow the size of the face only in part */
+}
+:where(html) {
+  background: var(--ground); color: var(--ink);
+  font-size: calc(106.25% * var(--text-scale)); line-height: 1.55; font-family: var(--font-body);
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overflow-x: clip;
+  text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; accent-color: var(--accent);
+}
+:where(body) {
+  position: relative; isolation: isolate; margin: 0; min-height: 100vh; padding-block: var(--p-top);
+  display: grid; align-content: start;
+  grid-template-columns:
+    [full-start] minmax(var(--p-gutter), 1fr)
+    [page-start] minmax(0, var(--p-label))
+    [text-start] minmax(0, var(--p-measure))
+    [text-end] minmax(0, calc(var(--p-page) - var(--p-label) - var(--p-measure)))
+    [page-end] minmax(var(--p-gutter), 1fr) [full-end];
+}
+:where(body, main, article, section, header, footer) > :where(*) { grid-column: text; min-width: 0; }
+:where(body, main, article, section, header, footer) > :where(h1, table, figure, video, div, form, fieldset, hr, nav, .stats, .cols, .wide) { grid-column: text-start / page-end; }
+:where(body, main, article, section, header, footer) > :where(.full) { grid-column: full; }
+/* The frames: they hand the lines of the page to what they hold. */
+:where(body) > :where(main, article, section, header, footer),
+:where(body > main, body > article, body > main > article) > :where(article, section, header, footer),
+:where(body > main > section, body > article > section, body > section) > :where(section, header, footer) {
+  grid-column: full; display: grid; grid-template-columns: subgrid; align-content: start;
+}
+:where(body > nav) { margin-bottom: var(--p-gap); }
+
+/* A film or a deck brings its own frame. */
+:where(body:has([data-film], [data-slide])), :where(body:has([data-film], [data-slide])) > :where(main, article, section), :where(body:has([data-slide]) > main > section) { display: block; padding: 0; margin: 0; }
+body:has([data-film], [data-slide])::before, body:has([data-film], [data-slide])::after { content: none !important; }
+
+/* ── 2. rhythm ── */
+:where(h1, h2, h3, h4, h5, h6, p, ul, ol, dl, dd, pre, table, figure, blockquote, aside, details, address, hr, fieldset, menu) { margin: 0; }
+:where(* + :is(p, ul, ol, dl, pre, table, figure, blockquote, aside, details, address, div, form, fieldset, video, .stats, .cols)) { margin-block-start: var(--p-gap); }
+:where(* + :is(table, figure, pre, .stats, .cols)) { margin-block-start: calc(var(--p-gap) * 1.5); }
+:where(:is(table, figure, pre, .stats, .cols) + *) { margin-block-start: calc(var(--p-gap) * 1.7); }
+:where(* + h2) { margin-block-start: var(--p-part); }
+:where(* + h3) { margin-block-start: calc(var(--p-gap) * 2); }
+:where(* + :is(h4, h5, h6)) { margin-block-start: calc(var(--p-gap) * 1.5); }
+:where(h2 + *) { margin-block-start: calc(var(--p-gap) * .8); }
+:where(h3 + *, h4 + *, h5 + *) { margin-block-start: calc(var(--p-gap) * .4); }
+:where(* + blockquote, blockquote + *, aside + *) { margin-block-start: calc(var(--p-gap) * 1.45); }
+:where(hr + *, summary + *) { margin-block-start: 0; }
+:where(h2 + h3) { margin-block-start: var(--p-gap); }
+:where(* + :is(section, article, footer), header + *) { margin-block-start: var(--p-part); }
+:where(header + main) { margin-block-start: 0; }
+:where(header + main > :first-child) { margin-block-start: var(--p-part); }
+:where(li, td, dd, .cols, .stats, figure, summary) > :where(:first-child) { margin-block-start: 0; }
+:where(.cols, .stats) > :where(*) { margin-block: 0; }
+
+/* ── 3. type ── */
+:where(h1, h2, h3, h4, h5, h6) { font-family: var(--font-head); font-weight: var(--head-weight); text-wrap: balance; overflow-wrap: break-word; }
+:where(h1) { max-width: 19em; font-size: calc(clamp(1.75rem, 4.6vw, 3.2rem) * var(--head-scale)); line-height: 1.07; letter-spacing: -.018em; text-transform: var(--head-case); }
+:where(h2) { max-width: 26em; font-size: calc(1.5rem * var(--p-head)); line-height: 1.2; letter-spacing: -.01em; text-transform: var(--head-case); }
+:where(h3) { max-width: 32em; font-size: calc(1.14rem * var(--p-head)); line-height: 1.3; }
+:where(h4, h5, h6) { font-family: var(--font-body); font-size: 1rem; font-weight: 700; line-height: 1.4; }
+:where(p, ul, ol, dl, blockquote, address) { max-width: var(--p-measure); }
+:where(p, li, dd, blockquote) { text-wrap: pretty; overflow-wrap: break-word; }
+:where(h1 + p, .lead) { max-width: 36rem; font-size: 1.16rem; line-height: 1.5; }
+:where(small, .source, .note) { font-size: .84rem; line-height: 1.45; color: var(--quiet); }
+:where(strong, b, th, dt) { font-weight: 700; }
+:where(a) { color: var(--accent); text-decoration-thickness: .07em; text-underline-offset: .18em; text-decoration-color: color-mix(in oklab, currentColor 45%, transparent); }
+:where(a:hover) { text-decoration-color: currentColor; text-decoration-thickness: .12em; }
+:where(mark) { padding: .05em .2em; border-radius: min(var(--radius), 3px); background: color-mix(in oklab, var(--accent) 20%, var(--ground)); color: var(--ink); }
+:where(del) { color: var(--quiet); }
+:where(ins) { text-decoration-color: var(--good); text-underline-offset: .18em; }
+:where(abbr[title]) { text-decoration: underline dotted; text-underline-offset: .18em; }
+:where(sup, sub) { font-size: .72em; line-height: 0; }
+:where(address) { font-style: normal; }
+::selection { background: color-mix(in oklab, var(--accent) 28%, var(--ground)); color: var(--ink); }
+:where(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: min(var(--radius), 4px); }
+
+/* ── 4. lists ── */
+:where(ul, ol) { padding-inline-start: 1.35em; }
+:where(:not(.stats) > li + li) { margin-block-start: calc(.38rem * var(--space-scale)); }
+:where(li) > :where(ul, ol) { margin-block-start: calc(.38rem * var(--space-scale)); }
+:where(li)::marker { color: var(--quiet); }
+:where(ol > li)::marker { font-weight: 700; font-variant-numeric: tabular-nums; }
+:where(nav) :where(ul, ol) { display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; padding: 0; list-style: none; }
+:where(nav) :where(li) { margin: 0; }
+:where(dl:not(.stats)) { display: grid; grid-template-columns: fit-content(14rem) minmax(0, 1fr); gap: calc(.5rem * var(--space-scale)) 1.6rem; }
+:where(dl:not(.stats)) > :where(dt) { grid-column: 1; }
+:where(dl:not(.stats)) > :where(dd) { grid-column: 2; }
+:where(dl:not(.stats)) > :where(div) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; margin: 0; }
+
+/* ── 5. tables ── */
+:where(table) { width: 100%; border-collapse: collapse; font-size: .95rem; line-height: 1.4; font-variant-numeric: tabular-nums lining-nums; }
+:where(caption) { padding-block-end: .6rem; text-align: start; font-weight: 700; }
+:where(td, th) { padding: calc(.58rem * var(--space-scale)) 1.1rem calc(.58rem * var(--space-scale)) 0; border-block-end: 1px solid var(--line); text-align: start; vertical-align: top; }
+:where(tr) > :where(:last-child) { padding-inline-end: 0; }
+:where(thead) :where(th, td) { color: var(--quiet); font-size: .84rem; font-weight: 600; line-height: 1.3; vertical-align: bottom; }
+:where(tbody th) { font-weight: 600; }
+:where(tfoot) :where(td, th) { border-block-start: 3px double var(--ink); border-block-end: 0; font-weight: 700; color: var(--ink); }
+:where(td, th):where(.num, .r, [align="right"]) { text-align: end; white-space: nowrap; }
+:where(tr.hot, tr[aria-selected="true"]) > :where(td, th) { background: var(--p-tint); font-weight: 700; }
+
+/* ── 6. figures and media ── */
+:where(img, svg, video, canvas) { max-width: 100%; height: auto; vertical-align: middle; }
+:where(figure) { min-width: 0; }
+:where(figure) > :where(img, svg, video, canvas, picture) { display: block; width: 100%; }
+:where(figure) > :where(* + *) { margin-block-start: calc(.7rem * var(--space-scale)); }
+:where(figcaption) { max-width: 40rem; text-wrap: pretty; }
+:where(figcaption:first-child) { font-weight: 700; line-height: 1.35; }
+:where(figcaption:not(:first-child)) { font-size: .88rem; line-height: 1.45; color: var(--quiet); }
+:where(img, video) { border-radius: var(--p-corner); }
+:where(svg text) { font-family: var(--font-body); }
+
+/* ── 7. code ── */
+:where(code, kbd, samp, pre) { font-family: var(--font-mono); font-variant-ligatures: none; }
+:where(code, kbd, samp) { font-size: .88em; overflow-wrap: anywhere; }
+:where(:not(pre) > code) { padding: .1em .32em; border-radius: min(var(--radius), 4px); background: color-mix(in oklab, var(--ink) 7%, transparent); }
+:where(kbd) { padding: .1em .45em; border: 1px solid var(--quiet); border-block-end-width: 2px; border-radius: min(max(var(--radius), 3px), 6px); }
+:where(pre) { padding: 1rem 1.2rem; overflow-x: auto; border-radius: var(--p-corner); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-size: .85rem; line-height: 1.65; tab-size: 2; scrollbar-width: thin; }
+:where(pre code) { font-size: inherit; overflow-wrap: normal; }
+/* A few marks for code: b a keyword, i a comment, u a string, mark the line in question, ins and del a change. */
+:where(pre) :where(b) { color: var(--accent); font-weight: 600; }
+:where(pre) :where(i) { color: var(--quiet); font-style: normal; }
+:where(pre) :where(u) { color: color-mix(in oklab, var(--series-3) 55%, var(--ink)); text-decoration: none; }
+:where(pre) :where(mark, ins, del) { display: inline-block; min-width: calc(100% + 2.4rem); margin-inline: -1.2rem; padding: 0 1.2rem; border-radius: 0; color: inherit; text-decoration: none; }
+:where(pre) :where(mark) { background: color-mix(in oklab, var(--accent) 16%, var(--surface)); }
+:where(pre) :where(ins) { background: color-mix(in oklab, var(--good) 16%, var(--surface)); }
+:where(pre) :where(del) { background: color-mix(in oklab, var(--bad) 14%, var(--surface)); }
+/* On a tint a colour loses contrast, so it goes towards the ink. */
+:where(pre) :where(mark, ins, del) :where(b) { color: color-mix(in oklab, var(--accent) 68%, var(--ink)); }
+:where(pre) :where(mark, ins, del) :where(i) { color: color-mix(in oklab, var(--quiet) 62%, var(--ink)); }
+
+/* ── 8. asides, quotes, details ── */
+:where(aside, .callout) { --p-tone: var(--accent); display: block; padding: calc(1rem * var(--space-scale)) 1.25rem; border-radius: var(--p-corner); background: var(--surface); font-size: .97rem; }
+:where([data-tone="good"]) { --p-tone: var(--good); }
+:where([data-tone="warn"]) { --p-tone: var(--warn); }
+:where([data-tone="bad"]) { --p-tone: var(--bad); }
+:where(aside, .callout) > :where(strong:first-child, h3, h4, p:first-child > strong:first-child) { color: var(--p-tone); }
+:where(aside, .callout) > :where(p:first-child) > :where(strong:first-child) { color: var(--p-tone); }
+:where(aside, .callout) > :where(* + *) { margin-block-start: calc(.45rem * var(--space-scale)); }
+:where(aside, .callout, li, td, details, .cols > *) :where(p) { max-width: 38rem; }
+:where(blockquote) { max-width: 33rem; padding-inline-start: 1.5rem; font-family: var(--font-head); font-size: calc(1.3rem * var(--p-head)); line-height: 1.38; }
+:where(blockquote) :where(footer, cite) { display: block; margin-block-start: .6rem; font: 400 .88rem/1.45 var(--font-body); color: var(--quiet); }
+:where(details) { border-block: 1px solid var(--line); }
+:where(details + details) { margin-block-start: -1px; }
+:where(details > :last-child:not(summary)) { margin-block-end: 1.1rem; }
+:where(summary) { min-height: 44px; display: flex; align-items: center; gap: .7rem; font-weight: 700; cursor: pointer; list-style: none; }
+:where(summary)::-webkit-details-marker { display: none; }
+:where(summary)::before { content: ""; flex: none; width: .5em; height: .5em; margin-inline-start: .12em; border: solid var(--accent); border-width: 0 .13em .13em 0; rotate: -45deg; }
+:where(details[open] > summary)::before { rotate: 45deg; translate: 0 -.12em; }
+:where(hr) { width: 100%; height: 1px; border: 0; background: var(--line); margin-block: calc(var(--p-part) * .7); }
+
+/* ── 9. rows of numbers, columns ── */
+:where(.stats) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 42%), 1fr)); gap: calc(1.3rem * var(--space-scale)) 1.8rem; max-width: none; padding: 0; list-style: none; }
+:where(.stats > *) { min-width: 0; color: var(--quiet); font-size: .9rem; line-height: 1.4; }
+:where(.stats) :where(strong, b, dd) { display: block; color: var(--ink); font: var(--head-weight) calc(2.5rem * var(--p-head))/1.08 var(--font-head); letter-spacing: -.02em; font-variant-numeric: tabular-nums lining-nums; }
+:where(.stats) :where(dt) { font-weight: 400; }
+:where(.stats .hot) :where(strong, b, dd) { color: var(--accent); }
+:where(.cols) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: calc(1.5rem * var(--space-scale)) 2rem; }
+:where(.cols > *) > :where(:first-child) { margin-block-start: 0; }
+:where(.cols) > :where(*) > :where(h2, h3) { font-size: calc(1.14rem * var(--p-head)); }
+:where(.scroll) { overflow-x: auto; }
+
+/* What parts two things: a word of the style, in data-rule. */
+:where([data-rule="line"]) {
+  :where(.stats > *) { padding-block-start: .7rem; border-block-start: 1px solid var(--quiet); }
+  :where(aside, .callout) { padding-inline: 0; border-block: 1px solid var(--p-tone); border-radius: 0; background: none; }
+}
+:where([data-rule="box"]) {
+  :where(.stats) { gap: calc(.7rem * var(--space-scale)); }
+  :where(.stats > *) { padding: calc(.9rem * var(--space-scale)) 1.1rem; border-radius: var(--p-corner); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+  :where(aside, .callout) { box-shadow: inset 0 0 0 1.5px var(--p-tone); }
+}
+:where([data-rule="band"]) {
+  :where(aside, .callout) { background: var(--p-tone); color: var(--on-accent); }
+  :where(aside, .callout):where([data-tone]) { color: var(--ground); }
+  :where(aside, .callout) :where(a, strong, h3, h4, small) { color: inherit; }
+}
+
+/* ── 10. controls ── */
+:where(button, input, select, textarea) { font: inherit; color: inherit; }
+:where(button, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) { min-height: 44px; padding: .45rem .9rem; border: 1.5px solid var(--quiet); border-radius: var(--p-corner); background: var(--surface); }
+:where(button, [type="submit"], [type="button"]) { padding-inline: 1.2rem; font-weight: 700; cursor: pointer; }
+:where(button[type="submit"], button.primary, button[aria-pressed="true"]) { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+:where(button + button) { margin-inline-start: .35rem; }
+:where(button:disabled) { opacity: .5; cursor: default; }
+:where(textarea) { width: 100%; min-height: 7rem; }
+:where([type="range"], progress, meter) { width: min(100%, 24rem); }
+:where([type="checkbox"], [type="radio"]) { width: 1.2rem; height: 1.2rem; vertical-align: -.2rem; }
+:where(fieldset) { padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: var(--p-corner); }
+:where(legend) { padding-inline: .4rem; font-weight: 700; }
+
+/* ── 11. the styles: what a palette cannot say ── */
+
+/* ledger: a ruled book. The headings stand in a column of their own, and a rule runs from each to the edge. */
+:where([data-style="ledger"]) {
+  --p-label: 11.5rem; --p-measure: 38rem; --p-side: 13rem; --p-part: calc(2.7rem * var(--space-scale)); --p-edge: clamp(8px, 1vw, 14px);
+  --p-page: min(100vw - 2 * var(--p-gutter) - var(--p-edge), var(--p-label) + var(--p-measure) + var(--p-side));
+  & { border-inline-start: var(--p-edge) solid var(--accent); }
+  h1, h1 + p, header > * { grid-column: page; }
+  h1 + p { max-width: none; padding-inline-end: max(0px, 100% - 38rem); }
+  :is(body, main, article) > h1 + p { padding-block-end: 1.1rem; border-block-end: 3px double var(--ink); }
+  header:has(> h1)::after { content: ""; grid-column: page; margin-block-start: 1.1rem; border-block-start: 3px double var(--ink); }
+  h2 { position: relative; font-size: 1.16rem; line-height: 1.3; }
+  h2::before { content: ""; position: absolute; inset-block-start: calc(-1.1rem * var(--space-scale)); inset-inline-start: 0; width: var(--p-page); height: 1px; background: var(--quiet); }
+  h1 + h2::before, header + * > h2:first-child::before, header + main > section:first-child > h2:first-child::before { content: none; }
+  tbody tr:last-child > * { border-block-end-color: var(--quiet); }
+  thead :is(th, td) { border-block-end: 1px solid var(--quiet); }
+  .stats > * { padding: 0; border: 0; }
+}
+
+/* monograph: one column of prose, and the notes in the margin beside their paragraph. */
+:where([data-style="monograph"]) {
+  --p-measure: 36rem; --p-side: 16rem; --p-gap: calc(1.15rem * var(--space-scale)); counter-reset: figure;
+  p, li, dd { line-height: 1.66; }
+  h1 { max-width: 17em; }
+  h1 + p { font-size: 1.12rem; }
+  h1 + p::first-line { font-weight: 600; }
+  h2 { font-size: 1.42rem; }
+  figure { counter-increment: figure; }
+  figcaption { font-size: .92rem; font-weight: 400; color: var(--quiet); }
+  figcaption:first-of-type::before { content: "Figure " counter(figure) ". "; color: var(--accent); font-weight: 600; }
+  aside { background: none; padding: 0; font-size: .86rem; border-radius: 0; }
+  aside p { line-height: 1.55; }
+  blockquote { font-style: italic; font-weight: 400; }
+  thead :is(th, td) { font-style: italic; font-weight: 400; font-size: .92rem; border-block-end-color: var(--quiet); }
+  tbody td { border-color: transparent; padding-block: calc(.38rem * var(--space-scale)); }
+  tbody tr:last-child > * { border-block-end: 1px solid var(--quiet); }
+  hr { width: 5rem; background: var(--quiet); }
+}
+
+/* newsgraphic: a flag at the top, a headline that states the finding, heavy rules over what matters. */
+:where([data-style="newsgraphic"]) {
+  --p-measure: 36rem; --p-side: 22rem;
+  body::before { content: ""; position: absolute; grid-column: text-start / page-end; inset-block-start: 0; inset-inline-start: 0; width: 4.4rem; height: .75rem; background: var(--accent); }
+  h1 { max-width: 15em; line-height: 1.02; letter-spacing: -.028em; }
+  p, li { font-size: 1.06rem; }
+  h1 + p { font-size: 1.32rem; line-height: 1.42; max-width: 38rem; }
+  h2 { font-size: 1.62rem; letter-spacing: -.02em; }
+  h3, figcaption:first-child, table, .stats > *, summary { font-family: var(--font-head); }
+  figure { padding-block-start: .75rem; border-block-start: 4px solid var(--ink); }
+  figcaption:first-child { font-size: 1.14rem; font-weight: 800; letter-spacing: -.01em; }
+  /* In this face the tabular comma is as wide as a figure. */
+  table, .stats :is(strong, b, dd) { font-variant-numeric: lining-nums; }
+  table { font-size: .9rem; border-block-start: 4px solid var(--ink); }
+  figure table { border: 0; }
+  tbody tr:last-child > * { border-block-end-color: var(--ink); }
+  .stats > * { padding-block-start: .6rem; border-block-start: 4px solid var(--ink); }
+  .stats :is(strong, b, dd) { font-size: 3rem; letter-spacing: -.035em; }
+  .stats .hot { border-color: var(--accent); }
+  blockquote { padding: 0; font-weight: 800; font-size: 1.7rem; line-height: 1.16; letter-spacing: -.02em; }
+  aside { font-family: var(--font-head); font-size: .9rem; border-block-start: 4px solid var(--p-tone); border-block-end: 0; padding-block: .7rem 0; }
+  aside p { font-size: inherit; }
+}
+
+/* exhibit: the claim on a band, each figure under a rule with its source below, the takeaway in a filled box. */
+:where([data-style="exhibit"]) {
+  --p-measure: 40rem; --p-side: 24rem;
+  :is(body, main, article) > header:has(h1) { padding-block: calc(clamp(1.7rem, 4.4vw, 3.4rem) * var(--space-scale)); background: var(--accent); color: var(--on-accent); }
+  header:has(h1) :is(small, a, .source, .note, time) { color: inherit; }
+  body:has(> header h1, > main > header h1, > article > header h1) { padding-block-start: 0; }
+  :is(body, main, article) > h1, :is(body, main, article) > h1 + p { color: var(--on-accent); border: 0 solid; border-image: linear-gradient(var(--accent) 0 0) fill 0 / 0 / 0 100vw; }
+  :is(body, main, article) > h1 { max-width: none; padding: 0 max(0px, 100% - 19em) 0 0; border-image-outset: var(--p-top) 100vw 1px; position: relative; z-index: 1; }
+  :is(body, main, article) > h1 + p { max-width: none; margin: 0; padding: 1rem max(0px, 100% - 38rem) 2.6rem 0; grid-column: text-start / page-end; }
+  :is(body, main, article) > h1 + p + * { margin-block-start: calc(var(--p-part) * .75); }
+  h2 { font-size: 1.55rem; }
+  figure { padding-block: .8rem .7rem; border-block-start: 2px solid var(--accent); border-block-end: 1px solid var(--line); }
+  figcaption:first-child { font-size: 1.04rem; }
+  thead :is(th, td) { background: var(--surface); color: var(--ink); border-block-end: 2px solid var(--accent); padding-block: .6rem; }
+  table :is(th, td):first-child { padding-inline-start: .8rem; }
+  table tr > :last-child { padding-inline-end: .8rem; }
+  .stats > * { padding-block-start: .7rem; border-block-start: 2px solid var(--accent); }
+  .stats :is(strong, b, dd) { color: var(--accent); }
+  aside { font-size: 1.04rem; }
+}
+
+/* timetable: a line runs down the page, and each heading is a stop on it. */
+:where([data-style="timetable"]) {
+  --p-label: clamp(30px, 6vw, 4.2rem); --p-measure: 38rem; --p-side: 18rem;
+  body::before { content: ""; position: absolute; grid-column: page-start / text-start; inset-block: calc(var(--p-top) + .5rem) var(--p-top); inset-inline-start: 0; width: 10px; border-radius: 99px; background: var(--accent); }
+  h2 { position: relative; }
+  h2::before { content: ""; position: absolute; inset-block-start: calc(.6em - 13px); inset-inline-start: calc(-1 * var(--p-label) - 8px); width: 26px; height: 26px; border: 7px solid var(--accent); border-radius: 99px; background: var(--ground); }
+  thead :is(th, td) { padding-block: .5rem; background: var(--accent); color: var(--on-accent); border: 0; }
+  tr > :first-child { padding-inline-start: 1.1rem; }
+  tr > :last-child { padding-inline-end: 1.1rem; }
+  thead tr > :first-child { border-radius: 99px 0 0 99px; }
+  thead tr > :last-child { border-radius: 0 99px 99px 0; }
+  tbody tr > :first-child { font-weight: 700; }
+  ol { padding: 0; list-style: none; }
+  ol > li { position: relative; margin: 0; padding: 0 0 calc(.9rem * var(--space-scale)) 2.1rem; }
+  ol > li::before { content: ""; position: absolute; inset: .75em auto -.75em .42rem; width: 4px; background: var(--series-3); }
+  ol > li:last-child::before { content: none; }
+  ol > li::after { content: ""; position: absolute; inset-block-start: .3em; inset-inline-start: 0; width: 1.08rem; height: 1.08rem; border: 4px solid var(--series-3); border-radius: 99px; background: var(--ground); }
+  aside { border-radius: 22px; padding-inline: 1.5rem; }
+  hr { height: 4px; border-radius: 9px; }
+}
+
+/* panel: instruments. Each section is a cell on a grid, the text is small and dense, nothing decorates. */
+:where([data-style="panel"]) {
+  --p-gutter: clamp(26px, 4.6vw, 60px); --p-pad: clamp(12px, 1.6vw, 22px); --p-measure: 42rem; --p-side: 27rem;
+  --p-gap: calc(.85rem * var(--space-scale)); --p-part: calc(1.2rem * var(--space-scale) + 2 * var(--p-pad)); --p-top: calc(clamp(1.7rem, 3.4vw, 2.8rem) * var(--space-scale));
+  & { font-size: calc(94% * var(--text-scale)); background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 28px, linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 28px 100%, var(--ground); }
+  body:not(:has(section))::before { content: ""; position: absolute; z-index: -1; grid-column: page; inset: calc(var(--p-top) - var(--p-pad)) calc(-1 * var(--p-pad)); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+  body:has(section) :is(body, main, article) > :is(header, section, footer) , body:has(section) > :is(header, section, footer) { grid-column: page; background: var(--surface); box-shadow: 0 0 0 var(--p-pad) var(--surface), 0 0 0 calc(var(--p-pad) + 1px) var(--line); }
+  body:has(section) > :not(main, article, header, section, footer), body:has(section) :is(main, article) > :not(article, header, section, footer) { background: var(--surface); box-shadow: 0 0 0 8px var(--surface); }
+  h1 { font-size: calc(clamp(1.75rem, 4vw, 3rem) * var(--head-scale)); letter-spacing: 0; }
+  h1 + p { font-size: 1.04rem; }
+  h2 { font-size: 1.16rem; letter-spacing: 0; }
+  section > h2:first-child { grid-column: page; max-width: none; padding-block-end: .55rem; border-block-end: 1px solid var(--line); }
+  table { font-size: .9rem; }
+  .stats > * { background: var(--ground); }
+  .stats :is(strong, b, dd) { font-size: 2.1rem; font-weight: 400; letter-spacing: 0; }
+  .stats [data-tone] { box-shadow: inset 0 0 0 2px var(--p-tone); }
+  .stats [data-tone] :is(strong, b, dd) { color: var(--p-tone); }
+  pre, aside { background: var(--ground); }
+  blockquote { font-weight: 400; }
+}
+
+/* survey: a sheet of a map. Height lines, a double frame around each figure, a scale bar as the rule. */
+:where([data-style="survey"]) {
+  --p-measure: 37rem; --p-side: 23rem;
+  & { font-size: calc(112% * var(--text-scale)); }
+  body { overflow: clip; }
+  body::before { content: ""; position: absolute; z-index: -1; inset-block-start: 0; inset-inline-end: 0; width: 760px; height: 564px; background: var(--line);
+    clip-path: path("M575.4 -0.4L570.2 12.8L567.8 25.4L568.2 37.2L571.2 48.2L576.6 58.3L584.2 67.5L593.8 75.6L605.4 82.6L618.6 88.4L633.4 93.1L649.6 96.4L665.4 98.3L679.7 98.8L692.5 97.9L703.9 95.9L714.2 92.7L723.5 88.7L731.9 83.9L739.7 78.4L746.9 72.4L753.8 66L760.6 59.4L759.4 58.3L752.7 64.9L745.9 71.2L738.7 77.1L731.1 82.5L722.8 87.3L713.6 91.2L703.5 94.3L692.3 96.3L679.7 97.2L665.6 96.7L649.8 94.8L633.8 91.5L619.2 86.9L606.1 81.2L594.8 74.3L585.3 66.3L577.9 57.4L572.7 47.6L569.8 37L569.4 25.5L571.7 13.3L576.8 0.4ZM526.4 -0.4L518.5 19.3L514.9 38L515.3 55.5L519.4 71.7L527 86.5L537.8 99.8L551.5 111.5L567.8 121.6L586.5 129.8L607.3 136.2L630 140.5L644.5 142L658.5 142.2L672 141.5L685 139.8L697.5 137.2L709.4 133.8L720.8 129.8L731.6 125.2L741.8 120L751.4 114.4L760.5 108.5L759.5 107.2L750.6 113.1L741 118.6L730.9 123.7L720.2 128.3L708.9 132.3L697.1 135.6L684.8 138.2L671.9 139.9L658.5 140.6L644.6 140.4L630.2 138.9L607.7 134.6L587.1 128.3L568.5 120.2L552.4 110.2L538.9 98.7L528.3 85.6L520.9 71.1L516.8 55.2L516.5 38.1L520 19.8L527.8 0.4ZM474.9 -0.3L465 26.5L460.6 51.7L461.4 75.2L467 97L477 116.7L491.1 134.4L509 149.9L530.2 163L554.4 173.6L581.2 181.7L610.3 187.1L626.9 188.6L642.9 189L658.4 188.6L673.3 187.2L687.6 185.1L701.4 182.2L714.5 178.7L727 174.7L738.8 170.2L750 165.3L760.4 160.1L759.6 158.6L749.3 163.8L738.2 168.7L726.5 173.2L714.1 177.2L701 180.7L687.4 183.5L673.1 185.6L658.3 187L642.9 187.4L627 187L610.6 185.5L581.6 180.2L554.9 172.1L530.9 161.5L509.9 148.6L492.3 133.3L478.3 115.9L468.5 96.4L463 75L462.2 51.8L466.5 26.9L476.3 0.3ZM420.9 -0.3L409.1 33.6L404.1 65.6L405.4 95.4L412.7 122.9L425.4 147.8L443 170L465.1 189.2L491.1 205.4L520.7 218.3L553.2 227.8L588.3 233.7L608 235.2L627 235.9L645.2 235.6L662.6 234.7L679.2 233L694.9 230.6L709.8 227.7L723.8 224.3L736.9 220.4L749.1 216.1L760.3 211.6L759.7 210.1L748.5 214.6L736.4 218.9L723.4 222.7L709.5 226.1L694.7 229L679 231.4L662.5 233.1L645.2 234L627 234.3L608.1 233.6L588.5 232.1L553.6 226.3L521.2 216.8L491.9 204L466 187.9L444.2 168.9L426.7 146.9L414.2 122.3L407 95.2L405.7 65.7L410.6 34L422.4 0.3ZM364.6 -0.3L351.3 40.8L346 79.5L348.2 115.6L357.3 148.8L372.8 178.9L394.1 205.6L420.7 228.6L452 247.9L487.4 263L526.5 273.9L568.7 280.3L590.4 281.9L611.4 282.7L631.5 282.7L650.9 282.1L669.4 280.8L686.9 279L703.6 276.6L719.3 273.8L734 270.6L747.6 267L760.3 263.1L759.7 261.6L747.2 265.4L733.6 269L719 272.2L703.3 275L686.7 277.4L669.2 279.2L650.8 280.5L631.5 281.1L611.4 281.1L590.5 280.3L568.8 278.7L526.8 272.4L487.9 261.5L452.7 246.4L421.6 227.3L395.2 204.4L374.1 178L358.8 148.2L349.8 115.3L347.6 79.6L352.9 41.2L366 0.3ZM305.7 -0.3L291.7 48.1L286.6 93.7L290.1 136.2L301.4 175.5L320 211L345.3 242.5L376.7 269.7L413.7 292.3L455.5 310L501.6 322.4L551.6 329.3L575.3 330.4L598.2 331L620.3 331.2L641.5 330.9L661.7 330.2L681 329L699.2 327.4L716.2 325.4L732.1 323L746.8 320.2L760.2 317L759.8 315.5L746.5 318.6L731.9 321.4L716 323.8L699 325.8L680.9 327.4L661.7 328.6L641.4 329.3L620.3 329.6L598.2 329.4L575.3 328.8L551.7 327.7L502 320.9L456 308.5L414.4 290.9L377.7 268.4L346.5 241.4L321.4 210.1L302.9 174.9L291.7 136L288.2 93.7L293.2 48.4L307.2 0.3ZM244.4 -0.3L229.7 55.2L225.4 107.6L230.8 156.5L245.1 201.5L267.8 242.3L297.9 278.5L334.9 309.8L378 335.7L426.5 356L479.7 370.4L536.8 378.3L562.5 380.1L587.3 381.2L611 381.8L633.8 381.9L655.5 381.5L676.1 380.6L695.5 379.4L713.6 377.8L730.5 375.8L746 373.5L760.2 371L759.8 369.4L745.8 372L730.3 374.2L713.5 376.2L695.4 377.8L676 379L655.5 379.9L633.8 380.3L611.1 380.2L587.3 379.6L562.6 378.5L537 376.8L480 368.8L427 354.5L378.7 334.3L335.8 308.5L299 277.4L269.1 241.4L246.6 200.9L232.4 156.2L227 107.6L231.3 55.5L245.9 0.3ZM180.7 -0.2L166 62.5L162.9 121.8L170.6 177.2L188.3 228.3L215.1 274.7L250.3 315.9L292.9 351.5L342.2 381.1L397.4 404.3L457.7 420.7L522.1 429.8L549.7 431.6L576.3 432.9L601.8 433.8L626.1 434.2L649.3 434.2L671.2 433.9L691.8 433.2L711.1 432.2L728.9 430.9L745.3 429.3L760.1 427.4L759.9 425.8L745.1 427.7L728.8 429.3L711 430.6L691.7 431.6L671.2 432.3L649.3 432.6L626.2 432.6L601.8 432.2L576.4 431.3L549.8 430L522.3 428.2L458 419.1L398 402.8L343 379.7L293.8 350.2L251.4 314.7L216.4 273.7L189.7 227.6L172.1 176.8L164.5 121.7L167.5 62.7L182.2 0.2ZM114.5 -0.2L100.4 69.7L99 135.9L109.4 197.9L130.7 255.2L162 307.3L202.4 353.6L250.8 393.9L306.5 427.5L368.4 454L435.7 472.9L507.4 483.8L537 486.1L565.4 488L592.5 489.3L618.5 490.1L643.1 490.5L666.3 490.5L688.2 490.1L708.5 489.5L727.3 488.6L744.5 487.5L760.1 486.2L759.9 484.6L744.4 485.9L727.2 487L708.4 487.9L688.1 488.5L666.3 488.9L643.1 488.9L618.5 488.5L592.6 487.7L565.4 486.4L537.1 484.5L507.6 482.2L436 471.3L368.9 452.5L307.2 426L251.7 392.6L203.5 352.5L163.3 306.3L132.2 254.5L111 197.5L100.6 135.8L101.9 69.9L116 0.2Z"); }
+  h1 { max-width: 15em; line-height: 1.02; }
+  h2 { font-size: 1.7rem; }
+  blockquote { font-style: italic; font-weight: 400; font-size: 1.5rem; }
+  figure { padding: calc(1.1rem * var(--space-scale)) 1.3rem; background: var(--surface); border: 1px solid var(--quiet); outline: 3px solid var(--line); outline-offset: 3px; }
+  figcaption:not(:first-child) { font-style: italic; font-size: .98rem; }
+  hr { width: min(100%, 20rem); height: 8px; border: 1px solid var(--ink); background: repeating-linear-gradient(90deg, var(--ink) 0 25%, transparent 25% 50%); }
+  td, th { border-block-end: 1px dashed color-mix(in oklab, var(--quiet) 55%, var(--ground)); }
+  thead :is(th, td) { border-block-end: 1px solid var(--quiet); font-style: italic; font-weight: 400; font-size: .98rem; }
+  .stats > * { font-size: 1rem; }
+  .stats :is(strong, b, dd) { font-size: 2.9rem; }
+  aside { background: color-mix(in oklab, var(--series-3) 16%, var(--ground)); }
+  aside :is(a, strong:first-child) { color: color-mix(in oklab, var(--p-tone) 64%, var(--ink)); }
+}
+
+/* listing: the commentary on the left, the code beside it on the right, and a number for each block. */
+:where([data-style="listing"]) {
+  --p-label: clamp(26px, 5vw, 3.4rem); --p-measure: 33rem; --p-side: 33rem; counter-reset: block;
+  body::before { content: ""; position: absolute; z-index: -1; grid-column: full-start / text-start; inset-block: 0; inset-inline: 0 clamp(10px, 1.5vw, 20px); background: var(--surface); border-inline-end: 1px solid var(--line); }
+  :is(body, main, article, section, header) > :is(p, h1, h2, h3, ul, ol, figure, aside) { position: relative; counter-increment: block; }
+  :is(body, main, article, section, header) > :is(p, h1, h2, h3, ul, ol, figure, aside)::before { content: counter(block); position: absolute; inset-block-start: .3em; inset-inline-end: calc(100% + clamp(17px, 3vw, 36px)); font: 400 .74rem/1.4 var(--font-mono); letter-spacing: 0; color: var(--quiet); }
+  h1 { max-width: 17em; }
+  pre { font-size: .82rem; }
+  thead :is(th, td) { border-block-end-color: var(--quiet); }
+}
+
+/* poster: the headline fills the width on a flat plane, the numbers are huge, the rules are bars. */
+:where([data-style="poster"]) {
+  --p-measure: 38rem; --p-side: 26rem;
+  :is(body, main, article) > header:has(h1) { padding-block: clamp(1.4rem, 4.4vw, 3.6rem) clamp(1.6rem, 5vw, 4rem); background: var(--accent); color: var(--on-accent); }
+  header:has(h1) :is(small, a, .source, .note, time) { color: inherit; }
+  body:has(> header h1, > main > header h1, > article > header h1) { padding-block-start: 0; }
+  :is(body, main, article) > h1, :is(body, main, article) > h1 + p { color: var(--on-accent); border: 0 solid; border-image: linear-gradient(var(--accent) 0 0) fill 0 / 0 / 0 100vw; }
+  :is(body, main, article) > h1 { border-image-outset: var(--p-top) 100vw 1px; position: relative; z-index: 1; }
+  h1 { max-width: none; font-size: calc(clamp(3.6rem, 11.4vw, 9.4rem) * (.45 + .3143 * var(--head-scale))); line-height: .87; letter-spacing: -.012em; }
+  h1 + p { font-size: 1.24rem; font-weight: 600; line-height: 1.4; }
+  :is(body, main, article) > h1 + p { max-width: none; margin: 0; padding: 1.3rem max(0px, 100% - 34rem) 3rem 0; grid-column: text-start / page-end; }
+  :is(body, main, article) > h1 + p + * { margin-block-start: calc(var(--p-part) * .75); }
+  h2 { max-width: 14em; font-size: calc(clamp(2.1rem, 4.6vw, 3.4rem) * (.45 + .3143 * var(--head-scale))); line-height: .95; letter-spacing: -.005em; }
+  h3 { font-size: 1.5rem; line-height: 1.1; }
+  td, th { border-block-end: 2px solid var(--ink); }
+  thead :is(th, td) { border-block-end-width: 8px; color: var(--ink); font-weight: 700; }
+  tbody tr > :first-child { font-weight: 700; }
+  .stats :is(strong, b, dd) { margin-block-end: .16em; font-size: clamp(3.8rem, 8vw, 6.6rem); line-height: .86; letter-spacing: -.01em; }
+  .stats > * { color: var(--ink); font-weight: 600; }
+  figcaption:first-child { font-size: 1.1rem; }
+  blockquote { max-width: 20em; padding: 0; font-size: clamp(2rem, 4vw, 3rem); line-height: 1; text-transform: var(--head-case); }
+  blockquote :is(footer, cite) { text-transform: none; }
+  hr { height: 12px; background: var(--ink); }
+  aside { padding: 1.5rem 1.6rem; font-size: 1.12rem; font-weight: 600; }
+}
+
+/* stage: light from one side, much air, and one thing in the light. */
+:where([data-style="stage"]) {
+  --p-measure: 37rem; --p-side: 21rem; --p-part: calc(4.6rem * var(--space-scale)); --p-top: calc(clamp(2.8rem, 8vw, 7rem) * var(--space-scale));
+  & { background: radial-gradient(ellipse 62vw 34rem at 22% 0, color-mix(in oklab, var(--accent) 24%, transparent), transparent) no-repeat, var(--ground); }
+  h1 { max-width: 13em; font-size: calc(clamp(2rem, 5.6vw, 4rem) * var(--head-scale)); line-height: 1.02; letter-spacing: -.03em; }
+  h1 + p { font-size: 1.24rem; }
+  h2 { font-size: 1.9rem; letter-spacing: -.02em; }
+  figure { padding: calc(1.7rem * var(--space-scale)) clamp(1.1rem, 3vw, 2.2rem); border-radius: calc(var(--p-corner) * 1.6); background: radial-gradient(ellipse 80% 90% at 18% 0, color-mix(in oklab, var(--accent) 13%, transparent), transparent), var(--surface); }
+  .stats > * { font-size: .95rem; }
+  .stats :is(strong, b, dd) { font-size: 3.4rem; letter-spacing: -.04em; }
+  .stats .hot :is(strong, b, dd) { text-shadow: 0 0 1.1em color-mix(in oklab, var(--accent) 38%, transparent); }
+  blockquote { font-size: 1.8rem; line-height: 1.24; letter-spacing: -.015em; }
+  hr { background: linear-gradient(90deg, var(--accent), transparent 70%); }
+  aside { background: linear-gradient(100deg, color-mix(in oklab, var(--p-tone) 20%, var(--ground)), var(--surface) 70%); }
+  aside :is(a, strong:first-child) { color: color-mix(in oklab, var(--p-tone) 64%, var(--ink)); }
+}
+
+/* specimen: a plate. A double frame, the title in the middle, book rules above and below a table. */
+:where([data-style="specimen"]) {
+  --p-label: clamp(0px, 9vw - 40px, 8rem); --p-measure: 36rem; --p-side: var(--p-label); --p-gutter: clamp(30px, 6.4vw, 90px); --p-top: calc(clamp(3.4rem, 7vw, 6rem) * var(--space-scale));
+  body::after { content: ""; position: absolute; z-index: -1; inset: clamp(9px, 1.3vw, 18px); border: 1px solid var(--quiet); outline: 1px solid var(--line); outline-offset: -6px; pointer-events: none; }
+  h1, h1 + p, h2, header > * { text-align: center; justify-self: center; }
+  h1 { grid-column: page; max-width: 15em; line-height: 1.03; letter-spacing: -.012em; }
+  p, li, dd { font-size: .98rem; line-height: 1.62; }
+  h1 + p, header > p { grid-column: page; max-width: 34rem; font-size: 1.12rem; }
+  :is(body, main, article, section) > :is(table, figure, hr, .stats, .cols, div) { grid-column: page; }
+  h2 { font-size: 1.95rem; letter-spacing: 0; font-weight: 500; }
+  h3 { font-size: 1.36rem; font-style: italic; font-weight: 500; }
+  h2::after { content: ""; display: block; width: 2.6rem; height: 1px; margin: .55rem auto 0; background: var(--accent); }
+  figcaption { max-width: none; text-align: center; font: italic 400 1.14rem/1.4 var(--font-head); }
+  table { border-block: 1.5px solid var(--ink); font-size: .93rem; }
+  td, th { border: 0; padding-block: calc(.42rem * var(--space-scale)); }
+  thead :is(th, td) { font: italic 400 1.06rem/1.3 var(--font-head); border-block-end: 1px solid var(--quiet); padding-block: .55rem; }
+  tbody tr:first-child > * { padding-block-start: .7rem; }
+  tbody tr:last-child > * { padding-block-end: .7rem; }
+  .stats { gap: 1.2rem 0; }
+  .stats > * { border: 0; text-align: center; }
+  .stats :is(strong, b, dd) { font-size: 3.1rem; font-weight: 500; }
+  blockquote { justify-self: center; padding: 0; text-align: center; font-style: italic; font-weight: 400; font-size: 1.7rem; line-height: 1.28; }
+  aside { text-align: center; padding-block: 1.1rem; }
+}
+
+/* workshop: pencil and marker on dotted paper. The notes are stuck on, and what was struck out stays. */
+:where([data-style="workshop"]) {
+  --p-measure: 37rem; --p-side: 20rem;
+  & { background: radial-gradient(var(--line) 1.4px, transparent 1.6px) 0 0 / 24px 24px, var(--ground); }
+  h1 { rotate: -.8deg; transform-origin: 0 100%; line-height: 1.16; text-decoration: underline .13em color-mix(in oklab, var(--series-3) 45%, transparent); text-underline-offset: .02em; text-decoration-skip-ink: none; }
+  h2 { justify-self: start; padding-block-end: .2rem; border-block-end: 3px solid var(--quiet); border-radius: 0 0 60% 8px / 0 0 7px 3px; }
+  ul:not(.stats, nav ul) { list-style: "–  "; }
+  ul > li::marker { color: var(--accent); font-weight: 700; }
+  figure, pre, details, fieldset { border: 2px solid var(--quiet); border-radius: 5px 16px 9px 14px / 12px 6px 15px 7px; background: var(--ground); box-shadow: none; }
+  figure { padding: calc(1.1rem * var(--space-scale)) 1.3rem; }
+  details { padding-inline: 1.1rem; }
+  details + details { margin-block-start: .6rem; }
+  table { background: var(--ground); }
+  td, th { padding-inline-start: .5rem; border-block-end: 1.5px dashed var(--line); }
+  thead :is(th, td) { color: var(--ink); border-block-end: 2.5px solid var(--quiet); }
+  del { text-decoration: line-through 2px var(--bad); }
+  aside { rotate: .7deg; border-radius: 2px 2px 18px 2px; background: color-mix(in oklab, oklch(from var(--warn) .88 .17 95) 36%, var(--ground)); box-shadow: 0 8px 14px -10px rgb(0 0 0 / 55%); }
+  aside :is(a, strong:first-child) { color: var(--ink); }
+  hr { height: 3px; border-radius: 50%; background: var(--quiet); }
+}
+
+/* overprint: two inks that lie over each other, and text set in from the edge below them. */
+:where([data-style="overprint"]) {
+  --p-label: clamp(0px, 13vw - 60px, 7.5rem); --p-measure: 37rem; --p-side: 21rem; --p-top: calc(clamp(8.6rem, 21vw, 16.5rem) * (.5 + .5 * var(--space-scale)));
+  body { padding-block-end: 5rem; overflow: clip; }
+  body::before, body::after { content: ""; position: absolute; z-index: -1; aspect-ratio: 1; border-radius: 50%; mix-blend-mode: var(--overlap); }
+  body::before { inset-inline-end: -7vw; inset-block-start: -13vw; width: min(40vw, 33rem); background: var(--accent); }
+  body::after { inset-inline-end: min(17vw, 14rem); inset-block-start: -19vw; width: min(33vw, 27rem); background: var(--series-2); }
+  h1 { max-width: 15em; line-height: 1; letter-spacing: -.035em; }
+  h1 + p { font-size: 1.2rem; }
+  h2 { font-size: 1.8rem; letter-spacing: -.025em; }
+  thead :is(th, td) { color: var(--ink); border-block-end: 4px solid var(--accent); }
+  .stats :is(strong, b, dd) { font-size: 3.5rem; letter-spacing: -.045em; color: var(--accent); }
+  aside { box-shadow: 10px 10px 0 var(--series-2); }
+  blockquote { font-size: 1.9rem; line-height: 1.14; letter-spacing: -.025em; }
+  hr { height: 10px; background: radial-gradient(circle, var(--accent) 2.4px, transparent 2.7px) 0 0 / 9px 10px; }
+}
+
+/* blocks: thick pieces that you could pick up. */
+:where([data-style="blocks"]) {
+  --p-gutter: clamp(18px, 5vw, 64px); --p-measure: 37rem; --p-side: 21rem; --p-pad: clamp(16px, 2.2vw, 28px); --p-corner: min(var(--radius), 22px);
+  h1 { line-height: 1.08; }
+  h2 { font-size: 1.62rem; }
+  :is(body, main, article, section) > :is(figure, pre, table, details), .stats > *, .cols > * { border-radius: var(--p-corner); background: var(--surface); box-shadow: 0 7px 0 var(--line); }
+  figure, .cols > * { padding: var(--p-pad); }
+  pre { padding: 1.1rem 1.4rem; }
+  table { border-collapse: separate; border-spacing: 0; }
+  :is(body, main, article, section) > table { padding: .5rem 1.3rem .7rem; }
+  tbody tr:last-child > * { border: 0; }
+  .stats > * { padding: 1.1rem 1.2rem; }
+  .stats .hot { background: var(--accent); color: var(--on-accent); box-shadow: 0 7px 0 color-mix(in oklab, var(--accent) 68%, black); }
+  .stats .hot :is(strong, b, dd) { color: inherit; }
+  ul:not(.stats, nav ul) { padding-inline-start: 1.7em; list-style: none; }
+  ul:not(.stats, nav ul) > li { position: relative; }
+  ul:not(.stats, nav ul) > li::before { content: ""; position: absolute; inset-block-start: .42em; inset-inline-start: -1.6em; width: .78em; height: .78em; border-radius: .22em; background: var(--series-1); }
+  ul:not(.stats, nav ul) > li:nth-child(3n + 2)::before { background: var(--series-2); }
+  ul:not(.stats, nav ul) > li:nth-child(3n)::before { background: var(--series-3); }
+  details { padding-inline: 1.3rem; border: 0; }
+  details + details { margin-block-start: 1rem; }
+  aside { background: color-mix(in oklab, var(--p-tone) 14%, var(--ground)); box-shadow: 0 7px 0 color-mix(in oklab, var(--p-tone) 34%, var(--ground)); padding: 1.1rem 1.4rem; }
+  aside :is(a, strong:first-child) { color: color-mix(in oklab, var(--p-tone) 64%, var(--ink)); }
+  button { border: 0; border-radius: 99px; box-shadow: 0 4px 0 var(--quiet); }
+  button:active { translate: 0 3px; box-shadow: 0 1px 0 var(--quiet); }
+  hr { height: 10px; border-radius: 9px; }
+}
+
+/* ── 12. a wide window: what moves beside the text ── */
+@media (min-width: 1000px) {
+  /* The headings of a ledger go into their own column, level with the first line of their text. */
+  :where([data-style="ledger"]) {
+    :is(body, body > main, body > article, body > main > article, section) > h2 { grid-column: page-start / text-start; grid-row: span 2; padding-inline-end: 1.4rem; }
+    :is(body, main, article, section) > h2 + * { margin-block-start: 0; }
+    :is(body, main, article, section) > * + h2 + * { margin-block-start: var(--p-part); }
+  }
+  /* A note stands in the margin, beside the paragraph before it. */
+  :where([data-style="monograph"], [data-style="newsgraphic"]) {
+    :is(body, main, article, section) > :is(p, ul, ol) + aside { grid-column: text-end / page-end; grid-row: span 4; align-self: start; margin-inline-start: 2.6rem; margin-block-start: var(--p-gap); }
+    :is(body, main, article, section) > h2 + p + aside { margin-block-start: calc(var(--p-gap) * .8); }
+  }
+  /* The code stands beside the paragraph that speaks of it. */
+  :where([data-style="listing"]) {
+    :is(body, main, article, section) > p + pre { grid-column: text-end / page-end; grid-row: span 6; align-self: start; margin-inline-start: 2.4rem; margin-block-start: var(--p-gap); }
+    :is(body, main, article, section) > h2 + p + pre { margin-block-start: calc(var(--p-gap) * .8); }
+  }
+}
+@media (max-width: 999px) {
+  :where([data-style="ledger"]) { --p-label: 0px; }
+}
+
+/* ── 13. a phone ── */
+@media (max-width: 640px) {
+  .stats { gap: calc(1rem * var(--space-scale)) 1.2rem; }
+  :where(dl:not(.stats)) { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
+  :where(dl:not(.stats)) > :where(dd) { grid-column: 1; margin-block-end: .7rem; }
+  /* A table that is too wide scrolls by itself; the page never does. */
+  :where(body, main, article, section) > :where(table) { display: block; overflow-x: auto; scrollbar-width: thin; container-type: inline-size; }
+  /* The rows inside a scrolling block are as wide as their words. An empty caption of the full width keeps a small table wide. */
+  :where(body, main, article, section) > :where(table)::before { content: ""; display: table-caption; width: 100cqi; }
+  :where(td, th):where(:not(:last-child)) { padding-inline-end: .8rem; }
+  :where(pre) { padding: .85rem 1rem; }
+}
+
+/* ── 14. motion: only when the look and the reader want it ── */
+@media (prefers-reduced-motion: no-preference) {
+  :where([data-motion="calm"], [data-motion="full"]) :where(a, button, summary) { transition: color .16s, background-color .16s, text-decoration-color .16s, translate .16s, box-shadow .16s; }
+  :where([data-motion="calm"], [data-motion="full"]) :where(summary)::before { transition: rotate .18s; }
+}
+
+/* ── 15. paper ── */
+@page { margin: 16mm 15mm; }
+@media print {
+  :root[data-style] { --p-gutter: 0px; --p-top: 0px; --p-label: 0px; font-size: 10.5pt; background: none; border: 0; }
+  :root[data-style] body { min-height: 0; padding-block: 0; }
+  :root[data-style] body::before, :root[data-style] body::after { content: none; }
+  :root[data-style="timetable"] { --p-label: 2.6rem; }
+  *, ::before, ::after { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  h1, h2, h3, h4, caption, figcaption { break-after: avoid; }
+  figure, tr, pre, aside, blockquote, .stats, .callout { break-inside: avoid; }
+  p, li { orphans: 3; widows: 3; }
+  pre { white-space: pre-wrap; }
+  details::details-content { content-visibility: visible; block-size: auto; }
+  :where(p, li) a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .84em; color: var(--quiet); overflow-wrap: anywhere; }
+  button, nav { display: none; }
+}

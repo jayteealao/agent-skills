@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><title>How a run restores its packages</title></head>
+<body>
+<h1>A run looks for its packages before it installs them</h1>
+<p>The lock file names the cache. Only when nothing is there does the run install.</p>
+<script type="application/json" data-diagram>
+{ "id": "restore", "kind": "flow", "title": "With the same lock file the install is skipped",
+  "nodes": ["push", { "id": "key", "label": "hash of the lock file" }, { "id": "store", "label": "cache", "shape": "db" }, "install", "tests"],
+  "edges": ["push -> key", "key -> store: looks up", "store -> tests: found", "store -> install: not found", "install -> tests"],
+  "highlight": ["store"] }
+</script>
+</body>
+</html>

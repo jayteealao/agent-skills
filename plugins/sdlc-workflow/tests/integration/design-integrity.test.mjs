@@ -496,8 +496,9 @@ test('the status knows the server by the pid of its health answer', async () => 
     writeFileSync(serverInfoPath(), JSON.stringify({ pid: 111, port: 5000, addresses: ['http://127.0.0.1:5000/'], startedAt: 'then' }));
     const dead = () => false;
     const alive = () => true;
-    // The server of the file answers.
-    assert.deepEqual(await serverStatus({ health: async () => ({ ok: true, pid: 111 }), alive: dead }), { running: true, pid: 111, port: 5000, addresses: ['http://127.0.0.1:5000/'], startedAt: 'then' });
+    // The server of the file answers, and names its version.
+    assert.deepEqual(await serverStatus({ health: async () => ({ ok: true, pid: 111, version: '1.2.3' }), alive: dead }), { running: true, pid: 111, port: 5000, addresses: ['http://127.0.0.1:5000/'], version: '1.2.3', startedAt: 'then' });
+    assert.equal((await serverStatus({ health: async () => ({ ok: true, pid: 111 }), alive: dead })).version, null, 'an older server names none');
     // Another server answers on the port: the file is old, and a stop ends the server that answered.
     const other = await serverStatus({ health: async () => ({ ok: true, pid: 222 }), alive });
     assert.deepEqual([other.running, other.pid, other.stale], [true, 222, true]);

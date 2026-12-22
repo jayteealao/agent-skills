@@ -12,7 +12,7 @@ You turn the person's words into one `/wf` command. You do not do the work of a 
 Step 0 gives you every token, the key candidate included, and the reason it did not dispatch:
 
 - `empty`: `/wf` has no arguments (Step 2).
-- `not a key`: the first token is not one of the 20 keys of the [key tables](#key-tables).
+- `not a key`: the first token is not one of the 21 keys of the [key tables](#key-tables).
 - `missing <position>`: a required position of the key is empty, for example the slug of `/wf implement`.
 - `<token> does not fit <position>`: a token is not of the class that the Arguments cell names.
 - `<token> does not fit the form`: tokens are left after the last position of every form.
@@ -172,6 +172,7 @@ The dispatch reads the forms of these tables from `skills/wf/keys.json` and chec
 | `status` | `[<slug>\|pr#N\|<branch>] [deep]` · `advise [<branch>\|pr#N\|fast]` · `metrics [text]` · `recap <slug>\|pr#N\|<branch> [<slice>\|plan\|shape\|slice\|review\|findings\|trace]` | Dashboard; per-slug detail with the next command; `INDEX.md` reconciliation; `deep` drift check; `advise` cross-slug sequencing, and on the person's yes a fleet of independent workflows run at the same time, each in its own worktree. `metrics` shows the delivery metrics over a period in words, each with its source. `recap` tells a workflow's or a branch's story, or explains one artifact; `recap <slug> trace` lists each acceptance criterion with its evidence and whether that evidence is current. | the registry `.ai/workflows/INDEX.md` (not `metrics`); `deep` writes `00-sync.md`; `recap` writes `90-recap.md` (not `trace`) |
 | `project` | `[text]` · `ship-plan init\|build\|edit\|audit [text]` · `observability init\|build\|edit\|audit [text]` · `architecture init\|edit\|audit [text]` · `health init\|edit\|run\|audit [text]` · `standing [text]` | The project-level contracts: author, build, edit, or audit `.ai/ship-plan.md`, `.ai/observability.md`, `.ai/architecture.md` and `.ai/health.md`. Alone, it shows each contract and the due obligations, and offers the next action. `standing` lists the standing answers and clears one. | `.ai/ship-plan.md`, `.ai/observability.md`, `.ai/architecture.md`, `.ai/health.md`, and their audit files |
 | `docs` | `[plan\|tutorial\|how-to\|reference\|explanation\|readme\|review [text]]` · `<slug>\|--audit-only\|<path>` | Documentation router: the orchestrator pipeline, or one Diátaxis primitive. | per primitive |
+| `artifact` | `<what to see>` · `comments` · `<id>\|<title> [text]` · `list` · `wait` | Something to look at in the browser: a page, dashboard, chart, diagram, deck, board or film, with versions, a look that the person can change, and comments on the exact place. `comments` reads and answers what the person sent. | `_artifacts/<id>/` beside the workflows; nothing in a workflow |
 
 | Sub-key | Reference |
 |---|---|

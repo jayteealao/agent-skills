@@ -13,7 +13,7 @@ export const WF_SCRIPT = join(SCRIPTS_DIR, 'wf.mjs');
 
 // The sibling scripts of wf.mjs. Each form of their header is `<verb> <arguments>  <about>` on one
 // line; an operation is named with the script first (`campaign next`), and runs that script.
-export const SIBLINGS = ['campaign', 'orchestrate', 'optimize', 'goal', 'prototype', 'ideate-sources', 'design-boards'];
+export const SIBLINGS = ['campaign', 'orchestrate', 'optimize', 'goal', 'prototype', 'ideate-sources', 'design-boards', 'artifact'];
 export const scriptOf = (first) => (SIBLINGS.includes(first) ? join(SCRIPTS_DIR, `${first}.mjs`) : WF_SCRIPT);
 
 /** The blocks of the header comment of a script: `{ name, form, about }`. */
@@ -137,6 +137,8 @@ function jsonList(v) {
   if (typeof v !== 'string' || !/^\s*\[[\s\S]*\]\s*$/.test(v)) return v;
   try { const a = JSON.parse(v); return Array.isArray(a) && a.every((x) => x === null || typeof x !== 'object') ? a : v; } catch { return v; }
 }
+/** The text of a flag value: an object, or a list with an object in it, goes as its JSON. */
+const valueText = (v) => (Array.isArray(v) && !v.some((x) => x && typeof x === 'object') ? v.join(',') : v && typeof v === 'object' ? JSON.stringify(v) : String(v));
 const asList = (v) => { const l = jsonList(v); return (Array.isArray(l) ? l : l === undefined || l === null ? [] : [l]).map(String); };
 
 /**
@@ -169,7 +171,7 @@ export function argvOf(opName, fields = {}) {
     if (f.boolean) { flags.push(`--${f.name}`); continue; }
     // `--mode` repeats, and `--name` and `--known` of step check: one flag for each value of a list.
     if ((f.name === 'mode' || (opName === 'step check' && (f.name === 'name' || f.name === 'known'))) && Array.isArray(v)) for (const x of v) flags.push(`--${f.name}`, String(x));
-    else flags.push(`--${f.name}`, Array.isArray(v) ? v.join(',') : String(v));
+    else flags.push(`--${f.name}`, valueText(v));
   }
   return [...o.words, ...before, ...flags, ...(after.length ? ['--', ...after] : [])];
 }

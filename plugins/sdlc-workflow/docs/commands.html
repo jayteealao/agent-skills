@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>wf Command Reference</title>
-<meta name="wf:commands" content="campaign, design, docs, handoff, implement, intake, intake adopt, intake amend, study audit, study brainstorm, intake close, study discover, intake fix, intake hotfix, intake incident, study ideate, study investigate, intake modernize, intake optimize, intake readout, study rca, intake refactor, intake simplify, intake task, intake update-deps, loop, loop goal, loop optimize, loop prototype, orchestrate, plan, probe, project, project architecture, project health, project observability, project ship-plan, project standing, retro, review, shape, ship, slice, status, study, status recap, verify, yolo, study map, study evaluate, study research, study reverse">
+<meta name="wf:commands" content="artifact, campaign, design, docs, handoff, implement, intake, intake adopt, intake amend, study audit, study brainstorm, intake close, study discover, intake fix, intake hotfix, intake incident, study ideate, study investigate, intake modernize, intake optimize, intake readout, study rca, intake refactor, intake simplify, intake task, intake update-deps, loop, loop goal, loop optimize, loop prototype, orchestrate, plan, probe, project, project architecture, project health, project observability, project ship-plan, project standing, retro, review, shape, ship, slice, status, study, status recap, verify, yolo, study map, study evaluate, study research, study reverse">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1673,7 +1673,10 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
       w: [], n: "Done", t: "standing answers stop answering show my answers" },
     { g: "nav", id: "docs", name: "docs", syn: ["docs [<slug>|<path>|--audit-only]", "docs <primitive>"],
       d: "With no argument, a slug or a path, it runs the documentation pipeline: discover, audit, plan, generate and review. A slug fulfills the shape's documentation plan. A primitive (plan, tutorial, how-to, reference, explanation, readme, review) writes one Diátaxis document in place.",
-      w: ["project doc paths", ".ai/docs/<run-id>/"], n: "Done", t: "documentation readme tutorial how-to diataxis write" }
+      w: ["project doc paths", ".ai/docs/<run-id>/"], n: "Done", t: "documentation readme tutorial how-to diataxis write" },
+    { g: "nav", id: "artifact", name: "artifact", syn: ["artifact <what to see>", "artifact comments", "artifact <id>|<title> [text]", "artifact list", "artifact wait"],
+      d: "Something to look at in the browser, on the computer and on the phone: a page, dashboard, chart, diagram, deck, board or film. The link stays the same, and each change is a version that you can compare. Point at a word, a table cell, a part of a chart or a moment of a film, write what you want, and press Send: the agent that works in the project reads it, and its answer stands beside your comment. The look has 14 styles and changes at once. Every artifact can be saved as a file: HTML, picture, PDF, CSV, SVG, MP4 or GIF.",
+      w: ["_artifacts/<id>/"], n: "Done", t: "page dashboard chart diagram slides deck film video board visual show me html share comment style theme" }
   ];
 
   var INTENTS = [
@@ -1724,7 +1727,8 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule);
       ["Set up the release pipeline", "project-ship-plan", "project ship-plan init"],
       ["Set up logging and telemetry", "project-observability", "project observability init"],
       ["Review code with no workflow", "review", "review sweep pre-merge"],
-      ["Write documentation", "docs", "docs"]
+      ["Write documentation", "docs", "docs"],
+      ["See something as a page, a chart or a film", "artifact", "artifact <what to see>"]
     ]]
   ];
 

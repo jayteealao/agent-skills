@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -169,6 +169,22 @@ export function sessionStartTextOf(stdout: string): string | null {
   return null;
 }
 
+/** The command that waits for the comments of the person on the artifacts of a project. */
+export function commentsWaitArgs(pluginRoot: string, cwd: string): string[] {
+  return [join(pluginRoot, "scripts", "artifact.mjs"), "wait", cwd, "--seconds", "3600"];
+}
+
+/** The message for the session when a wait ended with comments, else null. */
+export function commentsMessageOf(stdout: string): string | null {
+  try {
+    const o = JSON.parse(stdout);
+    if (o?.state !== "comments" || typeof o.note !== "string") return null;
+    return `[sdlc-workflow artifacts] This message was written by a script of wf, because the person pressed Send in the artifact viewer. ${o.note}`;
+  } catch {
+    return null;
+  }
+}
+
 /** The bridges, over the hooks of `pluginRoot`. */
 export function installBridges(pi: ExtensionAPI, pluginRoot: string) {
   // pi runs as `node`, which no executable name tells apart from other node processes: the
@@ -229,6 +245,36 @@ export function installBridges(pi: ExtensionAPI, pluginRoot: string) {
     if (!notes.length) return;
     return { systemPrompt: `${event.systemPrompt}\n\n${notes.join("\n\n")}` };
   });
+
+  // Comments on an artifact reach an idle session: a wait runs beside it, and ends when the person
+  // presses Send. The same comments are told once. A project with no artifact has no wait.
+  let waiter: ChildProcess | null = null;
+  let told = "";
+  let ended = false;
+  const listen = (cwd: string, session: string | null) => {
+    if (ended || waiter || !session) return;
+    let out = "";
+    const child = spawn("node", commentsWaitArgs(pluginRoot, cwd), { cwd, windowsHide: true, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, SDLC_HOST: "pi", PI_SESSION_ID: session } });
+    waiter = child;
+    child.stdout?.on("data", (d) => { out += d; });
+    child.on("error", () => { waiter = null; });
+    child.on("close", () => {
+      waiter = null;
+      if (ended) return;
+      const text = commentsMessageOf(out);
+      if (text && text !== told) {
+        told = text;
+        // While the agent works, the message waits for its next step.
+        try { pi.sendUserMessage(text, { deliverAs: "steer" }); } catch { /* the note comes with the next session */ }
+      }
+      // With no artifact in the project the wait ends at once: the next turn looks again.
+      if (!/"state": "(?:comments|waiting)"/.test(out)) return;
+      setTimeout(() => listen(cwd, session), text ? 15_000 : 1_000).unref?.();
+    });
+    child.unref?.();
+  };
+  pi.on("session_shutdown", () => { ended = true; waiter?.kill(); });
+  pi.on("agent_end", (_event, ctx) => { if (!NO_REPLY_MODES.includes(ctx.mode)) listen(ctx.cwd, sessionIdOf(ctx)); });
 
   pi.on("session_start", async (event, ctx) => {
     // Where each workflow run stands: the person sees it now, the model at its first turn.
