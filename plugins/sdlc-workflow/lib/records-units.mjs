@@ -11,6 +11,8 @@ const NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const REPO_FILES = new Set(['.gitattributes', '.gitignore', '.records-epoch']);
 // The folders of _design that hold the files of one workflow: _design/<dir>/<slug>/...
 const DESIGN_OF_WORKFLOW = new Set(['versions', 'captures', 'reviews']);
+// The folders of an artifact whose files are only ever added: _artifacts/<id>/<dir>/...
+const ARTIFACT_ADD_ONLY = new Set(['versions', 'comments', 'data', 'media']);
 
 /**
  * The unit of a path of the records repo, relative to its top with `/`, or null when the path is
@@ -24,6 +26,11 @@ const DESIGN_OF_WORKFLOW = new Set(['versions', 'captures', 'reviews']);
  * - `design-project`: a file of the design surface of the whole project (`_design/checks.json`).
  * - `project-records`: a file of the project's own records (`_project/obligations.yaml`, the flaky
  *   list, the health ledger). The unit is that file; each path is sent when the remote did not change it.
+ * - `artifact-file`: `<project>/_artifacts/<id>/{versions,comments,data,media}/**`. Add-only.
+ * - `artifact`: a file at the top of an artifact (`artifact.json`). The unit is that file; each
+ *   path is sent when the remote did not change it.
+ * - `person`: `_person/artifacts/**`, the styles and defaults of the person for every project. The
+ *   unit is that file.
  * - `project`: a file at the top of a project folder.
  * - `machine`: `.machines/<machine>.json`. The unit is the machine.
  * - `repo`: the git settings and `.notes/**` of the repo.
@@ -41,6 +48,7 @@ export function unitOf(path) {
     const m = parts.length === 2 && /^(.+)\.json$/.exec(second);
     return m && NAME.test(m[1]) ? { kind: 'machine', unit: `.machines/${m[1]}`, machine: m[1], addOnly: false } : null;
   }
+  if (top === '_person') return second === 'artifacts' && parts.length >= 3 && parts.slice(2).every((x) => NAME.test(x)) ? { kind: 'person', unit: p, addOnly: false } : null;
   if (!NAME.test(top)) return null;
   const project = top;
   if (parts.length === 2) return second.startsWith('.') ? null : { kind: 'project', unit: `${project}/${second}`, project, addOnly: false };
@@ -54,6 +62,11 @@ export function unitOf(path) {
     if (third === 'comments') return { kind: 'design-comment', unit: null, project, addOnly: true };
     if (third === 'approvals') return parts.length >= 5 ? { kind: 'design-approval', unit: null, project, addOnly: true } : null;
     return null;
+  }
+  if (second === '_artifacts') {
+    if (!NAME.test(third)) return null;
+    if (parts.length === 4) return NAME.test(fourth) ? { kind: 'artifact', unit: `${project}/_artifacts/${third}/${fourth}`, project, addOnly: false } : null;
+    return parts.length >= 5 && ARTIFACT_ADD_ONLY.has(fourth) ? { kind: 'artifact-file', unit: null, project, addOnly: true } : null;
   }
   if (second === '_project') return parts.length === 3 && NAME.test(third) ? { kind: 'project-records', unit: `${project}/_project/${third}`, project, addOnly: false } : null;
   if (!NAME.test(second)) return null;

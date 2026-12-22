@@ -43,11 +43,11 @@ const SAVE_EVERY = 200;
 export const isImage = (p) => IMAGE_RE.test(String(p));
 export const refPathOf = (p) => `${p}${REF_SUFFIX}`;
 
-/** True for an image that goes to the store: under `_design/`, or under a `design*` folder of a workflow. */
+/** True for an image that goes to the store: under `_design/` or `_artifacts/`, or under a `design*` folder of a workflow. */
 export function isDesignImage(rel) {
   const parts = String(rel).replace(/\\/g, '/').split('/');
   if (parts.length < 3) return false;
-  if (parts[1] === '_design') return true;
+  if (parts[1] === '_design' || parts[1] === '_artifacts') return true;
   return parts.slice(2, -1).some((x) => /^design/i.test(x));
 }
 

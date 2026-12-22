@@ -28,7 +28,7 @@ import { productRemote } from './records-join.mjs';
 import { unitOf } from './records-units.mjs';
 import { agentFix, personFix, refuse } from './fix.mjs';
 import { dropLock, takeLock as takeFileLock, withFileLock } from './file-lock.mjs';
-import { PROJECT_NAME_RE, SYNCED_UNDERSCORE, isLocalOnly, linkedProject, localWorkflowsRoot, recordsHome } from './records-root.mjs';
+import { PROJECT_NAME_RE, SYNCED_UNDERSCORE, isLocalOnly, linkedProject, localWorkflowsRoot, recordsHome, underscoreName } from './records-root.mjs';
 import { maxFileBytes, sweepRunFiles } from './run-files.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { logError } from './error-log.mjs';
@@ -872,13 +872,13 @@ export function linkProject(root, project) {
   const moved = [];
   const conflicts = [];
   for (const e of readdirSync(local, { withFileTypes: true })) {
-    // The project's design records (`_design`) and its own records (`_project`) move too; another `_` or `.` folder stays.
+    // The project's design records (`_design`), its artifacts (`_artifacts`) and its own records (`_project`) move too; another `_` or `.` folder stays.
     if (!e.isDirectory() || e.name.startsWith('.') || (e.name.startsWith('_') && !SYNCED_UNDERSCORE.has(e.name))) continue;
     const a = moveLocalAtLink(root, e.name);
     if (!a) continue;
     if (a.moved.length || a.conflicts.length || existsSync(join(target, e.name))) moved.push(e.name);
     for (const f of a.conflicts) conflicts.push(`${e.name}/${f}`);
-    if (SYNCED_UNDERSCORE.has(e.name)) commitPaths(home, { paths: [`${project}/${e.name}`], message: `${project}: move the ${e.name === '_design' ? 'design' : 'project'} records into the records repo`, push: false });
+    if (SYNCED_UNDERSCORE.has(e.name)) commitPaths(home, { paths: [`${project}/${e.name}`], message: `${project}: move the ${underscoreName(e.name)} into the records repo`, push: false });
     else commitWorkflow(root, e.name, `${project}/${e.name}: move the records into the records repo`, { push: false });
   }
   writeMachineFacts(root, {}, { push: false });
@@ -996,7 +996,7 @@ export function commitWorkflow(root, slug, message, { push = true, verb = 'push'
  */
 function commitPending(root, project, home, label = `the records of ${machineName()} before a sync`) {
   for (const dir of SYNCED_UNDERSCORE) {
-    if (existsSync(join(home, project, dir))) commitPaths(home, { paths: [`${project}/${dir}`], message: `${project}: the ${dir === '_design' ? 'design' : 'project'} records before a sync`, push: false });
+    if (existsSync(join(home, project, dir))) commitPaths(home, { paths: [`${project}/${dir}`], message: `${project}: the ${underscoreName(dir)} before a sync`, push: false });
   }
   // The folders that differ from the main branch: the open workflows, and a closed one with a new file.
   const st = spawnSync('git', [...LONG_PATHS, '-C', home, 'status', '--porcelain', '-z', '--untracked-files=all', '--', `${project}/`], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });

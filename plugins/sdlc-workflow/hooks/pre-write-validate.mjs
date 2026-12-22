@@ -276,6 +276,10 @@ function recordWriteRefusal(filePath, projectRoot) {
   if (info && info.slug === '_design') {
     return 'wf-validate: blocked a write to the design records. Comments come through the canvas, and `wf.mjs design` writes the approvals and the check results.\n';
   }
+  // A draft of an artifact is the agent's to write; everything that was published is not.
+  if (info && info.slug === '_artifacts' && !/^(?:[^/]+\/)?\.draft\//.test(info.storageRel)) {
+    return `wf-validate: blocked a write to a published artifact. Every version stays as it was: write the files in a folder of your own, then run \`node <plugin root>/skills/wf/scripts/artifact.mjs put <root> <id> --from <folder>\` to publish the next version. Comments come through the viewer, and \`... artifact.mjs reply\` answers one.\n`;
+  }
   if (info && /^inbox\//.test(info.storageRel)) {
     return `wf-validate: blocked a write to the inbox of workflow '${info.slug}'. Post a message with \`${cli} msg post <root> ${info.slug} --kind <kind> --text "<text>"\`.\n`;
   }

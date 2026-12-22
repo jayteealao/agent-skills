@@ -42,6 +42,18 @@ test('each file of the project records (_project) is a unit of its own, synced l
   assert.equal(unitOf('soccer/_other/x.yaml'), null);
 });
 
+test('an artifact: its versions, comments, data and media are add-only, and its head file is a unit of its own', () => {
+  const id = 'soccer/_artifacts/2026-12-22-build-times-3f1a';
+  for (const p of [`${id}/versions/3-dragon/index.html`, `${id}/versions/3-dragon/css/site.css`, `${id}/comments/20261222T101500123Z-1-ab.json`, `${id}/data/board/20261222T101500123Z-dragon-ab.json`, `${id}/media/ab12.png`]) {
+    const u = unitOf(p);
+    assert.deepEqual([u?.kind, u?.unit, u?.addOnly], ['artifact-file', null, true], p);
+  }
+  assert.deepEqual([unitOf(`${id}/artifact.json`).unit, unitOf(`${id}/artifact.json`).addOnly], [`${id}/artifact.json`, false]);
+  for (const p of [`${id}/.draft/index.html`, `${id}/other/x.html`, 'soccer/_artifacts/loose.json', 'soccer/_artifacts/Bad Name/artifact.json']) assert.equal(unitOf(p), null, p);
+  assert.equal(unit('_person/artifacts/styles/house.json'), '_person/artifacts/styles/house.json');
+  for (const p of ['_person/other/x.json', '_person/artifacts', '_person/artifacts/.x']) assert.equal(unitOf(p), null, p);
+});
+
 test('a screen, a project file and a machine are units of their own', () => {
   assert.equal(unit('soccer/_design/items/home/checks.json'), 'soccer/_design/items/home');
   assert.equal(unit('soccer/_design/checks.json'), 'soccer/_design/checks.json');

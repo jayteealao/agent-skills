@@ -162,7 +162,9 @@ export const LOCAL_ONLY_ENTRIES = Object.freeze({
 });
 
 // The top-level `_` folders that the records clone carries.
-export const SYNCED_UNDERSCORE = new Set(['_design', '_project']);
+export const SYNCED_UNDERSCORE = new Set(['_design', '_project', '_artifacts']);
+/** What the records of a synced `_` folder are, for a commit message. */
+export const underscoreName = (dir) => ({ _design: 'design records', _project: 'project records', _artifacts: 'artifacts' }[dir] ?? 'records');
 
 // A temp file (`<file>.<pid>.<random>.tmp`), a lock (`<file>.lock`) and a lock moved aside by a takeover.
 const TRANSIENT_RE = /\.tmp$|\.lock$|\.lock\.takeover$/;
@@ -171,8 +173,8 @@ const TRANSIENT_RE = /\.tmp$|\.lock$|\.lock\.takeover$/;
  * True for a path, relative to the local workflows folder, that stays on this machine when the
  * project is linked: an entry of LOCAL_ONLY_ENTRIES at any depth of a workflow folder, a
  * top-level dot entry (`.conflicts/` among them), the answer log, and a top-level `_` entry
- * other than the design records (`_design`) and the project's own records (`_project`: the
- * obligations, the flaky-test list and the health ledger).
+ * other than the design records (`_design`), the artifacts (`_artifacts`) and the project's own
+ * records (`_project`: the obligations, the flaky-test list and the health ledger).
  */
 export function isLocalOnly(rel) {
   const parts = slash(rel).split('/').filter(Boolean);
