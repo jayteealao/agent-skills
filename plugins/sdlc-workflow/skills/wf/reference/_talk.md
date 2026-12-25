@@ -44,7 +44,7 @@ The post goes to the driver. A post with the same refs joins the open thread of 
 A command that can take longer than <!-- n:CHECK_RUN_MINUTES -->8 minutes is a job. A job is its own process with its output in a log file of this machine.
 
 1. Start it: `<wf> talk job "<projectRoot>" <slug> --as <you> --name <short-name> -- "<the command line>"`. The command prints the id of the job.
-2. Wait for it: `<wf> talk wait "<projectRoot>" <slug> --as <you> --job <id>`, with a shell timeout (wait times: [_decisions.md](_decisions.md)). Run it again each time it prints "still waiting".
+2. Wait for it: `<wf> talk wait "<projectRoot>" <slug> --as <you> --job <id>`, with a shell timeout (wait times: [_decisions.md](_decisions.md)). Run it again each time it prints "still waiting". For several jobs, `wf_wait { "for": "job", "slug": "<slug>", "job": ["<id>", "<id>"] }` ends when the next of them ends; one call for each job would run one after another.
 3. The wait prints the exit code and, on a failure, the end of the log. While it waits, it prints how long the job has run and when it last wrote output.
 
 The command line runs in a POSIX shell: a login Git Bash on Windows, so a pipe, `&&` and the tools on the PATH of your shell work as they do there. It runs in the folder of your call: in a worktree, it runs in your copy. In a tool call, `checkout` names that folder, and `--cwd` names another. The record of the job names its shell, and a job whose shell did not find a command says so at its end: its exit code proves nothing.

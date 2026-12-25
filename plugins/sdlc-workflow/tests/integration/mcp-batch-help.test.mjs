@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 
 import { SLUG, makeFixture } from '../evals/code-mode/fixture.mjs';
 import { readSteps } from '../../lib/steps.mjs';
-import { callTool } from '../../mcp/tools.mjs';
+import { startJob } from '../../lib/jobs.mjs';
+import { SERVER_JOBS, callTool } from '../../mcp/tools.mjs';
 
 function project(opts) {
   const top = mkdtempSync(join(tmpdir(), 'mcp-batch-'));
@@ -132,5 +133,21 @@ test('a job of no workflow points to its wait, and the wait gives its end', asyn
     assert.equal(typeof w.data.result.recorded.measuredSeconds, 'number');
     const none = await callTool('wf_wait', { for: 'job', job: 'J-nosuch' }, { root: p.root });
     assert.equal(none.ok, false);
+    // Several jobs in one call: it ends as one ends, gives that one, and next waits for the rest.
+    const go = join(p.root, 'go');
+    const slow = startJob(p.root, SERVER_JOBS, { argv: [process.execPath, '-e', `const t = setInterval(() => { if (require("fs").existsSync(${JSON.stringify(go)})) clearInterval(t); }, 50)`], key: 'slow', by: 'test', name: 'slow', maxMs: 60_000 });
+    try {
+      const both = await callTool('wf_wait', { for: 'job', job: [slow.id, j.data.job] }, { root: p.root });
+      assert.deepEqual([both.data.ended.map((x) => x.job), both.data.running], [[j.data.job], [slow.id]]);
+      assert.deepEqual(both.next[0].arguments, { for: 'job', job: [slow.id] });
+      const listed = await callTool('wf_wait', { for: 'job', job: `${slow.id}, ${j.data.job}` }, { root: p.root });
+      assert.deepEqual(listed.data.running, [slow.id], 'a list with commas is the same call');
+      const lost = await callTool('wf_wait', { for: 'job', job: [slow.id, 'J-nosuch'] }, { root: p.root });
+      assert.equal(lost.ok, false);
+    } finally {
+      // The job ends by itself, so nothing holds the folder of the test.
+      writeFileSync(go, '');
+      await callTool('wf_wait', { for: 'job', job: slow.id }, { root: p.root });
+    }
   } finally { p.done(); }
 });

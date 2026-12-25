@@ -32,7 +32,7 @@ const ABOUT = {
   wf_run: 'Write the records of this computer: records, findings, the board, slices, progress, talk and messages, design content, settings. One operation per call. Content goes inline, with no file: `record put` takes `records: { "04-plan-api.md": "<the whole record>" }`, `record edit` takes `text` in place of `from`, `findings add` takes `found: [...]`, `board add` takes `entries`, `board apply` takes `change`, and `slice add` takes `ac: [...]`.',
   wf_step: 'The steps of a slice: start, done, check, stop, retry, complete. `done_next` records step n and starts step n + 1 in one call. `steps: [{ op, n, title?, sha?, "no-change"? }, ...]` (with `slug` and `slice`, no `op`) runs several in order in one call, and stops at the first that fails.',
   wf_decide: 'Record an answer or a decision of a stage, hold a question for the person, drop, end or tidy decisions. `add_many` with `entries: [{ kind, key, question, answer, by }]` records several in one change. An answer or a steer that the person picked in the question tool (AskUserQuestion) records here with `by: "person"` and the question as asked: the answer log proves it, so the person is not asked again. An answer or a steer typed in the chat, and an approval, go to wf_person.',
-  wf_wait: 'Wait for an answer (decide wait), a message (talk wait), the end of a job (`{ "for": "job", "job": "<id>" }`), or the next event of a run: `{ "for": "run", "slug", "cursor" }` ends at the next journal line, message or job end after the cursor; `"source": "watch"` waits for the events of the yolo watch instead. It returns within its time; `next` is the call to make again, with the cursor, so no event is missed. progress watch reads where a run stands, once.',
+  wf_wait: 'Wait for an answer (decide wait), a message (talk wait), the end of a job (`{ "for": "job", "job": "<id>" }`; a list of ids waits for the next of them to end), or the next event of a run: `{ "for": "run", "slug", "cursor" }` ends at the next journal line, message or job end after the cursor; `"source": "watch"` waits for the events of the yolo watch instead. It returns within its time; `next` is the call to make again, with the cursor, so no event is missed. progress watch reads where a run stands, once.',
   wf_job: 'A long run: a suite (profile run, receipt), a design capture or check, a drive, the long steps of optimize, orchestrate and goal. It starts a job in its own process and returns its id at once; the same call while it runs returns that job. Wait for its end with wf_wait { for: "job", job }. `op: "status" | "logs" | "stop" | "list"` with `job` reads or stops a job. `wait: true` runs the operation in the call (up to 10 minutes). A check of a step is step check in wf_step.',
   wf_act: 'Effects outside the records of this computer: the records repo, GitHub, worktrees, the design server, setup, close and ship. Each call may need the permission of the person.',
   wf_person: 'What only the person does: consent, approvals, rules of the project, standing answers, an answer or a steer typed in the chat (one picked in the question tool goes to wf_decide). The main session calls it only for the person\'s own choice, never a sub-agent: the person is asked.',
@@ -193,7 +193,7 @@ function schemaOf(tool) {
       ...(code ? { code: { type: 'string', description: 'in place of op: the body of an async function of wf and open; with op, the --code field of the op' } } : {}),
       ...(tool === 'wf_run' ? { dryRun: { type: 'boolean', description: 'with code: run it and keep no change' } } : {}),
       ...common,
-      ...(tool === 'wf_wait' ? { for: { type: 'string', enum: ['run', 'job'], description: 'in place of op: the next event of a run, or the end of the job `job`' }, job: { type: 'string' }, cursor: { type: 'string', description: 'for run: the cursor of the last call' }, source: { type: 'string', enum: ['run', 'watch', 'all'], description: 'for run: run (journal lines, messages, job ends; the default), watch (the events of the yolo watch, from the last one acknowledged) or all' }, as: { type: 'string', description: 'your name in the run (verify:api): only the messages for you' }, seconds: { type: 'integer' } } : {}),
+      ...(tool === 'wf_wait' ? { for: { type: 'string', enum: ['run', 'job'], description: 'in place of op: the next event of a run, or the end of the job `job`' }, job: { type: ['string', 'array'], items: { type: 'string' }, description: 'for job: the id, or the ids of several jobs, in one call' }, cursor: { type: 'string', description: 'for run: the cursor of the last call' }, source: { type: 'string', enum: ['run', 'watch', 'all'], description: 'for run: run (journal lines, messages, job ends; the default), watch (the events of the yolo watch, from the last one acknowledged) or all' }, as: { type: 'string', description: 'your name in the run (verify:api): only the messages for you' }, seconds: { type: 'integer' } } : {}),
       ...(tool === 'wf_job' ? { job: { type: 'string', description: 'status, logs, stop: the id of the job' }, wait: { type: 'boolean', description: 'run the operation in the call, not as a job' }, lines: { type: 'integer', description: 'logs: the lines from the end' } } : {}),
       ...(tool === 'wf_step' ? { n: { type: ['integer', 'string'] }, title: { type: 'string' }, next_title: { type: 'string', description: 'done_next: the title of step n + 1' }, steps: { type: 'array', items: { type: 'object', required: ['op'], properties: { op: { type: 'string' }, n: { type: ['integer', 'string'] } } }, description: 'in place of op: several steps of the slice, in order' } } : {}),
     },
@@ -538,19 +538,50 @@ async function watchStart(args, ctx, caller) {
   };
 }
 
-/** Wait for the end of a job, of a workflow or of the server. It returns within its time; `next` is the same call. */
+/**
+ * Wait for the end of a job, of a workflow or of the server. It returns within its time; `next` is
+ * the same call. Of several jobs it waits for the next one to end, gives each that has, and `next`
+ * waits for the rest: one call each would run one after another.
+ */
 async function jobWait(args, ctx) {
   if (!args.job) return fail('wf_wait for: job needs job, the id that wf_job gave');
+  const ids = [...new Set((Array.isArray(args.job) ? args.job : String(args.job).split(',')).map((id) => String(id).trim()).filter(Boolean))];
+  if (ids.length !== 1) return jobsWait(ids, args, ctx);
   const slug = jobSlug(args);
   const seconds = Math.min(Number(args.seconds) || WAIT_MAX_SECONDS, WAIT_MAX_SECONDS);
   const end = Date.now() + seconds * 1000;
   for (;;) {
     let j;
-    try { j = jobState(ctx.root, slug, String(args.job)); } catch (e) { return fail(e.message); }
-    if (!j) return fail(`no job ${args.job}${slug === SERVER_JOBS ? '' : ` in ${slug}`}`, { fix: 'List the jobs with wf_job { "op": "list" }.' });
+    try { j = jobState(ctx.root, slug, ids[0]); } catch (e) { return fail(e.message); }
+    if (!j) return fail(`no job ${ids[0]}${slug === SERVER_JOBS ? '' : ` in ${slug}`}`, { fix: 'List the jobs with wf_job { "op": "list" }.' });
     // The wait succeeded: the job ended. Its exit is in the data, and a failed job also warns.
     if (j.state !== 'running') return { ok: true, data: jobView(j, 20), warnings: j.exit ? [`the job ended with exit ${j.exit}`] : [], next: [] };
     if (Date.now() >= end) return { ok: true, data: { ...jobView(j), state: 'running' }, warnings: [], next: [{ tool: 'wf_wait', arguments: { for: 'job', job: j.id, ...(slug === SERVER_JOBS ? {} : { slug }) }, why: 'the job still runs: call again now' }] };
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+/** The wait on several jobs: `{ ended, running }`, and `next` for those that still run. */
+async function jobsWait(ids, args, ctx) {
+  if (!ids.length) return fail('wf_wait for: job needs job, the id that wf_job gave');
+  const slug = jobSlug(args);
+  const seconds = Math.min(Number(args.seconds) || WAIT_MAX_SECONDS, WAIT_MAX_SECONDS);
+  const end = Date.now() + seconds * 1000;
+  for (;;) {
+    let all;
+    try { all = ids.map((id) => jobState(ctx.root, slug, id)); } catch (e) { return fail(e.message); }
+    const missing = ids.filter((_, i) => !all[i]);
+    if (missing.length) return fail(`no job ${missing.join(', ')}${slug === SERVER_JOBS ? '' : ` in ${slug}`}`, { fix: 'List the jobs with wf_job { "op": "list" }.' });
+    const ended = all.filter((j) => j.state !== 'running');
+    if (ended.length || Date.now() >= end) {
+      const running = all.filter((j) => j.state === 'running').map((j) => j.id);
+      return {
+        ok: true,
+        data: { ended: ended.map((j) => jobView(j, 20)), running },
+        warnings: ended.filter((j) => j.exit).map((j) => `the job ${j.id} ended with exit ${j.exit}`),
+        next: running.length ? [{ tool: 'wf_wait', arguments: { for: 'job', job: running, ...(slug === SERVER_JOBS ? {} : { slug }) }, why: ended.length ? 'wait for the next of the rest to end' : 'the jobs still run: call again now' }] : [],
+      };
+    }
     await new Promise((r) => setTimeout(r, 1000));
   }
 }
@@ -592,8 +623,11 @@ async function helpCall(args, run) {
   return { ...r, ok: true, data: text, calls, warnings: r.ok ? r.warnings ?? [] : [], next: [] };
 }
 
-/** The longest wait of one call: under the limit of a call of the server (10 minutes). */
-export const WAIT_MAX_SECONDS = 540;
+/**
+ * The longest wait of one call. The prompt cache of a sub-agent lives 5 minutes: a wait that ends
+ * after that makes the agent write its whole context to the cache again, and a shorter one reads it.
+ */
+export const WAIT_MAX_SECONDS = 240;
 
 /**
  * A wait holds no state in the server: a wait that ends with nothing returns the same call as
