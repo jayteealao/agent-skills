@@ -166,10 +166,11 @@ export function composeSync(home, { me, branch = 'main', remote = 'origin', offl
     if (!base) { base = ref(tracking) ?? ref('HEAD'); if (base) M(['update-ref', SYNCED_REF, base]); }
     // The private index starts from the cache of the last snapshot, which holds the stat data of
     // each file: `read-tree -m` keeps it for the entries that match the base, so `add` hashes only
-    // the files that changed. A fresh index would hash every file of the clone at each sync.
+    // the files that changed. A fresh index would hash every file of the clone at each sync. `-i`:
+    // without it, git refuses the merge when a file on the disk differs from the index.
     const cache = join(dir, '.git', SNAPSHOT_CACHE);
     if (base && existsSync(cache)) copyFileSync(cache, idx);
-    if (!base || !existsSync(idx) || G(['read-tree', '-m', base], { idx: true }).status !== 0) M(['read-tree', ...(base ? [base] : ['--empty'])], { idx: true });
+    if (!base || !existsSync(idx) || G(['read-tree', '-i', '-m', base], { idx: true }).status !== 0) M(['read-tree', ...(base ? [base] : ['--empty'])], { idx: true });
     // A sparse clone (a cloud session) has only some paths on the disk: the snapshot takes only
     // those, so the others are not read as deleted.
     const sparse = sparsePaths(dir);
@@ -317,7 +318,9 @@ export function composeSync(home, { me, branch = 'main', remote = 'origin', offl
         M(['update-ref', LOCAL_REF, next]);
         // The index of the clone, so that git status reads the new head. Best effort. `-m` keeps
         // the stat data of the entries that did not change, so git status does not hash them all.
-        if (G(['read-tree', '-m', next]).status !== 0) G(['read-tree', next]);
+        // `-i`: without it, git refuses when a file on the disk differs from the index, as each
+        // file that this sync sent does, and the plain read-tree drops the stat data of every entry.
+        if (G(['read-tree', '-i', '-m', next]).status !== 0) G(['read-tree', next]);
       }
       out.pushed = Boolean(next);
       out.head = next;

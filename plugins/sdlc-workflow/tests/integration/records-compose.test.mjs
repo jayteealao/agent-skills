@@ -232,6 +232,23 @@ test('the snapshot cache: a later change is sent, the skipped files never enter 
   } finally { x.done(); }
 });
 
+test('a sync keeps the file times in the index of the clone, so git status does not read each file again', () => {
+  const x = world();
+  try {
+    const { c, d } = two(x);
+    const unread = (dir) => git(dir, 'ls-files', '--debug').split('\n').filter((l) => l.includes('mtime: 0:0')).length;
+    git(c, 'status', '--porcelain');
+    assert.equal(unread(c), 0, 'git status saves the time of each file');
+    // The file on the disk differs from the index: the normal state of a clone with a change to send.
+    x.w(c, 'p/x/log', 'longer than before\n');
+    assert.equal(x.sync(c, 'c').pushed, true);
+    assert.equal(unread(c), 1, 'only the file that the sync sent has no time');
+    assert.equal(git(c, 'status', '--porcelain'), '');
+    x.sync(d, 'd');
+    assert.equal(git(d, 'status', '--porcelain'), '', 'the computer that applied the change is clean too');
+  } finally { x.done(); }
+});
+
 test('a writer of this clone that commits by itself is this computer: its changes are sent, and the sync names it', () => {
   const x = world();
   try {
