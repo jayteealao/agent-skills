@@ -107,7 +107,7 @@ test('versionVerdict compares installed to shipped', () => {
 test('runDoctor on a fixture home: install gap → not ok; equal versions → ok', async () => {
   const { home, codex, sdlc } = fixtureHome();
   try {
-    const common = { pluginRoot, homeDir: home, codexHome: codex, sdlcHome: sdlc };
+    const common = { pluginRoot, homeDir: home, codexHome: codex, piDir: path.join(home, '.pi'), sdlcHome: sdlc };
     const r = await runDoctor(common);
     assert.equal(r.shipped, SHIPPED);
     // 9.153.5 and 9.144.0 are both behind the shipped version unless shipped is 9.153.5.
@@ -155,7 +155,7 @@ test('verify-release-pushed evaluateInstalled: a local scope behind shipped is t
 test('runDoctor: an absent host is not a gap; a cache at shipped with no enabled line is "disabled"; the cleanup marker reads as removed', async () => {
   const { home, codex, sdlc } = fixtureHome();
   try {
-    const common = { pluginRoot, homeDir: home, codexHome: codex, sdlcHome: sdlc };
+    const common = { pluginRoot, homeDir: home, codexHome: codex, piDir: path.join(home, '.pi'), sdlcHome: sdlc };
     const eq = JSON.parse(JSON.stringify(INSTALLED));
     for (const i of eq.plugins['sdlc-workflow@agent-skills-marketplace']) i.version = SHIPPED;
     writeFileSync(path.join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify(eq));
