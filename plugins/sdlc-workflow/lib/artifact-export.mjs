@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 import { serveProject } from './artifact-browser.mjs';
 import { PAGE_ASSETS, ROOM_DIR, composePage, lookOf, wearLook } from './artifact-page.mjs';
-import { artifactDir, fileOf, localDir, readHead, versionOf } from './artifacts.mjs';
+import { artifactDir, fileOf, isTextFile, localDir, readHead, versionOf } from './artifacts.mjs';
 import { openBrowser } from './design-check.mjs';
 import { writeJson } from './design-surface.mjs';
 import { exportFilm } from './film/export.mjs';
@@ -139,7 +139,7 @@ export async function exportArtifact(root, id, kind, { version: word = null, loo
   if (kind === 'html') {
     const made = oneFile(root, id, v.v, { look });
     // What the writer and the person put in. The runtime of wf is known, and holds none.
-    const texts = Object.keys(v.files).filter((p) => !v.files[p].media).map((p) => [p, readFileSync(fileOf(root, id, v, p), 'utf8')]);
+    const texts = Object.keys(v.files).filter((p) => !v.files[p].media || isTextFile(p)).map((p) => [p, readFileSync(fileOf(root, id, v, p), 'utf8')]);
     texts.push(['the kept data', JSON.stringify(snapshot(root, id, head.capabilities ?? []) ?? {}, null, 1)]);
     const hits = texts.flatMap(([p, t]) => secretLines(t).map((h) => ({ ...h, p })));
     if (hits.length) throw refuse(`no file was written: ${hits.length} place${hits.length === 1 ? '' : 's'} of the page look${hits.length === 1 ? 's' : ''} like a secret: ${hits.map((h) => `${h.p} line ${h.line}, ${h.about}`).join('; ')}`, agentFix('Take the secret out of the artifact and publish it again. When it is an example, change it so that it cannot be taken for a real one.'));

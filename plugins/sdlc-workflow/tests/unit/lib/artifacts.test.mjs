@@ -89,6 +89,21 @@ test('the gate names each problem: no page, a network file, names that differ in
   assert.throws(() => publish(root, { title: 'Bad', kind: 'nft', files: page('x') }), /no kind nft/);
 });
 
+test('a large data file is stored once by its hash and does not count in the size of the page; HTML always counts', () => {
+  const big = Buffer.from(JSON.stringify('x'.repeat(2 * 1024 * 1024)));
+  const make = (body) => new Map([...page(body), ['m/model.json', big], ['small.json', Buffer.from('{}')]]);
+  const a = publish(root, { title: 'Model', files: make('1') });
+  publish(root, { id: a.id, files: make('2') });
+  const [one, two] = versionsOf(root, a.id);
+  assert.match(one.files['m/model.json'].media, /^[0-9a-f]{64}\.json$/);
+  assert.equal(one.files['m/model.json'].media, two.files['m/model.json'].media);
+  assert.equal(one.files['small.json'].media, undefined);
+  assert.equal(existsSync(join(two.dir, 'm')), false);
+  assert.equal(readFileSync(fileOf(root, a.id, two, 'm/model.json')).equals(big), true);
+  assert.match(fileProblems(new Map([['index.html', big]])).problems.join(), /the most is 1024 KB/);
+  assert.match(fileProblems(new Map([...page('x'), ['a.json', Buffer.alloc(61 * 1024 * 1024, 32)]])).problems.join(), /a data file has at most 60 MB/);
+});
+
 test('the list has the newest first and leaves out an archived one; ids are safe', () => {
   const a = publish(root, { title: 'Old one', files: page('1'), now: new Date('2020-01-01T00:00:00Z') });
   assert.equal(listArtifacts(root).at(-1).id, a.id);

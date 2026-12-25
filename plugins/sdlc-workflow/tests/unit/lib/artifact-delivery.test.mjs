@@ -115,7 +115,7 @@ test('a page runs with no origin and no network', () => {
   const csp = pageHeaders('https://pc.example.ts.net', '/a/shop/x/v/1/')['content-security-policy'];
   assert.match(csp, /^sandbox allow-scripts;/);
   assert.doesNotMatch(csp, /allow-same-origin|allow-popups|allow-top-navigation|'self'(?!$)/);
-  for (const part of ["default-src 'none'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"]) assert.ok(csp.includes(part), part);
+  for (const part of ["default-src 'none'", 'connect-src https://pc.example.ts.net/a/shop/x/v/1/;', "form-action 'none'", "base-uri 'none'"]) assert.ok(csp.includes(part), part);
 });
 
 test('an export names the line of a secret and never its value, and a lock hides the page', () => {

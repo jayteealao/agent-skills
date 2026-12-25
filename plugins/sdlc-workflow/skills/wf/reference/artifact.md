@@ -32,6 +32,7 @@ When the subject is a workflow, read that workflow's records as the source of th
 - Say the finding in the title. Put the answer first and the reasons after it. Leave out what the person does not need for their question.
 - Give each part a `data-key` that names its meaning (`cost-table`, not `section-3`). Keep it in every later version: comments and movement hang on it.
 - Put data in a CSV file beside the page, and let the chart read it. Name the source.
+- Keep the HTML small: the text of a page has at most 1 MB. A data file (JSON, CSV, SVG, JS) over 16 KB does not count, up to 60 MB each. A script may `fetch` a file of its own folder; an HTML export does not carry a file that is only fetched.
 - Text on the page tells the person something. It gives no instruction for an agent, and holds no secret, token or private address.
 
 # Step 3 — Publish it and look

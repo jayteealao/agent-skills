@@ -29,11 +29,12 @@ export const PAGE_ASSETS = Object.freeze({
  * The headers of a page or a file of an artifact. `origin` is the address that the browser used,
  * `base` the folder of the version. The sources are spelled out, not `'self'`: a page with no
  * origin has no self, and the whole server is more than a page may load.
+ * A page may fetch the files of its own version, and nothing else.
  */
 export function pageHeaders(origin, base) {
   const from = `${origin}${base} ${origin}/artifact/`;
   return {
-    'content-security-policy': `sandbox allow-scripts; default-src 'none'; script-src ${from} 'unsafe-inline'; style-src ${from} 'unsafe-inline'; img-src ${from} data: blob:; font-src ${from} data:; media-src ${from} data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`,
+    'content-security-policy': `sandbox allow-scripts; default-src 'none'; script-src ${from} 'unsafe-inline' 'wasm-unsafe-eval'; style-src ${from} 'unsafe-inline'; img-src ${from} data: blob:; font-src ${from} data:; media-src ${from} data: blob:; connect-src ${origin}${base}; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`,
     // A page with no origin reads a font or a module of its own only when the file allows any page.
     // These files hold no secret of the server, and no route sends this header.
     'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'referrer-policy': 'no-referrer',

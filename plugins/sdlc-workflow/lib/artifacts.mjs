@@ -50,9 +50,17 @@ const WARN_PAGE = 300 * 1024;
 const MAX_MEDIA = 60 * 1024 * 1024;
 const MAX_FILES = 200;
 const MEDIA_RE = /\.(?:png|jpe?g|webp|gif|avif|mp4|webm|mp3|wav|woff2?|pdf)$/i;
+/** A data file above this size is stored once by its hash, as a picture is, and does not count in MAX_PAGE. */
+export const LARGE_DATA = 16 * 1024;
+const DATA_RE = /\.(?:json|csv|tsv|svg|js|mjs|css)$/i;
 const TEXT_RE = /\.(?:html|css|js|mjs|json|csv|tsv|svg|txt|md|srt|vtt)$/i;
 const PATH_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$/;
 const VERSION_FILE = 'version.json';
+
+/** True for a file that holds text, whatever its size. */
+export const isTextFile = (path) => TEXT_RE.test(path);
+/** True for a file that is stored once by its hash: media, and data that is large. */
+const storedOnce = (path, bytes) => MEDIA_RE.test(path) || (DATA_RE.test(path) && bytes.length > LARGE_DATA);
 
 const isObject = (x) => x && typeof x === 'object' && !Array.isArray(x);
 const readJson = (p) => { try { const j = JSON.parse(readFileSync(p, 'utf8')); return isObject(j) ? j : null; } catch { return null; } };
@@ -198,13 +206,14 @@ export function fileProblems(files) {
       continue;
     }
     if (!TEXT_RE.test(path)) { problems.push(`${path}: this kind of file is not served. Use html, css, js, json, csv, svg, txt, md, or a picture, film, sound or font file`); continue; }
-    page += bytes.length;
+    if (!storedOnce(path, bytes)) page += bytes.length;
+    else if (bytes.length > MAX_MEDIA) problems.push(`${path} has ${Math.round(bytes.length / 1048576)} MB: a data file has at most ${MAX_MEDIA / 1048576} MB`);
     if (/\.(?:html|css)$/i.test(path)) {
       const text = bytes.toString('utf8');
       for (const [re, what] of OUTSIDE) for (const m of text.matchAll(re)) problems.push(`${path} loads ${what} from ${line(m[1], 120)}: a page loads nothing from the network. Put the file in the folder, or take it out`);
     }
   }
-  if (page > MAX_PAGE) problems.push(`the page has ${Math.round(page / 1024)} KB without its media: the most is ${MAX_PAGE / 1024} KB`);
+  if (page > MAX_PAGE) problems.push(`the page has ${Math.round(page / 1024)} KB without its media and large data files: the most is ${MAX_PAGE / 1024} KB. Move large data out of the HTML into a JSON or JS file`);
   else if (page > WARN_PAGE) warnings.push(`the page has ${Math.round(page / 1024)} KB without its media, and each version keeps a copy: move data into a CSV file, or leave out what the page does not show`);
   const html = files.get('index.html')?.toString('utf8') ?? '';
   if (html && !/<title>\s*\S/i.test(html)) warnings.push('index.html has no <title>');
@@ -302,7 +311,7 @@ export function publish(root, { id = null, title = null, kind = null, files = nu
     const rows = {};
     for (const [path, bytes] of [...next].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const hash = sha256(bytes);
-      rows[path] = { sha256: hash, bytes: bytes.length, ...(MEDIA_RE.test(path) ? { media: `${hash}${extname(path).toLowerCase()}` } : {}) };
+      rows[path] = { sha256: hash, bytes: bytes.length, ...(storedOnce(path, bytes) ? { media: `${hash}${extname(path).toLowerCase()}` } : {}) };
     }
     const lookNow = look ?? live?.look ?? {};
     const have = caps ?? (created ? [] : readHead(root, at)?.capabilities ?? []);
