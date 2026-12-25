@@ -5,6 +5,11 @@ All notable changes to the sdlc-workflow plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0-next.77] - 2026-12-25
+
+- feat(sdlc-workflow): one wait covers several jobs, and a wait ends within 4 minutes so an agent keeps its prompt cache
+- fix(sdlc-workflow): a records sync keeps the saved file times, so git status does not read every record again
+
 ## [10.0.0-next.76] - 2026-12-22
 
 - feat(sdlc-workflow): an artifact skill lists the artifacts of the repo, and a page shows the rows an agent keeps on it as they change
